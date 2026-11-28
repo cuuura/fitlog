@@ -56,7 +56,7 @@ class ProgramValidatorTest {
         assertEquals(squatId, d.lifts["squat"]!!.exercise.id)
         assertEquals(benchId, d.lifts["bench"]!!.exercise.id)
         assertEquals(null, d.lifts["bench"]!!.exercise.name)
-        assertEquals(2.5, d.roundingKg)
+        assertEquals(null, d.roundingKg) // v1.2: 없으면 엔진이 자동으로 정한다
         assertIs<Rule.Linear>(d.progression["squat"])
         assertIs<Load.Working>(d.days[0].exercises[0].sets[0].load)
     }

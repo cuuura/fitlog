@@ -16,6 +16,8 @@ import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.Needs
 import com.fitlog.engine.ProgramEngine
+import com.fitlog.engine.WeightUnits
+import com.fitlog.program.instance.engineSettings
 import com.fitlog.program.instance.InstanceCtx
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -171,7 +173,12 @@ internal fun Transaction.tmSuggestions(uid: UUID, exerciseId: UUID, oneRmKg: Dou
             if (need != Needs.TM) continue
             if (def.lifts[key]?.exercise?.id?.lowercase() != exIdText) continue
             val current = ctx.state.tm[key] ?: continue
-            val suggested = roundTo(BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(def.tmPercent)).toDouble(), def.roundingKg)
+            val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(def.tmPercent)).toDouble()
+            val step = WeightUnits.effectiveStepKg(def)
+            // 종목 단위가 LB 면 lb 원판 기준으로 반올림 (contracts/v1.2/weight-unit.md)
+            val suggested = if (exIdText in engineSettings(uid, def).lbExerciseIds) {
+                WeightUnits.roundWeightLb(raw, WeightUnits.lbFriendly(step), null, false)
+            } else roundTo(raw, step)
             if (BigDecimal.valueOf(suggested).compareTo(BigDecimal.valueOf(current).setScale(2, RoundingMode.HALF_UP)) == 0) continue
             out += TmSuggestion(ctx.id, def.name, key, current, suggested, def.tmPercent)
         }

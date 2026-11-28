@@ -203,7 +203,7 @@ private fun Transaction.prepareStart(
         }
     }
     val initial = try {
-        engine.initialState(def, tm, working)
+        engine.initialState(def, tm, working, engineSettings(uid, def))
     } catch (e: IllegalArgumentException) {
         validation(e.message ?: "invalid initial values", "tm")
     }

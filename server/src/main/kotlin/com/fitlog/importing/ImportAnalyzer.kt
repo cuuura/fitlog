@@ -20,6 +20,7 @@ import com.fitlog.records.normalizeOneRm
 import com.fitlog.records.userFormula
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
+import com.fitlog.program.instance.engineSettings
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.Needs
 import com.fitlog.engine.ProgramDefinition
@@ -624,7 +625,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     if (skip) { instInfos[key] = null; continue }
                     if (errors.isNotEmpty() && missing().isNotEmpty()) continue
                     val initial = try {
-                        ProgramEngine.initialState(def, tm, working)
+                        ProgramEngine.initialState(def, tm, working, tx().engineSettings(uid, def))
                     } catch (e: IllegalArgumentException) {
                         err(sp.ptr, e.message ?: "invalid initial values"); continue
                     }

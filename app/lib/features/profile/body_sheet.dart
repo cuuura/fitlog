@@ -9,7 +9,6 @@ import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/ids.dart';
 import '../../core/one_rm_calc.dart';
-import '../../core/settings/settings_controller.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/units.dart';
@@ -37,7 +36,7 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
   @override
   void initState() {
     super.initState();
-    final unit = ref.read(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 체중·근육량은 kg 고정
     final m = widget.existing;
     String f(double? v, {bool unitConv = false}) =>
         v == null ? '' : (unitConv ? Units.format(v, unit, withUnit: false) : _trim(v));
@@ -85,7 +84,7 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
 
   Future<bool?> _submit() async {
     final l = AppLocalizations.of(context);
-    final unit = ref.read(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 체중·근육량은 kg 고정
     final u = unit == WeightUnit.KG ? 'kg' : 'lb';
     final old = widget.existing;
     double toKg(double x) => Units.fromDisplay(x, unit);
@@ -158,7 +157,7 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 체중·근육량은 kg 고정
     final u = unit == WeightUnit.KG ? 'kg' : 'lb';
     final dateText = DateFormat.yMd(Localizations.localeOf(context).toString()).format(_at);
     final formatters = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];

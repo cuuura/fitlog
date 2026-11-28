@@ -51,7 +51,11 @@ object ProgramEngine : ProgramCalculator {
     private fun isHoldAssumed(r: Rule): Boolean = r is Rule.Double ||
         (r is Rule.Custom && (r.success.whenCond == SuccessWhen.RANGE_TOP || r.success.method == SuccessMethod.E1RM))
 
-    override fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>): ProgramState {
+    override fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>): ProgramState =
+        initialState(program, tm, working, EngineSettings())
+
+    override fun initialState(program0: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>, settings: EngineSettings): ProgramState {
+        val program = WeightUnits.effective(program0, settings.lbExerciseIds)
         val optional = optionalInputs(program)
         val required = requiredInputs(program)
         val tmAll = tm.toMutableMap()
@@ -68,7 +72,7 @@ object ProgramEngine : ProgramCalculator {
                 Needs.WORKING -> working[fromKey]
                 null -> null
             } ?: continue
-            val v = deriveWeight(base, d.ratio, program.roundingKg)
+            val v = deriveWeight(base, d.ratio, program.roundingKg!!, unitOf(settings, lift.exercise.id))
             if (needs == Needs.TM) tmAll[key] = v else workingAll[key] = v
         }
         for ((key, needs) in required) {
@@ -87,7 +91,15 @@ object ProgramEngine : ProgramCalculator {
     }
 
     /** derive 규칙: base × ratio 를 roundingKg 단위 내림, 0 이하면 roundingKg */
-    private fun deriveWeight(base: Double, ratio: Double, roundingKg: Double): Double {
+    private fun deriveWeight(base: Double, ratio: Double, roundingKg: Double, unit: WeightUnit): Double {
+        if (unit == WeightUnit.LB) {
+            // lb 공간에서 lb step 단위 내림. 결과는 소수 둘째 자리 kg
+            val stepKg = WeightUnits.lbFriendly(roundingKg)
+            val stepLb = BigDecimal(WeightUnits.toLb(stepKg)).setScale(6, RoundingMode.HALF_UP)
+            val rawLb = BigDecimal(WeightUnits.toLb(base * ratio)).setScale(6, RoundingMode.HALF_UP)
+            val vLb = rawLb.divide(stepLb, 0, RoundingMode.FLOOR).multiply(stepLb)
+            return if (vLb.signum() <= 0) r2(stepKg) else r2(WeightUnits.toKg(vLb.toDouble()))
+        }
         val step = BigDecimal(roundingKg.toString())
         val raw = BigDecimal(base.toString()).multiply(BigDecimal(ratio.toString()))
         val v = raw.divide(step, 0, RoundingMode.FLOOR).multiply(step).toDouble()
@@ -100,7 +112,8 @@ object ProgramEngine : ProgramCalculator {
 
     // ------------------------------------------------------------ 계획
 
-    override fun plan(program: ProgramDefinition, state: ProgramState, count: Int, settings: EngineSettings): List<PlannedDay> {
+    override fun plan(program0: ProgramDefinition, state: ProgramState, count: Int, settings: EngineSettings): List<PlannedDay> {
+        val program = WeightUnits.effective(program0, settings.lbExerciseIds)
         val out = ArrayList<PlannedDay>()
         var s = state
         for (i in 0 until count) {
@@ -210,21 +223,27 @@ object ProgramEngine : ProgramCalculator {
         else -> load
     }
 
+    private fun unitOf(settings: EngineSettings, exerciseId: String?): WeightUnit =
+        if (exerciseId != null && exerciseId in settings.lbExerciseIds) WeightUnit.LB else WeightUnit.KG
+
     private fun weightOf(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String, settings: EngineSettings, addKg: Double = 0.0): Double? {
         val barbell = exerciseId in settings.barbellExerciseIds
+        val unit = unitOf(settings, exerciseId)
+        val step = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.roundingKg!!) else p.roundingKg!!
+        val bar = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.barKg) else p.barKg
         return when (load) {
             is Load.PercentTm -> {
                 val key = stateKey(p, de.lift, load.of)
                 val base = checkNotNull(s.tm[key]) { "missing tm for key: $key" }
-                roundWeight(base * load.value + addKg, p.roundingKg, p.barKg, barbell)
+                roundWeight(base * load.value + (if (unit == WeightUnit.LB) WeightUnits.lbFriendly(addKg) else addKg), step, bar, barbell, unit)
             }
             is Load.Working -> {
                 val key = stateKey(p, de.lift, load.of)
                 val base = s.working[key]
                     ?: if (mayStartEmpty(p, key)) return null else error("missing working for key: $key")
-                roundWeight(base * load.value + addKg, p.roundingKg, p.barKg, barbell)
+                roundWeight(base * load.value + (if (unit == WeightUnit.LB) WeightUnits.lbFriendly(addKg) else addKg), step, bar, barbell, unit)
             }
-            is Load.Fixed -> load.kg + addKg
+            is Load.Fixed -> if (unit == WeightUnit.LB) r2(WeightUnits.lbFriendly(load.kg) + WeightUnits.lbFriendly(addKg)) else load.kg + addKg
             Load.Bodyweight -> 0.0
             Load.NoLoad -> null
         }
@@ -260,7 +279,8 @@ object ProgramEngine : ProgramCalculator {
         fun toState() = ProgramState(tm, working, stage, failStreak, pending, week, cycle, nextDayIndex, seq, successStreak, periodResult)
     }
 
-    override fun apply(program: ProgramDefinition, state: ProgramState, event: ProgramEvent, settings: EngineSettings): ProgramState {
+    override fun apply(program0: ProgramDefinition, state: ProgramState, event: ProgramEvent, settings: EngineSettings): ProgramState {
+        val program = WeightUnits.effective(program0, settings.lbExerciseIds)
         val m = M(state)
         when (event) {
             is ProgramEvent.Adjusted -> {

@@ -11,6 +11,7 @@ import '../../core/ids.dart';
 import '../../core/one_rm_calc.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/ui/form_sheet.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -85,7 +86,7 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
 
   double? _inputKg() {
     final v = double.tryParse(_weight.text.trim().replaceAll(',', '.'));
-    return v == null ? null : Units.fromDisplay(v, ref.read(settingsProvider).weightUnit);
+    return v == null ? null : Units.fromDisplay(v, ref.read(exerciseUnitProvider(_exerciseId)));
   }
 
   /// 환산 모드에서 입력한 횟수(1~10). 아니면 null.
@@ -145,7 +146,7 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(_exerciseId));
     final choices = widget.choices;
     final prev = ref.watch(exerciseRecordsProvider(_exerciseId)).value?.latestMeasured;
     return FormSheet<bool>(
@@ -188,13 +189,15 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
             _repsError = null;
           }),
         ),
-        TextField(
-          key: const Key('onerm-weight'),
+        WeightStepField(
+          fieldKey: const Key('onerm-weight'),
+          minusKey: const Key('onerm-weight-minus'),
+          plusKey: const Key('onerm-weight-plus'),
           controller: _weight,
+          unit: unit,
           autofocus: true,
           onChanged: _calc ? (_) => setState(() {}) : null,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          textAlign: TextAlign.start,
           decoration: InputDecoration(
             labelText: _calc
                 ? l.onermCalcWeight(unit == WeightUnit.KG ? 'kg' : 'lb')

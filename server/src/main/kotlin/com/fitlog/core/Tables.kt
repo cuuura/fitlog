@@ -70,6 +70,8 @@ object UserSettingsTable : Table("user_settings") {
     val sex = text("sex").nullable()
     val birthYear = integer("birth_year").nullable()
     val e1rmFormula = text("e1rm_formula").default("EPLEY")
+    /** 종목별 표시 단위 {"<exerciseId>":"KG"|"LB"}. 없는 종목은 KG */
+    val exerciseUnits = jsonbText("exercise_units").default("{}")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }

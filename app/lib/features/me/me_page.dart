@@ -184,12 +184,13 @@ class _Big3Card extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const totalUnit = WeightUnit.KG; // 합계는 kg
     final async = ref.watch(big3CurrentsProvider);
     final cur = async.value;
 
     Widget cell(int i) {
       final lift = big3Lifts[i];
+      final unit = ref.watch(exerciseUnitProvider(lift.id));
       final v = cur?[i];
       final muted = v == null || !v.measured;
       return Expanded(
@@ -199,7 +200,7 @@ class _Big3Card extends ConsumerWidget {
             Text(lift.shortName(l), style: TextStyle(fontSize: 13, color: c.fg2)),
             const SizedBox(height: 4),
             Text(
-              v == null ? '-' : Units.format(v.kg, unit, withUnit: false),
+              v == null ? '-' : Units.format(v.kg, unit, withUnit: unit == WeightUnit.LB),
               style: AppNum.style(context, 26, color: muted ? c.fg2 : null),
             ),
             const SizedBox(height: 2),
@@ -256,7 +257,7 @@ class _Big3Card extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      cur == null ? '' : _totalLine(l, cur, unit, ref.watch(_latestBodyProvider).value?.weight?.weightKg),
+                      cur == null ? '' : _totalLine(l, cur, totalUnit, ref.watch(_latestBodyProvider).value?.weight?.weightKg),
                       key: const Key('me-big3-total'),
                       style: TextStyle(fontSize: 14, color: c.fg2),
                     ),
@@ -288,7 +289,7 @@ class _BodyCard extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final s = ref.watch(settingsProvider);
-    final unit = s.weightUnit;
+    const unit = WeightUnit.KG; // 체중·근육량은 kg 고정
     final latest = ref.watch(_latestBodyProvider).value;
     final w = latest?.weight?.weightKg;
     final h = s.heightCm;

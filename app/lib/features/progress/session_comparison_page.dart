@@ -175,7 +175,7 @@ class _CompareView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final colors = AppColors.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(c.exerciseId));
     final rows = setComparisons(c);
     final badges = prBadges(c);
     final prev = c.previous;
@@ -300,7 +300,7 @@ class _TrendView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final colors = AppColors.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(exerciseId));
     final async = ref.watch(exerciseProgressProvider((exerciseId: exerciseId, period: ProgressPeriod.y1)));
     if (async.hasError) {
       final offline = async.error is ApiException && (async.error as ApiException).isNetwork;

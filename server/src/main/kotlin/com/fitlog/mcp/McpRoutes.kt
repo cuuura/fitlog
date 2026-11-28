@@ -62,7 +62,8 @@ internal const val INSTRUCTIONS = """Fitlog 헬스 기록 서버입니다. / Fit
 - 저장된 묶음은 사용자가 앱의 AI 기록에서 되돌릴 수 있습니다. / Saved bundles can be reverted by the user in the app's AI history.
 - 데이터를 직접 지울 수 없습니다. 삭제는 request_deletion 으로 요청만 만들고, 사용자가 앱에서 승인해야 실행됩니다. / You cannot delete data; request_deletion only creates a request the user must approve in the app.
 - 프로그램 계산(무게·진행)은 서버 엔진이 합니다. get_plan 으로 계획을 읽기만 하세요. / Program math is done by the server; read plans with get_plan.
-- 앞으로 할 하루짜리 운동 계획은 schedule_workout, 이미 한 운동 기록은 log_session, 여러 주 반복 규칙은 create_program 을 쓰세요. / Use schedule_workout for a one-day plan, log_session for a finished workout, create_program for multi-week rules."""
+- 앞으로 할 하루짜리 운동 계획은 schedule_workout, 이미 한 운동 기록은 log_session, 여러 주 반복 규칙은 create_program 을 쓰세요. / Use schedule_workout for a one-day plan, log_session for a finished workout, create_program for multi-week rules.
+- 표시 단위는 종목별입니다(get_profile 의 exerciseUnits: exerciseId → KG|LB, 없으면 KG). LB 종목의 kg 값은 lb 로 바꿔 보여 주고, 사용자가 lb 로 말한 무게는 kg 로 바꿔(1lb = 0.45359237kg) 넣으세요. 값 자체는 항상 kg 입니다. / Display units are per exercise (get_profile exerciseUnits: exerciseId -> KG|LB, default KG). Show kg values of LB exercises converted to lb, and convert weights the user states in lb to kg (1 lb = 0.45359237 kg) before sending; the values themselves stay kg."""
 
 /** 슬라이딩 윈도 호출 한도 (메모리) */
 internal class SlidingWindow(private val limit: Int, private val windowMs: Long, private val now: () -> Long = System::currentTimeMillis) {

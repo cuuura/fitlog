@@ -44,7 +44,7 @@ class SessionSummaryPage extends ConsumerWidget {
     final async = ref.watch(sessionByIdProvider(sessionId));
     final session = async.value;
     final exercises = ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 세션 전체 볼륨은 kg로 합산한다.
     final text = Theme.of(context).textTheme;
     String nameOf(String id) => exercises[id] == null ? '…' : exerciseDisplayName(context, exercises[id]!);
 
@@ -109,7 +109,7 @@ class SessionSummaryPage extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 16),
-          for (final c in prs) _PrCard(c: c, name: nameOf(c.exerciseId), unit: unit),
+          for (final c in prs) _PrCard(c: c, name: nameOf(c.exerciseId), unit: ref.watch(exerciseUnitProvider(c.exerciseId))),
           if (misses.isNotEmpty) _MissCard(misses: misses),
           if (session.isProgram) ...[
             const SizedBox(height: 8),
@@ -256,8 +256,9 @@ class _MissCard extends StatelessWidget {
 }
 
 class _TmRow {
-  const _TmRow(this.name, this.before, this.after);
+  const _TmRow(this.name, this.before, this.after, this.exerciseId);
   final String name;
+  final String? exerciseId;
   final double? before;
   final double after;
 }
@@ -309,7 +310,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
           if (mounted) {
             tm = [
               for (final e in inst.state.tm.entries)
-                _TmRow(_liftName(lifts, e.key), before?[e.key], e.value),
+                _TmRow(_liftName(lifts, e.key), before?[e.key], e.value, lifts[e.key]?.exerciseId),
             ];
           }
         } catch (_) {
@@ -367,7 +368,6 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
         ),
       );
     }
-    final unit = ref.watch(settingsProvider).weightUnit;
     final names = ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     // 이전 값이 하나라도 달라졌을 때만 "변동 없음"을 표시한다(이전 값이 이미 서버 반영 후일 수 있어서).
     final anyChanged = _tm.any((r) => r.before != null && (r.before! - r.after).abs() > 1e-9);
@@ -385,7 +385,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
                 planExerciseLine(
                   names[e.exerciseId] == null ? e.key : exerciseDisplayName(context, names[e.exerciseId]!),
                   e,
-                  unit,
+                  ref.watch(exerciseUnitProvider(e.exerciseId)),
                 ),
               ),
             if (_tm.isNotEmpty) ...[
@@ -397,7 +397,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
                     key: Key('summary-tm-${r.name}'),
                     children: [
                       Expanded(child: Text(l.summaryTmName(r.name))),
-                      _tmValue(context, r, unit, anyChanged),
+                      _tmValue(context, r, ref.watch(exerciseUnitProvider(r.exerciseId)), anyChanged),
                     ],
                   ),
                 ),

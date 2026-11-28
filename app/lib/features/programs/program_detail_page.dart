@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/dto.dart' show WeightUnit;
+
 import '../../core/api/program_dto.dart';
 import '../../core/routes.dart';
 import '../../core/ui/bottom_action_bar.dart';
@@ -23,7 +25,7 @@ class ProgramDetailPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final async = ref.watch(programViewProvider(programId));
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final units = ref.watch(settingsProvider.select((s) => s.exerciseUnits));
     final c = AppColors.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -43,7 +45,12 @@ class ProgramDetailPage extends ConsumerWidget {
         data: (v) {
           final def = v.program.definition;
           final theme = Theme.of(context);
-          final rules = programRuleEntries(l, def, unit);
+          final rules = programRuleEntries(
+            l,
+            def,
+            WeightUnit.KG,
+            unitOfLift: (k) => units[liftExerciseId(def, k)] ?? WeightUnit.KG,
+          );
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [

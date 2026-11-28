@@ -49,7 +49,7 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
 
   Future<void> _add() async {
     final l = AppLocalizations.of(context);
-    final unit = ref.read(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 체중은 kg 고정
     final v = double.tryParse(_input.text.trim().replaceAll(',', '.'));
     final kg = v == null ? null : Units.fromDisplay(v, unit);
     if (kg == null || kg < BodyWeightPage.minKg || kg > BodyWeightPage.maxKg) {
@@ -235,7 +235,7 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final settings = ref.watch(settingsProvider);
-    final unit = settings.weightUnit;
+    const unit = WeightUnit.KG; // 체중은 kg 고정
     final items = ref.watch(_measurementsProvider);
     final fmt = DateFormat.yMd(Localizations.localeOf(context).toString()).add_Hm();
 
