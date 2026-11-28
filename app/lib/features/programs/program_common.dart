@@ -266,8 +266,8 @@ class RuleEntry {
 
 /// 정의에서 읽을 수 있는 규칙만 만든다. 정의에 없는 규칙(예: 디로드 −%)은 넣지 않는다.
 List<RuleEntry> programRuleEntries(AppLocalizations l, Map<String, Object?> def, WeightUnit unit) {
-  String kg(num v) => Units.format(v.toDouble(), unit);
-  String signed(num v) => v == 0 ? l.progRuleHold : '+${Units.format(v.toDouble(), unit, withUnit: false)}';
+  String kg(num v) => Units.formatProgram(v.toDouble(), unit);
+  String signed(num v) => v == 0 ? l.progRuleHold : '+${Units.formatProgram(v.toDouble(), unit, withUnit: false)}';
   final prog = programProgressions(def);
   final out = <RuleEntry>[];
   final seen = <String>{};
@@ -308,8 +308,6 @@ List<RuleEntry> programRuleEntries(AppLocalizations l, Map<String, Object?> def,
   if (deloadPct != null) {
     out.add(RuleEntry(Icons.trending_down, l.progRuleDeload, l.progRuleDeloadPct((deloadPct * 100).round())));
   }
-  final rounding = def['roundingKg'] as num?;
-  if (rounding != null) out.add(RuleEntry(Icons.straighten, l.progRuleRound, l.progRuleRoundKg(kg(rounding))));
   out.add(
     RuleEntry(Icons.skip_next, l.progRuleSkip, '${l.progSkipShiftSeg} / ${l.progSkipFixedSeg} · ${l.progRuleSkipHint}'),
   );

@@ -351,7 +351,7 @@ class _ExerciseCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(setSummary(s), key: Key('set-line-$index-$k')),
+                              Text(setSummary(s, weightUnitOf(context)), key: Key('set-line-$index-$k')),
                               if (ProgramDef.hasWeekly(s))
                                 Text(ET.weeklyKept, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
                               if (errs.isNotEmpty)

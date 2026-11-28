@@ -2148,7 +2148,6 @@
   "progRuleProgression": "증량",
   "progRuleFail": "실패",
   "progRuleDeload": "디로드",
-  "progRuleRound": "반올림",
   "progRuleSkip": "건너뛰기",
   "progRuleAmrap": "1+ 세트 횟수로 TM 증량",
   "progRuleLinear": "성공하면 매 회차 {inc}씩 증량",
@@ -2189,14 +2188,6 @@
     "placeholders": {
       "pct": {
         "type": "int"
-      }
-    }
-  },
-  "progRuleRoundKg": "{value}씩 반올림",
-  "@progRuleRoundKg": {
-    "placeholders": {
-      "value": {
-        "type": "String"
       }
     }
   },

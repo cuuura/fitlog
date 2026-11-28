@@ -1,5 +1,6 @@
 // 편집기 공통: 검증 에러 경로 매칭, 종목 이름 캐시, 세트 한 줄 요약.
 import '../../core/api/dto.dart';
+import '../../core/units.dart';
 import '../../domain/repositories.dart';
 import 'editor_fields.dart';
 import 'editor_text.dart';
@@ -70,7 +71,7 @@ class LiftNames {
 String keyNameOf(Exercise e) => (e.nameEn?.isNotEmpty ?? false) ? e.nameEn! : e.primaryMuscle.name;
 
 /// 세트 한 줄 요약: "3×5 · TM의 85% · AMRAP".
-String setSummary(Json set) {
+String setSummary(Json set, WeightUnit unit) {
   final count = set['count'] is num ? (set['count'] as num).toInt() : 1;
   final reps = set['reps'] is num ? fmtNum(set['reps'] as num) : '?';
   final max = set['repsMax'] is num ? '~${fmtNum(set['repsMax'] as num)}' : '';
@@ -84,7 +85,7 @@ String setSummary(Json set) {
       case 'WORKING':
         parts.add(load['value'] is num && load['value'] != 1 ? '작업 무게 ${pct(load['value'])}' : '작업 무게');
       case 'FIXED':
-        parts.add('${fmtNum(load['kg'] as num?)}kg');
+        parts.add(load['kg'] is num ? Units.formatProgram((load['kg'] as num).toDouble(), unit, withUnit: false) + Units.unitName(unit) : '?');
       case 'BODYWEIGHT':
         parts.add('맨몸');
       default:
