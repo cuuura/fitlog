@@ -17,6 +17,7 @@ import com.fitlog.core.UserSettingsTable
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
 import com.fitlog.core.dbQuery
+import com.fitlog.core.lockUser
 import com.fitlog.core.notFound
 import com.fitlog.core.userId
 import com.fitlog.core.validation
@@ -61,6 +62,11 @@ data class OneRmMeasurement(
     val weightKg: Double,
     @Serializable(with = InstantSerializer::class) val measuredAt: Instant,
     val note: String? = null,
+    /** v1.0: TESTED(실측, 기본) | CALCULATED(환산). 응답에는 항상 들어간다 */
+    val method: String? = null,
+    /** 환산일 때 근거: 무게×횟수(1~10) */
+    val reps: Int? = null,
+    val sourceWeightKg: Double? = null,
 )
 
 @Serializable
@@ -84,6 +90,8 @@ data class ExerciseRecords(
     val bestE1rm: RecordPoint? = null,
     val latestMeasured: OneRmMeasurement? = null,
     val byReps: List<RepsRecord>,
+    /** v1.0: 실측 > 환산 > 기록 추정 > 3대에서 유추 순서로 고른 현재 1RM(3절). 없으면 생략 */
+    val currentOneRm: CurrentOneRm? = null,
 )
 
 @Serializable
@@ -99,6 +107,9 @@ data class SuggestItem(
     /** 자동 계산 키만: 기준 종목 키와 비율(lifts.<k>.derive) */
     val derivedFrom: String? = null,
     val derivedRatio: Double? = null,
+    /** oneRmSource 가 INFERRED 일 때: 기준 종목 id 와 비율 */
+    @Serializable(with = UUIDSerializer::class) val inferredFrom: UUID? = null,
+    val inferenceRatio: Double? = null,
 )
 
 // ---------------------------------------------------------------- 내부 도구
@@ -113,8 +124,6 @@ internal class DoneSet(
     val at: Instant,
 )
 
-private const val MAX_KG = 9999.99
-private const val ESTIMATE_DAYS = 90L
 
 private fun parseFormula(s: String?): E1rmFormula =
     E1rmFormula.entries.firstOrNull { it.name == s } ?: E1rmFormula.EPLEY
@@ -125,6 +134,9 @@ private fun ResultRow.toOneRm(): OneRmMeasurement = OneRmMeasurement(
     weightKg = this[OneRmMeasurements.weightKg].toDouble(),
     measuredAt = this[OneRmMeasurements.measuredAt],
     note = this[OneRmMeasurements.note],
+    method = this[OneRmMeasurements.method],
+    reps = this[OneRmMeasurements.reps],
+    sourceWeightKg = this[OneRmMeasurements.sourceWeightKg]?.toDouble(),
 )
 
 internal fun userFormula(uid: UUID): E1rmFormula =
@@ -144,7 +156,7 @@ internal fun requireVisibleExercise(uid: UUID, exerciseId: UUID) {
  * 내가 끝낸(completedAt 있음) 본 세트들. 워밍업·삭제(세트·종목·세션)·무게/횟수 없는 세트 제외.
  * 끝나지 않은 세션(ended_at 없음)의 완료된 세트도 포함한다.
  */
-private fun loadDoneSets(uid: UUID, exerciseIds: Collection<UUID>, since: Instant? = null): List<DoneSet> {
+internal fun loadDoneSets(uid: UUID, exerciseIds: Collection<UUID>, since: Instant? = null): List<DoneSet> {
     if (exerciseIds.isEmpty()) return emptyList()
     val join = WorkoutSets
         .join(SessionExercises, JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
@@ -192,15 +204,10 @@ private fun latestMeasured(uid: UUID, exerciseId: UUID): ResultRow? =
     }.orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC, OneRmMeasurements.createdAt to SortOrder.DESC)
         .limit(1).singleOrNull()
 
-private fun validateMeasurement(m: OneRmMeasurement) {
-    if (!m.weightKg.isFinite() || m.weightKg <= 0.0) validation("weightKg must be greater than 0", "weightKg")
-    if (m.weightKg > MAX_KG) validation("weightKg must be at most $MAX_KG", "weightKg")
-    if (Kg.of(m.weightKg).signum() <= 0) validation("weightKg must be greater than 0", "weightKg")
-    if (m.note != null && m.note.length > 500) validation("note must be at most 500 characters", "note")
-}
-
 /** A2 소유 (v0.2). 경로는 /v1 아래 상대 경로로 등록한다 */
 fun Route.recordsRoutes(config: AppConfig) {
+    strengthRoutes(config)
+
     get("/exercises/{id}/records") {
         val uid = call.userId
         val exerciseId = Ids.parse(call.parameters["id"])
@@ -218,6 +225,7 @@ fun Route.recordsRoutes(config: AppConfig) {
                 bestE1rm = bestEstimated(sets, formula)?.let { point(it.first, formula) },
                 latestMeasured = latestMeasured(uid, exerciseId)?.toOneRm(),
                 byReps = byReps,
+                currentOneRm = currentOneRm(uid, exerciseId, formula),
             )
         }
         call.respond(body)
@@ -240,34 +248,19 @@ fun Route.recordsRoutes(config: AppConfig) {
         val uid = call.userId
         val exerciseId = Ids.parse(call.parameters["id"])
         val input = call.receive<OneRmMeasurement>()
-        validateMeasurement(input)
         if (input.exerciseId != null && input.exerciseId != exerciseId) validation("exerciseId must match path id", "exerciseId")
-        val note = input.note?.trim()?.ifEmpty { null }
+        val row = normalizeOneRm(
+            input.id, exerciseId, input.weightKg, input.measuredAt, input.method, input.reps, input.sourceWeightKg, input.note,
+        )
         val saved = dbQuery {
+            lockUser(uid)
             requireVisibleExercise(uid, exerciseId)
             // 같은 id 가 이미 있으면(내 것·같은 종목) 같은 내용으로 갱신해 돌려준다(재전송 멱등). 남의 것이면 409
             val existing = OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq input.id }.singleOrNull()
-            if (existing == null) {
-                OneRmMeasurements.insert {
-                    it[id] = input.id
-                    it[userId] = uid
-                    it[OneRmMeasurements.exerciseId] = exerciseId
-                    it[weightKg] = Kg.of(input.weightKg)
-                    it[measuredAt] = input.measuredAt
-                    it[OneRmMeasurements.note] = note
-                    it[createdAt] = Times.now()
-                }
-            } else {
-                if (existing[OneRmMeasurements.userId] != uid || existing[OneRmMeasurements.exerciseId] != exerciseId) {
-                    throw ApiException(ErrorCode.CONFLICT, "one-rm id already in use", "id")
-                }
-                OneRmMeasurements.update({ OneRmMeasurements.id eq input.id }) {
-                    it[weightKg] = Kg.of(input.weightKg)
-                    it[measuredAt] = input.measuredAt
-                    it[OneRmMeasurements.note] = note
-                    it[deletedAt] = null
-                }
+            if (existing != null && (existing[OneRmMeasurements.userId] != uid || existing[OneRmMeasurements.exerciseId] != exerciseId)) {
+                throw ApiException(ErrorCode.CONFLICT, "one-rm id already in use", "id")
             }
+            upsertOneRmRow(uid, row, Times.now())
             OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq input.id }.single().toOneRm()
         }
         call.respond(HttpStatusCode.Created, saved)
@@ -277,13 +270,12 @@ fun Route.recordsRoutes(config: AppConfig) {
         val uid = call.userId
         val id = Ids.parse(call.parameters["id"])
         dbQuery {
+            lockUser(uid)
             val row = OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq id }.singleOrNull()
             // 없으면 204(멱등), 남의 것이면 404, 이미 지운 내 것도 204
             if (row != null) {
                 if (row[OneRmMeasurements.userId] != uid) notFound("measurement not found")
-                if (row[OneRmMeasurements.deletedAt] == null) {
-                    OneRmMeasurements.update({ OneRmMeasurements.id eq id }) { it[deletedAt] = Times.now() }
-                }
+                if (row[OneRmMeasurements.deletedAt] == null) softDeleteOneRmRow(id, Times.now())
             }
         }
         call.respond(HttpStatusCode.NoContent)
@@ -302,34 +294,25 @@ fun Route.recordsRoutes(config: AppConfig) {
                 ProgramEngine.requiredE1rm(def).filter { k -> ProgramEngine.requiredInputs(def)[k] != Needs.E1RM }.map { it to Needs.E1RM }
             val optionalKeys = ProgramEngine.optionalInputs(def)
             val formula = userFormula(uid)
-            val exerciseIds = inputs.map { it.first }.distinct().mapNotNull { k -> def.lifts[k]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } }.distinct()
-            val since = Times.now().minus(ESTIMATE_DAYS, ChronoUnit.DAYS)
-            val recent = loadDoneSets(uid, exerciseIds, since).groupBy { it.exerciseId }
+            val now = Times.now()
             inputs.mapNotNull { (key, needs) ->
                 val exerciseId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                     ?: return@mapNotNull null
-                val measured = latestMeasured(uid, exerciseId)?.get(OneRmMeasurements.weightKg)?.toDouble()
-                val estimated = if (measured == null) recent[exerciseId]?.let { bestEstimated(it, formula)?.second } else null
-                val oneRm = measured ?: estimated
-                val percent = when (needs) {
-                    Needs.TM -> def.tmPercent
-                    Needs.WORKING -> def.workingPercent
-                    Needs.E1RM -> 1.0
-                }
+                val current = currentOneRm(uid, exerciseId, formula, now)
+                val oneRm = current?.oneRmKg
+                val percent = when (needs) { Needs.TM -> def.tmPercent; Needs.WORKING -> def.workingPercent; Needs.E1RM -> 1.0 }
                 SuggestItem(
                     key = key,
                     exerciseId = exerciseId,
                     needs = needs.name,
                     oneRmKg = oneRm,
-                    oneRmSource = when {
-                        measured != null -> "MEASURED"
-                        estimated != null -> "ESTIMATED"
-                        else -> null
-                    },
+                    oneRmSource = current?.source,
                     suggestedKg = oneRm?.let { BigDecimal.valueOf(it).multiply(BigDecimal.valueOf(percent)).setScale(2, RoundingMode.HALF_UP).toDouble() },
                     optional = if (key in optionalKeys) true else null,
                     derivedFrom = def.lifts[key]?.derive?.from,
                     derivedRatio = def.lifts[key]?.derive?.ratio,
+                    inferredFrom = current?.inferredFrom,
+                    inferenceRatio = current?.inferenceRatio,
                 )
             }
         }

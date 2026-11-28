@@ -5,6 +5,8 @@ package com.fitlog.importing
 import com.fitlog.body.softDeleteMeasurementRow
 import com.fitlog.core.AppJson
 import com.fitlog.core.BodyMeasurements
+import com.fitlog.core.OneRmMeasurements
+import com.fitlog.records.softDeleteOneRmRow
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.Exercises
 import com.fitlog.core.ImportBatches
@@ -118,6 +120,10 @@ internal fun Transaction.revertImport(userId: UUID, id: UUID): ImportBatch {
                 }
             }
             "scheduled_workout" -> softDeleteScheduledRow(userId, eid, now)
+            "one_rm_measurement" -> {
+                val o = OneRmMeasurements.selectAll().where { (OneRmMeasurements.id eq eid) and (OneRmMeasurements.userId eq userId) }.singleOrNull()
+                if (o != null && o[OneRmMeasurements.deletedAt] == null) softDeleteOneRmRow(eid, now)
+            }
             "body_measurement" -> {
                 val b = BodyMeasurements.selectAll().where { (BodyMeasurements.id eq eid) and (BodyMeasurements.userId eq userId) }.singleOrNull()
                 if (b != null && b[BodyMeasurements.deletedAt] == null) softDeleteMeasurementRow(eid, now)
@@ -134,6 +140,11 @@ internal fun Transaction.revertImport(userId: UUID, id: UUID): ImportBatch {
                 u[updatedAt] = now
             }
             "body_measurement" -> BodyMeasurements.update({ (BodyMeasurements.id eq eid) and (BodyMeasurements.userId eq userId) }) { u ->
+                u[deletedAt] = null
+                u[updatedAt] = now
+                u[serverSeq] = ChangeSeq.next
+            }
+            "one_rm_measurement" -> OneRmMeasurements.update({ (OneRmMeasurements.id eq eid) and (OneRmMeasurements.userId eq userId) }) { u ->
                 u[deletedAt] = null
                 u[updatedAt] = now
                 u[serverSeq] = ChangeSeq.next

@@ -1,6 +1,7 @@
 package com.fitlog.program.instance
 
 import com.fitlog.core.AppJson
+import com.fitlog.records.currentOneRm
 import com.fitlog.core.Ids
 import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.ProgramInstances
@@ -158,22 +159,10 @@ private fun carryValues(
 internal fun Transaction.suggestStartValues(uid: UUID, def: ProgramDefinition, needs: Collection<Pair<String, Needs>>): Map<Pair<String, Needs>, Double> {
     val formula = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
         ?.get(UserSettingsTable.e1rmFormula)?.let { runCatching { E1rmFormula.valueOf(it) }.getOrNull() } ?: E1rmFormula.EPLEY
-    val since = Times.now().minus(Duration.ofDays(90))
     val out = LinkedHashMap<Pair<String, Needs>, Double>()
     for ((key, need) in needs) {
         val exId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
-        val measured = OneRmMeasurements.selectAll()
-            .where { (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId eq exId) and OneRmMeasurements.deletedAt.isNull() }
-            .orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC).limit(1).firstOrNull()?.get(OneRmMeasurements.weightKg)?.toDouble()
-        val oneRm = measured ?: WorkoutSets
-            .join(SessionExercises, org.jetbrains.exposed.sql.JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
-            .join(WorkoutSessions, org.jetbrains.exposed.sql.JoinType.INNER, SessionExercises.sessionId, WorkoutSessions.id)
-            .selectAll().where {
-                (WorkoutSessions.userId eq uid) and WorkoutSessions.deletedAt.isNull() and (WorkoutSessions.startedAt greaterEq since) and
-                    SessionExercises.deletedAt.isNull() and (SessionExercises.exerciseId eq exId) and WorkoutSets.deletedAt.isNull() and
-                    (WorkoutSets.isWarmup eq false) and WorkoutSets.completedAt.isNotNull()
-            }.mapNotNull { ProgramEngine.estimateOneRm(formula, it[WorkoutSets.weightKg]?.toDouble(), it[WorkoutSets.reps]) }.maxOrNull()
-            ?: continue
+        val oneRm = currentOneRm(uid, exId, formula)?.oneRmKg ?: continue
         val pct = when (need) {
             Needs.TM -> def.tmPercent
             Needs.WORKING -> def.workingPercent

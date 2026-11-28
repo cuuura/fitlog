@@ -70,7 +70,16 @@ internal class PScheduled(
     val items: List<PSchedItem>,
 )
 
-internal class PBody(val ptr: String, val id: UUID?, val measuredAt: Instant, val weightKg: Double)
+internal class PBody(
+    val ptr: String, val id: UUID?, val measuredAt: Instant, val weightKg: Double?,
+    val bodyFatPct: Double? = null, val skeletalMuscleKg: Double? = null,
+)
+
+/** 1RM 기록 한 건. 종목은 exerciseId 또는 exerciseName 하나. weightKg 는 환산이면 비워도 된다(서버가 추정식으로 계산) */
+internal class POneRm(
+    val ptr: String, val id: UUID?, val ref: PExRef, val measuredAt: Instant, val weightKg: Double?, val method: String,
+    val reps: Int?, val sourceWeightKg: Double?, val note: String?,
+)
 
 internal class ParsedBundle(
     val note: String?,
@@ -80,6 +89,7 @@ internal class ParsedBundle(
     val sessions: List<PSession>,
     val bodies: List<PBody>,
     val scheduled: List<PScheduled> = emptyList(),
+    val oneRms: List<POneRm> = emptyList(),
 )
 
 internal val EXERCISE_TYPE_NAMES = listOf("BARBELL", "DUMBBELL", "MACHINE", "BODYWEIGHT", "BAND", "CARDIO")
@@ -101,6 +111,7 @@ internal object ImportSchema {
     const val MAX_EXERCISES = 100
     const val MAX_BODIES = 1000
     const val MAX_SCHEDULED = 30
+    const val MAX_ONE_RMS = 500
 
     fun parse(root: JsonElement, errors: MutableList<ErrorDetail>): ParsedBundle = Run(errors).bundle(root)
 }
@@ -221,7 +232,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
 
     fun bundle(root: JsonElement): ParsedBundle {
         val o = obj(root, "") ?: return ParsedBundle(null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
-        keys(o, "", setOf("schemaVersion", "note", "exercises", "programs", "startPrograms", "sessions", "bodyMeasurements", "scheduledWorkouts"), setOf("schemaVersion"))
+        keys(o, "", setOf("schemaVersion", "note", "exercises", "programs", "startPrograms", "sessions", "bodyMeasurements", "scheduledWorkouts", "oneRmMeasurements"), setOf("schemaVersion"))
         if ("schemaVersion" in o) {
             val b = decimal(o["schemaVersion"])
             if (b == null || b.compareTo(BigDecimal.ONE) != 0) err("/schemaVersion", "must be 1")
@@ -235,7 +246,8 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         val scheduled = arr(o, "scheduledWorkouts", "", 0, ImportSchema.MAX_SCHEDULED)?.mapIndexedNotNull { i, el -> scheduled(el, "/scheduledWorkouts/$i") }.orEmpty()
         val sets = sessions.sumOf { s -> s.exercises.sumOf { it.sets.size } }
         if (sets > ImportSchema.MAX_SETS_TOTAL) err("/sessions", "too many sets (max ${ImportSchema.MAX_SETS_TOTAL} per bundle)")
-        return ParsedBundle(note, exercises, programs, starts, sessions, bodies, scheduled)
+        val oneRms = arr(o, "oneRmMeasurements", "", 0, ImportSchema.MAX_ONE_RMS)?.mapIndexedNotNull { i, el -> oneRm(el, "/oneRmMeasurements/$i") }.orEmpty()
+        return ParsedBundle(note, exercises, programs, starts, sessions, bodies, scheduled, oneRms)
     }
 
     fun exercise(el: JsonElement, path: String): PExercise? {
@@ -476,11 +488,44 @@ private class Run(val errors: MutableList<ErrorDetail>) {
     fun body(el: JsonElement, path: String): PBody? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "measuredAt", "weightKg"), setOf("measuredAt", "weightKg"))
+        keys(o, path, setOf("id", "measuredAt", "weightKg", "bodyFatPct", "skeletalMuscleKg"), setOf("measuredAt"))
         val id = uuid(o, "id", path)
         val at = dateTime(o, "measuredAt", path)
-        val w = num(o, "weightKg", path, 20.0, 400.0)
-        if (errors.size > before || at == null || w == null) return null
-        return PBody(path, id, at, w)
+        val w = num(o, "weightKg", path, 20.0, 300.0)
+        val fat = num(o, "bodyFatPct", path, 3.0, 60.0)
+        val muscle = num(o, "skeletalMuscleKg", path, 10.0, 80.0)
+        if (errors.size == before && w == null && fat == null && muscle == null) {
+            err(path, "at least one of weightKg, bodyFatPct, skeletalMuscleKg is required")
+        }
+        if (errors.size > before || at == null) return null
+        return PBody(path, id, at, w, fat, muscle)
+    }
+
+    fun oneRm(el: JsonElement, path: String): POneRm? {
+        val o = obj(el, path) ?: return null
+        val before = errors.size
+        keys(
+            o, path, setOf("id", "exerciseId", "exerciseName", "weightKg", "measuredAt", "method", "reps", "sourceWeightKg", "note"),
+            setOf("measuredAt"),
+        )
+        val id = uuid(o, "id", path)
+        val exId = uuid(o, "exerciseId", path)
+        val exName = str(o, "exerciseName", path, 1, 60)
+        if (errors.size == before && (exId == null) == (exName == null)) err(path, "must have exactly one of 'exerciseId' or 'exerciseName'")
+        val at = dateTime(o, "measuredAt", path)
+        val w = num(o, "weightKg", path, 1.0, 500.0)
+        val method = enum(o, "method", path, listOf("TESTED", "CALCULATED")) ?: "TESTED"
+        val reps = int(o, "reps", path, 1, 10)
+        val src = num(o, "sourceWeightKg", path, 1.0, 500.0)
+        val note = str(o, "note", path, 0, 500)
+        if (errors.size == before) {
+            if (method == "CALCULATED") {
+                if (reps == null) err("$path/reps", "is required for CALCULATED")
+                if (src == null) err("$path/sourceWeightKg", "is required for CALCULATED")
+            } else if (w == null) err("$path/weightKg", "is required for TESTED")
+        }
+        if (errors.size > before || at == null) return null
+        val ref: PExRef = exId?.let { PExRef.ById(it) } ?: PExRef.ByName(exName!!)
+        return POneRm(path, id, ref, at, w, method, if (method == "CALCULATED") reps else null, if (method == "CALCULATED") src else null, note)
     }
 }

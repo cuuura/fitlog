@@ -7,7 +7,6 @@ import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.Ids
 import com.fitlog.core.InstantSerializer
-import com.fitlog.core.Kg
 import com.fitlog.core.Times
 import com.fitlog.core.UUIDSerializer
 import com.fitlog.core.dbQuery
@@ -35,6 +34,8 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.statements.UpdateBuilder
 import org.jetbrains.exposed.sql.update
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Instant
 import java.util.UUID
 
@@ -42,26 +43,54 @@ import java.util.UUID
 data class BodyMeasurement(
     val id: UUID,
     val measuredAt: Instant,
-    val weightKg: Double,
+    /** v1.0(body-strength): 체중·체지방률·골격근량 중 하나 이상 */
+    val weightKg: Double? = null,
     val source: String? = null,
     /** readOnly (v0.3) */
     val importBatchId: UUID? = null,
+    val bodyFatPct: Double? = null,
+    val skeletalMuscleKg: Double? = null,
 )
 
 private val SOURCES = setOf("MANUAL", "HEALTH_CONNECT", "HEALTHKIT", "OCR", "AI_JSON", "AI_MCP", "IMPORT")
 
-/** 체중 검증·정규화(둘째 자리 반올림, source 기본 MANUAL). sync 도 같이 쓴다 */
+internal const val WEIGHT_MIN = 20.0
+internal const val WEIGHT_MAX = 300.0
+internal const val BODY_FAT_MIN = 3.0
+internal const val BODY_FAT_MAX = 60.0
+internal const val MUSCLE_MIN = 10.0
+internal const val MUSCLE_MAX = 80.0
+
+private fun Double.round(scale: Int): BigDecimal = BigDecimal.valueOf(this).setScale(scale, RoundingMode.HALF_UP)
+
+private fun checkRange(v: Double?, lo: Double, hi: Double, field: String) {
+    if (v != null && (!v.isFinite() || v < lo || v > hi)) validation("$field must be between ${lo.toInt()} and ${hi.toInt()}", field)
+}
+
+/** 신체 수치 검증·정규화(체중·골격근량 둘째 자리, 체지방률 첫째 자리 반올림, source 기본 MANUAL). sync·가져오기도 같이 쓴다 */
 internal fun checkMeasurement(m: BodyMeasurement): BodyMeasurement {
-    if (!m.weightKg.isFinite() || m.weightKg < 20 || m.weightKg > 400) validation("weightKg must be between 20 and 400", "weightKg")
+    checkRange(m.weightKg, WEIGHT_MIN, WEIGHT_MAX, "weightKg")
+    checkRange(m.bodyFatPct, BODY_FAT_MIN, BODY_FAT_MAX, "bodyFatPct")
+    checkRange(m.skeletalMuscleKg, MUSCLE_MIN, MUSCLE_MAX, "skeletalMuscleKg")
+    if (m.weightKg == null && m.bodyFatPct == null && m.skeletalMuscleKg == null) {
+        validation("at least one of weightKg, bodyFatPct, skeletalMuscleKg is required", "weightKg")
+    }
     val src = m.source ?: "MANUAL"
     if (src !in SOURCES) validation("source must be one of $SOURCES", "source")
-    return m.copy(weightKg = Kg.of(m.weightKg).toDouble(), source = src)
+    return m.copy(
+        weightKg = m.weightKg?.round(2)?.toDouble(),
+        bodyFatPct = m.bodyFatPct?.round(1)?.toDouble(),
+        skeletalMuscleKg = m.skeletalMuscleKg?.round(2)?.toDouble(),
+        source = src,
+    )
 }
 
 internal fun Transaction.upsertMeasurementRow(userId: UUID, m: BodyMeasurement, at: Instant) {
     fun fill(b: UpdateBuilder<*>) {
         b[BodyMeasurements.measuredAt] = m.measuredAt
-        b[BodyMeasurements.weightKg] = Kg.of(m.weightKg)
+        b[BodyMeasurements.weightKg] = m.weightKg?.round(2)
+        b[BodyMeasurements.bodyFatPct] = m.bodyFatPct?.round(1)
+        b[BodyMeasurements.skeletalMuscleKg] = m.skeletalMuscleKg?.round(2)
         b[BodyMeasurements.sourceCol] = m.source ?: "MANUAL"
         b[BodyMeasurements.updatedAt] = at
         b[BodyMeasurements.deletedAt] = null
@@ -86,9 +115,11 @@ internal fun Transaction.softDeleteMeasurementRow(id: UUID, at: Instant) {
 internal fun org.jetbrains.exposed.sql.ResultRow.toMeasurement() = BodyMeasurement(
     id = this[BodyMeasurements.id],
     measuredAt = this[BodyMeasurements.measuredAt],
-    weightKg = this[BodyMeasurements.weightKg].toDouble(),
+    weightKg = this[BodyMeasurements.weightKg]?.toDouble(),
     source = this[BodyMeasurements.sourceCol],
     importBatchId = this[BodyMeasurements.importBatchId],
+    bodyFatPct = this[BodyMeasurements.bodyFatPct]?.toDouble(),
+    skeletalMuscleKg = this[BodyMeasurements.skeletalMuscleKg]?.toDouble(),
 )
 
 fun Route.bodyRoutes(config: AppConfig) {

@@ -3,6 +3,7 @@ package com.fitlog.sync
 import com.fitlog.core.AppJson
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.Exercises
+import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.ScheduledWorkouts
 import com.fitlog.core.SessionExercises
 import com.fitlog.scheduled.toScheduled
@@ -21,7 +22,7 @@ import java.util.UUID
 
 internal const val PULL_LIMIT = 500
 
-internal val ENTITIES = setOf("exercise", "workout_session", "session_exercise", "workout_set", "body_measurement", "scheduled_workout")
+internal val ENTITIES = setOf("exercise", "workout_session", "session_exercise", "workout_set", "body_measurement", "scheduled_workout", "one_rm_measurement")
 
 private inline fun <reified T> payloadOf(v: T): JsonObject = AppJson.encodeToJsonElement(v).jsonObject
 
@@ -85,11 +86,26 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
                 entity, it[BodyMeasurements.id], if (del) "DELETE" else "UPSERT", null,
                 if (del) null else payloadOf(
                     BodyPayload(
-                        it[BodyMeasurements.measuredAt], it[BodyMeasurements.weightKg].toDouble(),
+                        it[BodyMeasurements.measuredAt], it[BodyMeasurements.weightKg]?.toDouble(),
                         it[BodyMeasurements.sourceCol], it[BodyMeasurements.importBatchId],
+                        it[BodyMeasurements.bodyFatPct]?.toDouble(), it[BodyMeasurements.skeletalMuscleKg]?.toDouble(),
                     ),
                 ),
                 it[BodyMeasurements.updatedAt], it[BodyMeasurements.serverSeq],
+            )
+        }
+        "one_rm_measurement" -> OneRmMeasurements.selectAll().where { OneRmMeasurements.id inList ids }.map {
+            val del = it[OneRmMeasurements.deletedAt] != null
+            Change(
+                entity, it[OneRmMeasurements.id], if (del) "DELETE" else "UPSERT", null,
+                if (del) null else payloadOf(
+                    OneRmPayload(
+                        it[OneRmMeasurements.exerciseId], it[OneRmMeasurements.weightKg].toDouble(), it[OneRmMeasurements.measuredAt],
+                        it[OneRmMeasurements.method], it[OneRmMeasurements.reps], it[OneRmMeasurements.sourceWeightKg]?.toDouble(),
+                        it[OneRmMeasurements.note], it[OneRmMeasurements.importBatchId],
+                    ),
+                ),
+                it[OneRmMeasurements.updatedAt], it[OneRmMeasurements.serverSeq],
             )
         }
         "scheduled_workout" -> ScheduledWorkouts.selectAll().where { ScheduledWorkouts.id inList ids }.map {
@@ -123,6 +139,8 @@ internal fun Transaction.pull(userId: UUID, since: Long): PullResponse {
             SELECT 'body_measurement', id, server_seq FROM body_measurement WHERE user_id = '$u' AND server_seq > $since
             UNION ALL
             SELECT 'scheduled_workout', id, server_seq FROM scheduled_workout WHERE user_id = '$u' AND server_seq > $since
+            UNION ALL
+            SELECT 'one_rm_measurement', id, server_seq FROM one_rm_measurement WHERE user_id = '$u' AND server_seq > $since
         ) t ORDER BY server_seq LIMIT ${PULL_LIMIT + 1}
     """.trimIndent()
     val heads = exec(sql) { rs ->
