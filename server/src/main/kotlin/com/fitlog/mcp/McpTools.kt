@@ -206,7 +206,8 @@ private fun normalize(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
 private val idS = S.str("UUID", format = "uuid")
 private val exerciseOut = S.obj(
     "id" to idS, "nameKo" to S.str(), "nameEn" to S.str(), "type" to S.str(enum = EXERCISE_TYPES.toList()),
-    "primaryMuscle" to S.str(), "secondaryMuscles" to S.arr(S.str()), "builtIn" to S.bool("기본 제공 종목 여부"),
+    "primaryMuscle" to S.str(), "secondaryMuscles" to S.arr(S.str()), "equipment" to S.arr(S.str(), "필요한 기구 코드(빈 배열=제한 없음)"),
+    "builtIn" to S.bool("기본 제공 종목 여부"),
     required = listOf("id", "nameKo", "type", "primaryMuscle", "builtIn"),
 )
 private val programSummaryOut = S.obj(

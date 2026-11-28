@@ -70,6 +70,10 @@ data class Session(
     val importBatchId: UUID? = null,
     /** v1.0: 이 세션이 시작한 예정 운동(scheduled_workout) */
     val scheduledWorkoutId: UUID? = null,
+    /** readOnly (v1.1 LOG-6): 추정 칼로리(정수). 끝난 세션이고 체중이 있을 때만 */
+    val caloriesKcal: Int? = null,
+    /** readOnly: caloriesKcal 이 있으면 true(추정치 표시용) */
+    val caloriesEstimated: Boolean? = null,
 )
 
 @Serializable
@@ -84,6 +88,9 @@ data class SessionSummary(
     /** v0.3 출처 */
     val source: String? = null,
     val importBatchId: UUID? = null,
+    /** v1.1 LOG-6 */
+    val caloriesKcal: Int? = null,
+    val caloriesEstimated: Boolean? = null,
 )
 
 @Serializable

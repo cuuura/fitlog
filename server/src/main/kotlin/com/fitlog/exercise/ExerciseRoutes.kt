@@ -14,6 +14,7 @@ import com.fitlog.core.forbidden
 import com.fitlog.core.lockUser
 import com.fitlog.core.notFound
 import com.fitlog.core.userId
+import com.fitlog.location.loadLocation
 import com.fitlog.core.validation
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
@@ -46,6 +47,8 @@ data class ExerciseInput(
     val type: String,
     val primaryMuscle: String,
     val secondaryMuscles: List<String> = emptyList(),
+    /** v1.1: 필요한 기구 코드(EQUIPMENT_CODES). 생략(null)이면 등록 때는 빈 배열, 수정 때는 기존 값 유지 */
+    val equipment: List<String>? = null,
 )
 
 /** openapi Exercise (ExerciseInput + builtIn, updatedAt) */
@@ -62,6 +65,13 @@ data class Exercise(
     /** v0.3 출처: APP | AI_JSON | AI_MCP | IMPORT */
     val source: String? = null,
     @Serializable(with = UUIDSerializer::class) val importBatchId: UUID? = null,
+    /** v1.1: 필요한 기구 코드. 빈 배열 = 제한 없음(장소 필터에서 항상 보임) */
+    val equipment: List<String> = emptyList(),
+)
+
+/** v1.1 기구 코드 (종목·장소 공용) */
+val EQUIPMENT_CODES = setOf(
+    "BARBELL", "RACK", "BENCH", "DUMBBELL", "CABLE", "MACHINE", "SMITH", "PULLUP_BAR", "DIP_BAR", "KETTLEBELL", "BAND", "CARDIO",
 )
 
 val EXERCISE_TYPES = setOf("BARBELL", "DUMBBELL", "MACHINE", "BODYWEIGHT", "BAND", "CARDIO")
@@ -85,7 +95,11 @@ fun ExerciseInput.validated(fieldPrefix: String = ""): ExerciseInput {
     secondaryMuscles.forEachIndexed { i, m ->
         if (m !in MUSCLES) validation("secondaryMuscles[$i] is not a valid muscle", "${fieldPrefix}secondaryMuscles[$i]")
     }
+    equipment?.forEachIndexed { i, e ->
+        if (e !in EQUIPMENT_CODES) validation("equipment[$i] must be one of $EQUIPMENT_CODES", "${fieldPrefix}equipment[$i]")
+    }
     return copy(
+        equipment = equipment?.distinct(),
         nameKo = ko,
         nameEn = en,
         secondaryMuscles = secondaryMuscles.distinct().filter { it != primaryMuscle },
@@ -104,6 +118,7 @@ fun ResultRow.toExercise(): Exercise = Exercise(
     updatedAt = this[Exercises.updatedAt],
     source = this[Exercises.sourceCol],
     importBatchId = this[Exercises.importBatchId],
+    equipment = this[Exercises.equipment],
 )
 
 private fun normalizeForSearch(s: String): String = s.filterNot { it.isWhitespace() }.lowercase()
@@ -121,11 +136,15 @@ fun Route.exerciseRoutes(config: AppConfig) {
         val type = call.request.queryParameters["type"]?.also {
             if (it !in EXERCISE_TYPES) validation("type must be one of $EXERCISE_TYPES", "type")
         }
+        val locationId = call.request.queryParameters["locationId"]?.let { Ids.parse(it, "locationId") }
         val list = dbQuery {
             var cond: Op<Boolean> = Exercises.deletedAt.isNull() and
                 (Exercises.ownerId.isNull() or (Exercises.ownerId eq uid))
             if (type != null) cond = cond and (Exercises.type eq type)
+            // v1.1 EXR-4: 장소가 있고 그 장소에 기구가 지정돼 있으면 필요한 기구가 모두 장소에 있는 종목만
+            val available = locationId?.let { loadLocation(uid, it).equipment }?.takeIf { it.isNotEmpty() }
             Exercises.selectAll().where(cond).map { it.toExercise() }
+                .filter { e -> available == null || available.containsAll(e.equipment) }
         }
         val result = list
             .filter { e -> muscle == null || e.primaryMuscle == muscle || muscle in e.secondaryMuscles }
@@ -155,6 +174,7 @@ fun Route.exerciseRoutes(config: AppConfig) {
                         it[type] = input.type
                         it[primaryMuscle] = input.primaryMuscle
                         it[secondaryMuscles] = input.secondaryMuscles
+                        it[equipment] = input.equipment.orEmpty()
                         it[createdAt] = now
                         it[updatedAt] = now
                         it[serverSeq] = ChangeSeq.next
@@ -165,6 +185,7 @@ fun Route.exerciseRoutes(config: AppConfig) {
                         it[type] = input.type
                         it[primaryMuscle] = input.primaryMuscle
                         it[secondaryMuscles] = input.secondaryMuscles
+                        input.equipment?.let { eq -> it[equipment] = eq }
                         it[deletedAt] = null
                         it[updatedAt] = now
                         it[serverSeq] = ChangeSeq.next
@@ -197,6 +218,7 @@ fun Route.exerciseRoutes(config: AppConfig) {
                 it[type] = input.type
                 it[primaryMuscle] = input.primaryMuscle
                 it[secondaryMuscles] = input.secondaryMuscles
+                input.equipment?.let { eq -> it[equipment] = eq }
                 it[updatedAt] = Times.now()
                 it[serverSeq] = ChangeSeq.next
             }

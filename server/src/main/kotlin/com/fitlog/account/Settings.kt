@@ -1,8 +1,10 @@
 package com.fitlog.account
 
+import com.fitlog.core.Ids
 import com.fitlog.core.Times
 import com.fitlog.core.UserSettingsTable
 import com.fitlog.core.validation
+import com.fitlog.location.requireOwnLocation
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -29,6 +31,8 @@ data class Settings(
     val sex: String? = null,
     val birthYear: Int? = null,
     val e1rmFormula: String? = null,
+    /** v1.1 EXR-3: 현재 운동 장소(gym_location.id). 비우면 null */
+    val currentLocationId: String? = null,
 )
 
 /** 설정 행이 없으면 기본값으로 만든다 (auth 패키지도 가입 시 사용) */
@@ -55,6 +59,7 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         sex = r[UserSettingsTable.sex],
         birthYear = r[UserSettingsTable.birthYear],
         e1rmFormula = r[UserSettingsTable.e1rmFormula],
+        currentLocationId = r[UserSettingsTable.currentLocationId]?.toString(),
     )
 }
 
@@ -75,9 +80,10 @@ internal class SettingsPatch(
     val heightCm: Patch<Double>,
     val sex: Patch<String>,
     val birthYear: Patch<Int>,
+    val currentLocationId: Patch<UUID> = Patch.absent(),
 ) {
     /** 값 범위 검증용(비움은 제외) */
-    fun asSettings() = Settings(weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula)
+    fun asSettings() = Settings(weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula, currentLocationId.value?.toString())
 }
 
 private fun JsonElement.asString(field: String): String =
@@ -111,11 +117,13 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
         heightCm = nullable("heightCm") { e, f -> e.asDouble(f) },
         sex = nullable("sex") { e, f -> e.asString(f) },
         birthYear = nullable("birthYear") { e, f -> e.asInt(f) },
+        currentLocationId = nullable("currentLocationId") { e, f -> Ids.parse(e.asString(f), f) },
     )
 }
 
 internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
     ensureSettings(userId)
+    if (s.currentLocationId.present) s.currentLocationId.value?.let { requireOwnLocation(userId, it, "currentLocationId") }
     UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
         s.weightUnit?.let { v -> it[weightUnit] = v }
         s.defaultRestSec?.let { v -> it[defaultRestSec] = v }
@@ -125,6 +133,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         if (s.heightCm.present) it[heightCm] = s.heightCm.value?.let { v -> BigDecimal.valueOf(v).setScale(1, RoundingMode.HALF_UP) }
         if (s.sex.present) it[sex] = s.sex.value
         if (s.birthYear.present) it[birthYear] = s.birthYear.value
+        if (s.currentLocationId.present) it[currentLocationId] = s.currentLocationId.value
         it[updatedAt] = Times.now()
     }
 }

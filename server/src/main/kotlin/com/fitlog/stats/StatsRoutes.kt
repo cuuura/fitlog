@@ -103,7 +103,7 @@ const val PROGRESS_DEFAULT_LIMIT = 100
 const val PROGRESS_MAX_LIMIT = 500
 
 /** 세션 시작 시각과 함께 읽은 판정 대상 세트 */
-private class StatSet(
+internal class StatSet(
     val set: DoneSet,
     val startedAt: Instant,
     val exPosition: Int,
@@ -111,15 +111,15 @@ private class StatSet(
 )
 
 /** 세션 앞뒤 순서: 시작 시각, 같으면 세션 id (결정적 순서) */
-private val sessionOrder = compareBy<Pair<Instant, UUID>>({ it.first }, { it.second })
+internal val sessionOrder = compareBy<Pair<Instant, UUID>>({ it.first }, { it.second })
 
-private fun StatSet.key() = startedAt to set.sessionId
+internal fun StatSet.key() = startedAt to set.sessionId
 
 /**
  * 끝낸 작업 세트(records와 같은 필터: 워밍업·삭제(세트·종목·세션)·무게/횟수 없음 제외).
  * 세션 시작 시각이 [until] 이하인 것만(null이면 전부). 종목은 여러 개를 한 번에 읽는다.
  */
-private fun loadStatSets(uid: UUID, exerciseIds: Collection<UUID>, until: Instant? = null): List<StatSet> {
+internal fun loadStatSets(uid: UUID, exerciseIds: Collection<UUID>, until: Instant? = null): List<StatSet> {
     if (exerciseIds.isEmpty()) return emptyList()
     val join = WorkoutSets
         .join(SessionExercises, JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
@@ -298,5 +298,19 @@ fun Route.statsRoutes(config: AppConfig) {
         val uid = call.userId
         val sessionId = Ids.parse(call.parameters["id"])
         call.respond(dbQuery { statsComparison(uid, sessionId) })
+    }
+
+    // ---- v1.1 분석 (contracts/v1.1/analysis.md 1절)
+    get("/stats/weekly-volume") {
+        val uid = call.userId
+        val q = call.request.queryParameters
+        val weeks = q["weeks"]?.let { it.trim().toIntOrNull() ?: validation("weeks must be an integer", "weeks") }
+        call.respond(dbQuery { statsWeeklyVolume(uid, weeks, q["tz"]) })
+    }
+
+    get("/stats/summary") {
+        val uid = call.userId
+        val q = call.request.queryParameters
+        call.respond(dbQuery { statsSummary(uid, q["period"], q["date"], q["tz"]) })
     }
 }
