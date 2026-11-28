@@ -1,8 +1,16 @@
 // 편집기 입력 칸들. 값은 정의 Map의 한 칸에 바로 쓰고, 비우면 그 칸을 지운다(선택 필드).
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/dto.dart';
+import '../../core/settings/settings_controller.dart';
+import '../../core/units.dart';
 import 'program_definition.dart';
+
+/// 지금 설정의 무게 단위. 편집 중에는 바뀌지 않으므로 읽기만 한다.
+WeightUnit weightUnitOf(BuildContext context) =>
+    ProviderScope.containerOf(context, listen: false).read(settingsProvider).weightUnit;
 
 String fmtNum(num? v) {
   if (v == null) return '';
@@ -20,6 +28,7 @@ class MapNumField extends StatefulWidget {
     required this.label,
     this.integer = false,
     this.scale = 1,
+    this.programKg = false,
     this.suffix,
     this.helper,
     this.errorText,
@@ -30,6 +39,9 @@ class MapNumField extends StatefulWidget {
   final String label;
   final bool integer;
   final double scale;
+
+  /// true 면 저장 값은 kg 이고 화면은 설정 단위(lb 는 [Units.lbFriendlyLb] 로 보여 줌, 입력은 [Units.fromDisplay]).
+  final bool programKg;
   final String? suffix;
   final String? helper;
   final String? errorText;
@@ -46,7 +58,17 @@ class _MapNumFieldState extends State<MapNumField> {
   void initState() {
     super.initState();
     final v = widget.map[widget.field];
-    _c = TextEditingController(text: v is num ? fmtNum(v * widget.scale) : '');
+    _c = TextEditingController(text: v is num ? _shown(v) : '');
+  }
+
+  @override
+  void didUpdateWidget(MapNumField old) {
+    super.didUpdateWidget(old);
+    // 같은 칸이 무게 ↔ 비율로 바뀌면(실패 방법 선택) 화면 값을 새 해석으로 다시 만든다.
+    if (old.programKg != widget.programKg) {
+      final v = widget.map[widget.field];
+      _c.text = v is num ? _shown(v) : '';
+    }
   }
 
   @override
@@ -55,11 +77,19 @@ class _MapNumFieldState extends State<MapNumField> {
     super.dispose();
   }
 
+  String _shown(num v) {
+    if (!widget.programKg) return fmtNum(v * widget.scale);
+    final d = Units.toProgramDisplay(v.toDouble(), weightUnitOf(context));
+    return fmtNum(double.parse(d.toStringAsFixed(2)));
+  }
+
   void _changed(String t) {
     final text = t.trim().replaceAll(',', '.');
     final parsed = double.tryParse(text);
     if (parsed == null) {
       widget.map.remove(widget.field);
+    } else if (widget.programKg) {
+      widget.map[widget.field] = Units.fromDisplay(parsed, weightUnitOf(context));
     } else if (widget.integer) {
       widget.map[widget.field] = parsed.round();
     } else {

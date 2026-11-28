@@ -2076,7 +2076,6 @@
   "progRuleProgression": "Progression",
   "progRuleFail": "Failure",
   "progRuleDeload": "Deload",
-  "progRuleRound": "Rounding",
   "progRuleSkip": "Skipping",
   "progRuleAmrap": "Raise the TM by your AMRAP set reps",
   "progRuleLinear": "Add {inc} after every successful session",
@@ -2117,14 +2116,6 @@
     "placeholders": {
       "pct": {
         "type": "int"
-      }
-    }
-  },
-  "progRuleRoundKg": "Round to {value}",
-  "@progRuleRoundKg": {
-    "placeholders": {
-      "value": {
-        "type": "String"
       }
     }
   },

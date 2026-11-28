@@ -7,7 +7,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_client.dart';
 import '../../core/ids.dart';
 import '../../core/routes.dart';
+import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
+import '../../core/units.dart';
 import '../../core/ui/bottom_action_bar.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
@@ -28,7 +30,7 @@ import 'program_definition.dart';
 
 enum EditorMode { create, edit, copy, instance }
 
-const _basicPaths = ['/name', '/description', '/roundingKg', '/barKg', '/tmPercent', '/cycleWeeks'];
+const _basicPaths = ['/name', '/description', '/barKg', '/tmPercent', '/cycleWeeks'];
 
 class ProgramEditorPage extends ConsumerStatefulWidget {
   const ProgramEditorPage({super.key, this.programId, this.copyFromProgramId, this.instanceId});
@@ -335,7 +337,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       for (final e in unclaimed) e.message,
       ..._errors.at('/days'),
     ];
-    final roundings = {for (final v in ['0.5', '1', '1.25', '2.5', '5']) v: '$v kg'};
+    final unit = ref.watch(settingsProvider).weightUnit;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -378,12 +380,6 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           onChanged: _changed,
         ),
         const SizedBox(height: 8),
-        _RoundingField(
-          map: def.json,
-          options: roundings,
-          errorText: _err('/roundingKg'),
-          onChanged: _changed,
-        ),
         const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,7 +390,8 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                 map: def.json,
                 field: 'barKg',
                 label: ET.barKg,
-                suffix: 'kg',
+                programKg: true,
+                suffix: Units.unitName(unit),
                 errorText: _err('/barKg'),
                 onChanged: _changed,
               ),
@@ -536,44 +533,12 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rule is Map ? ET.ruleSummary(rule.cast<String, dynamic>()) : ET.ruleTypeNames['NONE']!),
+          Text(rule is Map ? ET.ruleSummary(rule.cast<String, dynamic>(), weightUnitOf(context)) : ET.ruleTypeNames['NONE']!),
           if (errs.isNotEmpty) Text(errs.join('\n'), style: TextStyle(color: c.fail)),
         ],
       ),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => _editRule(key),
-    );
-  }
-}
-
-/// 반올림 단위 고르기(0.5 / 1 / 1.25 / 2.5 / 5).
-class _RoundingField extends StatelessWidget {
-  const _RoundingField({required this.map, required this.options, this.errorText, required this.onChanged});
-  final Json map;
-  final Map<String, String> options;
-  final String? errorText;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final v = map['roundingKg'];
-    final cur = v is num ? fmtNum(v) : '2.5';
-    return DropdownButtonFormField<String>(
-      key: Key('editor-rounding-$cur'),
-      initialValue: options.containsKey(cur) ? cur : null,
-      isExpanded: true,
-      decoration: InputDecoration(
-        isDense: true,
-        labelText: ET.rounding,
-        errorText: errorText,
-        border: const OutlineInputBorder(),
-      ),
-      items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-      onChanged: (s) {
-        if (s == null) return;
-        map['roundingKg'] = double.parse(s);
-        onChanged();
-      },
     );
   }
 }
