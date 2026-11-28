@@ -565,4 +565,38 @@ void main() {
       });
     }
   });
+
+  group('출처 라벨(body-strength)', () {
+    testWidgets('환산은 환산 칩, 3대에서 유추는 회색 유추 칩과 근거 문구', (tester) async {
+      final env = _Env();
+      env.programs.suggestions['p-tpl'] = const [
+        SuggestItem(
+          key: 'squat',
+          exerciseId: 'ex-squat',
+          needs: SuggestNeeds.TM,
+          oneRmKg: 120,
+          oneRmSource: OneRmSource.CALCULATED,
+          suggestedKg: 108,
+        ),
+        SuggestItem(
+          key: 'bench',
+          exerciseId: 'ex-bench',
+          needs: SuggestNeeds.WORKING,
+          oneRmKg: 80,
+          oneRmSource: OneRmSource.INFERRED,
+          suggestedKg: 60,
+          inferredFrom: 'ex-squat',
+          inferenceRatio: 0.8,
+        ),
+      ];
+      await env.pump(tester, Routes.programStart('p-tpl'));
+      expect(find.descendant(of: find.byKey(const Key('start-source-TM:squat')), matching: find.text('환산')), findsOneWidget);
+      expect(
+        find.descendant(of: find.byKey(const Key('start-source-WORKING:bench')), matching: find.text('3대에서 유추')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('3대에서 유추한 1RM'), findsOneWidget);
+      expect(find.textContaining('환산 1RM'), findsOneWidget);
+    });
+  });
 }

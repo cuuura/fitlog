@@ -9,6 +9,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/ids.dart';
+import '../../core/one_rm_calc.dart';
 import '../../domain/repositories.dart';
 import '../sync/sync_engine.dart';
 import 'app_database.dart';
@@ -845,7 +846,10 @@ class DriftBodyRepository extends _DriftBase implements BodyRepository {
               id: Value(m.id),
               measuredAt: Value(m.measuredAt.toUtc()),
               weightKg: Value(m.weightKg),
+              bodyFatPct: Value(m.bodyFatPct),
+              skeletalMuscleKg: Value(m.skeletalMuscleKg),
               source: Value(m.source.name),
+              importBatchId: Value(m.importBatchId ?? old?.importBatchId),
               updatedAt: Value(stamp(old?.updatedAt)),
               deletedAt: const Value(null),
             ),
@@ -874,6 +878,103 @@ class DriftBodyRepository extends _DriftBase implements BodyRepository {
         db.bodyMeasurements,
       )..where((t) => t.id.equals(id))).write(BodyMeasurementsCompanion(deletedAt: Value(at), updatedAt: Value(at)));
       await db.enqueue(entity: SyncEntity.body_measurement, entityId: id, op: ChangeOp.DELETE, clientUpdatedAt: at);
+    });
+    scheduleSync();
+  }
+}
+
+// ---------- 1RM ----------
+
+/// v1.0 1RM 기록(실측·환산)은 로컬 우선: 저장은 로컬 DB + outbox, 읽기는 로컬 DB.
+/// [records]는 서버 집계(최고 무게·추정 1RM·횟수별)를 [remote]에서 받아 오고,
+/// 오프라인(network 오류)이면 로컬 측정값만 담아 돌려준다. 서버가 준 latestMeasured는 로컬 값이 있으면 로컬이 이긴다
+/// (아직 올라가지 않은 값이 있을 수 있고, 우선순위 규칙은 [currentMeasured]).
+class LocalFirstRecordsRepository extends _DriftBase implements RecordsRepository {
+  final RecordsRepository remote;
+  LocalFirstRecordsRepository(super.db, super.sync, this.remote, {super.clock});
+
+  Future<List<OneRmMeasurement>> _list(String exerciseId) async {
+    final rows =
+        await (db.select(db.oneRmMeasurements)
+              ..where((t) => t.exerciseId.equals(exerciseId) & t.deletedAt.isNull())
+              ..orderBy([(t) => OrderingTerm.desc(t.measuredAt)]))
+            .get();
+    return [for (final r in rows) oneRmOf(r)];
+  }
+
+  @override
+  Future<ExerciseRecords> records(String exerciseId) async {
+    ExerciseRecords? base;
+    try {
+      base = await remote.records(exerciseId);
+    } on ApiException catch (e) {
+      if (!e.isNetwork) rethrow;
+    }
+    final local = currentMeasured(await _list(exerciseId));
+    return ExerciseRecords(
+      exerciseId: exerciseId,
+      formula: base?.formula ?? 'EPLEY',
+      bestWeight: base?.bestWeight,
+      bestE1rm: base?.bestE1rm,
+      latestMeasured: local ?? base?.latestMeasured,
+      byReps: base?.byReps ?? const [],
+      oneRmKg: base?.oneRmKg,
+      oneRmSource: base?.oneRmSource,
+      inferredFrom: base?.inferredFrom,
+      inferenceRatio: base?.inferenceRatio,
+    );
+  }
+
+  @override
+  Future<List<OneRmMeasurement>> oneRms(String exerciseId) => _list(exerciseId);
+
+  @override
+  Future<OneRmMeasurement> addOneRm(String exerciseId, OneRmMeasurement m) async {
+    final row = await db.transaction(() async {
+      final old = await (db.select(db.oneRmMeasurements)..where((t) => t.id.equals(m.id))).getSingleOrNull();
+      await db
+          .into(db.oneRmMeasurements)
+          .insertOnConflictUpdate(
+            OneRmMeasurementsCompanion(
+              id: Value(m.id),
+              exerciseId: Value(exerciseId),
+              weightKg: Value(m.weightKg),
+              measuredAt: Value(m.measuredAt.toUtc()),
+              method: Value(m.method.name),
+              reps: Value(m.reps),
+              sourceWeightKg: Value(m.sourceWeightKg),
+              note: Value(m.note),
+              importBatchId: Value(old?.importBatchId),
+              updatedAt: Value(stamp(old?.updatedAt)),
+              deletedAt: const Value(null),
+            ),
+          );
+      final r = await (db.select(db.oneRmMeasurements)..where((t) => t.id.equals(m.id))).getSingle();
+      await db.enqueue(
+        entity: SyncEntity.one_rm_measurement,
+        entityId: m.id,
+        op: ChangeOp.UPSERT,
+        payload: oneRmPayload(r),
+        clientUpdatedAt: r.updatedAt,
+      );
+      return r;
+    });
+    scheduleSync();
+    return oneRmOf(row);
+  }
+
+  @override
+  Future<void> deleteOneRm(String id) async {
+    await db.transaction(() async {
+      final old = await (db.select(
+        db.oneRmMeasurements,
+      )..where((t) => t.id.equals(id) & t.deletedAt.isNull())).getSingleOrNull();
+      if (old == null) return;
+      final at = stamp(old.updatedAt);
+      await (db.update(
+        db.oneRmMeasurements,
+      )..where((t) => t.id.equals(id))).write(OneRmMeasurementsCompanion(deletedAt: Value(at), updatedAt: Value(at)));
+      await db.enqueue(entity: SyncEntity.one_rm_measurement, entityId: id, op: ChangeOp.DELETE, clientUpdatedAt: at);
     });
     scheduleSync();
   }

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../core/api/dto.dart';
+import '../../core/api/program_dto.dart' show OneRmMeasurement, OneRmMethod;
 import 'app_database.dart';
 
 // ---------- 행 -> DTO ----------
@@ -105,8 +106,21 @@ BodyMeasurement measurementOf(BodyMeasurementRow r) => BodyMeasurement(
   id: r.id,
   measuredAt: r.measuredAt.toUtc(),
   weightKg: r.weightKg,
+  bodyFatPct: r.bodyFatPct,
+  skeletalMuscleKg: r.skeletalMuscleKg,
   source: MeasurementSource.values.byName(r.source),
   importBatchId: r.importBatchId,
+);
+
+OneRmMeasurement oneRmOf(OneRmRow r) => OneRmMeasurement(
+  id: r.id,
+  exerciseId: r.exerciseId,
+  weightKg: r.weightKg,
+  measuredAt: r.measuredAt.toUtc(),
+  note: r.note,
+  method: OneRmMethod.values.asNameMap()[r.method] ?? OneRmMethod.TESTED,
+  reps: r.reps,
+  sourceWeightKg: r.sourceWeightKg,
 );
 
 // ---------- 행 -> sync payload (중첩 없음) ----------
@@ -128,6 +142,8 @@ Map<String, Object?> sessionExercisePayload(SessionExerciseRow r) =>
 Map<String, Object?> setPayload(WorkoutSetRow r) => setOf(r).toJson();
 
 Map<String, Object?> measurementPayload(BodyMeasurementRow r) => measurementOf(r).toJson();
+
+Map<String, Object?> oneRmPayload(OneRmRow r) => oneRmOf(r).toSyncPayload(exerciseId: r.exerciseId);
 
 /// items는 중첩 JSON 그대로 보낸다(문서 단위 동기화, scheduled-workout.md §2·§4).
 Map<String, Object?> scheduledPayload(ScheduledWorkoutRow r) => scheduledOf(r).toJson();
@@ -261,10 +277,29 @@ extension ApplyServerChange on AppDatabase {
               id: Value(m.id),
               measuredAt: Value(m.measuredAt),
               weightKg: Value(m.weightKg),
+              bodyFatPct: Value(m.bodyFatPct),
+              skeletalMuscleKg: Value(m.skeletalMuscleKg),
               source: Value(m.source.name),
               updatedAt: Value(at),
               deletedAt: const Value(null),
               importBatchId: Value(m.importBatchId),
+            ),
+          );
+        case SyncEntity.one_rm_measurement:
+          final m = OneRmMeasurement.fromJson(p);
+          await into(oneRmMeasurements).insertOnConflictUpdate(
+            OneRmMeasurementsCompanion(
+              id: Value(m.id),
+              exerciseId: Value(p['exerciseId'] as String),
+              weightKg: Value(m.weightKg),
+              measuredAt: Value(m.measuredAt),
+              method: Value(m.method.name),
+              reps: Value(m.reps),
+              sourceWeightKg: Value(m.sourceWeightKg),
+              note: Value(m.note),
+              importBatchId: Value(p['importBatchId'] as String?),
+              updatedAt: Value(at),
+              deletedAt: const Value(null),
             ),
           );
       }
@@ -313,6 +348,10 @@ extension ApplyServerChange on AppDatabase {
         await (update(
           bodyMeasurements,
         )..where((t) => t.id.equals(id))).write(BodyMeasurementsCompanion(deletedAt: del, updatedAt: Value(at)));
+      case SyncEntity.one_rm_measurement:
+        await (update(
+          oneRmMeasurements,
+        )..where((t) => t.id.equals(id))).write(OneRmMeasurementsCompanion(deletedAt: del, updatedAt: Value(at)));
     }
   }
 }

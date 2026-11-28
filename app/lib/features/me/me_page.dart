@@ -7,7 +7,9 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/big3.dart';
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/one_rm_calc.dart';
 import '../../core/theme.dart';
+import '../profile/body_sheet.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -18,8 +20,17 @@ import '../sync_status/sync_status_indicator.dart';
 import 'big3_logic.dart';
 import 'big3_page.dart';
 
-final _latestBodyProvider = StreamProvider.autoDispose<BodyMeasurement?>(
-  (ref) => ref.watch(bodyRepositoryProvider).watchMeasurements().map((l) => l.isEmpty ? null : l.first),
+/// 항목마다 가장 최근 값(체중·체지방률·골격근량은 따로 잰 날이 다를 수 있다).
+typedef LatestBody = ({BodyMeasurement? weight, BodyMeasurement? fat, BodyMeasurement? muscle});
+
+final _latestBodyProvider = StreamProvider.autoDispose<LatestBody>(
+  (ref) => ref.watch(bodyRepositoryProvider).watchMeasurements().map(
+    (l) => (
+      weight: l.where((m) => m.weightKg != null).firstOrNull,
+      fat: l.where((m) => m.bodyFatPct != null).firstOrNull,
+      muscle: l.where((m) => m.skeletalMuscleKg != null).firstOrNull,
+    ),
+  ),
 );
 
 /// 하단 내비 'MY' 탭: 프로필 요약과 신체·프로필·AI·내보내기·설정 진입.
@@ -35,7 +46,6 @@ class MePage extends ConsumerWidget {
     final s = ref.watch(settingsProvider);
     ref.watch(authControllerProvider);
     final me = ref.read(authControllerProvider.notifier).me;
-    final latest = ref.watch(_latestBodyProvider).value;
     final pending = ref.watch(pendingDeletionCountProvider).value ?? 0;
 
     final name = me == null ? l.meGuestName : (me.displayName ?? me.username ?? me.email);
@@ -113,13 +123,7 @@ class MePage extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 20),
-          tile(
-            key: const Key('me-body'),
-            icon: Icons.monitor_weight_outlined,
-            title: l.meSectionBody,
-            subtitle: latest == null ? l.meBodyEmpty : l.meBodyLatest(Units.format(latest.weightKg, WeightUnit.KG)),
-            route: Routes.body,
-          ),
+          const _BodyCard(),
           const _Big3Card(),
           tile(
             key: const Key('me-profile'),
@@ -164,6 +168,14 @@ class MePage extends ConsumerWidget {
   }
 }
 
+/// "합계 422.5 kg · 체중의 5.3배". 체중 배수는 합계가 있고 체중이 있을 때만.
+String _totalLine(AppLocalizations l, List<Big3Current?> cur, WeightUnit unit, double? weightKg) {
+  final t = big3Total(cur);
+  final base = big3TotalLabel(l, t, unit);
+  final mult = bodyweightMultiple(t.kg, weightKg);
+  return mult == null ? base : '$base · ${l.meBig3Multiple(mult.toStringAsFixed(2))}';
+}
+
 /// MY 탭의 '3대 운동 1RM' 카드: 현재 값과 합계, 입력 버튼. 탭하면 추이 화면.
 class _Big3Card extends ConsumerWidget {
   const _Big3Card();
@@ -195,7 +207,9 @@ class _Big3Card extends ConsumerWidget {
             Text(
               v == null
                   ? (async.isLoading ? '' : l.big3NoRecord)
-                  : (v.measured ? l.big3SrcMeasured : l.big3SrcEstimated)(shortDate(v.date.toLocal())),
+                  : (v.calculated ? l.big3SrcCalculated : v.measured ? l.big3SrcMeasured : l.big3SrcEstimated)(
+                      shortDate(v.date.toLocal()),
+                    ),
               style: TextStyle(fontSize: 12, color: v != null && v.measured ? c.accentStrong : c.fg2),
             ),
           ],
@@ -243,7 +257,7 @@ class _Big3Card extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      cur == null ? '' : big3TotalLabel(l, big3Total(cur), totalUnit),
+                      cur == null ? '' : _totalLine(l, cur, totalUnit, ref.watch(_latestBodyProvider).value?.weight?.weightKg),
                       key: const Key('me-big3-total'),
                       style: TextStyle(fontSize: 14, color: c.fg2),
                     ),
@@ -258,6 +272,102 @@ class _Big3Card extends ConsumerWidget {
                   ),
                 ],
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// MY 탭 '내 수치' 카드: 체중·BMI(분류)·체지방률·골격근량. +로 입력 시트, 탭하면 이력·그래프.
+class _BodyCard extends ConsumerWidget {
+  const _BodyCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final c = AppColors.of(context);
+    final s = ref.watch(settingsProvider);
+    const unit = WeightUnit.KG; // 체중·근육량은 kg 고정
+    final latest = ref.watch(_latestBodyProvider).value;
+    final w = latest?.weight?.weightKg;
+    final h = s.heightCm;
+    final bmi = w == null || h == null ? null : bmiOf(w, h);
+    final cls = bmi == null
+        ? null
+        : switch (bmiClass(bmi)) {
+            BmiClass.under => l.meBmiUnder,
+            BmiClass.normal => l.meBmiNormal,
+            BmiClass.preObese => l.meBmiPre,
+            BmiClass.obese => l.meBmiObese,
+          };
+
+    Widget cell(String key, String label, String? value, {String? sub}) => Expanded(
+      child: Column(
+        key: Key(key),
+        children: [
+          Text(label, style: TextStyle(fontSize: 13, color: c.fg2)),
+          const SizedBox(height: 4),
+          Text(value ?? '-', style: AppNum.style(context, 24, color: value == null ? c.fg2 : null)),
+          if (sub != null) Text(sub, style: TextStyle(fontSize: 12, color: c.fg2)),
+        ],
+      ),
+    );
+
+    return Card(
+      key: const Key('me-body'),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () => context.push(Routes.body),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.monitor_weight_outlined, color: c.accentStrong),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(l.meSectionBody, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  ),
+                  IconButton(
+                    key: const Key('me-body-add'),
+                    tooltip: l.meBodyAddTooltip,
+                    style: IconButton.styleFrom(backgroundColor: c.accentSoft, foregroundColor: c.accentStrong),
+                    icon: const Icon(Icons.add),
+                    onPressed: () => showBodySheet(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    cell('me-body-weight', l.meBodyCellWeight, w == null ? null : Units.format(w, unit, withUnit: false),
+                        sub: w == null ? null : (unit == WeightUnit.KG ? 'kg' : 'lb')),
+                    cell('me-body-bmi', l.bodyMetricBmi, bmi?.toStringAsFixed(1), sub: cls),
+                    cell('me-body-fat', l.bodyMetricFat, latest?.fat == null ? null : latest!.fat!.bodyFatPct!.toStringAsFixed(1), sub: latest?.fat == null ? null : '%'),
+                    cell('me-body-muscle', l.bodyMetricMuscle,
+                        latest?.muscle == null ? null : Units.format(latest!.muscle!.skeletalMuscleKg!, unit, withUnit: false),
+                        sub: latest?.muscle == null ? null : (unit == WeightUnit.KG ? 'kg' : 'lb')),
+                  ],
+                ),
+              ),
+              if (bmi != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 8, 8, 0),
+                  child: Text(l.meBmiNote, key: const Key('me-bmi-note'), style: TextStyle(fontSize: 12, color: c.fg2)),
+                ),
+              if (latest?.weight == null && latest?.fat == null && latest?.muscle == null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 8, 8, 0),
+                  child: Text(l.meBodyEmpty, style: TextStyle(fontSize: 13, color: c.fg2)),
+                ),
             ],
           ),
         ),

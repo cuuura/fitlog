@@ -340,12 +340,14 @@ class OverlapNotice extends StatelessWidget {
 
 // ───────────────────────── 시작 무게 ─────────────────────────
 
-enum _SrcKind { measured, estimated }
+enum _SrcKind { measured, estimated, calculated, inferred }
 
 /// 모르는 출처 값(앞으로 "3대에서 유추" 등이 추가돼도)은 null로 보고 칩·근거 없이 그린다.
 _SrcKind? _sourceKind(SuggestItem s) => switch (s.oneRmSource?.name) {
   'MEASURED' => _SrcKind.measured,
   'ESTIMATED' => _SrcKind.estimated,
+  'CALCULATED' => _SrcKind.calculated,
+  'INFERRED' => _SrcKind.inferred,
   _ => null,
 };
 
@@ -686,6 +688,14 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     if (rm == null || kind == null) return sug == null ? l.programStartNoBasis : null;
     final measured = kind == _SrcKind.measured;
     String f(double v) => Units.format(v, widget.unit);
+    if (kind == _SrcKind.calculated || kind == _SrcKind.inferred) {
+      final k = kind == _SrcKind.calculated ? l.oneRmKindCalculated : l.oneRmKindInferred;
+      if (sug == null) return l.programStartOther(k, f(rm));
+      final pct = (sug / rm * 100).round();
+      return s.needs == SuggestNeeds.TM
+          ? l.progStartBasisOther(k, f(rm), f(sug), pct)
+          : l.progStartBasisWorkingOther(k, f(rm), f(sug));
+    }
     if (sug == null) return measured ? l.programStartMeasured(f(rm)) : l.programStartEstimated(f(rm));
     if (s.needs == SuggestNeeds.TM) {
       final pct = (sug / rm * 100).round();
@@ -721,8 +731,13 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               if (kind != null) ...[
                 const SizedBox(width: 8),
                 StartChip(
-                  kind == _SrcKind.measured ? l.progStartSourceMeasured : l.progStartSourceEstimated,
-                  kind == _SrcKind.measured ? StartChipTone.ok : StartChipTone.neutral,
+                  switch (kind) {
+                    _SrcKind.measured => l.progStartSourceMeasured,
+                    _SrcKind.calculated => l.progStartSourceCalculated,
+                    _SrcKind.inferred => l.progStartSourceInferred,
+                    _SrcKind.estimated => l.progStartSourceEstimated,
+                  },
+                  kind == _SrcKind.measured || kind == _SrcKind.calculated ? StartChipTone.ok : StartChipTone.neutral,
                   key: Key('start-source-$id'),
                 ),
               ],

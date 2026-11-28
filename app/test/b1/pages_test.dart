@@ -172,7 +172,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('bodyInput')), '19');
       await tester.tap(find.byKey(const Key('bodyAdd')));
       await tester.pump();
-      expect(find.textContaining('20~400 kg'), findsOneWidget);
+      expect(find.textContaining('20~300 kg'), findsOneWidget);
       expect(await repo.watchMeasurements().first, isEmpty);
     });
 
@@ -247,7 +247,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('body-edit-weight')), '19');
       await tester.tap(find.byKey(const Key('body-edit-save')));
       await tester.pump();
-      expect(find.textContaining('20~400 kg'), findsOneWidget, reason: '범위 밖이면 시트 유지');
+      expect(find.textContaining('20~300 kg'), findsOneWidget, reason: '범위 밖이면 시트 유지');
 
       await tester.enterText(find.byKey(const Key('body-edit-weight')), '81.5');
       await tester.tap(find.byKey(const Key('body-edit-save')));

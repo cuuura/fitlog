@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/api/program_dto.dart' show ExerciseRecords, OneRmMeasurement, RecordPoint;
+import '../../core/api/dto.dart' show WeightUnit;
+import '../../core/api/program_dto.dart' show ExerciseRecords, OneRmMeasurement, OneRmSource, RecordPoint;
 import '../../core/ids.dart';
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
@@ -15,6 +16,7 @@ import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../me/big3_logic.dart' show big3Current;
 import '../session/session_controller.dart' show exerciseMapProvider;
 import '../session/session_format.dart';
 import 'one_rm_sheet.dart';
@@ -68,10 +70,75 @@ class ExerciseRecordsPage extends ConsumerWidget {
       onUndo: () async {
         await repo.addOneRm(
           exerciseId,
-          OneRmMeasurement(id: newId(), weightKg: m.weightKg, measuredAt: m.measuredAt, note: m.note),
+          OneRmMeasurement(
+            id: newId(),
+            weightKg: m.weightKg,
+            measuredAt: m.measuredAt,
+            note: m.note,
+            method: m.method,
+            reps: m.reps,
+            sourceWeightKg: m.sourceWeightKg,
+          ),
         );
         _refresh(ref);
       },
+    );
+  }
+
+  /// '현재 1RM' 줄: 값과 출처 라벨(실측·환산·기록 추정·3대에서 유추). 실측 외에는 회색(body-strength.md §3·§6).
+  Widget _currentOneRm(BuildContext context, WidgetRef ref, AppLocalizations l, ExerciseRecords r, WeightUnit unit) {
+    final c = AppColors.of(context);
+    final cur = big3Current(r);
+    double? kg;
+    String? label;
+    String? sub;
+    var muted = true;
+    if (cur != null) {
+      kg = cur.kg;
+      label = cur.calculated
+          ? l.recordsSrcCalculated
+          : cur.measured
+          ? l.recordsSrcMeasured
+          : l.recordsSrcEstimated;
+      muted = !cur.measured || cur.calculated;
+      sub = formatDate(cur.date.toLocal());
+    } else if (r.oneRmSource == OneRmSource.INFERRED && r.oneRmKg != null) {
+      kg = r.oneRmKg;
+      label = l.recordsSrcInferred;
+      final base = ref.watch(exerciseMapProvider).value?[r.inferredFrom];
+      if (base != null && r.inferenceRatio != null) {
+        sub = l.recordsInferredBasis(exerciseDisplayName(context, base), (r.inferenceRatio! * 100).round());
+      }
+    }
+    return ListTile(
+      key: const Key('records-current-onerm'),
+      minTileHeight: 64,
+      leading: const SizedBox(width: 28),
+      title: Row(
+        children: [
+          Flexible(child: Text(l.recordsCurrentOneRm)),
+          if (label != null) ...[
+            const SizedBox(width: 8),
+            Container(
+              key: const Key('records-current-source'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: muted ? c.surface3 : c.accentSoft,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: muted ? c.fg2 : c.accentStrong),
+              ),
+            ),
+          ],
+        ],
+      ),
+      subtitle: sub == null ? null : Text(sub, style: TextStyle(color: c.fg2)),
+      trailing: Text(
+        kg == null ? l.recordsNone : Units.format(kg, unit),
+        style: kg == null ? Theme.of(context).textTheme.titleMedium : AppNum.medium(context, color: muted ? c.fg2 : null),
+      ),
     );
   }
 
@@ -125,6 +192,7 @@ class ExerciseRecordsPage extends ConsumerWidget {
     } else {
       final r = records.value!;
       final byReps = {for (final e in r.byReps) e.reps: e.point};
+      if (big3Current(r) != null || r.oneRmSource == OneRmSource.INFERRED) children.add(_currentOneRm(context, ref, l, r, unit));
       children.addAll([
         stat(
           'records-best-weight',
@@ -205,7 +273,17 @@ class ExerciseRecordsPage extends ConsumerWidget {
           ListTile(
             key: Key('onerm-${m.id}'),
             title: Text(Units.format(m.weightKg, unit), style: AppNum.medium(context)),
-            subtitle: Text([formatDate(m.measuredAt.toLocal()), if (m.note != null) m.note!].join(' · ')),
+            subtitle: Text(
+              [
+                formatDate(m.measuredAt.toLocal()),
+                m.calculated
+                    ? (m.reps != null && m.sourceWeightKg != null
+                          ? l.onermRowCalc(Units.format(m.sourceWeightKg!, unit), m.reps!)
+                          : l.onermModeCalc)
+                    : l.onermRowTested,
+                if (m.note != null) m.note!,
+              ].join(' · '),
+            ),
             // 새 ScaffoldMessenger 아래의 context로 스낵바를 띄우려고 Builder를 쓴다.
             trailing: Builder(
               builder: (ctx) => RowMenu<String>(

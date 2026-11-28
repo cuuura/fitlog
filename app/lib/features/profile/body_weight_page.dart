@@ -9,9 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/ids.dart';
+import '../../core/one_rm_calc.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
-import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/units.dart';
@@ -19,14 +19,15 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../source_badge/source_badge.dart';
 import '../sync_status/sync_status_indicator.dart';
+import 'body_sheet.dart';
 import 'profile_sheets.dart';
 
 /// BDY-1 체중 기록(최신순, 설정 단위로 표시). 저장은 항상 kg.
 class BodyWeightPage extends ConsumerStatefulWidget {
   const BodyWeightPage({super.key});
 
-  static const minKg = 20.0;
-  static const maxKg = 400.0;
+  static const minKg = bodyWeightMinKg;
+  static const maxKg = bodyWeightMaxKg;
 
   @override
   ConsumerState<BodyWeightPage> createState() => _BodyWeightPageState();
@@ -88,6 +89,8 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
           id: newId(),
           measuredAt: m.measuredAt,
           weightKg: m.weightKg,
+          bodyFatPct: m.bodyFatPct,
+          skeletalMuscleKg: m.skeletalMuscleKg,
           source: m.source,
           importBatchId: m.importBatchId,
         ),
@@ -95,8 +98,19 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
     );
   }
 
-  Future<void> _edit(BodyMeasurement m) =>
-      showFormSheet<bool>(context, builder: (_) => _EditMeasurementSheet(measurement: m));
+  Future<void> _edit(BodyMeasurement m) => showBodySheet(context, existing: m);
+
+  /// 그래프에 그릴 항목: 0 체중, 1 체지방률, 2 골격근량.
+  int _metric = 0;
+
+  double? _pick(BodyMeasurement m) => switch (_metric) {
+    1 => m.bodyFatPct,
+    2 => m.skeletalMuscleKg,
+    _ => m.weightKg,
+  };
+
+  /// 그래프 값 표시(체지방은 %, 나머지는 설정 단위).
+  String _fmt(double v, WeightUnit unit) => _metric == 1 ? '${v.toStringAsFixed(1)}%' : Units.format(v, unit);
 
   static String _unitLabel(WeightUnit u) => u == WeightUnit.KG ? 'kg' : 'lb';
 
@@ -126,22 +140,27 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
 
   Widget _chart(BuildContext context, AppLocalizations l, List<BodyMeasurement> list, WeightUnit unit) {
     final c = AppColors.of(context);
-    final latest = list.first.measuredAt;
+    final withValue = [
+      for (final m in list)
+        if (_pick(m) != null) m,
+    ];
+    if (withValue.isEmpty) return const SizedBox.shrink();
+    final latest = withValue.first.measuredAt;
     final from = latest.subtract(const Duration(days: 84));
     final pts = [
-      for (final m in list.reversed)
+      for (final m in withValue.reversed)
         if (!m.measuredAt.isBefore(from)) m,
     ];
     if (pts.length < 2) return const SizedBox.shrink();
     final spots = [
-      for (final m in pts) FlSpot(m.measuredAt.difference(from).inHours / 24.0, Units.toDisplay(m.weightKg, unit)),
+      for (final m in pts) FlSpot(m.measuredAt.difference(from).inHours / 24.0, _metric == 1 ? _pick(m)! : Units.toDisplay(_pick(m)!, unit)),
     ];
     final ys = spots.map((e) => e.y);
     final minY = ys.reduce(math.min).floorToDouble() - 1;
     final maxY = ys.reduce(math.max).ceilToDouble() + 1;
     final locale = Localizations.localeOf(context).toString();
     final dfmt = DateFormat.Md(locale);
-    final desc = l.bodyChartDesc(Units.format(pts.first.weightKg, unit), Units.format(pts.last.weightKg, unit));
+    final desc = l.bodyChartDesc(_fmt(_pick(pts.first)!, unit), _fmt(_pick(pts.last)!, unit));
     return Semantics(
       container: true,
       label: '${l.bodyChartTitle}. $desc',
@@ -220,19 +239,41 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
     final items = ref.watch(_measurementsProvider);
     final fmt = DateFormat.yMd(Localizations.localeOf(context).toString()).add_Hm();
 
+    Widget metricChips(List<BodyMeasurement> list) => Wrap(
+      key: const Key('body-metric-chips'),
+      spacing: 8,
+      children: [
+        for (final (i, label) in [(0, l.meBodyCellWeight), (1, l.bodyMetricFat), (2, l.bodyMetricMuscle)])
+          if (i == 0 || list.any((m) => (i == 1 ? m.bodyFatPct : m.skeletalMuscleKg) != null))
+            ChoiceChip(
+              key: Key('body-metric-$i'),
+              label: Text(label),
+              selected: _metric == i,
+              onSelected: (_) => setState(() => _metric = i),
+            ),
+      ],
+    );
+
     Widget header(List<BodyMeasurement> list) {
-      final latest = list.first;
-      final weekAgo = latest.measuredAt.subtract(const Duration(days: 7));
+      final weights = [
+        for (final m in list)
+          if (m.weightKg != null) m,
+      ];
+      final fatM = list.where((m) => m.bodyFatPct != null).firstOrNull;
+      final muscleM = list.where((m) => m.skeletalMuscleKg != null).firstOrNull;
+      final latest = weights.isEmpty ? null : weights.first;
+      final weekAgo = latest?.measuredAt.subtract(const Duration(days: 7));
       BodyMeasurement? ref0;
-      for (final m in list) {
+      for (final m in weights) {
+        if (weekAgo == null) break;
         if (!m.measuredAt.isAfter(weekAgo)) {
           ref0 = m;
           break;
         }
       }
       Widget? delta;
-      if (ref0 != null) {
-        final d = Units.toDisplay(latest.weightKg, unit) - Units.toDisplay(ref0.weightKg, unit);
+      if (ref0 != null && latest != null) {
+        final d = Units.toDisplay(latest.weightKg!, unit) - Units.toDisplay(ref0.weightKg!, unit);
         final r = (d * 10).round() / 10;
         final abs = r.abs().toStringAsFixed(1);
         final (IconData ic, String text) = r < 0
@@ -251,8 +292,8 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
         );
       }
       final h = settings.heightCm;
-      final bmi = h == null ? null : latest.weightKg / ((h / 100) * (h / 100));
-      final srcLabel = _sourceLabel(l, latest.source);
+      final bmi = h == null || latest == null ? null : bmiOf(latest.weightKg!, h);
+      final srcLabel = latest == null ? '' : _sourceLabel(l, latest.source);
       Widget metric(String label, String value, String? unitText, String? src, {IconData? icon, Key? key}) => Padding(
         key: key,
         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -281,6 +322,7 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (latest != null)
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
@@ -290,7 +332,7 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      Units.format(latest.weightKg, unit, withUnit: false),
+                      Units.format(latest.weightKg!, unit, withUnit: false),
                       key: const Key('body-hero'),
                       style: AppNum.hero(context),
                     ),
@@ -305,6 +347,7 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
             ),
             if (delta != null) ...[const SizedBox(height: 4), delta],
             const SizedBox(height: 12),
+            if (fatM != null || muscleM != null) ...[metricChips(list), const SizedBox(height: 8)],
             _chart(context, l, list, unit),
             const SizedBox(height: 8),
             Divider(height: 1, color: c.line),
@@ -331,6 +374,20 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
                 key: const Key('body-metric-bmi'),
               ),
             ],
+            if (fatM != null) ...[
+              Divider(height: 1, color: c.line),
+              metric(l.bodyMetricFat, fatM.bodyFatPct!.toStringAsFixed(1), '%', null, key: const Key('body-metric-fat')),
+            ],
+            if (muscleM != null) ...[
+              Divider(height: 1, color: c.line),
+              metric(
+                l.bodyMetricMuscle,
+                Units.format(muscleM.skeletalMuscleKg!, unit, withUnit: false),
+                _unitLabel(unit),
+                null,
+                key: const Key('body-metric-muscle'),
+              ),
+            ],
             Divider(height: 1, color: c.line),
             Padding(
               padding: const EdgeInsets.only(top: 16, bottom: 4),
@@ -345,7 +402,15 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
       key: Key('body_${m.id}'),
       title: Row(
         children: [
-          Text(Units.format(m.weightKg, unit)),
+          Flexible(
+            child: Text(
+              [
+                if (m.weightKg != null) Units.format(m.weightKg!, unit),
+                if (m.bodyFatPct != null) l.bodyRowFat('${m.bodyFatPct!.toStringAsFixed(1)}%'),
+                if (m.skeletalMuscleKg != null) l.bodyRowMuscle(Units.format(m.skeletalMuscleKg!, unit)),
+              ].join(' · '),
+            ),
+          ),
           if (m.source == MeasurementSource.AI_JSON ||
               m.source == MeasurementSource.AI_MCP ||
               m.source == MeasurementSource.IMPORT) ...[
@@ -367,7 +432,16 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text(l.bodyTitle), actions: const [SyncStatusIndicator()]),
+      appBar: AppBar(title: Text(l.bodyTitle), actions: [
+          IconButton(
+            key: const Key('body-add-sheet'),
+            tooltip: l.meBodyAddTooltip,
+            icon: const Icon(Icons.add),
+            onPressed: () => showBodySheet(context),
+          ),
+          const SyncStatusIndicator(),
+        ],
+      ),
       body: Column(
         children: [
           Expanded(
@@ -431,123 +505,6 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 체중 기록 한 건의 무게와 측정 날짜를 고치는 시트. 시각(시·분)과 출처는 그대로 둔다.
-class _EditMeasurementSheet extends ConsumerStatefulWidget {
-  const _EditMeasurementSheet({required this.measurement});
-  final BodyMeasurement measurement;
-
-  @override
-  ConsumerState<_EditMeasurementSheet> createState() => _EditMeasurementSheetState();
-}
-
-class _EditMeasurementSheetState extends ConsumerState<_EditMeasurementSheet> {
-  late final String _initialText;
-  late final TextEditingController _weight;
-  late DateTime _at = widget.measurement.measuredAt.toLocal();
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    const unit = WeightUnit.KG; // 체중은 kg 고정
-    _initialText = Units.format(widget.measurement.weightKg, unit, withUnit: false);
-    _weight = TextEditingController(text: _initialText);
-  }
-
-  @override
-  void dispose() {
-    _weight.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickDate() async {
-    final now = ref.read(clockProvider)().toLocal();
-    final today = DateTime(now.year, now.month, now.day);
-    final cur = DateTime(_at.year, _at.month, _at.day);
-    final d = await showDatePicker(
-      context: context,
-      initialDate: cur.isAfter(today) ? today : cur,
-      firstDate: DateTime(2000),
-      lastDate: today,
-    );
-    if (d == null || !mounted) return;
-    setState(() => _at = DateTime(d.year, d.month, d.day, _at.hour, _at.minute, _at.second));
-  }
-
-  Future<bool?> _submit() async {
-    final l = AppLocalizations.of(context);
-    const unit = WeightUnit.KG; // 체중은 kg 고정
-    final text = _weight.text.trim();
-    double kg;
-    if (text == _initialText) {
-      kg = widget.measurement.weightKg; // 안 고쳤으면 원래 값을 그대로(표시 반올림으로 흔들리지 않게)
-    } else {
-      final v = double.tryParse(text.replaceAll(',', '.'));
-      kg = v == null ? double.nan : Units.fromDisplay(v, unit);
-    }
-    if (kg.isNaN || kg < BodyWeightPage.minKg || kg > BodyWeightPage.maxKg) {
-      setState(
-        () => _error = l.bodyInvalid(
-          Units.format(BodyWeightPage.minKg, unit, withUnit: false),
-          Units.format(BodyWeightPage.maxKg, unit, withUnit: false),
-          unit == WeightUnit.KG ? 'kg' : 'lb',
-        ),
-      );
-      return null;
-    }
-    setState(() => _error = null);
-    final m = widget.measurement;
-    await ref
-        .read(bodyRepositoryProvider)
-        .add(
-          BodyMeasurement(
-            id: m.id,
-            measuredAt: _at.toUtc(),
-            weightKg: kg,
-            source: m.source,
-            importBatchId: m.importBatchId,
-          ),
-        );
-    return true;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    const unit = WeightUnit.KG; // 체중은 kg 고정
-    final dateText = DateFormat.yMd(Localizations.localeOf(context).toString()).format(_at);
-    return FormSheet<bool>(
-      title: l.bodyEditTitle,
-      submitLabel: l.commonSave,
-      submitKey: const Key('body-edit-save'),
-      onSubmit: _submit,
-      children: [
-        TextField(
-          key: const Key('body-edit-weight'),
-          controller: _weight,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-          decoration: InputDecoration(
-            labelText: l.bodyWeightLabel(unit == WeightUnit.KG ? 'kg' : 'lb'),
-            suffixText: (unit == WeightUnit.KG ? 'kg' : 'lb'),
-            errorText: _error,
-            errorMaxLines: 2,
-          ),
-        ),
-        ListTile(
-          key: const Key('body-edit-date'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(l.bodyMeasuredAt),
-          subtitle: Text(dateText),
-          trailing: const Icon(Icons.calendar_today_outlined),
-          onTap: _pickDate,
-        ),
-      ],
     );
   }
 }

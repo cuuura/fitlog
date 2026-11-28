@@ -20,6 +20,10 @@ const _v3 = [
     id TEXT NOT NULL PRIMARY KEY, session_id TEXT NOT NULL, exercise_id TEXT NOT NULL, position INTEGER NOT NULL,
     note TEXT, updated_at TEXT NOT NULL, deleted_at TEXT, lift_key TEXT,
     accessory INTEGER NOT NULL DEFAULT 0 CHECK (accessory IN (0, 1)))''',
+  // v6 마이그레이션(체중 NULL 허용)이 이 테이블을 다시 만든다.
+  '''CREATE TABLE body_measurements (
+    id TEXT NOT NULL PRIMARY KEY, measured_at TEXT NOT NULL, weight_kg REAL NOT NULL,
+    source TEXT NOT NULL DEFAULT 'MANUAL', updated_at TEXT NOT NULL, deleted_at TEXT, import_batch_id TEXT)''',
   "INSERT INTO sessions (id, started_at, tz, updated_at, program_instance_id, plan_seq) "
       "VALUES ('s1', '2026-11-20T01:00:00.000Z', 'Asia/Seoul', '2026-11-20T01:00:00.000Z', 'inst-1', 3)",
   "INSERT INTO workout_sets (id, session_exercise_id, position, weight_kg, reps, updated_at, target_reps, target_weight_kg) "
@@ -85,7 +89,7 @@ void main() {
   test('새 설치(onCreate)도 최신 버전', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     expect(await db.select(db.scheduledWorkouts).get(), isEmpty);
     expect(await db.getLastServerSeq(), 0);
   });

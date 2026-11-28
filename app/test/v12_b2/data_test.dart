@@ -21,6 +21,9 @@ const _v4 = [
     note TEXT, completed_at TEXT, updated_at TEXT NOT NULL, deleted_at TEXT, planned_set_key TEXT,
     target_reps INTEGER, target_weight_kg REAL, is_amrap INTEGER NOT NULL DEFAULT 0 CHECK (is_amrap IN (0, 1)),
     target_reps_max INTEGER, target_rir INTEGER, target_rest_sec INTEGER)''',
+  '''CREATE TABLE body_measurements (
+    id TEXT NOT NULL PRIMARY KEY, measured_at TEXT NOT NULL, weight_kg REAL NOT NULL,
+    source TEXT NOT NULL DEFAULT 'MANUAL', updated_at TEXT NOT NULL, deleted_at TEXT, import_batch_id TEXT)''',
   "INSERT INTO session_exercises (id, session_id, exercise_id, position, updated_at, lift_key) "
       "VALUES ('se1', 's1', 'ex1', 0, '2026-11-20T01:00:00.000Z', 'squat')",
   "INSERT INTO workout_sets (id, session_exercise_id, position, weight_kg, reps, updated_at) "

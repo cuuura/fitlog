@@ -154,7 +154,6 @@ class _SexSheetState extends ConsumerState<_SexSheet> {
       (null, l.profileSexUnset),
       (Sex.MALE, l.profileSexMale),
       (Sex.FEMALE, l.profileSexFemale),
-      (Sex.OTHER, l.profileSexOther),
     ];
     return FormSheet<bool>(
       title: l.profileSex,

@@ -24,7 +24,6 @@ class ProfilePage extends ConsumerWidget {
     final sexText = switch (s.sex) {
       Sex.MALE => l.profileSexMale,
       Sex.FEMALE => l.profileSexFemale,
-      Sex.OTHER => l.profileSexOther,
       null => unset,
     };
     return Scaffold(

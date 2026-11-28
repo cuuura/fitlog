@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/clock.dart';
 import '../../domain/repositories.dart';
+import '../remote/remote_repositories.dart';
 import '../sync/sync_engine.dart';
 import 'app_database.dart';
 import 'drift_repositories.dart';
@@ -61,4 +62,14 @@ final driftBodyRepositoryProvider = Provider<BodyRepository>(
 
 final driftLocalDataStoreProvider = Provider<LocalDataStore>(
   (ref) => DriftLocalDataStore(ref.watch(appDatabaseProvider), engine: ref.watch(syncEngineProvider)),
+);
+
+/// 1RM 기록은 로컬 우선, 서버 집계(records)는 원격 저장소에서.
+final driftRecordsRepositoryProvider = Provider<RecordsRepository>(
+  (ref) => LocalFirstRecordsRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(syncEngineProvider),
+    RemoteRecordsRepository(ref.watch(apiClientProvider)),
+    clock: ref.watch(clockProvider),
+  ),
 );

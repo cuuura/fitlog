@@ -113,6 +113,10 @@ class _Big3PageState extends ConsumerState<Big3Page> {
       final name = names?[lift.id] == null ? lift.fullName(l) : exerciseDisplayName(context, names![lift.id]!);
       final src = cur == null
           ? null
+          : cur.calculated
+          ? (cur.estWeightKg != null && cur.estReps != null
+                ? l.big3RowCalculated(Units.format(cur.estWeightKg!, unit), cur.estReps!, formulaLabel(l, cur.formula ?? 'EPLEY'))
+                : l.big3RowCalculatedPlain(formatDate(cur.date.toLocal())))
           : cur.measured
           ? l.big3RowMeasured(formatDate(cur.date.toLocal()))
           : l.big3RowEstimated(Units.format(cur.estWeightKg ?? 0, unit), cur.estReps ?? 0, formulaLabel(l, cur.formula ?? 'EPLEY'));
