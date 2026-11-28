@@ -4,6 +4,7 @@ import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.Exercises
+import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.ProgramInstances
 import com.fitlog.core.Programs
 import com.fitlog.core.ScheduledWorkouts
@@ -53,7 +54,8 @@ private val fileDateFmt = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneO
 private const val SETS_HEADER =
     "date,session_id,program,day,exercise_ko,exercise_en,exercise_type,set_no,is_warmup,weight_kg,added_weight_kg," +
         "reps,rpe,rir,rest_sec,duration_sec,distance_m,target_reps,target_weight_kg,is_amrap,note,superset_group,set_type"
-private const val BODY_HEADER = "date,weight_kg,source"
+private const val BODY_HEADER = "date,weight_kg,source,body_fat_pct,skeletal_muscle_kg"
+private const val ONE_RM_HEADER = "date,exercise_ko,exercise_en,weight_kg,method,reps,source_weight_kg,note"
 
 /** A3 소유 (v0.3). 등록 위치: /v1 아래, 인증 필요 */
 fun Route.exportRoutes(config: AppConfig) {
@@ -68,9 +70,9 @@ fun Route.exportRoutes(config: AppConfig) {
     get("/export.csv") {
         val uid = call.userId
         val kind = call.request.queryParameters["kind"]
-        if (kind != "sets" && kind != "body") validation("kind must be 'sets' or 'body'", "kind")
+        if (kind != "sets" && kind != "body" && kind != "one_rm") validation("kind must be 'sets', 'body' or 'one_rm'", "kind")
         val now = Times.now()
-        val csv = dbQuery { if (kind == "sets") setsCsv(uid) else bodyCsv(uid) }
+        val csv = dbQuery { when (kind) { "sets" -> setsCsv(uid); "body" -> bodyCsv(uid); else -> oneRmCsv(uid) } }
         call.response.header(
             HttpHeaders.ContentDisposition,
             "attachment; filename=\"fitlog-$kind-${fileDateFmt.format(now)}.csv\"",
@@ -135,6 +137,10 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
     val bodies = BodyMeasurements.selectAll()
         .where { (BodyMeasurements.userId eq uid) and BodyMeasurements.deletedAt.isNull() }
         .orderBy(BodyMeasurements.measuredAt).toList()
+
+    val oneRms = OneRmMeasurements.selectAll()
+        .where { (OneRmMeasurements.userId eq uid) and OneRmMeasurements.deletedAt.isNull() }
+        .orderBy(OneRmMeasurements.measuredAt to SortOrder.ASC, OneRmMeasurements.createdAt to SortOrder.ASC).toList()
 
     val scheduled = ScheduledWorkouts.selectAll()
         .where { (ScheduledWorkouts.userId eq uid) and ScheduledWorkouts.deletedAt.isNull() }
@@ -240,7 +246,21 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
             for (b in bodies) add(buildJsonObject {
                 put("id", b[BodyMeasurements.id].toString())
                 put("measuredAt", Times.format(b[BodyMeasurements.measuredAt]))
-                put("weightKg", num(b[BodyMeasurements.weightKg]))
+                b[BodyMeasurements.weightKg]?.let { v -> put("weightKg", num(v)) }
+                b[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", num(v)) }
+                b[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", num(v)) }
+            })
+        }
+        putJsonArray("oneRmMeasurements") {
+            for (o in oneRms) add(buildJsonObject {
+                put("id", o[OneRmMeasurements.id].toString())
+                put("exerciseId", o[OneRmMeasurements.exerciseId].toString())
+                put("weightKg", num(o[OneRmMeasurements.weightKg]))
+                put("measuredAt", Times.format(o[OneRmMeasurements.measuredAt]))
+                put("method", o[OneRmMeasurements.method])
+                o[OneRmMeasurements.reps]?.let { v -> put("reps", v) }
+                o[OneRmMeasurements.sourceWeightKg]?.let { v -> put("sourceWeightKg", num(v)) }
+                o[OneRmMeasurements.note]?.let { v -> put("note", v) }
             })
         }
     }
@@ -337,7 +357,33 @@ private fun Transaction.bodyCsv(uid: UUID): String {
     BodyMeasurements.selectAll()
         .where { (BodyMeasurements.userId eq uid) and BodyMeasurements.deletedAt.isNull() }
         .orderBy(BodyMeasurements.measuredAt).forEach {
-            sb.row(local(it[BodyMeasurements.measuredAt], tz), plain(it[BodyMeasurements.weightKg]), it[BodyMeasurements.sourceCol])
+            sb.row(
+                local(it[BodyMeasurements.measuredAt], tz), it[BodyMeasurements.weightKg]?.let(::plain), it[BodyMeasurements.sourceCol],
+                it[BodyMeasurements.bodyFatPct]?.let(::plain), it[BodyMeasurements.skeletalMuscleKg]?.let(::plain),
+            )
         }
+    return sb.toString()
+}
+
+private fun Transaction.oneRmCsv(uid: UUID): String {
+    val tz = WorkoutSessions.selectAll()
+        .where { (WorkoutSessions.userId eq uid) and WorkoutSessions.deletedAt.isNull() }
+        .orderBy(WorkoutSessions.startedAt, SortOrder.DESC).limit(1)
+        .firstOrNull()?.get(WorkoutSessions.tz)
+    val rows = OneRmMeasurements.selectAll()
+        .where { (OneRmMeasurements.userId eq uid) and OneRmMeasurements.deletedAt.isNull() }
+        .orderBy(OneRmMeasurements.measuredAt to SortOrder.ASC, OneRmMeasurements.createdAt to SortOrder.ASC).toList()
+    val names = if (rows.isEmpty()) emptyMap() else Exercises.selectAll()
+        .where { Exercises.id inList rows.map { it[OneRmMeasurements.exerciseId] }.distinct() }
+        .associate { it[Exercises.id] to (it[Exercises.nameKo] to it[Exercises.nameEn]) }
+    val sb = StringBuilder(ONE_RM_HEADER).append('\n')
+    for (o in rows) {
+        val n = names[o[OneRmMeasurements.exerciseId]]
+        sb.row(
+            local(o[OneRmMeasurements.measuredAt], tz), n?.first, n?.second, plain(o[OneRmMeasurements.weightKg]),
+            o[OneRmMeasurements.method], o[OneRmMeasurements.reps]?.toString(), o[OneRmMeasurements.sourceWeightKg]?.let(::plain),
+            o[OneRmMeasurements.note],
+        )
+    }
     return sb.toString()
 }

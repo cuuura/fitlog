@@ -92,6 +92,9 @@ object Exercises : Table("exercise") {
     val importBatchId = uuid("import_batch_id").nullable()
     /** APP | AI_JSON | AI_MCP | IMPORT (V4) */
     val sourceCol = text("source").default("APP")
+    /** V8: 3대에서 유추할 때의 기준 종목과 비율(둘 다 있거나 둘 다 없음) */
+    val inferenceBaseExerciseId = uuid("inference_base_exercise_id").nullable()
+    val inferenceRatio = decimal("inference_ratio", 4, 3).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -168,7 +171,10 @@ object BodyMeasurements : Table("body_measurement") {
     val id = uuid("id")
     val userId = uuid("user_id")
     val measuredAt = timestamp("measured_at")
-    val weightKg = decimal("weight_kg", 5, 2)
+    /** V8: null 가능(체지방률·골격근량만 잴 수 있다). 셋 중 하나 이상 있어야 한다 */
+    val weightKg = decimal("weight_kg", 5, 2).nullable()
+    val bodyFatPct = decimal("body_fat_pct", 4, 1).nullable()
+    val skeletalMuscleKg = decimal("skeletal_muscle_kg", 5, 2).nullable()
     val sourceCol = text("source")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
@@ -264,6 +270,13 @@ object OneRmMeasurements : Table("one_rm_measurement") {
     val note = text("note").nullable()
     val createdAt = timestamp("created_at")
     val deletedAt = timestamp("deleted_at").nullable()
+    /** V8: TESTED(실측) | CALCULATED(환산). 환산이면 reps·sourceWeightKg 필수 */
+    val method = text("method").default("TESTED")
+    val reps = integer("reps").nullable()
+    val sourceWeightKg = decimal("source_weight_kg", 6, 2).nullable()
+    val updatedAt = timestamp("updated_at")
+    val serverSeq = long("server_seq")
+    val importBatchId = uuid("import_batch_id").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

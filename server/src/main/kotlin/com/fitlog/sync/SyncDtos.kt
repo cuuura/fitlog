@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import java.util.UUID
 
-/** entity: exercise | workout_session | session_exercise | workout_set | body_measurement | scheduled_workout, op: UPSERT | DELETE */
+/** entity: exercise | workout_session | session_exercise | workout_set | body_measurement | scheduled_workout | one_rm_measurement, op: UPSERT | DELETE */
 @Serializable
 data class Change(
     val entity: String,
@@ -71,8 +71,25 @@ internal data class SessionExercisePayload(
 @Serializable
 internal data class BodyPayload(
     val measuredAt: Instant,
-    val weightKg: Double,
+    /** v1.0: 셋 중 하나 이상(옛 앱은 weightKg 만 보낸다) */
+    val weightKg: Double? = null,
     val source: String? = null,
+    /** pull 전용(readOnly) */
+    val importBatchId: UUID? = null,
+    val bodyFatPct: Double? = null,
+    val skeletalMuscleKg: Double? = null,
+)
+
+/** one_rm_measurement(v1.0 body-strength 2절). 부모 없음 */
+@Serializable
+internal data class OneRmPayload(
+    val exerciseId: UUID,
+    val weightKg: Double,
+    val measuredAt: Instant,
+    val method: String? = null,
+    val reps: Int? = null,
+    val sourceWeightKg: Double? = null,
+    val note: String? = null,
     /** pull 전용(readOnly) */
     val importBatchId: UUID? = null,
 )

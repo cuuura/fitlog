@@ -75,7 +75,7 @@ private fun validateSettings(s: Settings) {
         if (runCatching { UUID.fromString(k) }.isFailure) validation("exerciseUnits key must be an exercise id (UUID)", "exerciseUnits")
         if (v !in setOf("KG", "LB")) validation("exerciseUnits value must be KG or LB (or null to remove)", "exerciseUnits.$k")
     }
-    s.sex?.let { if (it !in setOf("MALE", "FEMALE", "OTHER")) validation("sex must be MALE, FEMALE or OTHER", "sex") }
+    s.sex?.let { if (it !in setOf("MALE", "FEMALE")) validation("sex must be MALE or FEMALE", "sex") }
     s.defaultRestSec?.let { if (it !in 0..3600) validation("defaultRestSec must be 0..3600", "defaultRestSec") }
     s.birthYear?.let { if (it !in 1900..2100) validation("birthYear must be 1900..2100", "birthYear") }
     s.e1rmFormula?.let { if (it !in setOf("EPLEY", "BRZYCKI", "LOMBARDI")) validation("e1rmFormula must be EPLEY, BRZYCKI or LOMBARDI", "e1rmFormula") }

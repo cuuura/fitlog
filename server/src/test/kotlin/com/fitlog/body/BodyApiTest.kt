@@ -52,13 +52,13 @@ class BodyApiTest {
         startApplication()
         val c = jsonClient()
         val uid = createUser()
-        for (w in listOf("19.99", "400.01", "0", "-5")) {
+        for (w in listOf("19.99", "300.01", "0", "-5")) {
             val res = c.postM(uid, newId(), "2026-11-26T07:00:00Z", w)
             assertEquals(HttpStatusCode.BadRequest, res.status, w)
             assertEquals("weightKg", res.obj()["error"]!!.str("field"))
         }
         assertEquals(HttpStatusCode.Created, c.postM(uid, newId(), "2026-11-26T07:00:00Z", "20").status)
-        assertEquals(HttpStatusCode.Created, c.postM(uid, newId(), "2026-11-26T07:00:00Z", "400").status)
+        assertEquals(HttpStatusCode.Created, c.postM(uid, newId(), "2026-11-26T07:00:00Z", "300").status)
         val bad = c.postM(uid, newId(), "2026-11-26T07:00:00Z", "70", ""","source":"FOO"""")
         assertEquals(HttpStatusCode.BadRequest, bad.status)
         assertEquals("source", bad.obj()["error"]!!.str("field"))

@@ -37,6 +37,7 @@ import com.fitlog.program.instance.nextOnOrAfter
 import com.fitlog.program.instance.replayInstance
 import com.fitlog.program.instance.weekdayOf
 import com.fitlog.records.OneRmMeasurement
+import com.fitlog.records.currentOneRm
 import com.fitlog.records.ExerciseRecords
 import com.fitlog.records.RecordPoint
 import com.fitlog.records.RepsRecord
@@ -174,6 +175,7 @@ internal fun Transaction.mcpExerciseRecords(uid: UUID, exerciseId: UUID): Exerci
             OneRmMeasurement(
                 it[OneRmMeasurements.id], it[OneRmMeasurements.exerciseId], it[OneRmMeasurements.weightKg].toDouble(),
                 it[OneRmMeasurements.measuredAt], it[OneRmMeasurements.note],
+                it[OneRmMeasurements.method], it[OneRmMeasurements.reps], it[OneRmMeasurements.sourceWeightKg]?.toDouble(),
             )
         }
     return ExerciseRecords(
@@ -183,6 +185,7 @@ internal fun Transaction.mcpExerciseRecords(uid: UUID, exerciseId: UUID): Exerci
         bestE1rm = bestE1rm?.let { point(it.first, formula) },
         latestMeasured = measured,
         byReps = byReps,
+        currentOneRm = currentOneRm(uid, exerciseId, formula),
     )
 }
 

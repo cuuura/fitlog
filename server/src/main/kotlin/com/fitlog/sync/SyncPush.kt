@@ -10,6 +10,10 @@ import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.ErrorCode
 import com.fitlog.core.Exercises
+import com.fitlog.core.OneRmMeasurements
+import com.fitlog.records.normalizeOneRm
+import com.fitlog.records.softDeleteOneRmRow
+import com.fitlog.records.upsertOneRmRow
 import com.fitlog.core.ScheduledWorkouts
 import com.fitlog.core.SessionExercises
 import com.fitlog.scheduled.ScheduledWorkout
@@ -143,6 +147,7 @@ private fun Transaction.applyChange(userId: UUID, c: Change): ChangeResult {
         "workout_set" -> applySet(userId, c, at)
         "body_measurement" -> applyBody(userId, c, at)
         "scheduled_workout" -> applyScheduled(userId, c, at)
+        "one_rm_measurement" -> applyOneRm(userId, c, at)
         else -> applyExercise(userId, c, at)
     }
 }
@@ -240,8 +245,27 @@ private fun Transaction.applyBody(userId: UUID, c: Change, at: Instant): ChangeR
         return applied(c)
     }
     val p = decodePayload<BodyPayload>(c)
-    val m = checkMeasurement(BodyMeasurement(c.id, p.measuredAt, p.weightKg, p.source))
+    val m = checkMeasurement(BodyMeasurement(c.id, p.measuredAt, p.weightKg, p.source, null, p.bodyFatPct, p.skeletalMuscleKg))
     upsertMeasurementRow(userId, m, at)
+    return applied(c)
+}
+
+private fun Transaction.applyOneRm(userId: UUID, c: Change, at: Instant): ChangeResult {
+    val row = OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq c.id }.singleOrNull()
+    if (row != null) {
+        if (row[OneRmMeasurements.userId] != userId) forbidden()
+        if (row[OneRmMeasurements.updatedAt] > at) return conflict(c)
+    }
+    if (c.op == "DELETE") {
+        if (row != null) softDeleteOneRmRow(c.id, at)
+        return applied(c)
+    }
+    val p = decodePayload<OneRmPayload>(c)
+    val r = normalizeOneRm(c.id, p.exerciseId, p.weightKg, p.measuredAt, p.method, p.reps, p.sourceWeightKg, p.note, prefix = "payload.")
+    // 없는 종목은 PARENT_MISSING, 다른 사용자의 종목은 FORBIDDEN
+    val ex = exerciseRefs(listOf(p.exerciseId))[p.exerciseId] ?: parentMissing("exercise not found")
+    if (ex.ownerId != null && ex.ownerId != userId) forbidden()
+    upsertOneRmRow(userId, r, at)
     return applied(c)
 }
 

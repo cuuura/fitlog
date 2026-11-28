@@ -260,7 +260,7 @@ components:
         keepScreenOn: { type: boolean }
         rpeInputEnabled: { type: boolean }
         heightCm: { type: number }
-        sex: { type: string, enum: [MALE, FEMALE, OTHER] }
+        sex: { type: string, enum: [MALE, FEMALE] }
         birthYear: { type: integer }
     ConsentKind: { type: string, enum: [TERMS, PRIVACY, HEALTH_DATA] }
     ConsentInput:

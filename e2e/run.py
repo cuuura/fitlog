@@ -42,11 +42,11 @@ EXPECTED_READ_TOOLS = [
     "get_profile", "search_exercises", "list_programs", "get_program", "validate_program",
     "list_program_instances", "get_plan", "list_sessions", "get_session", "get_exercise_records",
     "get_exercise_progress", "get_training_summary", "get_body_measurements", "list_deletion_requests",
-    "list_scheduled_workouts", "get_program_analysis",
+    "list_scheduled_workouts", "get_program_analysis", "get_strength_summary",
     "search", "fetch",  # OpenAI(ChatGPT) 커넥터 호환 읽기 도구
 ]
 EXPECTED_WRITE_TOOLS = [
-    "import_bundle", "create_program", "start_program", "log_session", "log_body_weight",
+    "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm",
     "create_exercise", "adjust_program_instance", "request_deletion",
     "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance",
 ]
@@ -304,7 +304,7 @@ def server_consent_version():
 def server_tool_names():
     d = os.path.join(ROOT, "server", "src", "main", "kotlin", "com", "fitlog", "mcp")
     names = []
-    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt"):
+    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt"):
         p = os.path.join(d, f)
         if not os.path.exists(p):
             return None
@@ -1277,6 +1277,11 @@ def build_call_cases(R, cc):
         "startedAt": (datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ"), "tz": "Asia/Seoul",
         "exercises": [{"exercise": {"id": cc.exercise_id}, "sets": [{"weightKg": 110, "reps": 5}, {"weightKg": 110, "reps": 5, "rpe": 8}]}]}}
     cases["log_body_weight"] = lambda: {"measuredAt": (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"), "weightKg": 79.9}
+    cases["log_body_measurement"] = lambda: {"measuredAt": (datetime.now(timezone.utc) - timedelta(days=35)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                             "weightKg": 79.5, "bodyFatPct": 18.5, "skeletalMuscleKg": 34.2}
+    cases["log_one_rm"] = lambda: {"exerciseName": "스쿼트", "reps": 5, "sourceWeightKg": 100,
+                                   "measuredAt": (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    cases["get_strength_summary"] = lambda: {}
     cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS"}
     cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
@@ -1301,7 +1306,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "import_bundle", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "import_bundle", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1351,9 +1356,14 @@ def mcp_tools(R):
             sc = tool_ok(R, b["access"], sid, name, args)
             if name == "create_exercise":
                 expect(sc.get("status") == "SAVED", f"create_exercise status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:300]}")
-            if name in ("create_program", "start_program", "log_session", "log_body_weight", "import_bundle"):
+            if name in ("create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "import_bundle"):
                 expect(sc.get("status") == "SAVED", f"{name}: status={sc.get('status')} (SAVED 기대) {json.dumps(sc, ensure_ascii=False)[:400]}")
                 expect(sc.get("importBatchId"), f"{name}: importBatchId 없음")
+            if name == "log_one_rm":
+                expect("tmSuggestions" in sc and "TM" in (sc.get("tmNotice") or ""), f"log_one_rm 응답에 tmSuggestions/tmNotice 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
+            if name == "get_strength_summary":
+                sm = sc.get("summary") or {}
+                expect(len(sm.get("lifts") or []) == 3, f"get_strength_summary lifts 3개 기대: {json.dumps(sc, ensure_ascii=False)[:300]}")
             if name == "schedule_workout":
                 expect(sc.get("status") == "SAVED", f"schedule_workout status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:400]}")
                 sw = sc.get("scheduledWorkouts") or []
