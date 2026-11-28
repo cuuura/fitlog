@@ -164,11 +164,15 @@ abstract interface class ProgramRepository {
   /// v1.2 운동 순서 기억: dayKey 하루의 정의 인덱스 순열을 저장한다. 응답은 인스턴스의 dayOrder 전체.
   Future<Map<String, List<int>>> putDayOrder(String instanceId, String dayKey, List<int> order);
 
+  /// v1.0 1RM을 저장한 뒤 TM을 바꿀 만한 진행 중 인스턴스(body-strength.md §4). 온라인 필요. 수락은 [patchInstance]의 adjustTm.
+  Future<TmSuggestions> tmSuggestions(String exerciseId, {double? oneRmKg});
+
   /// 인스턴스가 바뀔 때(시작·일시정지·재개·종료·건너뛰기·조정·삭제) 알린다. 계획 캐시가 듣고 갱신한다.
   Stream<String> get instanceChanges;
 }
 
-/// v0.2 PR·1RM(REST 전용).
+/// v0.2 PR·1RM. v1.0부터 1RM 기록(실측·환산)은 로컬 우선: 저장은 로컬 DB + 동기화 outbox, 읽기는 로컬.
+/// [records]의 자동 추정(ESTIMATED)·최고 무게는 서버 집계라 온라인이 필요하고, 오프라인이면 측정값만 돌려준다.
 abstract interface class RecordsRepository {
   Future<ExerciseRecords> records(String exerciseId);
   Future<List<OneRmMeasurement>> oneRms(String exerciseId);

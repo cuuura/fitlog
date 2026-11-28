@@ -46,7 +46,8 @@ enum SkipPolicy { SHIFT, FIXED_DATE }
 
 enum SuggestNeeds { TM, WORKING }
 
-enum OneRmSource { MEASURED, ESTIMATED }
+/// v1.0(body-strength.md §3): MEASURED(실측)·CALCULATED(환산)·ESTIMATED(기록 자동 추정)·INFERRED(3대에서 유추).
+enum OneRmSource { MEASURED, CALCULATED, ESTIMATED, INFERRED }
 
 class ProgramSummary {
   final String id;
@@ -201,6 +202,10 @@ class SuggestItem {
   /// v1.1: 자동 계산 종목이면 기준 종목 키와 비율(예: squat, 0.8). 아니면 null.
   final String? derivedFrom;
   final double? derivedRatio;
+
+  /// v1.0: oneRmSource가 INFERRED일 때 기준 종목 id와 비율.
+  final String? inferredFrom;
+  final double? inferenceRatio;
   const SuggestItem({
     required this.key,
     required this.exerciseId,
@@ -211,6 +216,8 @@ class SuggestItem {
     this.optional = false,
     this.derivedFrom,
     this.derivedRatio,
+    this.inferredFrom,
+    this.inferenceRatio,
   });
 
   /// 자동 계산 종목(기준 종목이 있음).
@@ -230,6 +237,8 @@ class SuggestItem {
     optional: j['optional'] as bool? ?? false,
     derivedFrom: j['derivedFrom'] is String ? j['derivedFrom'] as String : null,
     derivedRatio: j['derivedRatio'] is num ? (j['derivedRatio'] as num).toDouble() : null,
+    inferredFrom: j['inferredFrom'] is String ? j['inferredFrom'] as String : null,
+    inferenceRatio: j['inferenceRatio'] is num ? (j['inferenceRatio'] as num).toDouble() : null,
   );
 }
 
@@ -637,19 +646,34 @@ class Accessory {
   };
 }
 
+/// 1RM 기록 방식: TESTED(실측) | CALCULATED(무게×횟수를 설정 추정식으로 환산).
+enum OneRmMethod { TESTED, CALCULATED }
+
 class OneRmMeasurement {
   final String id;
   final String? exerciseId;
   final double weightKg;
   final DateTime measuredAt;
   final String? note;
+
+  /// v1.0: 방식. 서버가 모르는 값을 주면 TESTED로 본다.
+  final OneRmMethod method;
+
+  /// 환산일 때 근거(횟수 1~10, 무게).
+  final int? reps;
+  final double? sourceWeightKg;
   const OneRmMeasurement({
     required this.id,
     this.exerciseId,
     required this.weightKg,
     required this.measuredAt,
     this.note,
+    this.method = OneRmMethod.TESTED,
+    this.reps,
+    this.sourceWeightKg,
   });
+
+  bool get calculated => method == OneRmMethod.CALCULATED;
 
   factory OneRmMeasurement.fromJson(Map<String, Object?> j) => OneRmMeasurement(
     id: j['id'] as String,
@@ -657,13 +681,30 @@ class OneRmMeasurement {
     weightKg: _num(j['weightKg'])!,
     measuredAt: _dt(j['measuredAt'])!,
     note: j['note'] as String?,
+    method: OneRmMethod.values.where((e) => e.name == j['method']).firstOrNull ?? OneRmMethod.TESTED,
+    reps: (j['reps'] as num?)?.toInt(),
+    sourceWeightKg: _num(j['sourceWeightKg']),
   );
 
-  /// exerciseId는 readOnly라 보내지 않는다.
+  /// REST용: exerciseId는 readOnly라 보내지 않는다.
   Map<String, Object?> toJson() => {
     'id': id,
     'weightKg': weightKg,
     'measuredAt': measuredAt.toUtc().toIso8601String(),
+    'note': ?note,
+    'method': method.name,
+    'reps': ?reps,
+    'sourceWeightKg': ?sourceWeightKg,
+  };
+
+  /// 동기화 payload(body-strength.md §2): exerciseId를 포함한다. id는 Change.id가 따로 가진다.
+  Map<String, Object?> toSyncPayload({required String exerciseId}) => {
+    'exerciseId': exerciseId,
+    'weightKg': weightKg,
+    'measuredAt': measuredAt.toUtc().toIso8601String(),
+    'method': method.name,
+    'reps': ?reps,
+    'sourceWeightKg': ?sourceWeightKg,
     'note': ?note,
   };
 }
@@ -703,6 +744,13 @@ class ExerciseRecords {
 
   /// 횟수(1~10)별 최고 무게.
   final List<({int reps, RecordPoint point})> byReps;
+
+  /// v1.0(body-strength.md §3): 서버가 정한 현재 1RM과 출처. 본인 기록이 없고 3대에서 유추한 값이면
+  /// source=INFERRED, [inferredFrom]·[inferenceRatio]가 같이 온다. 서버가 주지 않으면 모두 null.
+  final double? oneRmKg;
+  final OneRmSource? oneRmSource;
+  final String? inferredFrom;
+  final double? inferenceRatio;
   const ExerciseRecords({
     required this.exerciseId,
     required this.formula,
@@ -710,6 +758,10 @@ class ExerciseRecords {
     this.bestE1rm,
     this.latestMeasured,
     this.byReps = const [],
+    this.oneRmKg,
+    this.oneRmSource,
+    this.inferredFrom,
+    this.inferenceRatio,
   });
 
   factory ExerciseRecords.fromJson(Map<String, Object?> j) => ExerciseRecords(
@@ -721,6 +773,50 @@ class ExerciseRecords {
     byReps: [
       for (final r in (j['byReps'] as List? ?? const []))
         (reps: (r as Map)['reps'] as int, point: RecordPoint.fromJson((r['point'] as Map).cast())),
+    ],
+    oneRmKg: _num(j['oneRmKg']),
+    oneRmSource: OneRmSource.values.where((e) => e.name == j['oneRmSource']).firstOrNull,
+    inferredFrom: j['inferredFrom'] is String ? j['inferredFrom'] as String : null,
+    inferenceRatio: j['inferenceRatio'] is num ? (j['inferenceRatio'] as num).toDouble() : null,
+  );
+}
+
+/// GET /v1/program-instances/tm-suggestions 한 줄(body-strength.md §4).
+class TmSuggestion {
+  final String instanceId;
+  final String programName;
+  final String liftKey;
+  final double currentTmKg;
+  final double suggestedTmKg;
+  final double? tmPercent;
+  const TmSuggestion({
+    required this.instanceId,
+    required this.programName,
+    required this.liftKey,
+    required this.currentTmKg,
+    required this.suggestedTmKg,
+    this.tmPercent,
+  });
+
+  factory TmSuggestion.fromJson(Map<String, Object?> j) => TmSuggestion(
+    instanceId: j['instanceId'] as String,
+    programName: j['programName'] as String? ?? '',
+    liftKey: j['liftKey'] as String,
+    currentTmKg: _num(j['currentTmKg'])!,
+    suggestedTmKg: _num(j['suggestedTmKg'])!,
+    tmPercent: _num(j['tmPercent']),
+  );
+}
+
+class TmSuggestions {
+  final double? oneRmKg;
+  final List<TmSuggestion> suggestions;
+  const TmSuggestions({this.oneRmKg, this.suggestions = const []});
+
+  factory TmSuggestions.fromJson(Map<String, Object?> j) => TmSuggestions(
+    oneRmKg: _num(j['oneRmKg']),
+    suggestions: [
+      for (final e in (j['suggestions'] as List? ?? const [])) TmSuggestion.fromJson((e as Map).cast()),
     ],
   );
 }
