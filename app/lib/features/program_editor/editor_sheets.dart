@@ -1,7 +1,10 @@
 // 편집기 바텀시트: 세트·종목 설정·증량 규칙. 모두 사본을 고치다가 저장하면 결과를 돌려준다.
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/dto.dart' show WeightUnit;
+
 import '../../core/ui/form_sheet.dart';
+import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'editor_fields.dart';
 import 'editor_text.dart';
@@ -9,10 +12,10 @@ import 'program_definition.dart';
 
 // ---------------------------------------------------------------- 세트
 
-Future<Json?> showSetSheet(BuildContext context, {required Json set, required bool isNew, String? error}) {
+Future<Json?> showSetSheet(BuildContext context, {required Json set, required bool isNew, String? error, WeightUnit unit = WeightUnit.KG}) {
   return showFormSheet<Json>(
     context,
-    builder: (_) => _SetSheet(initial: deepCopy(set), isNew: isNew, error: error),
+    builder: (_) => EditorUnitScope(unit: unit, child: _SetSheet(initial: deepCopy(set), isNew: isNew, error: error)),
   );
 }
 
@@ -120,7 +123,14 @@ class _SetSheetState extends State<_SetSheet> {
             scale: 100,
             suffix: '%',
           ),
-        if (lt == 'FIXED') MapNumField(key: const Key('set-loadKg'), map: load, field: 'kg', label: ET.loadValueKg),
+        if (lt == 'FIXED')
+          MapNumField(
+            key: const Key('set-loadKg'),
+            map: load,
+            field: 'kg',
+            label: ET.loadValueKg(weightUnitOf(context)),
+            programKg: true,
+          ),
         flag('amrap', ET.amrap),
         flag('warmup', ET.warmup),
         flag('drop', ET.drop),
@@ -223,10 +233,14 @@ Future<Json?> showRuleSheet(
   required String title,
   required Json? rule,
   String? error,
+  WeightUnit unit = WeightUnit.KG,
 }) {
   return showFormSheet<Json>(
     context,
-    builder: (_) => _RuleSheet(title: title, initial: rule == null ? ProgramDef.defaultRule('NONE') : deepCopy(rule), error: error),
+    builder: (_) => EditorUnitScope(
+      unit: unit,
+      child: _RuleSheet(title: title, initial: rule == null ? ProgramDef.defaultRule('NONE') : deepCopy(rule), error: error),
+    ),
   );
 }
 
@@ -281,10 +295,10 @@ class _RuleSheetState extends State<_RuleSheet> {
       title: ET.table,
       rows: (rule['table'] ??= <dynamic>[]) as List<dynamic>,
       makeRow: () => {'minReps': 0, 'incrementKg': 0},
-      fields: const [
+      fields: [
         (field: 'minReps', label: ET.minReps, scale: 1.0),
         (field: 'maxReps', label: ET.maxReps, scale: 1.0),
-        (field: 'incrementKg', label: ET.amountKg, scale: 1.0),
+        (field: 'incrementKg', label: ET.amountKg(weightUnitOf(context)), scale: 1.0),
       ],
       onChanged: _refresh,
     ),
@@ -350,7 +364,9 @@ class _RuleSheetState extends State<_RuleSheet> {
               map: success,
               field: 'method',
               label: ET.method,
-              options: when == 'AMRAP_REPS' ? {'ADD_KG': ET.successMethodNames['ADD_KG']!} : ET.successMethodNames,
+              options: when == 'AMRAP_REPS'
+                  ? {'ADD_KG': ET.successMethodNames(weightUnitOf(context))['ADD_KG']!}
+                  : ET.successMethodNames(weightUnitOf(context)),
               defaultValue: 'ADD_KG',
               onChanged: _refresh,
             ),
@@ -363,10 +379,11 @@ class _RuleSheetState extends State<_RuleSheet> {
           map: success,
           field: 'amount',
           label: ET.amount,
+          programKg: (success['method'] ?? 'ADD_KG') == 'ADD_KG',
           helper: switch (success['method']) {
             'ADD_PERCENT' => '예: 0.025는 2.5%',
             'E1RM' => '0.5~1.0, 예: 0.9는 추정 1RM의 90%',
-            _ => 'kg',
+            _ => Units.unitName(weightUnitOf(context)),
           },
         )
       else
@@ -375,10 +392,10 @@ class _RuleSheetState extends State<_RuleSheet> {
           title: ET.steps,
           rows: (rule['steps'] ??= <dynamic>[]) as List<dynamic>,
           makeRow: () => {'minReps': 1, 'amount': 2.5},
-          fields: const [
+          fields: [
             (field: 'minReps', label: ET.minReps, scale: 1.0),
             (field: 'maxReps', label: ET.maxReps, scale: 1.0),
-            (field: 'amount', label: ET.amountKg, scale: 1.0),
+            (field: 'amount', label: ET.amountKg(weightUnitOf(context)), scale: 1.0),
           ],
           onChanged: _refresh,
         ),
@@ -425,7 +442,7 @@ class _RuleSheetState extends State<_RuleSheet> {
                 map: failure,
                 field: 'method',
                 label: ET.method,
-                options: ET.failureMethodNames,
+                options: ET.failureMethodNames(weightUnitOf(context)),
                 defaultValue: 'MULTIPLY',
                 onChanged: _refresh,
               ),
@@ -438,7 +455,8 @@ class _RuleSheetState extends State<_RuleSheet> {
             map: failure,
             field: 'amount',
             label: ET.amount,
-            helper: failure['method'] == 'SUBTRACT_KG' ? 'kg' : '0.5~1.0, 예: 0.9는 90%로 낮춤',
+            programKg: failure['method'] == 'SUBTRACT_KG',
+            helper: failure['method'] == 'SUBTRACT_KG' ? Units.unitName(weightUnitOf(context)) : '0.5~1.0, 예: 0.9는 90%로 낮춤',
           ),
       ],
     ];
@@ -465,7 +483,13 @@ class _RuleSheetState extends State<_RuleSheet> {
           },
         ),
         if (t == 'LINEAR' || t == 'DOUBLE' || t == 'CYCLE' || t == 'STAGES')
-          MapNumField(key: const Key('rule-incrementKg'), map: rule, field: 'incrementKg', label: ET.incrementKg),
+          MapNumField(
+            key: const Key('rule-incrementKg'),
+            map: rule,
+            field: 'incrementKg',
+            label: ET.incrementKg(weightUnitOf(context)),
+            programKg: true,
+          ),
         if (t == 'LINEAR' || t == 'DOUBLE' || t == 'AMRAP_TABLE')
           MapNumField(
             key: const Key('rule-failuresBeforeDeload'),
@@ -533,6 +557,7 @@ class _RowsEditor extends StatelessWidget {
                       field: f.field,
                       label: f.label,
                       integer: f.field != 'incrementKg' && f.field != 'amount',
+                      programKg: f.field == 'incrementKg' || f.field == 'amount',
                     ),
                   ),
                   const SizedBox(width: 8),

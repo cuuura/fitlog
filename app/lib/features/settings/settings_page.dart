@@ -197,23 +197,6 @@ class SettingsPage extends ConsumerWidget {
         children: [
           header(l.settingsSectionTraining),
           ListTile(
-            title: Text(l.settingsWeightUnit),
-            // 큰 글씨·영어에서 trailing이 타일 폭을 다 먹지 않게 컨트롤은 제목 아래에 둔다.
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: SegmentedButton<WeightUnit>(
-                key: const Key('unitToggle'),
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: WeightUnit.KG, label: Text(l.settingsUnitKg)),
-                  ButtonSegment(value: WeightUnit.LB, label: Text(l.settingsUnitLb)),
-                ],
-                selected: {s.weightUnit},
-                onSelectionChanged: (v) => _update(context, ref, s.copyWith(weightUnit: v.first)),
-              ),
-            ),
-          ),
-          ListTile(
             title: Text(l.settingsRestTime),
             subtitle: DropdownButton<int>(
               key: const Key('restDropdown'),

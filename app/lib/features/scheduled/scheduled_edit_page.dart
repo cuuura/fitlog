@@ -11,6 +11,7 @@ import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/ui/bottom_action_bar.dart';
 import '../../core/ui/unsaved_guard.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
@@ -168,7 +169,6 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
       : (v == v.roundToDouble() ? v.toInt().toString() : v.toString());
 
   Future<void> _load() async {
-    final unit = ref.read(settingsProvider).weightUnit;
     final today = dateOnly(ref.read(clockProvider)().toLocal());
     if (_isNew) {
       _date =
@@ -202,7 +202,11 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
               base: st,
               weight: st.targetWeightKg == null
                   ? ''
-                  : Units.format(st.targetWeightKg!, unit, withUnit: false),
+                  : Units.format(
+                      st.targetWeightKg!,
+                      ref.read(exerciseUnitProvider(i.exerciseId)),
+                      withUnit: false,
+                    ),
               reps: _numText(st.targetReps),
               repsMax: _numText(st.targetRepsMax),
               rir: _numText(st.targetRir),
@@ -275,7 +279,6 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
 
   /// 입력을 검증해 예정으로 만든다. 문제가 있으면 null과 함께 [_error]를 채운다.
   ScheduledWorkout? _build(AppLocalizations l) {
-    final unit = ref.read(settingsProvider).weightUnit;
     String? fail(String m) {
       _error = m;
       return null;
@@ -292,6 +295,7 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
     }
     final items = <ScheduledItem>[];
     for (final it in _items) {
+      final unit = ref.read(exerciseUnitProvider(it.exerciseId));
       if (it.sets.isEmpty) {
         fail(l.schedErrNoSets);
         return null;
@@ -405,7 +409,6 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
     final names =
         ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     final date = _date;
@@ -487,7 +490,7 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
               index: i,
               item: _items[i],
               name: nameOf(_items[i]),
-              unit: unit,
+              unit: ref.watch(exerciseUnitProvider(_items[i].exerciseId)),
               onRemove: () => _removeItem(i),
               onAddSet: () => _addSet(_items[i]),
               onRemoveSet: (j) => _removeSet(_items[i], j),
@@ -605,6 +608,8 @@ class _ItemCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
+            WeightStepSelector(unit: unit),
+            const SizedBox(height: 4),
             ReorderableListView.builder(
               key: Key('sched-sets-$id'),
               shrinkWrap: true,
@@ -620,6 +625,7 @@ class _ItemCard extends StatelessWidget {
                 itemId: id,
                 setIndex: j,
                 weightLabel: l.schedFieldWeight(unitName),
+                unit: unit,
                 canRemove: item.sets.length > 1,
                 onRemove: () => onRemoveSet(j),
                 onChanged: onChanged,
@@ -650,6 +656,7 @@ class _SetEditor extends StatelessWidget {
     required this.itemId,
     required this.setIndex,
     required this.weightLabel,
+    required this.unit,
     required this.canRemove,
     required this.onRemove,
     required this.onChanged,
@@ -657,6 +664,7 @@ class _SetEditor extends StatelessWidget {
   final _SetDraft item;
   final int itemId, setIndex;
   final String weightLabel;
+  final WeightUnit unit;
   final bool canRemove;
   final VoidCallback onRemove, onChanged;
 
@@ -725,10 +733,24 @@ class _SetEditor extends StatelessWidget {
               ),
             ],
           ),
+          WeightStepField(
+            fieldKey: Key('sched-w-$k'),
+            minusKey: Key('sched-w-minus-$k'),
+            plusKey: Key('sched-w-plus-$k'),
+            controller: item.weight,
+            unit: unit,
+            showSelector: false,
+            compact: true,
+            onChanged: (_) => onChanged(),
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: weightLabel,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 6),
           Row(
             children: [
-              field('w', item.weight, weightLabel, decimal: true, flex: 3),
-              const SizedBox(width: 6),
               field('r', item.reps, l.schedFieldReps, flex: 2),
               const SizedBox(width: 6),
               field('rm', item.repsMax, l.schedFieldRepsMax, flex: 2),

@@ -14,7 +14,7 @@ void main() {
     for (final k in ['me-body', 'me-profile', 'me-ai', 'me-export', 'me-settings']) {
       expect(find.byKey(Key(k)), findsOneWidget);
     }
-    expect(find.text('최근 체중 78.4 kg'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('me-body-weight')), matching: find.text('78.4')), findsOneWidget);
     expect(find.textContaining('키 178cm'), findsOneWidget);
     expect(find.byKey(const Key('app-nav')), findsOneWidget);
 

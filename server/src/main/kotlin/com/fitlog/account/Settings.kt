@@ -13,6 +13,9 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.selectAll
@@ -31,6 +34,8 @@ data class Settings(
     val sex: String? = null,
     val birthYear: Int? = null,
     val e1rmFormula: String? = null,
+    /** 종목별 표시 단위(exerciseId → KG|LB). 없는 종목은 KG. 조회 응답에는 항상 들어간다 */
+    val exerciseUnits: Map<String, String>? = null,
     /** v1.1 EXR-3: 현재 운동 장소(gym_location.id). 비우면 null */
     val currentLocationId: String? = null,
 )
@@ -60,8 +65,13 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         birthYear = r[UserSettingsTable.birthYear],
         e1rmFormula = r[UserSettingsTable.e1rmFormula],
         currentLocationId = r[UserSettingsTable.currentLocationId]?.toString(),
+        exerciseUnits = parseExerciseUnits(r[UserSettingsTable.exerciseUnits]),
     )
 }
+
+internal fun parseExerciseUnits(text: String): Map<String, String> =
+    runCatching { Json.decodeFromString<Map<String, String>>(text) }.getOrDefault(emptyMap())
+
 
 /** JSON merge-patch 의 필드 하나: present=false 면 키가 없음(유지), value=null 이면 비움 */
 internal class Patch<T>(val present: Boolean, val value: T?) {
@@ -84,6 +94,11 @@ internal class SettingsPatch(
 ) {
     /** 값 범위 검증용(비움은 제외) */
     fun asSettings() = Settings(weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula, currentLocationId.value?.toString())
+    /** 키별 병합: 값이 null 이면 그 키 삭제(기본 KG) */
+    val exerciseUnits: Map<String, String?>? = null,
+) {
+    /** 값 범위 검증용(비움은 제외) */
+    fun asSettings() = Settings(weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula, exerciseUnits?.filterValues { it != null }?.mapValues { it.value!! })
 }
 
 private fun JsonElement.asString(field: String): String =
@@ -117,13 +132,27 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
         heightCm = nullable("heightCm") { e, f -> e.asDouble(f) },
         sex = nullable("sex") { e, f -> e.asString(f) },
         birthYear = nullable("birthYear") { e, f -> e.asInt(f) },
-        currentLocationId = nullable("currentLocationId") { e, f -> Ids.parse(e.asString(f), f) },
+    val currentLocationId: Patch<UUID> = Patch.absent(),
+    /** 키별 병합: 값이 null 이면 그 키 삭제(기본 KG) */
+    val exerciseUnits: Map<String, String?>? = null,
+) {
+    /** 값 범위 검증용(비움은 제외) */
+    fun asSettings() = Settings(
+        weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula,
+        exerciseUnits = exerciseUnits?.filterValues { it != null }?.mapValues { it.value!! },
+        currentLocationId = currentLocationId.value?.toString(),
+    )
     )
 }
 
 internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
     ensureSettings(userId)
     if (s.currentLocationId.present) s.currentLocationId.value?.let { requireOwnLocation(userId, it, "currentLocationId") }
+    val merged = s.exerciseUnits?.let { patch ->
+        val cur = parseExerciseUnits(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseUnits]).toMutableMap()
+        patch.forEach { (k, v) -> if (v == null) cur.remove(k) else cur[k] = v }
+        cur
+    }
     UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
         s.weightUnit?.let { v -> it[weightUnit] = v }
         s.defaultRestSec?.let { v -> it[defaultRestSec] = v }
@@ -134,6 +163,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         if (s.sex.present) it[sex] = s.sex.value
         if (s.birthYear.present) it[birthYear] = s.birthYear.value
         if (s.currentLocationId.present) it[currentLocationId] = s.currentLocationId.value
+        if (merged != null) it[exerciseUnits] = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), merged)
         it[updatedAt] = Times.now()
     }
 }

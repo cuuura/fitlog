@@ -211,7 +211,7 @@ private class Run(val resolver: ExerciseResolver) {
         val progression = progression(o)
         val days = days(o)
         crossChecks(progression)
-        if (errors.isEmpty() && lifts != null && days != null) deriveChecks(lifts, progression ?: emptyMap(), roundingKg ?: 2.5, o, days)
+        if (errors.isEmpty() && lifts != null && days != null) deriveChecks(lifts, progression ?: emptyMap(), roundingKg, o, days)
 
         if (errors.isNotEmpty() || name == null || lifts == null || days == null) return null
         return ProgramDefinition(
@@ -226,7 +226,7 @@ private class Run(val resolver: ExerciseResolver) {
             rules = rules,
             tmPercent = tmPercent ?: 0.9,
             workingPercent = workingPercent ?: 0.8,
-            roundingKg = roundingKg ?: 2.5,
+            roundingKg = roundingKg,
             barKg = barKg ?: 20.0,
             cycleWeeks = cycleWeeks,
             lifts = lifts,
@@ -653,7 +653,7 @@ private class Run(val resolver: ExerciseResolver) {
     // ------------------------------------------------------------ derive·fromFirstSession 의미 검사
 
     /** 입력 요구·규칙을 알아야 해서 정의가 다 만들어진 뒤에 한다 */
-    fun deriveChecks(lifts: Map<String, Lift>, progression: Map<String, Rule>, roundingKg: Double, top: JsonObject, days: List<Day>) {
+    fun deriveChecks(lifts: Map<String, Lift>, progression: Map<String, Rule>, roundingKg: Double?, top: JsonObject, days: List<Day>) {
         if (lifts.values.none { it.derive != null || it.fromFirstSession }) return
         val tmp = ProgramDefinition(
             schemaVersion = 1, name = "x", roundingKg = roundingKg, lifts = lifts, progression = progression, days = days,

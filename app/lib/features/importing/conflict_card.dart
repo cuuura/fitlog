@@ -9,6 +9,7 @@ import '../../core/api/ai_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -448,15 +449,20 @@ class _SetSheetState extends State<_SetSheet> {
         children: [
           Text(l.importSetSheetTitle, style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          if (empty) Text(l.importSetNoKeys),
+          if (empty) Text(l.importSetNoKeys) else WeightStepSelector(unit: widget.unit),
           for (final group in const ['tm', 'working'])
             for (final f in _fields[group]!.entries)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: TextField(
-                  key: ValueKey('set-$group-${f.key}'),
+                child: WeightStepField(
+                  fieldKey: ValueKey('set-$group-${f.key}'),
+                  minusKey: ValueKey('set-$group-${f.key}-minus'),
+                  plusKey: ValueKey('set-$group-${f.key}-plus'),
                   controller: f.value,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  unit: widget.unit,
+                  showSelector: false,
+                  textAlign: TextAlign.start,
+                  compact: true,
                   decoration: InputDecoration(
                     labelText: '${f.key} · ${group == 'tm' ? l.importSetTm(unit) : l.importSetWorking(unit)}',
                     border: const OutlineInputBorder(),

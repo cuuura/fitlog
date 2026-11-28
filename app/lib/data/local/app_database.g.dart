@@ -3490,9 +3490,9 @@ class $BodyMeasurementsTable extends BodyMeasurements
   late final GeneratedColumn<double> weightKg = GeneratedColumn<double>(
     'weight_kg',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.double,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _sourceMeta = const VerificationMeta('source');
   @override
@@ -3537,6 +3537,28 @@ class $BodyMeasurementsTable extends BodyMeasurements
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bodyFatPctMeta = const VerificationMeta(
+    'bodyFatPct',
+  );
+  @override
+  late final GeneratedColumn<double> bodyFatPct = GeneratedColumn<double>(
+    'body_fat_pct',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _skeletalMuscleKgMeta = const VerificationMeta(
+    'skeletalMuscleKg',
+  );
+  @override
+  late final GeneratedColumn<double> skeletalMuscleKg = GeneratedColumn<double>(
+    'skeletal_muscle_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3546,6 +3568,8 @@ class $BodyMeasurementsTable extends BodyMeasurements
     updatedAt,
     deletedAt,
     importBatchId,
+    bodyFatPct,
+    skeletalMuscleKg,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3577,8 +3601,6 @@ class $BodyMeasurementsTable extends BodyMeasurements
         _weightKgMeta,
         weightKg.isAcceptableOrUnknown(data['weight_kg']!, _weightKgMeta),
       );
-    } else if (isInserting) {
-      context.missing(_weightKgMeta);
     }
     if (data.containsKey('source')) {
       context.handle(
@@ -3609,6 +3631,24 @@ class $BodyMeasurementsTable extends BodyMeasurements
         ),
       );
     }
+    if (data.containsKey('body_fat_pct')) {
+      context.handle(
+        _bodyFatPctMeta,
+        bodyFatPct.isAcceptableOrUnknown(
+          data['body_fat_pct']!,
+          _bodyFatPctMeta,
+        ),
+      );
+    }
+    if (data.containsKey('skeletal_muscle_kg')) {
+      context.handle(
+        _skeletalMuscleKgMeta,
+        skeletalMuscleKg.isAcceptableOrUnknown(
+          data['skeletal_muscle_kg']!,
+          _skeletalMuscleKgMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3629,7 +3669,7 @@ class $BodyMeasurementsTable extends BodyMeasurements
       weightKg: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}weight_kg'],
-      )!,
+      ),
       source: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}source'],
@@ -3646,6 +3686,14 @@ class $BodyMeasurementsTable extends BodyMeasurements
         DriftSqlType.string,
         data['${effectivePrefix}import_batch_id'],
       ),
+      bodyFatPct: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}body_fat_pct'],
+      ),
+      skeletalMuscleKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}skeletal_muscle_kg'],
+      ),
     );
   }
 
@@ -3659,26 +3707,34 @@ class BodyMeasurementRow extends DataClass
     implements Insertable<BodyMeasurementRow> {
   final String id;
   final DateTime measuredAt;
-  final double weightKg;
+
+  /// v6: 체중도 비울 수 있다(체지방률·골격근량만 잰 날). 셋 중 하나 이상은 앱이 보장한다.
+  final double? weightKg;
   final String source;
   final DateTime updatedAt;
   final DateTime? deletedAt;
   final String? importBatchId;
+  final double? bodyFatPct;
+  final double? skeletalMuscleKg;
   const BodyMeasurementRow({
     required this.id,
     required this.measuredAt,
-    required this.weightKg,
+    this.weightKg,
     required this.source,
     required this.updatedAt,
     this.deletedAt,
     this.importBatchId,
+    this.bodyFatPct,
+    this.skeletalMuscleKg,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['measured_at'] = Variable<DateTime>(measuredAt);
-    map['weight_kg'] = Variable<double>(weightKg);
+    if (!nullToAbsent || weightKg != null) {
+      map['weight_kg'] = Variable<double>(weightKg);
+    }
     map['source'] = Variable<String>(source);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
@@ -3687,6 +3743,12 @@ class BodyMeasurementRow extends DataClass
     if (!nullToAbsent || importBatchId != null) {
       map['import_batch_id'] = Variable<String>(importBatchId);
     }
+    if (!nullToAbsent || bodyFatPct != null) {
+      map['body_fat_pct'] = Variable<double>(bodyFatPct);
+    }
+    if (!nullToAbsent || skeletalMuscleKg != null) {
+      map['skeletal_muscle_kg'] = Variable<double>(skeletalMuscleKg);
+    }
     return map;
   }
 
@@ -3694,7 +3756,9 @@ class BodyMeasurementRow extends DataClass
     return BodyMeasurementsCompanion(
       id: Value(id),
       measuredAt: Value(measuredAt),
-      weightKg: Value(weightKg),
+      weightKg: weightKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(weightKg),
       source: Value(source),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
@@ -3703,6 +3767,12 @@ class BodyMeasurementRow extends DataClass
       importBatchId: importBatchId == null && nullToAbsent
           ? const Value.absent()
           : Value(importBatchId),
+      bodyFatPct: bodyFatPct == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyFatPct),
+      skeletalMuscleKg: skeletalMuscleKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(skeletalMuscleKg),
     );
   }
 
@@ -3714,11 +3784,13 @@ class BodyMeasurementRow extends DataClass
     return BodyMeasurementRow(
       id: serializer.fromJson<String>(json['id']),
       measuredAt: serializer.fromJson<DateTime>(json['measuredAt']),
-      weightKg: serializer.fromJson<double>(json['weightKg']),
+      weightKg: serializer.fromJson<double?>(json['weightKg']),
       source: serializer.fromJson<String>(json['source']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
       importBatchId: serializer.fromJson<String?>(json['importBatchId']),
+      bodyFatPct: serializer.fromJson<double?>(json['bodyFatPct']),
+      skeletalMuscleKg: serializer.fromJson<double?>(json['skeletalMuscleKg']),
     );
   }
   @override
@@ -3727,32 +3799,40 @@ class BodyMeasurementRow extends DataClass
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'measuredAt': serializer.toJson<DateTime>(measuredAt),
-      'weightKg': serializer.toJson<double>(weightKg),
+      'weightKg': serializer.toJson<double?>(weightKg),
       'source': serializer.toJson<String>(source),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
       'importBatchId': serializer.toJson<String?>(importBatchId),
+      'bodyFatPct': serializer.toJson<double?>(bodyFatPct),
+      'skeletalMuscleKg': serializer.toJson<double?>(skeletalMuscleKg),
     };
   }
 
   BodyMeasurementRow copyWith({
     String? id,
     DateTime? measuredAt,
-    double? weightKg,
+    Value<double?> weightKg = const Value.absent(),
     String? source,
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
     Value<String?> importBatchId = const Value.absent(),
+    Value<double?> bodyFatPct = const Value.absent(),
+    Value<double?> skeletalMuscleKg = const Value.absent(),
   }) => BodyMeasurementRow(
     id: id ?? this.id,
     measuredAt: measuredAt ?? this.measuredAt,
-    weightKg: weightKg ?? this.weightKg,
+    weightKg: weightKg.present ? weightKg.value : this.weightKg,
     source: source ?? this.source,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
     importBatchId: importBatchId.present
         ? importBatchId.value
         : this.importBatchId,
+    bodyFatPct: bodyFatPct.present ? bodyFatPct.value : this.bodyFatPct,
+    skeletalMuscleKg: skeletalMuscleKg.present
+        ? skeletalMuscleKg.value
+        : this.skeletalMuscleKg,
   );
   BodyMeasurementRow copyWithCompanion(BodyMeasurementsCompanion data) {
     return BodyMeasurementRow(
@@ -3767,6 +3847,12 @@ class BodyMeasurementRow extends DataClass
       importBatchId: data.importBatchId.present
           ? data.importBatchId.value
           : this.importBatchId,
+      bodyFatPct: data.bodyFatPct.present
+          ? data.bodyFatPct.value
+          : this.bodyFatPct,
+      skeletalMuscleKg: data.skeletalMuscleKg.present
+          ? data.skeletalMuscleKg.value
+          : this.skeletalMuscleKg,
     );
   }
 
@@ -3779,7 +3865,9 @@ class BodyMeasurementRow extends DataClass
           ..write('source: $source, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
-          ..write('importBatchId: $importBatchId')
+          ..write('importBatchId: $importBatchId, ')
+          ..write('bodyFatPct: $bodyFatPct, ')
+          ..write('skeletalMuscleKg: $skeletalMuscleKg')
           ..write(')'))
         .toString();
   }
@@ -3793,6 +3881,8 @@ class BodyMeasurementRow extends DataClass
     updatedAt,
     deletedAt,
     importBatchId,
+    bodyFatPct,
+    skeletalMuscleKg,
   );
   @override
   bool operator ==(Object other) =>
@@ -3804,17 +3894,21 @@ class BodyMeasurementRow extends DataClass
           other.source == this.source &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt &&
-          other.importBatchId == this.importBatchId);
+          other.importBatchId == this.importBatchId &&
+          other.bodyFatPct == this.bodyFatPct &&
+          other.skeletalMuscleKg == this.skeletalMuscleKg);
 }
 
 class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
   final Value<String> id;
   final Value<DateTime> measuredAt;
-  final Value<double> weightKg;
+  final Value<double?> weightKg;
   final Value<String> source;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
   final Value<String?> importBatchId;
+  final Value<double?> bodyFatPct;
+  final Value<double?> skeletalMuscleKg;
   final Value<int> rowid;
   const BodyMeasurementsCompanion({
     this.id = const Value.absent(),
@@ -3824,20 +3918,23 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.importBatchId = const Value.absent(),
+    this.bodyFatPct = const Value.absent(),
+    this.skeletalMuscleKg = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BodyMeasurementsCompanion.insert({
     required String id,
     required DateTime measuredAt,
-    required double weightKg,
+    this.weightKg = const Value.absent(),
     this.source = const Value.absent(),
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
     this.importBatchId = const Value.absent(),
+    this.bodyFatPct = const Value.absent(),
+    this.skeletalMuscleKg = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        measuredAt = Value(measuredAt),
-       weightKg = Value(weightKg),
        updatedAt = Value(updatedAt);
   static Insertable<BodyMeasurementRow> custom({
     Expression<String>? id,
@@ -3847,6 +3944,8 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
     Expression<String>? importBatchId,
+    Expression<double>? bodyFatPct,
+    Expression<double>? skeletalMuscleKg,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3857,6 +3956,8 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (importBatchId != null) 'import_batch_id': importBatchId,
+      if (bodyFatPct != null) 'body_fat_pct': bodyFatPct,
+      if (skeletalMuscleKg != null) 'skeletal_muscle_kg': skeletalMuscleKg,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3864,11 +3965,13 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
   BodyMeasurementsCompanion copyWith({
     Value<String>? id,
     Value<DateTime>? measuredAt,
-    Value<double>? weightKg,
+    Value<double?>? weightKg,
     Value<String>? source,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
     Value<String?>? importBatchId,
+    Value<double?>? bodyFatPct,
+    Value<double?>? skeletalMuscleKg,
     Value<int>? rowid,
   }) {
     return BodyMeasurementsCompanion(
@@ -3879,6 +3982,8 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       importBatchId: importBatchId ?? this.importBatchId,
+      bodyFatPct: bodyFatPct ?? this.bodyFatPct,
+      skeletalMuscleKg: skeletalMuscleKg ?? this.skeletalMuscleKg,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3907,6 +4012,12 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     if (importBatchId.present) {
       map['import_batch_id'] = Variable<String>(importBatchId.value);
     }
+    if (bodyFatPct.present) {
+      map['body_fat_pct'] = Variable<double>(bodyFatPct.value);
+    }
+    if (skeletalMuscleKg.present) {
+      map['skeletal_muscle_kg'] = Variable<double>(skeletalMuscleKg.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3923,6 +4034,677 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('importBatchId: $importBatchId, ')
+          ..write('bodyFatPct: $bodyFatPct, ')
+          ..write('skeletalMuscleKg: $skeletalMuscleKg, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $OneRmMeasurementsTable extends OneRmMeasurements
+    with TableInfo<$OneRmMeasurementsTable, OneRmRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $OneRmMeasurementsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _exerciseIdMeta = const VerificationMeta(
+    'exerciseId',
+  );
+  @override
+  late final GeneratedColumn<String> exerciseId = GeneratedColumn<String>(
+    'exercise_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _weightKgMeta = const VerificationMeta(
+    'weightKg',
+  );
+  @override
+  late final GeneratedColumn<double> weightKg = GeneratedColumn<double>(
+    'weight_kg',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _measuredAtMeta = const VerificationMeta(
+    'measuredAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> measuredAt = GeneratedColumn<DateTime>(
+    'measured_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _methodMeta = const VerificationMeta('method');
+  @override
+  late final GeneratedColumn<String> method = GeneratedColumn<String>(
+    'method',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('TESTED'),
+  );
+  static const VerificationMeta _repsMeta = const VerificationMeta('reps');
+  @override
+  late final GeneratedColumn<int> reps = GeneratedColumn<int>(
+    'reps',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceWeightKgMeta = const VerificationMeta(
+    'sourceWeightKg',
+  );
+  @override
+  late final GeneratedColumn<double> sourceWeightKg = GeneratedColumn<double>(
+    'source_weight_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _importBatchIdMeta = const VerificationMeta(
+    'importBatchId',
+  );
+  @override
+  late final GeneratedColumn<String> importBatchId = GeneratedColumn<String>(
+    'import_batch_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    exerciseId,
+    weightKg,
+    measuredAt,
+    method,
+    reps,
+    sourceWeightKg,
+    note,
+    importBatchId,
+    updatedAt,
+    deletedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'one_rm_measurements';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<OneRmRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('exercise_id')) {
+      context.handle(
+        _exerciseIdMeta,
+        exerciseId.isAcceptableOrUnknown(data['exercise_id']!, _exerciseIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_exerciseIdMeta);
+    }
+    if (data.containsKey('weight_kg')) {
+      context.handle(
+        _weightKgMeta,
+        weightKg.isAcceptableOrUnknown(data['weight_kg']!, _weightKgMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_weightKgMeta);
+    }
+    if (data.containsKey('measured_at')) {
+      context.handle(
+        _measuredAtMeta,
+        measuredAt.isAcceptableOrUnknown(data['measured_at']!, _measuredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_measuredAtMeta);
+    }
+    if (data.containsKey('method')) {
+      context.handle(
+        _methodMeta,
+        method.isAcceptableOrUnknown(data['method']!, _methodMeta),
+      );
+    }
+    if (data.containsKey('reps')) {
+      context.handle(
+        _repsMeta,
+        reps.isAcceptableOrUnknown(data['reps']!, _repsMeta),
+      );
+    }
+    if (data.containsKey('source_weight_kg')) {
+      context.handle(
+        _sourceWeightKgMeta,
+        sourceWeightKg.isAcceptableOrUnknown(
+          data['source_weight_kg']!,
+          _sourceWeightKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('import_batch_id')) {
+      context.handle(
+        _importBatchIdMeta,
+        importBatchId.isAcceptableOrUnknown(
+          data['import_batch_id']!,
+          _importBatchIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  OneRmRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return OneRmRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      exerciseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exercise_id'],
+      )!,
+      weightKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}weight_kg'],
+      )!,
+      measuredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}measured_at'],
+      )!,
+      method: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}method'],
+      )!,
+      reps: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reps'],
+      ),
+      sourceWeightKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}source_weight_kg'],
+      ),
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      ),
+      importBatchId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}import_batch_id'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+    );
+  }
+
+  @override
+  $OneRmMeasurementsTable createAlias(String alias) {
+    return $OneRmMeasurementsTable(attachedDatabase, alias);
+  }
+}
+
+class OneRmRow extends DataClass implements Insertable<OneRmRow> {
+  final String id;
+  final String exerciseId;
+  final double weightKg;
+  final DateTime measuredAt;
+
+  /// TESTED | CALCULATED
+  final String method;
+  final int? reps;
+  final double? sourceWeightKg;
+  final String? note;
+  final String? importBatchId;
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
+  const OneRmRow({
+    required this.id,
+    required this.exerciseId,
+    required this.weightKg,
+    required this.measuredAt,
+    required this.method,
+    this.reps,
+    this.sourceWeightKg,
+    this.note,
+    this.importBatchId,
+    required this.updatedAt,
+    this.deletedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['exercise_id'] = Variable<String>(exerciseId);
+    map['weight_kg'] = Variable<double>(weightKg);
+    map['measured_at'] = Variable<DateTime>(measuredAt);
+    map['method'] = Variable<String>(method);
+    if (!nullToAbsent || reps != null) {
+      map['reps'] = Variable<int>(reps);
+    }
+    if (!nullToAbsent || sourceWeightKg != null) {
+      map['source_weight_kg'] = Variable<double>(sourceWeightKg);
+    }
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    if (!nullToAbsent || importBatchId != null) {
+      map['import_batch_id'] = Variable<String>(importBatchId);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    return map;
+  }
+
+  OneRmMeasurementsCompanion toCompanion(bool nullToAbsent) {
+    return OneRmMeasurementsCompanion(
+      id: Value(id),
+      exerciseId: Value(exerciseId),
+      weightKg: Value(weightKg),
+      measuredAt: Value(measuredAt),
+      method: Value(method),
+      reps: reps == null && nullToAbsent ? const Value.absent() : Value(reps),
+      sourceWeightKg: sourceWeightKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceWeightKg),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      importBatchId: importBatchId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(importBatchId),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory OneRmRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return OneRmRow(
+      id: serializer.fromJson<String>(json['id']),
+      exerciseId: serializer.fromJson<String>(json['exerciseId']),
+      weightKg: serializer.fromJson<double>(json['weightKg']),
+      measuredAt: serializer.fromJson<DateTime>(json['measuredAt']),
+      method: serializer.fromJson<String>(json['method']),
+      reps: serializer.fromJson<int?>(json['reps']),
+      sourceWeightKg: serializer.fromJson<double?>(json['sourceWeightKg']),
+      note: serializer.fromJson<String?>(json['note']),
+      importBatchId: serializer.fromJson<String?>(json['importBatchId']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'exerciseId': serializer.toJson<String>(exerciseId),
+      'weightKg': serializer.toJson<double>(weightKg),
+      'measuredAt': serializer.toJson<DateTime>(measuredAt),
+      'method': serializer.toJson<String>(method),
+      'reps': serializer.toJson<int?>(reps),
+      'sourceWeightKg': serializer.toJson<double?>(sourceWeightKg),
+      'note': serializer.toJson<String?>(note),
+      'importBatchId': serializer.toJson<String?>(importBatchId),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+    };
+  }
+
+  OneRmRow copyWith({
+    String? id,
+    String? exerciseId,
+    double? weightKg,
+    DateTime? measuredAt,
+    String? method,
+    Value<int?> reps = const Value.absent(),
+    Value<double?> sourceWeightKg = const Value.absent(),
+    Value<String?> note = const Value.absent(),
+    Value<String?> importBatchId = const Value.absent(),
+    DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
+  }) => OneRmRow(
+    id: id ?? this.id,
+    exerciseId: exerciseId ?? this.exerciseId,
+    weightKg: weightKg ?? this.weightKg,
+    measuredAt: measuredAt ?? this.measuredAt,
+    method: method ?? this.method,
+    reps: reps.present ? reps.value : this.reps,
+    sourceWeightKg: sourceWeightKg.present
+        ? sourceWeightKg.value
+        : this.sourceWeightKg,
+    note: note.present ? note.value : this.note,
+    importBatchId: importBatchId.present
+        ? importBatchId.value
+        : this.importBatchId,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+  );
+  OneRmRow copyWithCompanion(OneRmMeasurementsCompanion data) {
+    return OneRmRow(
+      id: data.id.present ? data.id.value : this.id,
+      exerciseId: data.exerciseId.present
+          ? data.exerciseId.value
+          : this.exerciseId,
+      weightKg: data.weightKg.present ? data.weightKg.value : this.weightKg,
+      measuredAt: data.measuredAt.present
+          ? data.measuredAt.value
+          : this.measuredAt,
+      method: data.method.present ? data.method.value : this.method,
+      reps: data.reps.present ? data.reps.value : this.reps,
+      sourceWeightKg: data.sourceWeightKg.present
+          ? data.sourceWeightKg.value
+          : this.sourceWeightKg,
+      note: data.note.present ? data.note.value : this.note,
+      importBatchId: data.importBatchId.present
+          ? data.importBatchId.value
+          : this.importBatchId,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OneRmRow(')
+          ..write('id: $id, ')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('measuredAt: $measuredAt, ')
+          ..write('method: $method, ')
+          ..write('reps: $reps, ')
+          ..write('sourceWeightKg: $sourceWeightKg, ')
+          ..write('note: $note, ')
+          ..write('importBatchId: $importBatchId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    exerciseId,
+    weightKg,
+    measuredAt,
+    method,
+    reps,
+    sourceWeightKg,
+    note,
+    importBatchId,
+    updatedAt,
+    deletedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is OneRmRow &&
+          other.id == this.id &&
+          other.exerciseId == this.exerciseId &&
+          other.weightKg == this.weightKg &&
+          other.measuredAt == this.measuredAt &&
+          other.method == this.method &&
+          other.reps == this.reps &&
+          other.sourceWeightKg == this.sourceWeightKg &&
+          other.note == this.note &&
+          other.importBatchId == this.importBatchId &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
+}
+
+class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
+  final Value<String> id;
+  final Value<String> exerciseId;
+  final Value<double> weightKg;
+  final Value<DateTime> measuredAt;
+  final Value<String> method;
+  final Value<int?> reps;
+  final Value<double?> sourceWeightKg;
+  final Value<String?> note;
+  final Value<String?> importBatchId;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<int> rowid;
+  const OneRmMeasurementsCompanion({
+    this.id = const Value.absent(),
+    this.exerciseId = const Value.absent(),
+    this.weightKg = const Value.absent(),
+    this.measuredAt = const Value.absent(),
+    this.method = const Value.absent(),
+    this.reps = const Value.absent(),
+    this.sourceWeightKg = const Value.absent(),
+    this.note = const Value.absent(),
+    this.importBatchId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  OneRmMeasurementsCompanion.insert({
+    required String id,
+    required String exerciseId,
+    required double weightKg,
+    required DateTime measuredAt,
+    this.method = const Value.absent(),
+    this.reps = const Value.absent(),
+    this.sourceWeightKg = const Value.absent(),
+    this.note = const Value.absent(),
+    this.importBatchId = const Value.absent(),
+    required DateTime updatedAt,
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       exerciseId = Value(exerciseId),
+       weightKg = Value(weightKg),
+       measuredAt = Value(measuredAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<OneRmRow> custom({
+    Expression<String>? id,
+    Expression<String>? exerciseId,
+    Expression<double>? weightKg,
+    Expression<DateTime>? measuredAt,
+    Expression<String>? method,
+    Expression<int>? reps,
+    Expression<double>? sourceWeightKg,
+    Expression<String>? note,
+    Expression<String>? importBatchId,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (exerciseId != null) 'exercise_id': exerciseId,
+      if (weightKg != null) 'weight_kg': weightKg,
+      if (measuredAt != null) 'measured_at': measuredAt,
+      if (method != null) 'method': method,
+      if (reps != null) 'reps': reps,
+      if (sourceWeightKg != null) 'source_weight_kg': sourceWeightKg,
+      if (note != null) 'note': note,
+      if (importBatchId != null) 'import_batch_id': importBatchId,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  OneRmMeasurementsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? exerciseId,
+    Value<double>? weightKg,
+    Value<DateTime>? measuredAt,
+    Value<String>? method,
+    Value<int?>? reps,
+    Value<double?>? sourceWeightKg,
+    Value<String?>? note,
+    Value<String?>? importBatchId,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
+    Value<int>? rowid,
+  }) {
+    return OneRmMeasurementsCompanion(
+      id: id ?? this.id,
+      exerciseId: exerciseId ?? this.exerciseId,
+      weightKg: weightKg ?? this.weightKg,
+      measuredAt: measuredAt ?? this.measuredAt,
+      method: method ?? this.method,
+      reps: reps ?? this.reps,
+      sourceWeightKg: sourceWeightKg ?? this.sourceWeightKg,
+      note: note ?? this.note,
+      importBatchId: importBatchId ?? this.importBatchId,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (exerciseId.present) {
+      map['exercise_id'] = Variable<String>(exerciseId.value);
+    }
+    if (weightKg.present) {
+      map['weight_kg'] = Variable<double>(weightKg.value);
+    }
+    if (measuredAt.present) {
+      map['measured_at'] = Variable<DateTime>(measuredAt.value);
+    }
+    if (method.present) {
+      map['method'] = Variable<String>(method.value);
+    }
+    if (reps.present) {
+      map['reps'] = Variable<int>(reps.value);
+    }
+    if (sourceWeightKg.present) {
+      map['source_weight_kg'] = Variable<double>(sourceWeightKg.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (importBatchId.present) {
+      map['import_batch_id'] = Variable<String>(importBatchId.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('OneRmMeasurementsCompanion(')
+          ..write('id: $id, ')
+          ..write('exerciseId: $exerciseId, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('measuredAt: $measuredAt, ')
+          ..write('method: $method, ')
+          ..write('reps: $reps, ')
+          ..write('sourceWeightKg: $sourceWeightKg, ')
+          ..write('note: $note, ')
+          ..write('importBatchId: $importBatchId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5316,6 +6098,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BodyMeasurementsTable bodyMeasurements = $BodyMeasurementsTable(
     this,
   );
+  late final $OneRmMeasurementsTable oneRmMeasurements =
+      $OneRmMeasurementsTable(this);
   late final $ScheduledWorkoutsTable scheduledWorkouts =
       $ScheduledWorkoutsTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
@@ -5348,6 +6132,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_body_measured',
     'CREATE INDEX idx_body_measured ON body_measurements (measured_at)',
   );
+  late final Index idxOneRmExercise = Index(
+    'idx_one_rm_exercise',
+    'CREATE INDEX idx_one_rm_exercise ON one_rm_measurements (exercise_id, measured_at)',
+  );
   late final Index idxScheduledDate = Index(
     'idx_scheduled_date',
     'CREATE INDEX idx_scheduled_date ON scheduled_workouts (planned_date)',
@@ -5366,6 +6154,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     sessionExercises,
     workoutSets,
     bodyMeasurements,
+    oneRmMeasurements,
     scheduledWorkouts,
     outbox,
     syncState,
@@ -5376,6 +6165,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxSeExercise,
     idxSetsSe,
     idxBodyMeasured,
+    idxOneRmExercise,
     idxScheduledDate,
     idxOutboxEntity,
   ];
@@ -7006,22 +7796,26 @@ typedef $$BodyMeasurementsTableCreateCompanionBuilder =
     BodyMeasurementsCompanion Function({
       required String id,
       required DateTime measuredAt,
-      required double weightKg,
+      Value<double?> weightKg,
       Value<String> source,
       required DateTime updatedAt,
       Value<DateTime?> deletedAt,
       Value<String?> importBatchId,
+      Value<double?> bodyFatPct,
+      Value<double?> skeletalMuscleKg,
       Value<int> rowid,
     });
 typedef $$BodyMeasurementsTableUpdateCompanionBuilder =
     BodyMeasurementsCompanion Function({
       Value<String> id,
       Value<DateTime> measuredAt,
-      Value<double> weightKg,
+      Value<double?> weightKg,
       Value<String> source,
       Value<DateTime> updatedAt,
       Value<DateTime?> deletedAt,
       Value<String?> importBatchId,
+      Value<double?> bodyFatPct,
+      Value<double?> skeletalMuscleKg,
       Value<int> rowid,
     });
 
@@ -7066,6 +7860,16 @@ class $$BodyMeasurementsTableFilterComposer
 
   ColumnFilters<String> get importBatchId => $composableBuilder(
     column: $table.importBatchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get bodyFatPct => $composableBuilder(
+    column: $table.bodyFatPct,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get skeletalMuscleKg => $composableBuilder(
+    column: $table.skeletalMuscleKg,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7113,6 +7917,16 @@ class $$BodyMeasurementsTableOrderingComposer
     column: $table.importBatchId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get bodyFatPct => $composableBuilder(
+    column: $table.bodyFatPct,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get skeletalMuscleKg => $composableBuilder(
+    column: $table.skeletalMuscleKg,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BodyMeasurementsTableAnnotationComposer
@@ -7146,6 +7960,16 @@ class $$BodyMeasurementsTableAnnotationComposer
 
   GeneratedColumn<String> get importBatchId => $composableBuilder(
     column: $table.importBatchId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get bodyFatPct => $composableBuilder(
+    column: $table.bodyFatPct,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get skeletalMuscleKg => $composableBuilder(
+    column: $table.skeletalMuscleKg,
     builder: (column) => column,
   );
 }
@@ -7189,11 +8013,13 @@ class $$BodyMeasurementsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<DateTime> measuredAt = const Value.absent(),
-                Value<double> weightKg = const Value.absent(),
+                Value<double?> weightKg = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String?> importBatchId = const Value.absent(),
+                Value<double?> bodyFatPct = const Value.absent(),
+                Value<double?> skeletalMuscleKg = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BodyMeasurementsCompanion(
                 id: id,
@@ -7203,17 +8029,21 @@ class $$BodyMeasurementsTableTableManager
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
                 importBatchId: importBatchId,
+                bodyFatPct: bodyFatPct,
+                skeletalMuscleKg: skeletalMuscleKg,
                 rowid: rowid,
               ),
           createCompanionCallback:
               ({
                 required String id,
                 required DateTime measuredAt,
-                required double weightKg,
+                Value<double?> weightKg = const Value.absent(),
                 Value<String> source = const Value.absent(),
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String?> importBatchId = const Value.absent(),
+                Value<double?> bodyFatPct = const Value.absent(),
+                Value<double?> skeletalMuscleKg = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BodyMeasurementsCompanion.insert(
                 id: id,
@@ -7223,6 +8053,8 @@ class $$BodyMeasurementsTableTableManager
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
                 importBatchId: importBatchId,
+                bodyFatPct: bodyFatPct,
+                skeletalMuscleKg: skeletalMuscleKg,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7263,6 +8095,342 @@ typedef $$BodyMeasurementsTableProcessedTableManager =
         >,
       ),
       BodyMeasurementRow,
+      PrefetchHooks Function()
+    >;
+typedef $$OneRmMeasurementsTableCreateCompanionBuilder =
+    OneRmMeasurementsCompanion Function({
+      required String id,
+      required String exerciseId,
+      required double weightKg,
+      required DateTime measuredAt,
+      Value<String> method,
+      Value<int?> reps,
+      Value<double?> sourceWeightKg,
+      Value<String?> note,
+      Value<String?> importBatchId,
+      required DateTime updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<int> rowid,
+    });
+typedef $$OneRmMeasurementsTableUpdateCompanionBuilder =
+    OneRmMeasurementsCompanion Function({
+      Value<String> id,
+      Value<String> exerciseId,
+      Value<double> weightKg,
+      Value<DateTime> measuredAt,
+      Value<String> method,
+      Value<int?> reps,
+      Value<double?> sourceWeightKg,
+      Value<String?> note,
+      Value<String?> importBatchId,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<int> rowid,
+    });
+
+class $$OneRmMeasurementsTableFilterComposer
+    extends Composer<_$AppDatabase, $OneRmMeasurementsTable> {
+  $$OneRmMeasurementsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get weightKg => $composableBuilder(
+    column: $table.weightKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get measuredAt => $composableBuilder(
+    column: $table.measuredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get method => $composableBuilder(
+    column: $table.method,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get reps => $composableBuilder(
+    column: $table.reps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get sourceWeightKg => $composableBuilder(
+    column: $table.sourceWeightKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get importBatchId => $composableBuilder(
+    column: $table.importBatchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$OneRmMeasurementsTableOrderingComposer
+    extends Composer<_$AppDatabase, $OneRmMeasurementsTable> {
+  $$OneRmMeasurementsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get weightKg => $composableBuilder(
+    column: $table.weightKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get measuredAt => $composableBuilder(
+    column: $table.measuredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get method => $composableBuilder(
+    column: $table.method,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get reps => $composableBuilder(
+    column: $table.reps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get sourceWeightKg => $composableBuilder(
+    column: $table.sourceWeightKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get importBatchId => $composableBuilder(
+    column: $table.importBatchId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$OneRmMeasurementsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $OneRmMeasurementsTable> {
+  $$OneRmMeasurementsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get exerciseId => $composableBuilder(
+    column: $table.exerciseId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get weightKg =>
+      $composableBuilder(column: $table.weightKg, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get measuredAt => $composableBuilder(
+    column: $table.measuredAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get method =>
+      $composableBuilder(column: $table.method, builder: (column) => column);
+
+  GeneratedColumn<int> get reps =>
+      $composableBuilder(column: $table.reps, builder: (column) => column);
+
+  GeneratedColumn<double> get sourceWeightKg => $composableBuilder(
+    column: $table.sourceWeightKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get importBatchId => $composableBuilder(
+    column: $table.importBatchId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+}
+
+class $$OneRmMeasurementsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $OneRmMeasurementsTable,
+          OneRmRow,
+          $$OneRmMeasurementsTableFilterComposer,
+          $$OneRmMeasurementsTableOrderingComposer,
+          $$OneRmMeasurementsTableAnnotationComposer,
+          $$OneRmMeasurementsTableCreateCompanionBuilder,
+          $$OneRmMeasurementsTableUpdateCompanionBuilder,
+          (
+            OneRmRow,
+            BaseReferences<_$AppDatabase, $OneRmMeasurementsTable, OneRmRow>,
+          ),
+          OneRmRow,
+          PrefetchHooks Function()
+        > {
+  $$OneRmMeasurementsTableTableManager(
+    _$AppDatabase db,
+    $OneRmMeasurementsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$OneRmMeasurementsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$OneRmMeasurementsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$OneRmMeasurementsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> exerciseId = const Value.absent(),
+                Value<double> weightKg = const Value.absent(),
+                Value<DateTime> measuredAt = const Value.absent(),
+                Value<String> method = const Value.absent(),
+                Value<int?> reps = const Value.absent(),
+                Value<double?> sourceWeightKg = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<String?> importBatchId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OneRmMeasurementsCompanion(
+                id: id,
+                exerciseId: exerciseId,
+                weightKg: weightKg,
+                measuredAt: measuredAt,
+                method: method,
+                reps: reps,
+                sourceWeightKg: sourceWeightKg,
+                note: note,
+                importBatchId: importBatchId,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String exerciseId,
+                required double weightKg,
+                required DateTime measuredAt,
+                Value<String> method = const Value.absent(),
+                Value<int?> reps = const Value.absent(),
+                Value<double?> sourceWeightKg = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<String?> importBatchId = const Value.absent(),
+                required DateTime updatedAt,
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => OneRmMeasurementsCompanion.insert(
+                id: id,
+                exerciseId: exerciseId,
+                weightKg: weightKg,
+                measuredAt: measuredAt,
+                method: method,
+                reps: reps,
+                sourceWeightKg: sourceWeightKg,
+                note: note,
+                importBatchId: importBatchId,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$OneRmMeasurementsTable, OneRmRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $OneRmMeasurementsTable,
+                    OneRmRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$OneRmMeasurementsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $OneRmMeasurementsTable,
+      OneRmRow,
+      $$OneRmMeasurementsTableFilterComposer,
+      $$OneRmMeasurementsTableOrderingComposer,
+      $$OneRmMeasurementsTableAnnotationComposer,
+      $$OneRmMeasurementsTableCreateCompanionBuilder,
+      $$OneRmMeasurementsTableUpdateCompanionBuilder,
+      (
+        OneRmRow,
+        BaseReferences<_$AppDatabase, $OneRmMeasurementsTable, OneRmRow>,
+      ),
+      OneRmRow,
       PrefetchHooks Function()
     >;
 typedef $$ScheduledWorkoutsTableCreateCompanionBuilder =
@@ -8013,6 +9181,8 @@ class $AppDatabaseManager {
       $$WorkoutSetsTableTableManager(_db, _db.workoutSets);
   $$BodyMeasurementsTableTableManager get bodyMeasurements =>
       $$BodyMeasurementsTableTableManager(_db, _db.bodyMeasurements);
+  $$OneRmMeasurementsTableTableManager get oneRmMeasurements =>
+      $$OneRmMeasurementsTableTableManager(_db, _db.oneRmMeasurements);
   $$ScheduledWorkoutsTableTableManager get scheduledWorkouts =>
       $$ScheduledWorkoutsTableTableManager(_db, _db.scheduledWorkouts);
   $$OutboxTableTableManager get outbox =>

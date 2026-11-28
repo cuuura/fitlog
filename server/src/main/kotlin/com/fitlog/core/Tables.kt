@@ -72,6 +72,8 @@ object UserSettingsTable : Table("user_settings") {
     val e1rmFormula = text("e1rm_formula").default("EPLEY")
     /** V11 (EXR-3): 현재 운동 장소. gym_location.id, 없으면 null */
     val currentLocationId = uuid("current_location_id").nullable()
+    /** 종목별 표시 단위 {"<exerciseId>":"KG"|"LB"}. 없는 종목은 KG */
+    val exerciseUnits = jsonbText("exercise_units").default("{}")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }

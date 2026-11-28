@@ -8,6 +8,7 @@ import '../api/api_client.dart';
 import '../api/api_providers.dart';
 import '../api/dto.dart';
 import '../clock.dart';
+import 'first_setup.dart';
 import 'google_id_token_source.dart';
 import 'token_store.dart';
 
@@ -191,6 +192,8 @@ class AuthController extends Notifier<AuthStatus> {
       await _store.clear(keepUserId: true);
       rethrow;
     }
+    // 로그인 직후 한 번 첫 설정 화면 후보(동의가 남았으면 동의 뒤 셸이 뜰 때까지 대기).
+    if (ref.mounted) ref.read(firstSetupPendingProvider.notifier).set(true);
   }
 
   /// 동의 한 건을 기록한다(철회는 granted: false).
@@ -249,6 +252,7 @@ class AuthController extends Notifier<AuthStatus> {
     await ref.read(localDataStoreProvider).clearAll();
     if (!ref.mounted) return;
     _me = null;
+    ref.read(firstSetupPendingProvider.notifier).set(false);
     state = AuthStatus.signedOut;
   }
 

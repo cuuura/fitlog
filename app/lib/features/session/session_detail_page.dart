@@ -54,7 +54,6 @@ class SessionDetailPage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final async = ref.watch(sessionByIdProvider(sessionId));
     final exercises = ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
-    final unit = ref.watch(settingsProvider).weightUnit;
     final s = async.value;
 
     if (s == null) {
@@ -103,7 +102,7 @@ class SessionDetailPage extends ConsumerWidget {
           Text(
             '${formatClock(local)}'
             '${s.endedAt == null ? '' : ' - ${formatClock(sessionLocalTime(s.endedAt!, s.tz))}'}'
-            ' · ${l.sessionVolume(formatVolume(sessionVolumeKg(s), unit))}',
+            ' · ${l.sessionVolume(formatVolume(sessionVolumeKg(s), WeightUnit.KG))}',
             key: const Key('detail-header'),
             style: TextStyle(color: AppColors.of(context).fg2),
           ),
@@ -141,7 +140,7 @@ class SessionDetailPage extends ConsumerWidget {
                     const SizedBox(height: 4),
                     if (se.sets.isEmpty) Text(l.sessionNoSets),
                     for (var i = 0; i < se.sets.length; i++)
-                      _line(context, l, se.sets[i], i, exercises[se.exerciseId]?.type ?? ExerciseType.BARBELL, unit),
+                      _line(context, l, se.sets[i], i, exercises[se.exerciseId]?.type ?? ExerciseType.BARBELL, ref.watch(exerciseUnitProvider(se.exerciseId))),
                   ],
                 ),
               ),

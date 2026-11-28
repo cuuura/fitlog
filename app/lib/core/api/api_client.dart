@@ -166,7 +166,13 @@ class ApiClient {
   Future<void> deleteMe() => _call(() async => dio.delete('/v1/me'));
   Future<Settings> getSettings() => _call(() async => Settings.fromJson(_map(await dio.get('/v1/me/settings'))));
   Future<Settings> putSettings(Settings s) =>
-      _call(() async => Settings.fromJson(_map(await dio.put('/v1/me/settings', data: s.toJson()))));
+      _call(() async => Settings.fromJson(_map(await dio.put('/v1/me/settings', data: s.toPutJson()))));
+  /// 운동별 단위 merge-patch. [unit]이 null이면 키를 지운다(= 기본 KG).
+  Future<Settings> putExerciseUnit(String exerciseId, WeightUnit? unit) => _call(
+    () async => Settings.fromJson(
+      _map(await dio.put('/v1/me/settings', data: {'exerciseUnits': {exerciseId: unit?.name}})),
+    ),
+  );
   Future<List<Consent>> getConsents() =>
       _call(() async => [for (final j in _list(await dio.get('/v1/me/consents'))) Consent.fromJson(j)]);
   Future<Consent> postConsent(ConsentInput c) =>
@@ -365,6 +371,18 @@ class ApiClient {
     () async => OneRmMeasurement.fromJson(_map(await dio.post('/v1/exercises/$exerciseId/one-rm', data: m.toJson()))),
   );
   Future<void> deleteOneRm(String id) => _call(() async => dio.delete('/v1/one-rm/$id'));
+
+  /// v1.0: 이 종목 1RM으로 TM을 바꿀 만한 진행 중 인스턴스(body-strength.md §4). oneRmKg 없으면 서버의 현재 1RM.
+  Future<TmSuggestions> getTmSuggestions(String exerciseId, {double? oneRmKg}) => _call(
+    () async => TmSuggestions.fromJson(
+      _map(
+        await dio.get(
+          '/v1/program-instances/tm-suggestions',
+          queryParameters: {'exerciseId': exerciseId, 'oneRmKg': ?oneRmKg},
+        ),
+      ),
+    ),
+  );
 
   // ---------- v0.3: 가져오기 ----------
 

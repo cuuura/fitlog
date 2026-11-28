@@ -9,6 +9,7 @@ import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/ui/confirm.dart';
+import '../../core/ui/exercise_unit_toggle.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/widgets/reorder.dart';
@@ -447,7 +448,7 @@ class _ExerciseCard extends ConsumerWidget {
           lastSetsProvider((exerciseId: se.exerciseId, sessionId: session.id)),
         )
         .whenOrNull(data: (v) => v); // 오류는 "이전 기록 없음"으로 본다(로그는 provider에서).
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(se.exerciseId));
     final pastDay = session.isProgram && session.planDayKey != null
         ? ref
               .watch(
@@ -566,6 +567,10 @@ class _ExerciseCard extends ConsumerWidget {
                                         .textTheme
                                         .bodySmall,
                                   ),
+                                  ExerciseUnitToggle(
+                                    key: Key('unit-toggle-${se.id}'),
+                                    exerciseId: se.exerciseId,
+                                  ),
                                   if (progress.total > 0)
                                     Text(
                                       l.sessionTableProgress(
@@ -679,7 +684,7 @@ class _ExerciseCard extends ConsumerWidget {
                     ),
                   )
                 else
-                  SetTableHeader(type: type),
+                  SetTableHeader(type: type, exerciseId: se.exerciseId),
                 ReorderableListView.builder(
                   key: Key('sets-${se.id}'),
                   shrinkWrap: true,
@@ -799,7 +804,7 @@ class _Playlist extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final units = ref.watch(settingsProvider.select((s) => s.exerciseUnits)); // itemBuilder는 build 밖이라 미리 구독
     final nowId = currentSetOf(session)?.se.id;
     final list = session.exercises;
     final doneCount = list.where(_isDone).length;
@@ -870,7 +875,7 @@ class _Playlist extends ConsumerWidget {
                         ),
                         if (nextSet != null && !done)
                           Text(
-                            formatSetBrief(nextSet, type, unit),
+                            formatSetBrief(nextSet, type, units[se.exerciseId] ?? WeightUnit.KG),
                             key: Key('playlist-next-${se.id}'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -995,7 +1000,7 @@ class _SetOrderSheet extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final session = ref.watch(activeSessionProvider).value;
     final se = session?.exercises.where((e) => e.id == seId).firstOrNull;
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final unit = ref.watch(exerciseUnitProvider(se?.exerciseId));
     if (se == null) return const SizedBox.shrink();
     return SafeArea(
       child: Column(
