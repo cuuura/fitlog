@@ -37,6 +37,12 @@ abstract final class Units {
 
   static String unitName(WeightUnit unit) => unit == WeightUnit.KG ? 'kg' : 'lb';
 
+  /// TM·작업 무게 제안 반올림: kg 사용자는 2.5kg, lb 사용자는 5lb 배수(lb 공간에서 반올림해 kg 둘째 자리로).
+  static double roundPlate(double kg, WeightUnit unit) {
+    if (unit == WeightUnit.KG) return roundKg((kg / 2.5).round() * 2.5);
+    return roundKg(((kg / kgPerLb) / 5).round() * 5 * kgPerLb);
+  }
+
   /// 예: 62.5 kg, 137.8 lb. 불필요한 0은 뺀다.
   static String format(double kg, WeightUnit unit, {bool withUnit = true}) {
     final v = toDisplay(kg, unit);

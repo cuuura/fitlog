@@ -117,7 +117,7 @@ class Harness {
     String initial = Routes.home,
     List<RouteBase> extraRoutes = const [],
   }) async {
-    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.physicalSize = const Size(800, 1800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final router = GoRouter(

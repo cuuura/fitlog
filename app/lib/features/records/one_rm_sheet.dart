@@ -1,5 +1,4 @@
 // 1RM 측정 추가 시트. 종목 기록 화면과 MY의 3대 운동 화면이 함께 쓴다.
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +9,7 @@ import '../../core/clock.dart';
 import '../../core/ids.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/ui/form_sheet.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -116,12 +116,14 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
                 ),
             ],
           ),
-        TextField(
-          key: const Key('onerm-weight'),
+        WeightStepField(
+          fieldKey: const Key('onerm-weight'),
+          minusKey: const Key('onerm-weight-minus'),
+          plusKey: const Key('onerm-weight-plus'),
           controller: _weight,
+          unit: unit,
           autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          textAlign: TextAlign.start,
           decoration: InputDecoration(
             labelText: l.recordsOneRmWeight(unit == WeightUnit.KG ? 'kg' : 'lb'),
             errorText: _bad ? l.recordsInvalidWeight : null,

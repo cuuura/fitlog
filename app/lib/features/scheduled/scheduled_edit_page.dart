@@ -11,6 +11,7 @@ import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/ui/bottom_action_bar.dart';
 import '../../core/ui/unsaved_guard.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
@@ -605,6 +606,8 @@ class _ItemCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
+            WeightStepSelector(unit: unit),
+            const SizedBox(height: 4),
             ReorderableListView.builder(
               key: Key('sched-sets-$id'),
               shrinkWrap: true,
@@ -620,6 +623,7 @@ class _ItemCard extends StatelessWidget {
                 itemId: id,
                 setIndex: j,
                 weightLabel: l.schedFieldWeight(unitName),
+                unit: unit,
                 canRemove: item.sets.length > 1,
                 onRemove: () => onRemoveSet(j),
                 onChanged: onChanged,
@@ -650,6 +654,7 @@ class _SetEditor extends StatelessWidget {
     required this.itemId,
     required this.setIndex,
     required this.weightLabel,
+    required this.unit,
     required this.canRemove,
     required this.onRemove,
     required this.onChanged,
@@ -657,6 +662,7 @@ class _SetEditor extends StatelessWidget {
   final _SetDraft item;
   final int itemId, setIndex;
   final String weightLabel;
+  final WeightUnit unit;
   final bool canRemove;
   final VoidCallback onRemove, onChanged;
 
@@ -725,10 +731,24 @@ class _SetEditor extends StatelessWidget {
               ),
             ],
           ),
+          WeightStepField(
+            fieldKey: Key('sched-w-$k'),
+            minusKey: Key('sched-w-minus-$k'),
+            plusKey: Key('sched-w-plus-$k'),
+            controller: item.weight,
+            unit: unit,
+            showSelector: false,
+            compact: true,
+            onChanged: (_) => onChanged(),
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: weightLabel,
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 6),
           Row(
             children: [
-              field('w', item.weight, weightLabel, decimal: true, flex: 3),
-              const SizedBox(width: 6),
               field('r', item.reps, l.schedFieldReps, flex: 2),
               const SizedBox(width: 6),
               field('rm', item.repsMax, l.schedFieldRepsMax, flex: 2),

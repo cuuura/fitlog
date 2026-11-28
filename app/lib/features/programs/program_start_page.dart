@@ -393,7 +393,6 @@ class _StartFormState extends ConsumerState<_StartForm> {
     final view = widget.view;
     final theme = Theme.of(context);
     final c = AppColors.of(context);
-    final def = view.program.definition;
     final dayCount = view.program.dayCount;
 
     return Column(
@@ -435,7 +434,6 @@ class _StartFormState extends ConsumerState<_StartForm> {
                     focusNodes: _focus,
                     rowKeys: _rowKeys,
                     unit: unit,
-                    stepKg: programStepKg(def),
                     expanded: _weightsOpen,
                     optionalExpanded: _optionalOpen,
                     derivedExpanded: _derivedOpen,

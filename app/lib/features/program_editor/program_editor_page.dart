@@ -1,5 +1,4 @@
 // 프로그램 편집기 본 화면(PRG-2). 기본 정보·날 목록·증량 규칙을 고치고 서버 검증 뒤 저장한다.
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +15,8 @@ import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/ui/unsaved_guard.dart';
+import '../../core/ui/weight_step.dart';
+import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -544,17 +545,17 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
 }
 
 /// 진행 중 프로그램에 적용할 때 빠진 시작 무게를 받는 시트. 보내기까지 이 안에서 한다.
-class _MissingInputsSheet extends StatefulWidget {
+class _MissingInputsSheet extends ConsumerStatefulWidget {
   const _MissingInputsSheet({required this.paths, required this.labelOf, required this.send});
   final List<String> paths;
   final String Function(String key) labelOf;
   final Future<void> Function(Map<String, double> tm, Map<String, double> working) send;
 
   @override
-  State<_MissingInputsSheet> createState() => _MissingInputsSheetState();
+  ConsumerState<_MissingInputsSheet> createState() => _MissingInputsSheetState();
 }
 
-class _MissingInputsSheetState extends State<_MissingInputsSheet> {
+class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
   late final Map<String, TextEditingController> _c = {for (final p in widget.paths) p: TextEditingController()};
   bool _invalid = false;
 
@@ -576,6 +577,7 @@ class _MissingInputsSheetState extends State<_MissingInputsSheet> {
       onSubmit: () async {
         final tm = <String, double>{};
         final working = <String, double>{};
+        final unit = ref.read(settingsProvider).weightUnit;
         var bad = false;
         for (final e in _c.entries) {
           final v = double.tryParse(e.value.text.trim().replaceAll(',', '.'));
@@ -584,9 +586,9 @@ class _MissingInputsSheetState extends State<_MissingInputsSheet> {
             continue;
           }
           if (e.key.startsWith('/tm/')) {
-            tm[e.key.substring(4)] = v;
+            tm[e.key.substring(4)] = Units.fromDisplay(v, unit);
           } else {
-            working[e.key.substring(9)] = v;
+            working[e.key.substring(9)] = Units.fromDisplay(v, unit);
           }
         }
         if (bad) {
@@ -598,12 +600,17 @@ class _MissingInputsSheetState extends State<_MissingInputsSheet> {
       },
       children: [
         const Text(ET.missingBody),
+        WeightStepSelector(unit: ref.watch(settingsProvider).weightUnit),
         for (final p in widget.paths)
-          TextField(
-            key: Key('missing-$p'),
-            controller: _c[p],
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          WeightStepField(
+            fieldKey: Key('missing-$p'),
+            minusKey: Key('missing-minus-$p'),
+            plusKey: Key('missing-plus-$p'),
+            controller: _c[p]!,
+            unit: ref.watch(settingsProvider).weightUnit,
+            showSelector: false,
+            textAlign: TextAlign.start,
+            compact: true,
             decoration: InputDecoration(
               isDense: true,
               labelText: '${widget.labelOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))} · '

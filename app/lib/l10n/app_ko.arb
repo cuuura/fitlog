@@ -2901,5 +2901,9 @@
   "big3OpenRecords": "종목 기록",
   "big3SheetTitle": "1RM 측정 추가",
   "big3PrevMeasured": "지난 측정 {weight} ({date})",
-  "@big3PrevMeasured": {"placeholders": {"weight": {"type": "String"}, "date": {"type": "String"}}}
+  "@big3PrevMeasured": {"placeholders": {"weight": {"type": "String"}, "date": {"type": "String"}}},
+  "weightStepLabel": "가감 단위 ({unit})",
+  "@weightStepLabel": {"placeholders": {"unit": {"type": "String"}}},
+  "weightStepOption": "{value}{unit}씩 가감",
+  "@weightStepOption": {"placeholders": {"value": {"type": "String"}, "unit": {"type": "String"}}}
 }
