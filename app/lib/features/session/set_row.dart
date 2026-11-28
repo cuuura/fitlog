@@ -8,6 +8,7 @@ import '../../core/api/dto.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/units.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/weight_step.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
@@ -169,25 +170,12 @@ class _SetRowState extends ConsumerState<SetRow> {
     ref.read(sessionControllerProvider).updateSet(next);
   }
 
-  void _step(
-    TextEditingController c,
-    double delta, {
-    required bool weight,
-    bool allowNegative = false,
-  }) {
-    final cur = _parseNum(c.text) ?? 0;
-    var v = cur + delta;
-    if (!allowNegative && v < 0) v = 0;
-    _setText(
-      c,
-      weight
-          ? Units.format(Units.fromDisplay(v, _unit), _unit, withUnit: false)
-          : _numText(v.round()),
-    );
+  void _stepReps(double delta) {
+    final cur = _parseNum(_reps.text) ?? 0;
+    final v = cur + delta < 0 ? 0 : cur + delta;
+    _setText(_reps, _numText(v.round()));
     _commit();
   }
-
-  double get _weightStep => _unit == WeightUnit.KG ? 2.5 : 5;
 
   Future<void> _toggleDone(bool? v) => completeSetChecked(
     context,
@@ -539,27 +527,45 @@ class _SetRowState extends ConsumerState<SetRow> {
         ? l.sessionWeightPerSide(unitName)
         : l.sessionWeight(unitName);
 
-    final weightField = _field(
-      'weight',
-      _weight,
-      weightLabel,
-      decimal: true,
-      big: true,
-      onMinus: () => _step(_weight, -_weightStep, weight: true),
-      onPlus: () => _step(_weight, _weightStep, weight: true),
+    final bigStyle = theme.textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.bold,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final addedField = _field(
-      'added',
-      _added,
-      l.sessionAddedWeight(unitName),
-      decimal: true,
-      signed: true,
+    final weightField = WeightStepField(
+      fieldKey: Key('weight-${s.id}'),
+      minusKey: Key('weight-minus-${s.id}'),
+      plusKey: Key('weight-plus-${s.id}'),
+      controller: _weight,
+      unit: _unit,
       big: true,
-      helper: l.sessionAddedWeightHelp,
-      onMinus: () =>
-          _step(_added, -_weightStep, weight: true, allowNegative: true),
-      onPlus: () =>
-          _step(_added, _weightStep, weight: true, allowNegative: true),
+      style: bigStyle,
+      onChanged: (_) => _commit(),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: weightLabel,
+        errorText: _errors['weight'],
+        errorMaxLines: 2,
+        border: const OutlineInputBorder(),
+      ),
+    );
+    final addedField = WeightStepField(
+      fieldKey: Key('added-${s.id}'),
+      minusKey: Key('added-minus-${s.id}'),
+      plusKey: Key('added-plus-${s.id}'),
+      controller: _added,
+      unit: _unit,
+      big: true,
+      allowNegative: true,
+      style: bigStyle,
+      onChanged: (_) => _commit(),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: l.sessionAddedWeight(unitName),
+        helperText: l.sessionAddedWeightHelp,
+        errorText: _errors['added'],
+        errorMaxLines: 2,
+        border: const OutlineInputBorder(),
+      ),
     );
     final repsField = _field(
       'reps',
@@ -567,8 +573,8 @@ class _SetRowState extends ConsumerState<SetRow> {
       l.sessionReps,
       decimal: false,
       big: true,
-      onMinus: () => _step(_reps, -1, weight: false),
-      onPlus: () => _step(_reps, 1, weight: false),
+      onMinus: () => _stepReps(-1),
+      onPlus: () => _stepReps(1),
     );
 
     return Padding(

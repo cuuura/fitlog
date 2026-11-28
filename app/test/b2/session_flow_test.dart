@@ -197,8 +197,25 @@ void main() {
     await t.tap(find.byKey(Key('reps-plus-$id')));
     await settle(t);
     s = await active(h);
-    expect(s.exercises.single.sets.single.weightKg, 5);
+    expect(s.exercises.single.sets.single.weightKg, 10); // 기본 가감 단위 5
     expect(s.exercises.single.sets.single.reps, 1);
+    await t.tap(find.byKey(const Key('weight-step-1')));
+    await t.pump();
+    await t.tap(find.byKey(Key('weight-minus-$id')));
+    await t.tap(find.byKey(const Key('weight-step-0.5')));
+    await t.pump();
+    await t.tap(find.byKey(Key('weight-plus-$id')));
+    await settle(t);
+    s = await active(h);
+    expect(s.exercises.single.sets.single.weightKg, 9.5);
+    // 0 아래로 내려가지 않는다
+    await t.tap(find.byKey(const Key('weight-step-5')));
+    await t.pump();
+    await t.tap(find.byKey(Key('weight-minus-$id')));
+    await t.tap(find.byKey(Key('weight-minus-$id')));
+    await settle(t);
+    s = await active(h);
+    expect(s.exercises.single.sets.single.weightKg, 0);
     await t.tap(find.byKey(Key('reps-minus-$id')));
     await t.tap(find.byKey(Key('reps-minus-$id')));
     await settle(t);

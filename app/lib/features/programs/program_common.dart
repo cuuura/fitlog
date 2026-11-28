@@ -126,20 +126,11 @@ DateTime firstWorkoutDate(Map<String, Object?> def, DateTime start, SkipPolicy p
   return (name: '${first['name'] ?? first['key'] ?? ''}', lifts: lifts);
 }
 
-/// 무게 ± 한 번의 크기(kg). 정의의 roundingKg, 없으면 2.5.
-double programStepKg(Map<String, Object?> def) {
-  final v = def['roundingKg'];
-  return v is num && v > 0 ? v.toDouble() : 2.5;
-}
-
 /// Epley 추정 1RM. 횟수가 1~12가 아니거나 무게가 0 이하면 null.
 double? epleyOneRm(double weightKg, int reps) {
   if (weightKg <= 0 || reps < 1 || reps > 12) return null;
   return reps == 1 ? weightKg : weightKg * (1 + reps / 30);
 }
-
-/// [step] 배수로 반올림.
-double roundToStep(double kg, double step) => Units.roundKg((kg / step).round() * step);
 
 /// lifts[key].exercise → {id} 이면 id, {name} 이면 null.
 String? liftExerciseId(Map<String, Object?> def, String key) {

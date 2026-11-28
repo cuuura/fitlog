@@ -1,5 +1,4 @@
 // B1 소유. PRG-6·8: 진행 중 프로그램 관리(상태·무게·다음 회차·건너뛰기·보조운동·삭제).
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +11,7 @@ import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/units.dart';
@@ -770,11 +770,14 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       String key,
       String label,
       TextEditingController c,
-    ) => TextField(
-      key: ValueKey('$keyPrefix-$key'),
+    ) => WeightStepField(
+      fieldKey: ValueKey('$keyPrefix-$key'),
+      minusKey: ValueKey('$keyPrefix-$key-minus'),
+      plusKey: ValueKey('$keyPrefix-$key-plus'),
       controller: c,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+      unit: widget.unit,
+      showSelector: false,
+      textAlign: TextAlign.start,
       decoration: InputDecoration(
         labelText: '$label ($unitText)',
         border: const OutlineInputBorder(),
@@ -788,6 +791,7 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       onSubmit: _submit,
       children: [
         Text(l.instanceAdjustHelp),
+        WeightStepSelector(unit: widget.unit),
         for (final e in _tm.entries)
           field('adjust-tm', e.key, '${widget.nameOf(e.key)} · TM', e.value),
         for (final e in _working.entries)
@@ -868,10 +872,13 @@ class AccessorySheetState extends State<AccessorySheet> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(labelText: l.instanceAccessoryReps),
         ),
-        TextField(
-          key: const ValueKey('acc-weight'),
+        WeightStepField(
+          fieldKey: const ValueKey('acc-weight'),
+          minusKey: const ValueKey('acc-weight-minus'),
+          plusKey: const ValueKey('acc-weight-plus'),
           controller: _weight,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          unit: widget.unit,
+          textAlign: TextAlign.start,
           decoration: InputDecoration(
             labelText: l.instanceAccessoryWeight(unitText),
           ),

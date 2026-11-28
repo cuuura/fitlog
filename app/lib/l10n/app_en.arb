@@ -2824,5 +2824,9 @@
   "big3OpenRecords": "Exercise records",
   "big3SheetTitle": "Add 1RM measurement",
   "big3PrevMeasured": "Last measured {weight} ({date})",
-  "@big3PrevMeasured": {"placeholders": {"weight": {"type": "String"}, "date": {"type": "String"}}}
+  "@big3PrevMeasured": {"placeholders": {"weight": {"type": "String"}, "date": {"type": "String"}}},
+  "weightStepLabel": "Step ({unit})",
+  "@weightStepLabel": {"placeholders": {"unit": {"type": "String"}}},
+  "weightStepOption": "Adjust by {value} {unit}",
+  "@weightStepOption": {"placeholders": {"value": {"type": "String"}, "unit": {"type": "String"}}}
 }

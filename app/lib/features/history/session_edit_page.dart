@@ -12,6 +12,7 @@ import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/confirm.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
@@ -339,6 +340,10 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
                             ),
                           ],
                         ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: WeightStepSelector(unit: unit),
+                        ),
                         ReorderableListView.builder(
                           key: Key('edit-sets-${se.id}'),
                           shrinkWrap: true,
@@ -521,19 +526,15 @@ class _EditSetRowState extends State<_EditSetRow> {
               ),
               const SizedBox(width: 4),
               Expanded(
-                child: TextField(
-                  key: Key('edit-weight-$id'),
+                child: WeightStepField(
+                  fieldKey: Key('edit-weight-$id'),
+                  minusKey: Key('edit-weight-minus-$id'),
+                  plusKey: Key('edit-weight-plus-$id'),
                   controller: _weight,
-                  keyboardType: TextInputType.numberWithOptions(
-                    decimal: true,
-                    signed: _bodyweight,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                      RegExp(_bodyweight ? r'[-0-9.,]' : r'[0-9.,]'),
-                    ),
-                  ],
-                  textAlign: TextAlign.center,
+                  unit: widget.unit,
+                  showSelector: false,
+                  compact: true,
+                  allowNegative: _bodyweight,
                   style: AppNum.style(context, 20),
                   onChanged: (_) => _commit(),
                   decoration: InputDecoration(
