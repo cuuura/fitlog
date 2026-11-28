@@ -44,6 +44,7 @@ class SyncEngine implements SyncService {
   static int entityRank(SyncEntity e) => switch (e) {
     SyncEntity.exercise => 0,
     SyncEntity.body_measurement => 0,
+    SyncEntity.one_rm_measurement => 0,
     SyncEntity.scheduled_workout => 1, // 세션이 가리키므로 세션보다 먼저(scheduled-workout.md §4)
     SyncEntity.workout_session => 2,
     SyncEntity.session_exercise => 3,

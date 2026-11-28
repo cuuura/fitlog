@@ -623,6 +623,7 @@ class MemoryProgramRepository implements ProgramRepository {
 
   @override
   Future<Instance> patchInstance(String id, InstancePatch patch) async {
+    patchCalls.add((instanceId: id, patch: patch));
     final old = instances[id]!;
     final st = old.state;
     final i = Instance(
@@ -679,6 +680,12 @@ class MemoryProgramRepository implements ProgramRepository {
   /// 테스트용 기록: 호출된 swap·day-order와 실패 주입.
   final List<({String instanceId, String liftKey, String exerciseId})> swapCalls = [];
   final List<({String instanceId, String dayKey, List<int> order})> dayOrderCalls = [];
+
+  /// v1.0 TM 제안: 종목 id별로 돌려줄 값. [tmSuggestionsFailure]를 넣으면 그 예외를 던진다(오프라인 흉내).
+  final Map<String, TmSuggestions> tmSuggestionsByExercise = {};
+  Object? tmSuggestionsFailure;
+  final List<({String exerciseId, double? oneRmKg})> tmSuggestionCalls = [];
+  final List<({String instanceId, InstancePatch patch})> patchCalls = [];
   Object? swapError;
   Object? dayOrderError;
 
@@ -688,6 +695,13 @@ class MemoryProgramRepository implements ProgramRepository {
     swapCalls.add((instanceId: instanceId, liftKey: liftKey, exerciseId: exerciseId));
     _changed(instanceId);
     return instances[instanceId]!;
+  }
+
+  @override
+  Future<TmSuggestions> tmSuggestions(String exerciseId, {double? oneRmKg}) async {
+    tmSuggestionCalls.add((exerciseId: exerciseId, oneRmKg: oneRmKg));
+    if (tmSuggestionsFailure != null) throw tmSuggestionsFailure!;
+    return tmSuggestionsByExercise[exerciseId] ?? const TmSuggestions();
   }
 
   @override
@@ -719,6 +733,9 @@ class MemoryRecordsRepository implements RecordsRepository {
       weightKg: m.weightKg,
       measuredAt: m.measuredAt,
       note: m.note,
+      method: m.method,
+      reps: m.reps,
+      sourceWeightKg: m.sourceWeightKg,
     );
     (measured[exerciseId] ??= []).add(saved);
     return saved;

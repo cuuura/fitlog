@@ -115,7 +115,7 @@ void main() {
     testWidgets('값이 전혀 없으면 안내', (t) async {
       await setup(t);
       expect(find.text('아직 입력한 1RM이 없어요'), findsOneWidget);
-      expect(find.text('-'), findsNWidgets(3));
+      expect(find.descendant(of: find.byKey(const Key('me-big3')), matching: find.text('-')), findsNWidgets(3));
     });
 
     testWidgets('오류면 한 줄 안내(오프라인 문구 포함), 입력 버튼은 유지', (t) async {

@@ -51,7 +51,8 @@ enum WeightUnit { KG, LB }
 /// 1RM 추정식 (v0.2 engine.md §9).
 enum E1rmFormula { EPLEY, BRZYCKI, LOMBARDI }
 
-enum Sex { MALE, FEMALE, OTHER }
+/// 서버가 보낸 옛 값 OTHER는 모르는 값으로 보고 '선택 안 함'(null)이 된다.
+enum Sex { MALE, FEMALE }
 
 enum UserRole { MEMBER, TRAINER }
 
@@ -63,7 +64,17 @@ enum SessionSource { APP, AI_JSON, AI_MCP, IMPORT }
 /// v0.3: AI_JSON·AI_MCP·IMPORT 추가(가져오기로 만든 체중).
 enum MeasurementSource { MANUAL, HEALTH_CONNECT, HEALTHKIT, OCR, AI_JSON, AI_MCP, IMPORT }
 
-enum SyncEntity { exercise, workout_session, session_exercise, workout_set, body_measurement, scheduled_workout }
+enum SyncEntity {
+  exercise,
+  workout_session,
+  session_exercise,
+  workout_set,
+  body_measurement,
+  scheduled_workout,
+
+  /// v1.0 신체·근력 수치(body-strength.md §2): 1RM 측정(실측·환산).
+  one_rm_measurement,
+}
 
 enum ChangeOp { UPSERT, DELETE }
 
@@ -175,7 +186,7 @@ class Settings {
     keepScreenOn: j['keepScreenOn'] as bool? ?? true,
     rpeInputEnabled: j['rpeInputEnabled'] as bool? ?? true,
     heightCm: _num(j['heightCm']),
-    sex: j['sex'] == null ? null : _enumByName(Sex.values, j['sex']),
+    sex: Sex.values.where((e) => e.name == j['sex']).firstOrNull,
     birthYear: j['birthYear'] as int?,
     e1rmFormula: j['e1rmFormula'] == null ? E1rmFormula.EPLEY : _enumByName(E1rmFormula.values, j['e1rmFormula']),
   );
@@ -790,7 +801,11 @@ class ScheduledWorkout {
 class BodyMeasurement {
   final String id;
   final DateTime measuredAt;
-  final double weightKg;
+
+  /// v1.0(body-strength.md): 체중·체지방률·골격근량 중 하나 이상이 있다(셋 다 선택).
+  final double? weightKg;
+  final double? bodyFatPct;
+  final double? skeletalMuscleKg;
   final MeasurementSource source;
 
   /// v0.3 readOnly.
@@ -798,7 +813,9 @@ class BodyMeasurement {
   const BodyMeasurement({
     required this.id,
     required this.measuredAt,
-    required this.weightKg,
+    this.weightKg,
+    this.bodyFatPct,
+    this.skeletalMuscleKg,
     this.source = MeasurementSource.MANUAL,
     this.importBatchId,
   });
@@ -806,16 +823,33 @@ class BodyMeasurement {
   factory BodyMeasurement.fromJson(Map<String, Object?> j) => BodyMeasurement(
     id: j['id'] as String,
     measuredAt: _dt(j['measuredAt'])!,
-    weightKg: _num(j['weightKg'])!,
+    weightKg: _num(j['weightKg']),
+    bodyFatPct: _num(j['bodyFatPct']),
+    skeletalMuscleKg: _num(j['skeletalMuscleKg']),
     source: j['source'] == null ? MeasurementSource.MANUAL : _enumByName(MeasurementSource.values, j['source']),
     importBatchId: j['importBatchId'] as String?,
   );
+
+  /// 값이 있는 필드만 보낸다(옛 서버·옛 앱과도 weightKg 하나만으로 그대로 동작).
   Map<String, Object?> toJson() => {
     'id': id,
     'measuredAt': _iso(measuredAt),
-    'weightKg': weightKg,
+    'weightKg': ?weightKg,
+    'bodyFatPct': ?bodyFatPct,
+    'skeletalMuscleKg': ?skeletalMuscleKg,
     'source': source.name,
   };
+
+  BodyMeasurement copyWith({double? weightKg, double? bodyFatPct, double? skeletalMuscleKg, DateTime? measuredAt}) =>
+      BodyMeasurement(
+        id: id,
+        measuredAt: measuredAt ?? this.measuredAt,
+        weightKg: weightKg ?? this.weightKg,
+        bodyFatPct: bodyFatPct ?? this.bodyFatPct,
+        skeletalMuscleKg: skeletalMuscleKg ?? this.skeletalMuscleKg,
+        source: source,
+        importBatchId: importBatchId,
+      );
 }
 
 // ---------- sync ----------

@@ -366,6 +366,18 @@ class ApiClient {
   );
   Future<void> deleteOneRm(String id) => _call(() async => dio.delete('/v1/one-rm/$id'));
 
+  /// v1.0: 이 종목 1RM으로 TM을 바꿀 만한 진행 중 인스턴스(body-strength.md §4). oneRmKg 없으면 서버의 현재 1RM.
+  Future<TmSuggestions> getTmSuggestions(String exerciseId, {double? oneRmKg}) => _call(
+    () async => TmSuggestions.fromJson(
+      _map(
+        await dio.get(
+          '/v1/program-instances/tm-suggestions',
+          queryParameters: {'exerciseId': exerciseId, 'oneRmKg': ?oneRmKg},
+        ),
+      ),
+    ),
+  );
+
   // ---------- v0.3: 가져오기 ----------
 
   /// 공개 스키마 주소(프롬프트 복사용, 인증 없음).

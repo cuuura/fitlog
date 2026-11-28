@@ -8,15 +8,21 @@ class Big3Current {
     required this.kg,
     required this.measured,
     required this.date,
+    this.calculated = false,
     this.estWeightKg,
     this.estReps,
     this.formula,
   });
   final double kg;
+
+  /// 직접 입력한 값(실측 또는 환산). false면 운동 기록 자동 추정(합계에 '추정 포함').
   final bool measured;
   final DateTime date;
 
-  /// 추정일 때 근거가 된 세트(무게·횟수)와 추정식.
+  /// 직접 입력 중에서도 무게×횟수를 추정식으로 환산한 값(body-strength.md §3). 추정은 아니다.
+  final bool calculated;
+
+  /// 추정·환산일 때 근거가 된 세트(무게·횟수)와 추정식.
   final double? estWeightKg;
   final int? estReps;
   final String? formula;
@@ -25,7 +31,17 @@ class Big3Current {
 /// 측정 우선, 없으면 추정. 둘 다 없으면 null.
 Big3Current? big3Current(ExerciseRecords r) {
   final m = r.latestMeasured;
-  if (m != null) return Big3Current(kg: m.weightKg, measured: true, date: m.measuredAt);
+  if (m != null) {
+    return Big3Current(
+      kg: m.weightKg,
+      measured: true,
+      calculated: m.calculated,
+      date: m.measuredAt,
+      estWeightKg: m.sourceWeightKg,
+      estReps: m.reps,
+      formula: r.formula,
+    );
+  }
   final e = r.bestE1rm;
   if (e != null && e.e1rmKg != null) {
     return Big3Current(

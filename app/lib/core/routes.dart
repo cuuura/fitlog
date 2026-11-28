@@ -11,6 +11,7 @@ abstract final class Routes {
   static const profile = '/profile';
   static const body = '/body';
   static const me = '/me'; // 하단 내비 'MY' 탭
+  static const firstSetup = '/first-setup'; // 로그인·동의 직후 한 번(키·체중·3대 1RM, 건너뛰기)
   static const big3 = '/me/big3'; // MY 탭 아래 3대 운동 1RM·추이
 
   // v0.2
