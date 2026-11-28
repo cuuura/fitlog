@@ -27,7 +27,18 @@ object ProgramEngine : ProgramCalculator {
             }
         }
         for ((key, rule) in program.progression) if (rule is Rule.Stages) result[stateKey(program, key, null)] = Needs.WORKING
+        // RPE 하중만 쓰는 키는 E1RM 으로 나온다. 다른 하중도 쓰는 키는 TM·WORKING 그대로(둘 다 필요하면 requiredE1rm 을 본다)
+        for (k in requiredE1rm(program)) result.putIfAbsent(k, Needs.E1RM)
         return result
+    }
+
+    override fun requiredE1rm(program: ProgramDefinition): Set<String> {
+        val out = LinkedHashSet<String>()
+        for (day in program.days) for (de in day.exercises) for (spec in de.sets) {
+            val load = spec.load
+            if (load is Load.Rpe) out += stateKey(program, de.lift, load.of)
+        }
+        return out
     }
 
     override fun optionalInputs(program: ProgramDefinition): Set<String> {
@@ -51,7 +62,10 @@ object ProgramEngine : ProgramCalculator {
     private fun isHoldAssumed(r: Rule): Boolean = r is Rule.Double ||
         (r is Rule.Custom && (r.success.whenCond == SuccessWhen.RANGE_TOP || r.success.method == SuccessMethod.E1RM))
 
-    override fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>): ProgramState {
+    override fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>): ProgramState =
+        initialState(program, tm, working, emptyMap())
+
+    override fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double>): ProgramState {
         val optional = optionalInputs(program)
         val required = requiredInputs(program)
         val tmAll = tm.toMutableMap()
@@ -60,22 +74,23 @@ object ProgramEngine : ProgramCalculator {
         for ((key, lift) in program.lifts) {
             val d = lift.derive ?: continue
             val needs = required[key] ?: continue
-            if (lift.tmFrom != null) continue
+            if (needs == Needs.E1RM || lift.tmFrom != null) continue
             if (if (needs == Needs.TM) tm.containsKey(key) else working.containsKey(key)) continue
             val fromKey = stateKey(program, d.from, null)
             val base = when (required[fromKey]) {
                 Needs.TM -> tm[fromKey]
                 Needs.WORKING -> working[fromKey]
-                null -> null
+                Needs.E1RM, null -> null
             } ?: continue
             val v = deriveWeight(base, d.ratio, program.roundingKg)
             if (needs == Needs.TM) tmAll[key] = v else workingAll[key] = v
         }
         for ((key, needs) in required) {
-            if (key in optional) continue
+            if (key in optional || needs == Needs.E1RM) continue
             val ok = if (needs == Needs.TM) tmAll.containsKey(key) else workingAll.containsKey(key)
             require(ok) { "missing ${needs.name} value for key: $key" }
         }
+        for (key in requiredE1rm(program)) require(e1rm.containsKey(key)) { "missing E1RM value for key: $key" }
         for ((key, needs) in required) {
             // 비울 수 있는 키 중 TM 은 비운 채 시작할 수 없다(첫 운동에서 정하기는 WORKING 만)
             if (needs == Needs.TM && !tmAll.containsKey(key)) require(false) { "missing TM value for key: $key" }
@@ -83,6 +98,8 @@ object ProgramEngine : ProgramCalculator {
         return ProgramState(
             tm = tmAll.mapValues { r2(it.value) },
             working = workingAll.mapValues { r2(it.value) },
+            nextDayIndex = program.phases?.firstOrNull()?.let { firstDayIndex(program, it) } ?: 0,
+            e1rm = e1rm.mapValues { r2(it.value) },
         )
     }
 
@@ -104,7 +121,9 @@ object ProgramEngine : ProgramCalculator {
         val out = ArrayList<PlannedDay>()
         var s = state
         for (i in 0 until count) {
+            if (s.finished) break
             val day = program.days[s.nextDayIndex]
+            val phase = program.phases?.getOrNull(s.phase)
             val expanded = expandDay(program, s, day, settings)
             val planSeq = s.seq + 1
             out += PlannedDay(
@@ -115,13 +134,15 @@ object ProgramEngine : ProgramCalculator {
                 week = s.week,
                 cycle = s.cycle,
                 confirmed = i == 0,
+                phaseKey = phase?.key,
+                phaseName = phase?.name,
                 exercises = expanded.map { x ->
                     PlannedExercise(
                         key = x.de.lift,
                         exerciseId = x.exerciseId,
                         accessory = x.de.accessory,
                         sets = x.sets.mapIndexed { si, xs ->
-                            PlannedSet("${day.key}.${x.index}.$si", xs.reps, xs.weight, xs.amrap, xs.warmup, xs.repsMax, xs.restSec, if (xs.drop) "DROP" else null)
+                            PlannedSet("${day.key}.${x.index}.$si", xs.reps, xs.weight, xs.amrap, xs.warmup, xs.repsMax, xs.restSec, if (xs.drop) "DROP" else null, xs.rpe)
                         },
                         superset = x.de.superset,
                     )
@@ -155,7 +176,9 @@ object ProgramEngine : ProgramCalculator {
             PerformedExercise(
                 liftKey = x.de.lift,
                 accessory = x.de.accessory,
-                sets = x.sets.mapIndexed { si, xs ->
+                sets = x.sets.mapIndexedNotNull { si, xs ->
+                    // RPE 하중 세트는 가정에서 뺀다(기록이 없는 것으로 → e1rm 이 계획 계산 중에 흔들리지 않는다)
+                    if (xs.rpe != null) return@mapIndexedNotNull null
                     var reps = xs.reps
                     if (si == amrapIdx && rule is Rule.AmrapTable) {
                         val lowestPositive = rule.table.filter { it.incrementKg > 0 }.minOfOrNull { it.minReps }
@@ -171,7 +194,17 @@ object ProgramEngine : ProgramCalculator {
 
     // ------------------------------------------------------------ 세트 펼치기
 
-    private class XSet(val reps: Int, val amrap: Boolean, val warmup: Boolean, val weight: Double?, val repsMax: Int? = null, val restSec: Int? = null, val drop: Boolean = false)
+    private data class XSet(
+        val reps: Int, val amrap: Boolean, val warmup: Boolean, val weight: Double?, val repsMax: Int? = null, val restSec: Int? = null,
+        val drop: Boolean = false,
+        /** RPE 하중이면 목표 RPE. 판정에서 드롭 세트처럼 빠지고 e1rm 갱신에만 쓴다 */
+        val rpe: Double? = null,
+        /** RPE 하중이 기준으로 쓰는 e1rm 키 */
+        val eKey: String? = null,
+    ) {
+        /** 성공·실패 판정에서 빠지는 세트(드롭·RPE) */
+        val excluded: Boolean get() = drop || rpe != null
+    }
     private class XEx(val de: DayExercise, val index: Int, val exerciseId: String, val sets: List<XSet>)
 
     private fun expandDay(p: ProgramDefinition, s: ProgramState, day: Day, settings: EngineSettings): List<XEx> =
@@ -194,10 +227,14 @@ object ProgramEngine : ProgramCalculator {
                     val w = weightOf(p, s, de, load, exerciseId, settings, addKg)
                     repeat(st.sets) { n -> sets += XSet(st.reps, st.lastAmrap && n == st.sets - 1, false, w, null, rest) }
                 } else {
-                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg)
+                    val reps = weekly?.reps ?: spec.reps
+                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg, reps)
                     val amrap = weekly?.amrap ?: spec.amrap
                     val repsMax = (weekly?.repsMax ?: spec.repsMax)?.takeIf { !amrap }
-                    repeat(weekly?.count ?: spec.count) { sets += XSet(weekly?.reps ?: spec.reps, amrap, spec.warmup, w, repsMax, rest, spec.drop) }
+                    val rpeLoad = load as? Load.Rpe
+                    val rpe = rpeLoad?.targetRpe()
+                    val eKey = rpeLoad?.let { stateKey(p, de.lift, it.of) }
+                    repeat(weekly?.count ?: spec.count) { sets += XSet(reps, amrap, spec.warmup, w, repsMax, rest, spec.drop, rpe, eKey) }
                 }
             }
             if (sets.isEmpty()) null else XEx(de, ei, exerciseId, sets)
@@ -210,7 +247,7 @@ object ProgramEngine : ProgramCalculator {
         else -> load
     }
 
-    private fun weightOf(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String, settings: EngineSettings, addKg: Double = 0.0): Double? {
+    private fun weightOf(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String, settings: EngineSettings, addKg: Double = 0.0, reps: Int = 1): Double? {
         val barbell = exerciseId in settings.barbellExerciseIds
         return when (load) {
             is Load.PercentTm -> {
@@ -223,6 +260,11 @@ object ProgramEngine : ProgramCalculator {
                 val base = s.working[key]
                     ?: if (mayStartEmpty(p, key)) return null else error("missing working for key: $key")
                 roundWeight(base * load.value + addKg, p.roundingKg, p.barKg, barbell)
+            }
+            is Load.Rpe -> {
+                val key = stateKey(p, de.lift, load.of)
+                val base = checkNotNull(s.e1rm[key]) { "missing e1rm for key: $key" }
+                roundWeight(base * RpeTable.pct(reps, load.targetRpe()) + addKg, p.roundingKg, p.barKg, barbell)
             }
             is Load.Fixed -> load.kg + addKg
             Load.Bodyweight -> 0.0
@@ -240,7 +282,7 @@ object ProgramEngine : ProgramCalculator {
 
     /** AMRAP_TABLE 이 볼 세트의 펼친 뒤 인덱스(amrapSet, 없으면 첫 AMRAP 세트). 없으면 -1 */
     private fun amrapIndex(x: XEx): Int =
-        x.de.amrapSet ?: x.sets.indexOfFirst { it.amrap && !it.warmup && !it.drop }
+        x.de.amrapSet ?: x.sets.indexOfFirst { it.amrap && !it.warmup && !it.excluded }
 
     // ------------------------------------------------------------ 이벤트 적용
 
@@ -256,8 +298,15 @@ object ProgramEngine : ProgramCalculator {
         var cycle = s.cycle
         var nextDayIndex = s.nextDayIndex
         var seq = s.seq
+        val e1rm = s.e1rm.toMutableMap()
+        var phase = s.phase
+        var weeksDone = s.weeksDone
+        var finished = s.finished
 
-        fun toState() = ProgramState(tm, working, stage, failStreak, pending, week, cycle, nextDayIndex, seq, successStreak, periodResult)
+        fun toState() = ProgramState(
+            tm, working, stage, failStreak, pending, week, cycle, nextDayIndex, seq, successStreak, periodResult,
+            e1rm = e1rm, phase = phase, weeksDone = weeksDone, finished = finished,
+        )
     }
 
     override fun apply(program: ProgramDefinition, state: ProgramState, event: ProgramEvent, settings: EngineSettings): ProgramState {
@@ -266,7 +315,17 @@ object ProgramEngine : ProgramCalculator {
             is ProgramEvent.Adjusted -> {
                 event.tm.forEach { (k, v) -> m.tm[k] = r2(v) }
                 event.working.forEach { (k, v) -> m.working[k] = r2(v) }
+                event.e1rm.forEach { (k, v) -> m.e1rm[k] = r2(v) }
             }
+            // 끝난 프로그램에는 더 이상 회차가 없다(남은 기록이 있어도 상태를 바꾸지 않는다)
+            is ProgramEvent.Skipped, is ProgramEvent.Completed -> if (state.finished) return state else applyTurn(program, state, event, settings, m)
+        }
+        return m.toState()
+    }
+
+    private fun applyTurn(program: ProgramDefinition, state: ProgramState, event: ProgramEvent, settings: EngineSettings, m: M) {
+        when (event) {
+            is ProgramEvent.Adjusted -> {}
             is ProgramEvent.Skipped -> {
                 m.seq += 1
                 if (event.policy == SkipPolicy.FIXED_DATE) advanceDay(program, m)
@@ -277,7 +336,6 @@ object ProgramEngine : ProgramCalculator {
                 advanceDay(program, m)
             }
         }
-        return m.toState()
     }
 
     private fun judge(p: ProgramDefinition, s: ProgramState, event: ProgramEvent.Completed, settings: EngineSettings, m: M) {
@@ -286,7 +344,7 @@ object ProgramEngine : ProgramCalculator {
         val droppedKeys = event.exercises.flatMap { it.sets }.filter { it.setType == "DROP" }.mapNotNull { it.plannedSetKey }.toSet()
         val expanded = expandDay(p, s, day, settings).map { x ->
             if (droppedKeys.isEmpty()) x else XEx(x.de, x.index, x.exerciseId, x.sets.mapIndexed { si, xs ->
-                if ("${day.key}.${x.index}.$si" in droppedKeys) XSet(xs.reps, xs.amrap, xs.warmup, xs.weight, xs.repsMax, xs.restSec, true) else xs
+                if ("${day.key}.${x.index}.$si" in droppedKeys) xs.copy(drop = true) else xs
             })
         }
         // plannedSetKey -> 실제 횟수(워밍업 제외, 같은 키가 여럿이면 최대)
@@ -297,20 +355,23 @@ object ProgramEngine : ProgramCalculator {
             performed.merge(key, ps.reps ?: 0, ::maxOf)
         }
         val weights = HashMap<String, Double>()
+        // RPE 하중 세트의 기록(무게·횟수가 모두 있는 것): plannedSetKey -> (무게, 횟수, 기록 RPE)
+        val recorded = HashMap<String, Triple<Double, Int, Double?>>()
         for (pe in event.exercises) for (ps in pe.sets) {
             val key = ps.plannedSetKey ?: continue
             if (ps.isWarmup || ps.setType == "DROP") continue
             ps.weightKg?.let { weights[key] = it }
+            if (ps.weightKg != null && ps.reps != null) recorded[key] = Triple(ps.weightKg, ps.reps, ps.rpe)
         }
         fun repsOf(x: XEx, si: Int): Int = performed["${day.key}.${x.index}.$si"] ?: 0
         fun setOk(x: XEx, si: Int): Boolean = repsOf(x, si) >= x.sets[si].reps
-        fun allOk(xs: List<XEx>): Boolean = xs.all { x -> x.sets.indices.all { si -> x.sets[si].warmup || x.sets[si].drop || setOk(x, si) } }
+        fun allOk(xs: List<XEx>): Boolean = xs.all { x -> x.sets.indices.all { si -> x.sets[si].warmup || x.sets[si].excluded || setOk(x, si) } }
 
         /** working 이 비어 있는 선택 키: 판정 세트 중 무게 있는 세트의 최소 무게(없으면 null) */
         fun firstWeight(key: String, xs: List<XEx>): Double? {
             if (!mayStartEmpty(p, key)) return null
             if (p.progression[key] !is Rule.Double && requiredInputs(p)[key] != Needs.WORKING) return null
-            return xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].drop }.map { x to it } }
+            return xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].excluded }.map { x to it } }
                 .mapNotNull { (x, si) -> weights["${day.key}.${x.index}.$si"]?.takeIf { it > 0.0 } }
                 .minOrNull()?.let { r2(it) }
         }
@@ -319,6 +380,8 @@ object ProgramEngine : ProgramCalculator {
         for ((key, rule) in p.progression) {
             val xs = counted.filter { it.de.lift == key }
             if (xs.isEmpty()) continue
+            // 그날 이 종목의 판정 세트가 RPE 하중뿐이면(다른 날엔 다른 하중이어도) 규칙은 건드리지 않는다
+            if (xs.all { x -> x.sets.all { it.warmup || it.excluded } } && xs.any { x -> x.sets.any { it.rpe != null } }) continue
             when (rule) {
                 is Rule.NoRule -> {}
                 is Rule.Linear -> {
@@ -336,7 +399,7 @@ object ProgramEngine : ProgramCalculator {
                     }
                 }
                 is Rule.Double -> {
-                    val judged = xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].drop }.map { x to it } }
+                    val judged = xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].excluded }.map { x to it } }
                     if (judged.isEmpty()) continue
                     val w = m.working[key] ?: firstWeight(key, xs) ?: continue
                     m.working[key] = w
@@ -392,25 +455,100 @@ object ProgramEngine : ProgramCalculator {
                 is Rule.Custom -> judgeCustom(key, rule, xs, settings, m, day.key, ::repsOf, weights, ::firstWeight)
                 is Rule.Cycle -> {
                     // 사이클의 마지막 주는 제외하고 AMRAP 세트 목표 미달을 센다
-                    if (p.cycleWeeks != null && s.week >= p.cycleWeeks) continue
-                    val miss = xs.any { x -> x.sets.indices.any { si -> x.sets[si].amrap && !x.sets[si].warmup && !x.sets[si].drop && !setOk(x, si) } }
+                    val cw = periodWeeks(p, s.phase)
+                    if (cw != null && s.week >= cw) continue
+                    val miss = xs.any { x -> x.sets.indices.any { si -> x.sets[si].amrap && !x.sets[si].warmup && !x.sets[si].excluded && !setOk(x, si) } }
                     if (miss) m.failStreak[key] = (m.failStreak[key] ?: 0) + 1
                 }
             }
         }
+        updateE1rm(day, expanded, recorded, m)
     }
 
-    /** 다음 날로 넘긴다. 마지막 날 다음이면 주(필요하면 사이클)를 넘기고 주·사이클 끝 처리를 한다 */
+    /**
+     * RPE 하중 세트를 가진 키마다 그 회차의 탑 세트(기록된 무게·횟수가 있는 첫 RPE 세트)로 e1rm 을 다시 잡는다.
+     * 새 e1rm = 무게 ÷ pct(횟수, 기록 RPE ?: 목표 RPE). 횟수가 0 이거나 12 초과면 건너뛰고, 결과는 0.5kg 단위로 반올림.
+     */
+    private fun updateE1rm(day: Day, expanded: List<XEx>, recorded: Map<String, Triple<Double, Int, Double?>>, m: M) {
+        val done = HashSet<String>()
+        for (x in expanded) for (si in x.sets.indices) {
+            val xs = x.sets[si]
+            val key = xs.eKey ?: continue
+            if (xs.warmup || key in done) continue
+            val (weight, reps, rpe) = recorded["${day.key}.${x.index}.$si"] ?: continue
+            done += key
+            if (reps < 1 || reps > RPE_MAX_REPS || weight <= 0.0) continue
+            val used = (rpe ?: xs.rpe ?: continue).coerceIn(1.0, 10.0)
+            m.e1rm[key] = roundHalfKg(weight / RpeTable.pct(reps, used))
+        }
+    }
+
+    private const val RPE_MAX_REPS = 12
+
+    private fun roundHalfKg(x: Double): Double =
+        BigDecimal(x.toString()).multiply(BigDecimal(2)).setScale(0, RoundingMode.HALF_UP).divide(BigDecimal(2)).toDouble()
+
+    /** 지금 단계(없으면 cycleWeeks)의 주 수. judge 가 사이클·단계의 마지막 주를 가르는 데 쓴다 */
+    private fun periodWeeks(p: ProgramDefinition, phase: Int): Int? = p.phases?.getOrNull(phase)?.weeks ?: p.cycleWeeks
+
+    /** 다음 날로 넘긴다. 마지막 날 다음이면 주(필요하면 사이클·단계)를 넘기고 주·사이클 끝 처리를 한다 */
     private fun advanceDay(p: ProgramDefinition, m: M) {
+        val phases = p.phases
+        if (phases != null) { advancePhased(p, m, phases); return }
         m.nextDayIndex += 1
         if (m.nextDayIndex < p.days.size) return
         m.nextDayIndex = 0
         m.week += 1
+        m.weeksDone += 1
         weekEnd(p, m)
         if (p.cycleWeeks != null && m.week > p.cycleWeeks) {
             m.week = 1
             m.cycle += 1
             cycleEnd(p, m)
+        }
+        val duration = p.durationWeeks ?: return
+        when (p.onEnd?.type ?: OnEndType.FINISH) {
+            OnEndType.REPEAT ->
+                if (m.weeksDone % duration == 0 && p.cycleWeeks == null) { cycleEnd(p, m); m.week = 1; m.cycle += 1 }
+            else ->
+                if (m.weeksDone >= duration) {
+                    if (p.cycleWeeks == null) cycleEnd(p, m)
+                    m.finished = true
+                }
+        }
+    }
+
+    private fun firstDayIndex(p: ProgramDefinition, phase: Phase): Int =
+        p.days.indexOfFirst { it.key == phase.days.firstOrNull() }.coerceAtLeast(0)
+
+    /** 단계 안에서: 단계의 days 순서로 돌고, 한 바퀴가 한 주. 단계의 주 수를 채우면 cycleEnd 를 한 번 하고 다음 단계로 */
+    private fun advancePhased(p: ProgramDefinition, m: M, phases: List<Phase>) {
+        val ph = phases[m.phase.coerceIn(0, phases.lastIndex)]
+        val pos = ph.days.indexOf(p.days.getOrNull(m.nextDayIndex)?.key)
+        if (pos >= 0 && pos + 1 < ph.days.size) {
+            m.nextDayIndex = p.days.indexOfFirst { it.key == ph.days[pos + 1] }.coerceAtLeast(0)
+            return
+        }
+        m.week += 1
+        m.weeksDone += 1
+        weekEnd(p, m)
+        if (m.week <= ph.weeks) {
+            m.nextDayIndex = firstDayIndex(p, ph)
+            return
+        }
+        cycleEnd(p, m)
+        if (m.phase + 1 < phases.size) {
+            m.phase += 1
+            m.week = 1
+            m.nextDayIndex = firstDayIndex(p, phases[m.phase])
+        } else if ((p.onEnd?.type ?: OnEndType.REPEAT) == OnEndType.REPEAT) {
+            m.phase = 0
+            m.week = 1
+            m.cycle += 1
+            m.nextDayIndex = firstDayIndex(p, phases[0])
+        } else {
+            m.week = ph.weeks
+            m.finished = true
         }
     }
 
@@ -446,7 +584,7 @@ object ProgramEngine : ProgramCalculator {
         key: String, rule: Rule.Custom, xs: List<XEx>, settings: EngineSettings, m: M,
         dayKey: String, repsOf: (XEx, Int) -> Int, weights: Map<String, Double>, firstWeight: (String, List<XEx>) -> Double?,
     ) {
-        val judged = xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].drop }.map { x to it } }
+        val judged = xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].excluded }.map { x to it } }
         if (judged.isEmpty()) return
         val stateMap = if (rule.target == CustomTarget.TM) m.tm else m.working
         if (stateMap[key] == null) {

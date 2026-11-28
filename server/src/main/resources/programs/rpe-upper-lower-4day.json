@@ -1,0 +1,424 @@
+{
+  "schemaVersion": 1,
+  "name": "RPE 상하체 4일",
+  "description": "주 4일 상체 A·하체 A·상체 B·하체 B. 본운동은 목표 RPE 8 탑 세트 1개(5회) + RPE 7 백오프 3세트(5회)이고, 같은 종목을 두 번째로 하는 날은 RIR 3(3세트 8회) 볼륨이다. 무게는 시작 때 넣는 기준 1RM(e1RM)에 RPE 표를 곱해 정해지고, 탑 세트를 기록하면 실제 무게·횟수·RPE 로 기준 1RM 이 다시 계산돼 다음 무게가 따라온다. 보조는 8~12회(또는 10~15회) 더블 프로그레션이며 시작 무게는 첫 운동에서 정한다.",
+  "category": "POWERBUILDING",
+  "level": "INTERMEDIATE",
+  "aka": [
+    "RPE Upper/Lower",
+    "RPE 상하체"
+  ],
+  "rules": {
+    "progress": "탑 세트를 기록하면 기준 1RM 이 다시 계산돼 다음 무게가 자동으로 바뀌어요. 보조는 상한을 채우면 올려요.",
+    "failure": "생각보다 힘들었다면 RPE 를 높게 기록하세요. 기준 1RM 이 낮아져 다음 무게가 내려가요.",
+    "deload": "별도 디로드는 없어요. 컨디션이 안 좋은 주는 기준 1RM 을 직접 낮춰서 이어가세요."
+  },
+  "roundingKg": 2.5,
+  "lifts": {
+    "squat": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000001"
+      }
+    },
+    "bench": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000003"
+      }
+    },
+    "deadlift": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000006"
+      }
+    },
+    "ohp": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000009"
+      }
+    },
+    "row": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000000a"
+      },
+      "fromFirstSession": true
+    },
+    "pulldown": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000028"
+      },
+      "fromFirstSession": true
+    },
+    "leg_press": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000025"
+      },
+      "fromFirstSession": true
+    },
+    "leg_curl": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000027"
+      },
+      "fromFirstSession": true
+    },
+    "pushdown": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000002d"
+      },
+      "fromFirstSession": true
+    },
+    "db_curl": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000019"
+      },
+      "fromFirstSession": true
+    },
+    "face_pull": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000002e"
+      },
+      "fromFirstSession": true
+    },
+    "lateral": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000017"
+      },
+      "fromFirstSession": true
+    }
+  },
+  "progression": {
+    "row": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "pulldown": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "leg_press": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "leg_curl": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "pushdown": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "db_curl": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "face_pull": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "lateral": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    }
+  },
+  "days": [
+    {
+      "key": "U1",
+      "name": "상체 A",
+      "exercises": [
+        {
+          "lift": "bench",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 1,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "bench"
+              }
+            },
+            {
+              "count": 3,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 7,
+                "of": "bench"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "ohp",
+          "restSec": 120,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "load": {
+                "type": "RPE",
+                "rir": 3,
+                "of": "ohp"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "row",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "pushdown",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "L1",
+      "name": "하체 A",
+      "exercises": [
+        {
+          "lift": "squat",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 1,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "squat"
+              }
+            },
+            {
+              "count": 3,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 7,
+                "of": "squat"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "leg_press",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "leg_curl",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "U2",
+      "name": "상체 B",
+      "exercises": [
+        {
+          "lift": "ohp",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 1,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "ohp"
+              }
+            },
+            {
+              "count": 3,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 7,
+                "of": "ohp"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "bench",
+          "restSec": 120,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "load": {
+                "type": "RPE",
+                "rir": 3,
+                "of": "bench"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "pulldown",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "db_curl",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "L2",
+      "name": "하체 B",
+      "exercises": [
+        {
+          "lift": "deadlift",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 1,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "deadlift"
+              }
+            },
+            {
+              "count": 2,
+              "reps": 5,
+              "load": {
+                "type": "RPE",
+                "rpe": 7,
+                "of": "deadlift"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "squat",
+          "restSec": 120,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "load": {
+                "type": "RPE",
+                "rir": 3,
+                "of": "squat"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "face_pull",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 12,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "lateral",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 12,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

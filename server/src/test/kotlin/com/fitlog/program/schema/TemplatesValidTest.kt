@@ -29,7 +29,7 @@ class TemplatesValidTest {
 
     @Test
     fun all_templates_pass_validation() {
-        assertEquals(20, ProgramTemplates.all.size)
+        assertEquals(22, ProgramTemplates.all.size)
         for (t in ProgramTemplates.all) {
             val r = validate(t.key)
             assertTrue(r is ValidationResult.Valid, "${t.key}: ${(r as? ValidationResult.Invalid)?.errors}")
@@ -72,7 +72,7 @@ class TemplatesValidTest {
     fun template_ids_are_fixed() {
         val ids = ProgramTemplates.all.map { it.id.toString() }
         assertEquals(
-            (1..20).map { "019b76da-5000-7000-8000-%012x".format(it) },
+            (1..22).map { "019b76da-5000-7000-8000-%012x".format(it) },
             ids,
         )
         assertEquals(
@@ -81,6 +81,7 @@ class TemplatesValidTest {
                 "nsuns-5day", "nsuns-6day", "wendler-531-bbs", "wendler-531-fsl", "wendler-531-beginners",
                 "novice-3x5-ab", "greyskull-lp", "madcow-5x5",
                 "reddit-ppl-6day", "ppl-3day", "upper-lower-4day", "phul-4day", "fullbody-3day-beginner", "dumbbell-home-3day", "rippler-12week",
+                "block-periodization-12week", "rpe-upper-lower-4day",
             ),
             ProgramTemplates.all.map { it.key },
         )

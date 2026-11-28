@@ -1264,7 +1264,7 @@ def build_call_cases(R, cc):
     cases["create_program"] = lambda: {"definition": cc.new_definition}
     cases["start_program"] = lambda: {"program": {"templateKey": "stronglifts-5x5"}, "startDate": today,
                                       "working": {"squat": 60, "bench": 40, "row": 40, "ohp": 30, "deadlift": 80},
-                                      "weekdays": {"A": "TUE"}}
+                                      "weekdays": {"A": "TUE"}, "durationWeeks": 12, "onEnd": {"type": "FINISH"}}
     cases["log_session"] = lambda: {"session": {
         "startedAt": (datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ"), "tz": "Asia/Seoul",
         "exercises": [{"exercise": {"id": cc.exercise_id}, "sets": [{"weightKg": 110, "reps": 5}, {"weightKg": 110, "reps": 5, "rpe": 8}]}]}}

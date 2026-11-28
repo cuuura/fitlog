@@ -184,6 +184,7 @@ private fun ResultRow.programSummary(): ProgramSummary {
         variantLabel = def.variantLabel, aka = def.aka, rules = def.rules, builtIn = this[Programs.ownerId] == null,
         dayCount = def.days.size, source = this[Programs.sourceCol],
         sessionMinutes = Durations.sessionMinutes(ProgramEngine, this[Programs.definition]),
+        totalWeeks = def.phases?.sumOf { it.weeks } ?: def.durationWeeks, phaseCount = def.phases?.size,
     )
 }
 

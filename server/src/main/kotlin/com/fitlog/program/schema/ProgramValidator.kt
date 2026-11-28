@@ -16,6 +16,9 @@ import com.fitlog.engine.SuccessWhen
 import com.fitlog.engine.Day
 import com.fitlog.engine.Derive
 import com.fitlog.engine.Needs
+import com.fitlog.engine.OnEnd
+import com.fitlog.engine.OnEndType
+import com.fitlog.engine.Phase
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.DayExercise
 import com.fitlog.engine.ExerciseRef
@@ -87,6 +90,8 @@ private class SetInfo(val exPath: String, val lift: String, val index: Int, val 
 private class Run(val resolver: ExerciseResolver) {
     val errors = mutableListOf<ErrorDetail>()
     var cycleWeeks: Int? = null
+    var hasPhases = false
+    var phaseMaxWeeks: Int? = null
     var liftKeys: Set<String> = emptySet()
     var liftTmFrom: Map<String, String?> = emptyMap()
     val setInfos = mutableListOf<SetInfo>()
@@ -181,7 +186,7 @@ private class Run(val resolver: ExerciseResolver) {
         val o = obj(json, "") ?: return null
         checkKeys(
             o, "",
-            setOf("schemaVersion", "name", "description", "category", "level", "family", "variantLabel", "aka", "rules", "tmPercent", "workingPercent", "roundingKg", "barKg", "cycleWeeks", "lifts", "progression", "days"),
+            setOf("schemaVersion", "name", "description", "category", "level", "family", "variantLabel", "aka", "rules", "tmPercent", "workingPercent", "roundingKg", "barKg", "cycleWeeks", "lifts", "progression", "days", "phases", "durationWeeks", "onEnd"),
             setOf("schemaVersion", "name", "lifts", "days"),
         )
         if ("schemaVersion" in o && numberOrNull(o["schemaVersion"]) != 1.0) err("/schemaVersion", "must be 1")
@@ -202,6 +207,11 @@ private class Run(val resolver: ExerciseResolver) {
         } else null
         val barKg = num(o, "barKg", "", min = 0.0)
         cycleWeeks = int(o, "cycleWeeks", "", 1, 52)
+        val durationWeeks = int(o, "durationWeeks", "", 1, 104)
+        hasPhases = "phases" in o
+        phaseMaxWeeks = ((o["phases"] as? JsonArray)?.mapNotNull { ((it as? JsonObject)?.get("weeks") as? JsonPrimitive)?.content?.toIntOrNull() })?.maxOrNull()
+        if (hasPhases && "cycleWeeks" in o) err("/cycleWeeks", "cannot be used together with 'phases' (each phase has its own weeks)")
+        if (hasPhases && "durationWeeks" in o) err("/durationWeeks", "cannot be used together with 'phases' (the phases' weeks decide the length)")
 
         // lifts 키 집합은 의미 검사용으로 먼저 모은다(형식이 틀린 키도 포함)
         val liftsEl = o["lifts"]
@@ -210,6 +220,8 @@ private class Run(val resolver: ExerciseResolver) {
         liftTmFrom = lifts?.mapValues { it.value.tmFrom } ?: emptyMap()
         val progression = progression(o)
         val days = days(o)
+        val phases = phases(o)
+        val onEnd = onEnd(o, hasPhases || durationWeeks != null)
         crossChecks(progression)
         if (errors.isEmpty() && lifts != null && days != null) deriveChecks(lifts, progression ?: emptyMap(), roundingKg ?: 2.5, o, days)
 
@@ -232,7 +244,60 @@ private class Run(val resolver: ExerciseResolver) {
             lifts = lifts,
             progression = progression ?: emptyMap(),
             days = days,
+            phases = phases,
+            durationWeeks = durationWeeks,
+            onEnd = onEnd,
         )
+    }
+
+    // ------------------------------------------------------------ phases·onEnd (phases-rpe.md 1·2절)
+
+    fun phases(top: JsonObject): List<Phase>? {
+        val a = arr(top, "phases", "", 1, 12) ?: return null
+        val seen = HashSet<String>()
+        val out = a.mapIndexed { i, el -> phase(el, "/phases/$i", seen) }
+        return if (out.all { it != null }) out.filterNotNull() else null
+    }
+
+    private fun phase(el: JsonElement, path: String, seen: MutableSet<String>): Phase? {
+        val o = obj(el, path) ?: return null
+        checkKeys(o, path, setOf("key", "name", "weeks", "days"), setOf("key", "name", "weeks", "days"))
+        val key = str(o, "key", path, pattern = KEY_RE)
+        if (key != null && !seen.add(key)) err("$path/key", "duplicate phase key '$key'")
+        val name = str(o, "name", path, 1, 30)
+        val weeks = int(o, "weeks", path, 1, 52)
+        val days = arr(o, "days", path, 1, 14)?.mapIndexed { i, d ->
+            val s = (d as? JsonPrimitive)?.takeIf { it.isString }?.content
+            when {
+                s == null -> { err("$path/days/$i", "must be a string"); null }
+                s !in dayKeys -> { err("$path/days/$i", "'$s' is not a day key in days"); null }
+                else -> s
+            }
+        }
+        if (days != null && days.all { it != null }) {
+            val ds = days.filterNotNull()
+            if (ds.size != ds.toSet().size) err("$path/days", "must not repeat a day within a phase")
+        }
+        return if (key != null && name != null && weeks != null && days != null && days.all { it != null }) Phase(key, name, weeks, days.filterNotNull()) else null
+    }
+
+    private fun onEnd(top: JsonObject, hasEnd: Boolean): OnEnd? {
+        val el = top["onEnd"] ?: return null
+        val o = obj(el, "/onEnd") ?: return null
+        checkKeys(o, "/onEnd", setOf("type", "programId", "carryTm"), setOf("type"))
+        val type = enum(o, "type", "/onEnd", OnEndType.entries.map { it.name })?.let { OnEndType.valueOf(it) }
+        val programId = str(o, "programId", "/onEnd")
+        val carryTm = bool(o, "carryTm", "/onEnd")
+        if (!hasEnd) err("/onEnd", "requires 'phases' or 'durationWeeks' (without them the program never ends)")
+        if (type == OnEndType.NEXT_PROGRAM) {
+            if (programId == null && "programId" !in o) err("/onEnd", "missing required property 'programId'")
+            else if (programId != null && !UUID_RE.matches(programId)) err("/onEnd/programId", "must be a UUID")
+        } else if (type != null) {
+            if ("programId" in o) err("/onEnd/programId", "only allowed when type is NEXT_PROGRAM")
+            if ("carryTm" in o) err("/onEnd/carryTm", "only allowed when type is NEXT_PROGRAM")
+        }
+        if (type == null || (programId != null && !UUID_RE.matches(programId)) || (type == OnEndType.NEXT_PROGRAM && programId == null)) return null
+        return OnEnd(type, programId?.lowercase(), carryTm ?: true)
     }
 
     fun aka(o: JsonObject): List<String>? {
@@ -399,7 +464,7 @@ private class Run(val resolver: ExerciseResolver) {
         val success = o["success"]?.let { customSuccess(it, "$path/success") }
         val failure = o["failure"]?.let { customFailure(it, "$path/failure") }
         val steps = arr(o, "steps", path, min = 1)?.mapIndexed { i, r -> customStep(r, "$path/steps/$i") }
-        if (applyAt == "CYCLE_END" && cycleWeeks == null) err("$path/applyAt", "CYCLE_END requires 'cycleWeeks' on the program")
+        if (applyAt == "CYCLE_END" && cycleWeeks == null && !hasPhases) err("$path/applyAt", "CYCLE_END requires 'cycleWeeks' (or 'phases') on the program")
         if (success != null) {
             if (success.whenCond == SuccessWhen.AMRAP_REPS && steps == null && "steps" !in o) err("$path/steps", "required when success.when is AMRAP_REPS")
             if (success.whenCond != SuccessWhen.AMRAP_REPS && "steps" in o) err("$path/steps", "only allowed when success.when is AMRAP_REPS")
@@ -556,7 +621,7 @@ private class Run(val resolver: ExerciseResolver) {
         val drop = bool(o, "drop", path)
         val load = o["load"]?.let { load(it, "$path/load") }
         val weekly = arr(o, "weekly", path)?.let { a ->
-            val cw = cycleWeeks
+            val cw = cycleWeeks ?: phaseMaxWeeks
             if (cw != null && a.size > cw) err("$path/weekly", "must not have more items than cycleWeeks ($cw)")
             a.mapIndexed { i, w -> weeklyOverride(w, "$path/weekly/$i") }
         }
@@ -566,6 +631,7 @@ private class Run(val resolver: ExerciseResolver) {
             (!o.containsKey("repsMax") || repsMax != null) && (!o.containsKey("restSec") || restSec != null) &&
             (!o.containsKey("drop") || drop != null)
         if (!ok) return null
+        if (load is Load.Rpe && reps!! < 1) err("$path/reps", "must be at least 1 with an RPE load")
         if (drop == true) {
             if (amrap == true) err("$path/drop", "cannot be used together with amrap")
             if (warmup == true) err("$path/drop", "cannot be used together with warmup")
@@ -610,7 +676,7 @@ private class Run(val resolver: ExerciseResolver) {
         return if (ok) WeeklyOverride(reps, amrap, value, repsMax, count, addKg, skip) else null
     }
 
-    private val loadTypes = listOf("PERCENT_TM", "WORKING", "FIXED", "BODYWEIGHT", "NONE")
+    private val loadTypes = listOf("PERCENT_TM", "WORKING", "FIXED", "BODYWEIGHT", "NONE", "RPE")
 
     fun load(el: JsonElement, path: String): Load? {
         val o = obj(el, path) ?: return null
@@ -638,6 +704,16 @@ private class Run(val resolver: ExerciseResolver) {
                 checkKeys(o, path, setOf("type", "kg"), setOf("type", "kg"))
                 val kg = num(o, "kg", path, min = 0.0)
                 return if (kg != null) Load.Fixed(kg) else null
+            }
+            "RPE" -> {
+                checkKeys(o, path, setOf("type", "rpe", "rir", "of"), setOf("type"))
+                val rpe = num(o, "rpe", path, 6.0, 10.0)
+                if (rpe != null && Math.floor(rpe * 2) != rpe * 2) err("$path/rpe", "must be a multiple of 0.5")
+                val rir = int(o, "rir", path, 0, 4)
+                val of = of()
+                if (("rpe" in o) == ("rir" in o)) { err(path, "exactly one of 'rpe' or 'rir' is required"); return null }
+                val ok = (rpe != null || rir != null) && (rpe == null || Math.floor(rpe * 2) == rpe * 2) && (!o.containsKey("of") || of != null)
+                return if (ok) Load.Rpe(rpe, rir, of) else null
             }
             "BODYWEIGHT" -> {
                 checkKeys(o, path, setOf("type"), setOf("type"))
@@ -677,6 +753,7 @@ private class Run(val resolver: ExerciseResolver) {
                 when {
                     lift.tmFrom != null -> err("$p/tmFrom", "cannot be used together with 'derive' (this key already shares another key's TM)")
                     needs == null -> err(dp, "'$key' does not need a start value, so 'derive' has no effect")
+                    needs == Needs.E1RM -> err(dp, "'$key' needs an E1RM value, which cannot be derived")
                     d.from == key -> err("$dp/from", "must not point to itself")
                     lifts[d.from]?.derive != null -> err("$dp/from", "'${d.from}' has its own 'derive' (chains are not allowed)")
                     else -> {
@@ -696,6 +773,7 @@ private class Run(val resolver: ExerciseResolver) {
                 when {
                     lift.tmFrom != null -> err("$p/tmFrom", "cannot be used together with 'fromFirstSession'")
                     required[key] == null -> err(fp, "'$key' does not need a start value, so 'fromFirstSession' has no effect")
+                    required[key] == Needs.E1RM -> err(fp, "'$key' needs an E1RM value, so 'fromFirstSession' has no effect")
                     required[key] == Needs.TM -> err(fp, "only WORKING keys can use 'fromFirstSession' ('$key' needs a TM)")
                     !firstRules(key) -> err(fp, "'$key' needs a LINEAR, STAGES or DOUBLE progression rule to set its weight from the first session")
                 }
@@ -731,6 +809,12 @@ private class Run(val resolver: ExerciseResolver) {
                 }
                 is Rule.Custom -> customCross(key, rule, p)
                 else -> {}
+            }
+            if (rule !is Rule.NoRule) {
+                val own = setInfos.filter { it.lift == key && !it.warmup }
+                if (own.isNotEmpty() && own.all { it.load is Load.Rpe }) {
+                    err(p, "'$key' uses only RPE loads, so it cannot have a progression rule (its e1rm is updated from the logged top set)")
+                }
             }
         }
     }

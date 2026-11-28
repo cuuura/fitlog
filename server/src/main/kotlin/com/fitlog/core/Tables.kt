@@ -215,6 +215,12 @@ object ProgramInstances : Table("program_instance") {
     val dayOrder = jsonbText("day_order").default("{}")
     /** V7: 교체 시점의 마지막 이벤트 날짜 */
     val baseDate = date("base_date").nullable()
+    /** V9: 프로그램이 끝난(FINISHED) 시각 */
+    val finishedAt = timestamp("finished_at").nullable()
+    /** V9: 이 인스턴스가 NEXT_PROGRAM 으로 이어진 것이면 앞 인스턴스 id(멱등 키) */
+    val previousInstanceId = uuid("previous_instance_id").nullable()
+    /** V9: NEXT_PROGRAM 으로 이어가지 못한 이유 */
+    val nextError = text("next_error").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -249,6 +255,8 @@ object ProgramAdjustments : Table("program_adjustment") {
     val afterSeq = integer("after_seq")
     val tm = jsonbText("tm")
     val working = jsonbText("working")
+    /** V9 */
+    val e1rm = jsonbText("e1rm").default("{}")
     val createdAt = timestamp("created_at")
     override val primaryKey = PrimaryKey(id)
 }

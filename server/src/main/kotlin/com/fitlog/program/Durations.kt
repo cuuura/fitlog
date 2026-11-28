@@ -65,8 +65,9 @@ object Durations {
         val needs = engine.requiredInputs(def)
         val tm = needs.filterValues { it == Needs.TM }.mapValues { 100.0 }
         val working = needs.filterValues { it == Needs.WORKING }.mapValues { 100.0 }
-        val state = engine.initialState(def, tm, working)
-        val count = minOf(def.days.size * maxOf(def.cycleWeeks ?: 1, 1), 64)
+        val e1rm = engine.requiredE1rm(def).associateWith { 100.0 }
+        val state = engine.initialState(def, tm, working, e1rm)
+        val count = minOf(def.phases?.sumOf { it.days.size * it.weeks } ?: (def.days.size * maxOf(def.cycleWeeks ?: 1, 1)), 64)
         val mins = engine.plan(def, state, count).map { estimateMinutes(it.exercises) }
         if (mins.isEmpty()) null else SessionMinutes(mins.min(), mins.max())
     }.getOrNull()

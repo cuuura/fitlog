@@ -35,6 +35,29 @@ data class ProgramDefinition(
     val lifts: Map<String, Lift>,
     val progression: Map<String, Rule> = emptyMap(),
     val days: List<Day>,
+    /** v1.2 2차: 단계(PRG-17). 있으면 cycleWeeks·durationWeeks 와 같이 못 쓴다(phases-rpe.md 1절) */
+    val phases: List<Phase>? = null,
+    /** v1.2 2차: 전체 주 수(phases 없는 정의). 지나면 onEnd 처리 */
+    val durationWeeks: Int? = null,
+    /** v1.2 2차: 끝 동작. 기본 = phases 면 REPEAT, durationWeeks 만 있으면 FINISH */
+    val onEnd: OnEnd? = null,
+)
+
+/** 단계 하나: days 는 최상위 days[].key. weeks 는 이 단계의 주 수 */
+@Serializable
+data class Phase(val key: String, val name: String, val weeks: Int, val days: List<String>)
+
+@Serializable
+enum class OnEndType { REPEAT, FINISH, NEXT_PROGRAM }
+
+@Serializable
+data class OnEnd(
+    val type: OnEndType,
+    /** NEXT_PROGRAM 만: 이어서 시작할 프로그램(내 프로그램 또는 템플릿) id */
+    val programId: String? = null,
+    /** NEXT_PROGRAM 만: 같은 종목의 TM·working·e1rm 이어받기(기본 true) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val carryTm: Boolean = true,
 )
 
 @Serializable
@@ -73,6 +96,13 @@ sealed interface Load {
 
     @Serializable @SerialName("NONE")
     data object NoLoad : Load
+
+    /** v1.2 2차: RPE 목표 하중. rpe(6~10, 0.5 단위) 또는 rir(0~4) 중 하나. 기준은 상태 e1rm[of ?: 종목] */
+    @Serializable @SerialName("RPE")
+    data class Rpe(val rpe: kotlin.Double? = null, val rir: Int? = null, val of: String? = null) : Load {
+        /** 목표 RPE (rir 이면 10 − rir) */
+        fun targetRpe(): kotlin.Double = rpe ?: (10.0 - (rir ?: 0))
+    }
 }
 
 @Serializable
@@ -220,6 +250,18 @@ data class ProgramState(
     /** v1.2 CUSTOM: 기간(WEEK_END·CYCLE_END) 중 모은 회차 결과 SUCCESS·FAIL·HOLD */
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
     val periodResult: Map<String, String> = emptyMap(),
+    /** v1.2 2차: RPE 하중의 기준 1RM(키 → kg) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val e1rm: Map<String, Double> = emptyMap(),
+    /** v1.2 2차: 현재 단계 인덱스(0부터) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val phase: Int = 0,
+    /** v1.2 2차: 지난 주 수 합계(기간 계산용) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val weeksDone: Int = 0,
+    /** v1.2 2차: 끝난 프로그램(plan 은 빈 목록) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val finished: Boolean = false,
 )
 
 @Serializable
@@ -242,6 +284,8 @@ data class PerformedSet(
     val isWarmup: Boolean = false,
     /** NORMAL · DROP · FAILURE. DROP 은 판정에서 제외(워밍업처럼) */
     val setType: String = "NORMAL",
+    /** 기록 RPE(없고 rir 만 있으면 10 − rir). RPE 하중 세트의 e1rm 갱신에 쓴다 */
+    val rpe: Double? = null,
 )
 
 data class PerformedExercise(val liftKey: String?, val accessory: Boolean, val sets: List<PerformedSet>)
@@ -253,7 +297,7 @@ sealed interface ProgramEvent {
     data class Skipped(val planSeq: Int, val policy: SkipPolicy) : ProgramEvent
 
     /** PATCH adjust: 주어진 키의 tm/working 을 그 값으로 바꾼다 */
-    data class Adjusted(val tm: Map<String, Double>, val working: Map<String, Double>) : ProgramEvent
+    data class Adjusted(val tm: Map<String, Double>, val working: Map<String, Double>, val e1rm: Map<String, Double> = emptyMap()) : ProgramEvent
 }
 
 @Serializable
@@ -267,6 +311,8 @@ data class PlannedSet(
     val restSec: Int? = null,
     /** "DROP" 일 때만, 아니면 생략 */
     val setType: String? = null,
+    /** v1.2 2차: RPE 하중 세트의 목표 RPE. 아니면 생략 */
+    val targetRpe: Double? = null,
 )
 
 @Serializable
@@ -289,7 +335,10 @@ data class PlannedDay(
     val cycle: Int,
     val confirmed: Boolean,
     val exercises: List<PlannedExercise>,
+    /** v1.2 2차: phases 가 있을 때 현재 단계 */
+    val phaseKey: String? = null,
+    val phaseName: String? = null,
 )
 
 @Serializable
-enum class Needs { TM, WORKING }
+enum class Needs { TM, WORKING, E1RM }

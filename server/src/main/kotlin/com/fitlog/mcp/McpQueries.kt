@@ -119,10 +119,10 @@ internal fun Transaction.mcpPlan(engine: ProgramCalculator, uid: UUID, id: UUID,
 /** v0.2 PATCH /program-instances/{id} 를 그대로 쓴다. MCP 는 status ACTIVE|PAUSED 만(호출자가 검사) */
 internal fun Transaction.mcpAdjustInstance(
     engine: ProgramCalculator, uid: UUID, id: UUID,
-    status: String?, tm: Map<String, Double>, working: Map<String, Double>,
+    status: String?, tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double> = emptyMap(),
 ): Instance {
     if (status != null && status != "ACTIVE" && status != "PAUSED") validation("status must be ACTIVE or PAUSED", "status")
-    val adjust = if (tm.isEmpty() && working.isEmpty()) null else AdjustInput(tm, working)
+    val adjust = if (tm.isEmpty() && working.isEmpty() && e1rm.isEmpty()) null else AdjustInput(tm, working, e1rm)
     return patchInstance(engine, uid, id, PatchInstance(status = status, adjust = adjust))
 }
 

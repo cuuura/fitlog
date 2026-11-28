@@ -297,10 +297,12 @@ fun Route.recordsRoutes(config: AppConfig) {
                 (Programs.id eq programId) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
             }.singleOrNull() ?: notFound("program not found")
             val def = AppJson.decodeFromString<ProgramDefinition>(row[Programs.definition])
-            val inputs = ProgramEngine.requiredInputs(def)
+            // E1RM 키가 TM·WORKING 도 쓰면 두 항목(TM/WORKING 과 E1RM)을 모두 낸다
+            val inputs = ProgramEngine.requiredInputs(def).entries.map { it.key to it.value } +
+                ProgramEngine.requiredE1rm(def).filter { k -> ProgramEngine.requiredInputs(def)[k] != Needs.E1RM }.map { it to Needs.E1RM }
             val optionalKeys = ProgramEngine.optionalInputs(def)
             val formula = userFormula(uid)
-            val exerciseIds = inputs.keys.mapNotNull { k -> def.lifts[k]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } }.distinct()
+            val exerciseIds = inputs.map { it.first }.distinct().mapNotNull { k -> def.lifts[k]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } }.distinct()
             val since = Times.now().minus(ESTIMATE_DAYS, ChronoUnit.DAYS)
             val recent = loadDoneSets(uid, exerciseIds, since).groupBy { it.exerciseId }
             inputs.mapNotNull { (key, needs) ->
@@ -309,7 +311,11 @@ fun Route.recordsRoutes(config: AppConfig) {
                 val measured = latestMeasured(uid, exerciseId)?.get(OneRmMeasurements.weightKg)?.toDouble()
                 val estimated = if (measured == null) recent[exerciseId]?.let { bestEstimated(it, formula)?.second } else null
                 val oneRm = measured ?: estimated
-                val percent = if (needs == Needs.TM) def.tmPercent else def.workingPercent
+                val percent = when (needs) {
+                    Needs.TM -> def.tmPercent
+                    Needs.WORKING -> def.workingPercent
+                    Needs.E1RM -> 1.0
+                }
                 SuggestItem(
                     key = key,
                     exerciseId = exerciseId,

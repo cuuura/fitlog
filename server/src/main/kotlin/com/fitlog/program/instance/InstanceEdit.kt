@@ -99,11 +99,11 @@ private fun clearKeys(state: ProgramState, keys: Set<String>): ProgramState {
  */
 internal fun Transaction.replaceInstanceDefinition(
     engine: ProgramCalculator, uid: UUID, id: UUID, newDef: ProgramDefinition,
-    tm: Map<String, Double>, working: Map<String, Double>,
+    tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double> = emptyMap(),
 ): Instance {
     lockUser(uid)
     val row = ownInstance(uid, id)
-    (tm.entries + working.entries).forEach { (k, v) ->
+    (tm.entries + working.entries + e1rm.entries).forEach { (k, v) ->
         if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "tm.$k")
     }
     val cur = replayInstance(engine, row) // 최신 상태(FIXED_DATE 자동 건너뛰기 포함)
@@ -120,6 +120,7 @@ internal fun Transaction.replaceInstanceDefinition(
     if (ctx.policy == com.fitlog.engine.SkipPolicy.FIXED_DATE) requireWeekdays(newDef, "definition")
     val tmNew = s.tm + tm
     val workingNew = s.working + working
+    val e1rmNew = s.e1rm + e1rm
     val missing = ArrayList<ErrorDetail>()
     val optional = engine.optionalInputs(newDef)
     engine.requiredInputs(newDef).forEach { (key, need) ->
@@ -127,20 +128,35 @@ internal fun Transaction.replaceInstanceDefinition(
         when (need) {
             Needs.TM -> if (key !in tmNew) missing += ErrorDetail("/tm/$key", "tm.$key is required")
             Needs.WORKING -> if (key !in workingNew) missing += ErrorDetail("/working/$key", "working.$key is required")
+            Needs.E1RM -> {}
         }
+    }
+    engine.requiredE1rm(newDef).forEach { key ->
+        if (key !in e1rmNew) missing += ErrorDetail("/e1rm/$key", "e1rm.$key is required")
     }
     if (missing.isNotEmpty()) {
         throw ApiException(ErrorCode.VALIDATION_FAILED, "missing inputs: " + missing.joinToString { it.path }, details = missing)
     }
 
     val oldNextKey = oldDef.days.getOrNull(s.nextDayIndex)?.key
-    val nextIndex = newDef.days.indexOfFirst { it.key == oldNextKey }.takeIf { it >= 0 }
+    val newPhases = newDef.phases
+    val phase = if (newPhases != null) s.phase.coerceIn(0, newPhases.lastIndex) else 0
+    // 단계가 있으면 그 단계의 날 안에서 이어 가고(못 찾으면 단계의 첫 날), 주는 단계 주 수를 넘지 않게
+    val nextIndex = (if (newPhases != null) {
+        val phaseDays = newPhases[phase].days
+        newDef.days.indexOfFirst { it.key == oldNextKey && it.key in phaseDays }.takeIf { it >= 0 }
+            ?: newDef.days.indexOfFirst { it.key == phaseDays.first() }
+    } else newDef.days.indexOfFirst { it.key == oldNextKey }.takeIf { it >= 0 })
         ?: min(s.nextDayIndex, newDef.days.size - 1).coerceAtLeast(0)
-    val week = if (newDef.cycleWeeks != null && s.week > newDef.cycleWeeks!!) 1 else s.week
+    val week = when {
+        newPhases != null -> if (s.week > newPhases[phase].weeks) 1 else s.week
+        newDef.cycleWeeks != null && s.week > newDef.cycleWeeks!! -> 1
+        else -> s.week
+    }
     val changedKeys = (oldDef.progression.keys + newDef.progression.keys)
         .filter { oldDef.progression[it].kind() != newDef.progression[it].kind() }.toSet()
     val base = clearKeys(s, changedKeys)
-    val initial = base.copy(tm = tmNew, working = workingNew, nextDayIndex = nextIndex, week = week)
+    val initial = base.copy(tm = tmNew, working = workingNew, e1rm = e1rmNew, nextDayIndex = nextIndex, week = week, phase = phase)
     val stateJson = AppJson.encodeToString(ProgramState.serializer(), initial)
 
     // 지금까지의 조정은 새 초기 상태에 이미 들어 있다
@@ -172,5 +188,6 @@ internal fun Transaction.swapInstanceLift(engine: ProgramCalculator, uid: UUID, 
         engine, uid, id, newDef,
         tm = body.tm?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
         working = body.working?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
+        e1rm = body.e1rm?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
     )
 }

@@ -173,6 +173,11 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                 val init = AppJson.parseToJsonElement(i[ProgramInstances.initialState]) as? JsonObject
                 put("tm", init?.get("tm") as? JsonObject ?: JsonObject(emptyMap()))
                 put("working", init?.get("working") as? JsonObject ?: JsonObject(emptyMap()))
+                (init?.get("e1rm") as? JsonObject)?.takeIf { it.isNotEmpty() }?.let { put("e1rm", it) }
+                // 인스턴스 정의 사본에 시작 때 정한 기간·끝 동작이 있으면 함께 내보낸다
+                val idef = runCatching { AppJson.decodeFromString<com.fitlog.engine.ProgramDefinition>(i[ProgramInstances.definition]) }.getOrNull()
+                idef?.durationWeeks?.let { put("durationWeeks", it) }
+                idef?.onEnd?.let { put("onEnd", AppJson.encodeToJsonElement(com.fitlog.engine.OnEnd.serializer(), it)) }
             })
         }
         putJsonArray("sessions") {

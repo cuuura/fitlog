@@ -66,6 +66,9 @@ data class ProgramSummary(
     @Serializable(with = UUIDSerializer::class) val importBatchId: UUID? = null,
     /** 회당 어림 시간(분) 범위. 계산 실패 시 생략 */
     val sessionMinutes: SessionMinutes? = null,
+    /** v1.2 2차: 정의만으로 정해지는 전체 주 수(phases 주 합계 또는 durationWeeks) */
+    val totalWeeks: Int? = null,
+    val phaseCount: Int? = null,
 )
 
 /** openapi Program. 저장 전 미리보기(validate)에서는 id 가 없다 */
@@ -99,6 +102,7 @@ private fun summary(r: ResultRow): ProgramSummary {
         variantLabel = def.variantLabel, aka = def.aka, rules = def.rules, builtIn = r[Programs.ownerId] == null,
         dayCount = def.days.size, source = r[Programs.sourceCol], importBatchId = r[Programs.importBatchId],
         sessionMinutes = Durations.sessionMinutes(ProgramEngine, r[Programs.definition]),
+        totalWeeks = def.phases?.sumOf { it.weeks } ?: def.durationWeeks, phaseCount = def.phases?.size,
     )
 }
 

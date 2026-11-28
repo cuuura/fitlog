@@ -502,7 +502,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                         (WorkoutSets.isWarmup eq false) and WorkoutSets.completedAt.isNotNull()
                 }.mapNotNull { ProgramEngine.estimateOneRm(formula, it[WorkoutSets.weightKg]?.toDouble(), it[WorkoutSets.reps]) }.maxOrNull()
                 ?: continue
-            val pct = if (need == Needs.TM) def.tmPercent else def.workingPercent
+            val pct = when (need) { Needs.TM -> def.tmPercent; Needs.WORKING -> def.workingPercent; Needs.E1RM -> 1.0 }
             out[key] = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(pct)).setScale(2, RoundingMode.HALF_UP).toDouble()
         }
         return out
@@ -584,25 +584,37 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 Out.SKIP -> { count("startPrograms", "SKIP"); instInfos[key] = null }
                 Out.UNRESOLVED -> instInfos[key] = null
                 Out.NEW -> {
-                    val def = try {
+                    val withWeekdays = try {
                         com.fitlog.program.instance.applyWeekdays(prog.def, sp.weekdays)
                     } catch (e: com.fitlog.program.instance.WeekdayException) {
                         err("${sp.ptr}/${e.field.replace('.', '/')}", e.message ?: "invalid weekdays"); continue
+                    }
+                    val def = try {
+                        com.fitlog.program.instance.applyEnd(uid, withWeekdays, sp.durationWeeks, sp.onEnd)
+                    } catch (e: ApiException) {
+                        err("${sp.ptr}/${(e.field ?: "onEnd").replace('.', '/')}", e.message); continue
                     }
                     if (sp.skipPolicy == "FIXED_DATE") {
                         val bad = def.days.indexOfFirst { d -> d.weekday == null }
                         if (bad >= 0) { err("${sp.ptr}/skipPolicy", "FIXED_DATE requires weekday on every day (days[$bad] has none)"); continue }
                     }
                     val needs = ProgramEngine.requiredInputs(def)
+                    val e1rmKeys = ProgramEngine.requiredE1rm(def)
                     val tm = sp.tm.toMutableMap()
                     val working = sp.working.toMutableMap()
+                    val e1rm = sp.e1rm.toMutableMap()
                     val optionalKeys = ProgramEngine.optionalInputs(def)
-                    fun missing() = needs.filter { (k, n) -> k !in optionalKeys && (if (n == Needs.TM) k !in tm else k !in working) }
+                    fun missing() = needs.filter { (k, n) ->
+                        k !in optionalKeys && when (n) { Needs.TM -> k !in tm; Needs.WORKING -> k !in working; Needs.E1RM -> false }
+                    }
+                    fun missingE1rm() = e1rmKeys.filter { it !in e1rm }
                     var skip = false
-                    if (missing().isNotEmpty()) {
-                        val sugg = suggestValues(def, missing())
+                    if (missing().isNotEmpty() || missingE1rm().isNotEmpty()) {
+                        val sugg = suggestValues(def, missing().filterValues { it != Needs.E1RM })
                         sugg.forEach { (k, v) -> if (needs[k] == Needs.TM) tm.putIfAbsent(k, v) else working.putIfAbsent(k, v) }
-                        val still = missing()
+                        // E1RM 키는 그 종목의 현재 1RM 그대로(TM 비율을 곱하지 않는다)
+                        suggestValues(def, missingE1rm().associateWith { Needs.E1RM }).forEach { (k, v) -> e1rm.putIfAbsent(k, v) }
+                        val still = missing() + missingE1rm().associateWith { Needs.E1RM }
                         if (still.isNotEmpty()) {
                             val suggested = buildJsonObject {
                                 putJsonObject("tm") {
@@ -610,6 +622,9 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                                 }
                                 putJsonObject("working") {
                                     needs.filter { it.value == Needs.WORKING }.keys.forEach { k -> working[k]?.let { put(k, it) } ?: put(k, JsonNull) }
+                                }
+                                if (e1rmKeys.isNotEmpty()) putJsonObject("e1rm") {
+                                    e1rmKeys.forEach { k -> e1rm[k]?.let { put(k, it) } ?: put(k, JsonNull) }
                                 }
                             }
                             val r = decide(
@@ -624,15 +639,16 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                                     val rp = "/resolutions/${escPtr("INSTANCE_NEEDS_VALUE:${sp.ptr}")}"
                                     tm += parseWeights(r.value, rp, "tm")
                                     working += parseWeights(r.value, rp, "working")
-                                    if (missing().isNotEmpty()) { unresolved += "INSTANCE_NEEDS_VALUE:${sp.ptr}"; skip = true }
+                                    e1rm += parseWeights(r.value, rp, "e1rm")
+                                    if (missing().isNotEmpty() || missingE1rm().isNotEmpty()) { unresolved += "INSTANCE_NEEDS_VALUE:${sp.ptr}"; skip = true }
                                 }
                             }
                         }
                     }
                     if (skip) { instInfos[key] = null; continue }
-                    if (errors.isNotEmpty() && missing().isNotEmpty()) continue
+                    if (errors.isNotEmpty() && (missing().isNotEmpty() || missingE1rm().isNotEmpty())) continue
                     val initial = try {
-                        ProgramEngine.initialState(def, tm, working)
+                        ProgramEngine.initialState(def, tm, working, e1rm)
                     } catch (e: IllegalArgumentException) {
                         err(sp.ptr, e.message ?: "invalid initial values"); continue
                     }

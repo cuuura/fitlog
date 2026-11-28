@@ -30,7 +30,8 @@ class TemplateRegressionTest {
         val inputs = e.requiredInputs(p)
         val tm = inputs.filter { it.value == Needs.TM }.keys.associateWith { 100.0 }
         val wk = inputs.filter { it.value == Needs.WORKING }.keys.associateWith { 60.0 }
-        var s = e.initialState(p, tm, wk)
+        val e1 = e.requiredE1rm(p).associateWith { 120.0 }
+        var s = e.initialState(p, tm, wk, e1)
         val sb = StringBuilder()
         for (i in 0 until 40) {
             val plan = e.plan(p, s, 6)
@@ -45,7 +46,12 @@ class TemplateRegressionTest {
             })
             s = e.apply(p, s, ev)
             sb.append(s.tm).append(s.working).append(s.stage).append(s.failStreak).append(s.pendingTmDelta)
-                .append(s.week).append(s.cycle).append(s.nextDayIndex).append(s.seq).append('\n')
+                .append(s.week).append(s.cycle).append(s.nextDayIndex).append(s.seq)
+            // v1.2 2차 필드: 기본값이면 해시에 넣지 않는다(기존 템플릿의 골든이 그대로 유지된다)
+            if (s.e1rm.isNotEmpty()) sb.append(s.e1rm)
+            if (s.phase != 0) sb.append(s.phase)
+            if (s.finished) sb.append("finished")
+            sb.append('\n')
         }
         return MessageDigest.getInstance("SHA-256").digest(sb.toString().toByteArray()).joinToString("") { "%02x".format(it) }
     }

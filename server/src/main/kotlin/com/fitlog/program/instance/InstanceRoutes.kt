@@ -20,6 +20,8 @@ import com.fitlog.core.notFound
 import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.EngineSettings
+import com.fitlog.engine.OnEnd
+import com.fitlog.engine.OnEndType
 import com.fitlog.engine.Needs
 import com.fitlog.engine.PlannedDay
 import com.fitlog.engine.PlannedExercise
@@ -71,7 +73,17 @@ internal fun requireWeekdays(def: ProgramDefinition, field: String = "skipPolicy
     if (bad >= 0) validation("FIXED_DATE requires weekday on every day (days[$bad] has none)", field)
 }
 
-private fun ProgramState.toView() = InstanceState(tm, working, stage, failStreak, week, cycle, seq)
+private fun ProgramState.toView() = InstanceState(tm, working, stage, failStreak, week, cycle, seq, e1rm)
+
+/** 정의만으로 정해지는 전체 주 수: phases 의 주 합계 또는 durationWeeks. 끝이 없으면 null */
+internal fun totalWeeksOf(def: ProgramDefinition): Int? = def.phases?.sumOf { it.weeks } ?: def.durationWeeks
+
+internal fun phaseInfoOf(def: ProgramDefinition, state: ProgramState): PhaseInfo? {
+    val phases = def.phases ?: return null
+    val i = state.phase.coerceIn(0, phases.lastIndex)
+    val ph = phases[i]
+    return PhaseInfo(i, ph.key, ph.name, state.week.coerceAtMost(ph.weeks), ph.weeks, phases.size)
+}
 
 /** 엔진 계획 한 회차 + (FIXED_DATE) 예정일 */
 internal data class PlanRow(val day: PlannedDay, val scheduled: LocalDate?)
@@ -126,6 +138,7 @@ internal fun Transaction.plannedWorkouts(
             instanceId = ctx.id, planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName,
             week = p.week, cycle = p.cycle, scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
             exercises = exercises, estimatedMinutes = Durations.estimateMinutes(exercises),
+            phaseKey = p.phaseKey, phaseName = p.phaseName,
         )
     }
 }
@@ -153,6 +166,12 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
         skipPolicy = ctx.policy.name, startDate = ctx.startDate.toString(), state = state.toView(), next = next,
         dayOrder = ctx.dayOrder,
         definition = if (withDefinition) AppJson.parseToJsonElement(r[ProgramInstances.definition]) else null,
+        phase = phaseInfoOf(ctx.definition, state), weeksDone = state.weeksDone, totalWeeks = totalWeeksOf(ctx.definition),
+        finishedAt = ctx.finishedAt?.toString(), previousInstanceId = r[ProgramInstances.previousInstanceId],
+        nextInstanceId = ProgramInstances.select(ProgramInstances.id)
+            .where { (ProgramInstances.previousInstanceId eq ctx.id) and ProgramInstances.deletedAt.isNull() }.limit(1)
+            .firstOrNull()?.get(ProgramInstances.id),
+        nextError = r[ProgramInstances.nextError],
     )
 }
 
@@ -164,6 +183,31 @@ internal fun Transaction.visibleExercise(userId: UUID, id: UUID): Boolean =
         (Exercises.id eq id) and Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq userId))
     }.any()
 
+/**
+ * 시작 때 바꾸기(phases-rpe.md 2절): durationWeeks(1~104, phases 있는 정의엔 400)와 onEnd 를 정의 사본에 넣는다.
+ * onEnd 는 끝이 있는 정의(phases 또는 durationWeeks)에만, NEXT_PROGRAM 은 내가 볼 수 있는 프로그램만 가리킬 수 있다.
+ */
+internal fun applyEnd(uid: UUID, def: ProgramDefinition, durationWeeks: Int?, onEnd: OnEnd?): ProgramDefinition {
+    if (durationWeeks == null && onEnd == null) return def
+    if (durationWeeks != null) {
+        if (durationWeeks !in 1..104) validation("durationWeeks must be between 1 and 104", "durationWeeks")
+        if (def.phases != null) validation("durationWeeks cannot be used with a program that has phases", "durationWeeks")
+    }
+    val out = def.copy(durationWeeks = durationWeeks ?: def.durationWeeks, onEnd = onEnd ?: def.onEnd)
+    if (onEnd != null) {
+        if (out.phases == null && out.durationWeeks == null) validation("onEnd requires phases or durationWeeks", "onEnd")
+        if (onEnd.type == OnEndType.NEXT_PROGRAM) {
+            val target = onEnd.programId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?: validation("onEnd.programId must be a UUID", "onEnd.programId")
+            val visible = Programs.selectAll().where {
+                (Programs.id eq target) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
+            }.any()
+            if (!visible) validation("unknown program", "onEnd.programId")
+        } else if (onEnd.programId != null) validation("programId is only for NEXT_PROGRAM", "onEnd.programId")
+    }
+    return out
+}
+
 /** 시작·미리 계산이 같이 쓰는 검증 결과 */
 private class StartPrep(
     val program: ResultRow, val def: ProgramDefinition, val definitionText: String, val policy: SkipPolicy,
@@ -174,6 +218,7 @@ private class StartPrep(
 private fun Transaction.prepareStart(
     engine: ProgramCalculator, uid: UUID, programId: UUID, policy: SkipPolicy,
     tm: Map<String, Double>, working: Map<String, Double>, weekdays: Map<String, String>,
+    e1rm: Map<String, Double> = emptyMap(), durationWeeks: Int? = null, onEnd: OnEnd? = null,
 ): StartPrep {
     val program = Programs.selectAll().where {
         (Programs.id eq programId) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
@@ -183,15 +228,16 @@ private fun Transaction.prepareStart(
     } catch (e: IllegalArgumentException) {
         throw IllegalStateException("stored program definition is invalid: ${program[Programs.id]}", e)
     }
-    val def = try {
+    val withWeekdays = try {
         applyWeekdays(stored, weekdays)
     } catch (e: WeekdayException) {
         validation(e.message ?: "invalid weekdays", e.field)
     }
-    val defText = if (weekdays.isEmpty()) program[Programs.definition] else AppJson.encodeToString(ProgramDefinition.serializer(), def)
+    val def = applyEnd(uid, withWeekdays, durationWeeks, onEnd)
+    val defText = if (def == stored) program[Programs.definition] else AppJson.encodeToString(ProgramDefinition.serializer(), def)
     if (policy == SkipPolicy.FIXED_DATE) requireWeekdays(def)
 
-    (tm.entries + working.entries).forEach { (k, v) ->
+    (tm.entries + working.entries + e1rm.entries).forEach { (k, v) ->
         if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "tm.$k")
     }
     val optionalKeys = engine.optionalInputs(def)
@@ -200,10 +246,12 @@ private fun Transaction.prepareStart(
         when (need) {
             Needs.TM -> if (key !in tm) validation("tm.$key is required", "tm.$key")
             Needs.WORKING -> if (key !in working) validation("working.$key is required", "working.$key")
+            Needs.E1RM -> {}
         }
     }
+    engine.requiredE1rm(def).forEach { key -> if (key !in e1rm) validation("e1rm.$key is required", "e1rm.$key") }
     val initial = try {
-        engine.initialState(def, tm, working)
+        engine.initialState(def, tm, working, e1rm)
     } catch (e: IllegalArgumentException) {
         validation(e.message ?: "invalid initial values", "tm")
     }
@@ -226,7 +274,7 @@ private fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, body
     val startDate = parseStartDate(body.startDate)
     checkTz(body.tz)
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) } ?: SkipPolicy.SHIFT
-    val prep = prepareStart(engine, uid, body.programId, policy, body.tm, body.working, body.weekdays)
+    val prep = prepareStart(engine, uid, body.programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd)
     val initial = prep.initial
     val stateJson = AppJson.encodeToString(ProgramState.serializer(), initial)
     val now = Times.now()
@@ -259,19 +307,20 @@ private fun Transaction.previewStart(engine: ProgramCalculator, uid: UUID, progr
     val startDate = body.startDate?.let(::parseStartDate) ?: InstanceClock.today(tz)
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) } ?: SkipPolicy.SHIFT
     if (body.count !in 1..4) validation("count must be between 1 and 4", "count")
-    val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays)
+    val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd)
     val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, engineSettings(uid, prep.def))
     val workouts = rows.map { (p, scheduled) ->
         PreviewWorkout(
             planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName, week = p.week, cycle = p.cycle,
             scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
             estimatedMinutes = Durations.estimateMinutes(p.exercises), exercises = p.exercises,
+            phaseKey = p.phaseKey, phaseName = p.phaseName,
         )
     }
     val tm = prep.initial.tm
     val working = prep.initial.working
     val derived = tm.keys.filter { it !in body.tm } + working.keys.filter { it !in body.working }
-    return PreviewResult(workouts, PreviewInputs(tm, working), derived.distinct())
+    return PreviewResult(workouts, PreviewInputs(tm, working, prep.initial.e1rm), derived.distinct())
 }
 
 internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id: UUID, body: PatchInstance): Instance {
@@ -283,7 +332,11 @@ internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id:
     if (policy == SkipPolicy.FIXED_DATE) requireWeekdays(ctx.definition)
     val adjust = body.adjust
     if (adjust != null) {
-        if (adjust.tm.isEmpty() && adjust.working.isEmpty()) validation("adjust must have tm or working values", "adjust")
+        if (adjust.tm.isEmpty() && adjust.working.isEmpty() && adjust.e1rm.isEmpty()) validation("adjust must have tm, working or e1rm values", "adjust")
+        adjust.e1rm.forEach { (k, v) ->
+            if (k !in ctx.state.e1rm) validation("unknown e1rm key", "adjust.e1rm.$k")
+            if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "adjust.e1rm.$k")
+        }
         adjust.tm.forEach { (k, v) ->
             if (k !in ctx.state.tm) validation("unknown tm key", "adjust.tm.$k")
             if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "adjust.tm.$k")
@@ -311,6 +364,7 @@ internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id:
             it[afterSeq] = seq
             it[tm] = AppJson.encodeToString(adjust.tm)
             it[working] = AppJson.encodeToString(adjust.working)
+            it[e1rm] = AppJson.encodeToString(adjust.e1rm)
             it[createdAt] = Times.now()
         }
         needsReplay = true
@@ -501,7 +555,7 @@ fun Route.instanceRoutes(config: AppConfig) {
                 val id = Ids.parse(call.parameters["id"])
                 val body = call.receive<ReplaceDefinition>()
                 val def = validateDefinition(uid, body.definition)
-                call.respond(dbQuery { replaceInstanceDefinition(config.engine, uid, id, def, body.tm, body.working) })
+                call.respond(dbQuery { replaceInstanceDefinition(config.engine, uid, id, def, body.tm, body.working, body.e1rm) })
             }
 
             post("/swap") {
