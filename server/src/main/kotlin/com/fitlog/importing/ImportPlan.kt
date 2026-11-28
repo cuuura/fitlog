@@ -51,7 +51,12 @@ internal class WSession(
 
 internal class WScheduled(val id: UUID, val workout: ScheduledWorkout, val label: String, val replace: Boolean)
 
-internal class WBody(val id: UUID, val measuredAt: Instant, val weightKg: Double, val label: String, val replace: Boolean)
+internal class WBody(
+    val id: UUID, val measuredAt: Instant, val weightKg: Double?, val label: String, val replace: Boolean,
+    val bodyFatPct: Double? = null, val skeletalMuscleKg: Double? = null,
+)
+
+internal class WOneRm(val id: UUID, val row: com.fitlog.records.OneRmRow, val label: String, val replace: Boolean)
 
 internal class Old(val id: UUID, val label: String)
 
@@ -64,12 +69,14 @@ internal class WritePlan {
     val replacedSessions = mutableListOf<Old>()
     val bodies = mutableListOf<WBody>()
     val replacedBodies = mutableListOf<Old>()
+    val oneRms = mutableListOf<WOneRm>()
+    val replacedOneRms = mutableListOf<Old>()
     val scheduled = mutableListOf<WScheduled>()
     val replacedScheduled = mutableListOf<Old>()
 
     fun isEmpty() = exercises.isEmpty() && programs.isEmpty() && replacedPrograms.isEmpty() && instances.isEmpty() &&
         sessions.isEmpty() && replacedSessions.isEmpty() && bodies.isEmpty() && replacedBodies.isEmpty() &&
-        scheduled.isEmpty() && replacedScheduled.isEmpty()
+        scheduled.isEmpty() && replacedScheduled.isEmpty() && oneRms.isEmpty() && replacedOneRms.isEmpty()
 }
 
 // ---------------------------------------------------------------- 해시·결정적 id

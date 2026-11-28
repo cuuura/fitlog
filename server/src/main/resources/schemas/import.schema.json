@@ -14,7 +14,8 @@
     "startPrograms": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/startProgram" } },
     "sessions": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/session" } },
     "bodyMeasurements": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/body" } },
-    "scheduledWorkouts": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/scheduledWorkout" }, "description": "앞으로 할 하루짜리 운동 계획(v1.0 scheduled-workout.md). 이미 한 운동은 sessions" }
+    "scheduledWorkouts": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/scheduledWorkout" }, "description": "앞으로 할 하루짜리 운동 계획(v1.0 scheduled-workout.md). 이미 한 운동은 sessions" },
+    "oneRmMeasurements": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/oneRm" }, "description": "1RM 기록(v1.0 body-strength.md). 종목은 exerciseId 또는 exerciseName 중 하나" }
   },
   "$defs": {
     "uuid": { "type": "string", "format": "uuid" },
@@ -166,12 +167,32 @@
     },
     "body": {
       "type": "object",
-      "required": ["measuredAt", "weightKg"],
+      "required": ["measuredAt"],
       "additionalProperties": false,
+      "description": "weightKg·bodyFatPct·skeletalMuscleKg 중 하나 이상 필요",
       "properties": {
         "id": { "$ref": "#/$defs/uuid" },
         "measuredAt": { "type": "string", "format": "date-time" },
-        "weightKg": { "type": "number", "minimum": 20, "maximum": 400 }
+        "weightKg": { "type": "number", "minimum": 20, "maximum": 300 },
+        "bodyFatPct": { "type": "number", "minimum": 3, "maximum": 60 },
+        "skeletalMuscleKg": { "type": "number", "minimum": 10, "maximum": 80 }
+      }
+    },
+    "oneRm": {
+      "type": "object",
+      "required": ["measuredAt"],
+      "additionalProperties": false,
+      "description": "exerciseId 또는 exerciseName 중 정확히 하나. method 기본 TESTED(weightKg 필수). CALCULATED 는 reps(1~10)·sourceWeightKg 필수, weightKg 를 비우면 서버가 사용자 추정식으로 계산",
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" },
+        "exerciseId": { "$ref": "#/$defs/uuid" },
+        "exerciseName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "weightKg": { "type": "number", "minimum": 1, "maximum": 500 },
+        "measuredAt": { "type": "string", "format": "date-time" },
+        "method": { "enum": ["TESTED", "CALCULATED"] },
+        "reps": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "sourceWeightKg": { "type": "number", "minimum": 1, "maximum": 500 },
+        "note": { "type": "string", "maxLength": 500 }
       }
     }
   }

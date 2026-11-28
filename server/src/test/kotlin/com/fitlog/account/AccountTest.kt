@@ -143,6 +143,7 @@ class AccountTest {
             """{"heightCm":300.5}""" to "heightCm",
             """{"weightUnit":"STONE"}""" to "weightUnit",
             """{"sex":"X"}""" to "sex",
+            """{"sex":"OTHER"}""" to "sex",
         )
         for ((body, field) in cases) {
             val res = c.put("/v1/me/settings") { auth(uid); jsonBody(); setBody(body) }

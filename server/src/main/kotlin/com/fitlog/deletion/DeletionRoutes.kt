@@ -9,6 +9,8 @@ import com.fitlog.core.ErrorBody
 import com.fitlog.core.ErrorCode
 import com.fitlog.core.ErrorResponse
 import com.fitlog.core.Exercises
+import com.fitlog.core.OneRmMeasurements
+import com.fitlog.records.softDeleteOneRmRow
 import com.fitlog.core.Ids
 import com.fitlog.core.InstantSerializer
 import com.fitlog.core.ApiException
@@ -145,6 +147,14 @@ private fun Transaction.execute(uid: UUID, entity: String, id: UUID, config: App
         if (row == null || row[BodyMeasurements.userId] != uid || row[BodyMeasurements.deletedAt] != null) false
         else {
             softDeleteMeasurementRow(id, Times.now())
+            true
+        }
+    }
+    "one_rm_measurement" -> {
+        val row = OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq id }.singleOrNull()
+        if (row == null || row[OneRmMeasurements.userId] != uid || row[OneRmMeasurements.deletedAt] != null) false
+        else {
+            softDeleteOneRmRow(id, Times.now())
             true
         }
     }

@@ -52,6 +52,7 @@ import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import org.jetbrains.exposed.sql.and
@@ -276,7 +277,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
                 val s = loadSettings(ctx.userId)
                 val tz = userTz(ctx.userId)
                 val bw = BodyMeasurements.selectAll()
-                    .where { (BodyMeasurements.userId eq ctx.userId) and BodyMeasurements.deletedAt.isNull() }
+                    .where { (BodyMeasurements.userId eq ctx.userId) and BodyMeasurements.deletedAt.isNull() and BodyMeasurements.weightKg.isNotNull() }
                     .orderBy(BodyMeasurements.measuredAt to SortOrder.DESC).limit(1).firstOrNull()
                 buildJsonObject {
                     put("weightUnit", s.weightUnit ?: "KG")
@@ -288,7 +289,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
                     s.birthYear?.let { put("birthYear", it) }
                     if (bw != null) put("latestBodyWeight", buildJsonObject {
                         put("measuredAt", Times.format(bw[BodyMeasurements.measuredAt]))
-                        put("weightKg", bw[BodyMeasurements.weightKg].toDouble())
+                        put("weightKg", bw[BodyMeasurements.weightKg]!!.toDouble())
                     })
                 }
             }
@@ -554,13 +555,14 @@ internal val READ_TOOLS: List<Tool> = listOf(
         },
     ),
     Tool(
-        name = "get_body_measurements", title = "체중 기록",
-        description = "체중 기록을 최신순으로 조회합니다. / List body weight measurements, newest first.",
+        name = "get_body_measurements", title = "신체 측정 기록",
+        description = "체중·체지방률·골격근량 기록을 최신순으로 조회합니다. / List body measurements (weight, body fat %, skeletal muscle mass), newest first.",
         write = false,
         input = S.obj("from" to S.str("YYYY-MM-DD 또는 ISO-8601 시각"), "to" to S.str("YYYY-MM-DD(포함) 또는 ISO-8601 시각")),
         output = listOut("measurements", S.obj(
-            "id" to idS, "measuredAt" to S.str(format = "date-time"), "weightKg" to S.num(), "source" to S.str(),
-            required = listOf("id", "measuredAt", "weightKg"),
+            "id" to idS, "measuredAt" to S.str(format = "date-time"), "weightKg" to S.num(), "bodyFatPct" to S.num(),
+            "skeletalMuscleKg" to S.num(), "source" to S.str(),
+            required = listOf("id", "measuredAt"),
         )),
         run = { ctx, a ->
             val fromS = a.str("from")
@@ -582,13 +584,15 @@ internal val READ_TOOLS: List<Tool> = listOf(
                     add(buildJsonObject {
                         put("id", it[BodyMeasurements.id].toString())
                         put("measuredAt", Times.format(it[BodyMeasurements.measuredAt]))
-                        put("weightKg", it[BodyMeasurements.weightKg].toDouble())
+                        it[BodyMeasurements.weightKg]?.let { v -> put("weightKg", v.toDouble()) }
+                        it[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", v.toDouble()) }
+                        it[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", v.toDouble()) }
                         put("source", it[BodyMeasurements.sourceCol])
                     })
                 }
             }
-            val latest = rows.firstOrNull()?.get(BodyMeasurements.weightKg)?.toDouble()
-            ToolOutput("체중 기록 ${rows.size}건" + (latest?.let { " (최신 ${it}kg)" } ?: ""), list("measurements", items, rows.size))
+            val latest = rows.firstNotNullOfOrNull { it[BodyMeasurements.weightKg] }?.toDouble()
+            ToolOutput("신체 측정 기록 ${rows.size}건" + (latest?.let { " (최신 ${it}kg)" } ?: ""), list("measurements", items, rows.size))
         },
     ),
     Tool(

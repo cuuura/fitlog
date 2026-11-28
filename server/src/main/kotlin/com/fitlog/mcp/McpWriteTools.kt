@@ -3,6 +3,7 @@ package com.fitlog.mcp
 import com.fitlog.core.AppJson
 import com.fitlog.core.DeletionRequests
 import com.fitlog.core.Exercises
+import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.Ids
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.ProgramInstances
@@ -50,14 +51,14 @@ import java.time.ZoneId
 import java.util.UUID
 
 private val idS = S.str("UUID", format = "uuid")
-private val noteS = S.str("이력 화면에 표시할 설명(최대 500자)")
-private val onConflictS = S.str("ASK(기본): 충돌이 남으면 저장하지 않고 목록 반환 / SKIP_ALL: 충돌 항목을 건너뛰고 저장", enum = listOf("ASK", "SKIP_ALL"))
-private val resolutionsS = S.map(
+internal val noteS = S.str("이력 화면에 표시할 설명(최대 500자)")
+internal val onConflictS = S.str("ASK(기본): 충돌이 남으면 저장하지 않고 목록 반환 / SKIP_ALL: 충돌 항목을 건너뛰고 저장", enum = listOf("ASK", "SKIP_ALL"))
+internal val resolutionsS = S.map(
     S.anyObj("{action: SKIP|KEEP_BOTH|REPLACE|MAP_TO|CREATE|UNLINK|SET, exerciseId?, exercise?, value?}"),
     "충돌 id → 해결 방법(이전 호출이 돌려준 conflictId 기준)",
 )
 
-private val writeOut = S.obj(
+internal val writeOut = S.obj(
     "status" to S.str("SAVED 또는 NEEDS_RESOLUTION", enum = listOf("SAVED", "NEEDS_RESOLUTION")),
     "created" to S.bool("false 면 같은 묶음이 이미 저장되어 있어 바뀐 것이 없음"),
     "importBatchId" to idS,
@@ -83,7 +84,7 @@ private fun parseResolutions(a: Args): Map<String, Resolution> {
 }
 
 /** 쓰기 도구 공통: 묶음을 만들어 config.importer 로 가져온다 (import.md 파이프라인) */
-private suspend fun importBundle(ctx: ToolCtx, a: Args, bundle: JsonObject, tz: String? = null): ToolOutput {
+internal suspend fun importBundle(ctx: ToolCtx, a: Args, bundle: JsonObject, tz: String? = null): ToolOutput {
     val onConflict = a.enum("onConflict", listOf("ASK", "SKIP_ALL")) ?: "ASK"
     val req = ImportRequest(
         bundle = bundle,
@@ -129,7 +130,7 @@ private suspend fun importBundle(ctx: ToolCtx, a: Args, bundle: JsonObject, tz: 
     }
 }
 
-private fun bundleOf(a: Args, vararg parts: Pair<String, JsonElement>): JsonObject = buildJsonObject {
+internal fun bundleOf(a: Args, vararg parts: Pair<String, JsonElement>): JsonObject = buildJsonObject {
     put("schemaVersion", 1)
     a.str("note", max = 500)?.let { put("note", it) }
     parts.forEach { (k, v) -> put(k, v) }
@@ -142,6 +143,7 @@ private val DELETE_ENTITIES = mapOf(
     "exercise" to "exercise",
     "body_measurement" to "body_measurement",
     "scheduled_workout" to "scheduled_workout",
+    "one_rm_measurement" to "one_rm_measurement",
 )
 
 /** 내 것이고 삭제되지 않은 대상이면 요약(label), 아니면 404 */
@@ -177,11 +179,23 @@ private fun org.jetbrains.exposed.sql.Transaction.deletionLabel(userId: UUID, ta
             val w = findScheduled(userId, id) ?: notFound(missing)
             "${w.plannedDate} 예정 운동 ${w.title} (종목 ${w.items.size}개)"
         }
+        "one_rm_measurement" -> {
+            val r = OneRmMeasurements.selectAll().where {
+                (OneRmMeasurements.id eq id) and (OneRmMeasurements.userId eq userId) and OneRmMeasurements.deletedAt.isNull()
+            }.singleOrNull() ?: notFound(missing)
+            val name = Exercises.selectAll().where { Exercises.id eq r[OneRmMeasurements.exerciseId] }.singleOrNull()?.get(Exercises.nameKo) ?: "종목"
+            "${r[OneRmMeasurements.measuredAt].atZone(ZoneId.of(userTz(userId))).toLocalDate()} $name 1RM ${r[OneRmMeasurements.weightKg].toDouble()}kg"
+        }
         else -> {
             val r = BodyMeasurements.selectAll().where {
                 (BodyMeasurements.id eq id) and (BodyMeasurements.userId eq userId) and BodyMeasurements.deletedAt.isNull()
             }.singleOrNull() ?: notFound(missing)
-            "${r[BodyMeasurements.measuredAt].atZone(ZoneId.of(userTz(userId))).toLocalDate()} 체중 ${r[BodyMeasurements.weightKg].toDouble()}kg"
+            val parts = listOfNotNull(
+                r[BodyMeasurements.weightKg]?.let { "체중 ${it.toDouble()}kg" },
+                r[BodyMeasurements.bodyFatPct]?.let { "체지방률 ${it.toDouble()}%" },
+                r[BodyMeasurements.skeletalMuscleKg]?.let { "골격근량 ${it.toDouble()}kg" },
+            )
+            "${r[BodyMeasurements.measuredAt].atZone(ZoneId.of(userTz(userId))).toLocalDate()} ${parts.joinToString(" ")}"
         }
     }
 }
@@ -391,25 +405,6 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 "예정 운동 '${(w["title"] as JsonPrimitive).content}'을(를) " + (if (skipped) "건너뜀으로 표시했습니다" else "건너뜀을 해제했습니다") + " (상태 ${(w["status"] as JsonPrimitive).content}).",
                 buildJsonObject { put("scheduledWorkout", w); put("message", if (skipped) "건너뜀으로 표시했습니다." else "건너뜀을 해제했습니다.") },
             )
-        },
-    ),
-    Tool(
-        name = "log_body_weight", title = "체중 기록 추가",
-        description = "체중(kg) 한 건을 기록합니다. / Log one body weight measurement in kg.",
-        write = true,
-        input = S.obj(
-            "measuredAt" to S.str("ISO-8601 시각(시간대 포함)", format = "date-time"),
-            "weightKg" to S.num("20~400", 20.0, 400.0),
-            "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
-            required = listOf("measuredAt", "weightKg"),
-        ),
-        output = writeOut,
-        run = { ctx, a ->
-            val at = a.str("measuredAt", required = true)!!
-            Times.parse(at, "measuredAt")
-            val w = a.num("weightKg", required = true)!!
-            val m = buildJsonObject { put("measuredAt", at); put("weightKg", w) }
-            importBundle(ctx, a, bundleOf(a, "bodyMeasurements" to JsonArray(listOf(m))))
         },
     ),
     Tool(

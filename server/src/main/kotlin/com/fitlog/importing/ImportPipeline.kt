@@ -3,6 +3,8 @@ package com.fitlog.importing
 import com.fitlog.body.BodyMeasurement
 import com.fitlog.body.softDeleteMeasurementRow
 import com.fitlog.body.upsertMeasurementRow
+import com.fitlog.records.softDeleteOneRmRow
+import com.fitlog.records.upsertOneRmRow
 import com.fitlog.core.AppJson
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.ChangeSeq
@@ -274,11 +276,22 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
         items += Item("body_measurement", o.id, "REPLACED_OLD", o.label)
     }
     for (w in p.bodies) {
-        upsertMeasurementRow(uid, BodyMeasurement(w.id, w.measuredAt, w.weightKg, src), now)
+        upsertMeasurementRow(uid, BodyMeasurement(w.id, w.measuredAt, w.weightKg, src, null, w.bodyFatPct, w.skeletalMuscleKg), now)
         BodyMeasurements.update({ BodyMeasurements.id eq w.id }) { it[importBatchId] = batchId }
         items += Item("body_measurement", w.id, "CREATED", w.label)
     }
     hook?.invoke("bodies")
+
+    // ---- 1RM 기록
+    for (o in p.replacedOneRms) {
+        softDeleteOneRmRow(o.id, now)
+        items += Item("one_rm_measurement", o.id, "REPLACED_OLD", o.label)
+    }
+    for (w in p.oneRms) {
+        upsertOneRmRow(uid, w.row, now, batchId)
+        items += Item("one_rm_measurement", w.id, "CREATED", w.label)
+    }
+    hook?.invoke("oneRms")
 
     replayInstances(ProgramEngine, uid, affected)
 
@@ -297,12 +310,13 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     put("programInstances", p.instances.size)
     put("sessions", p.sessions.size)
     put("bodyMeasurements", p.bodies.size)
+    put("oneRmMeasurements", p.oneRms.size)
     put("scheduledWorkouts", p.scheduled.size)
     put(
         "replaced",
-        p.replacedPrograms.size + p.replacedSessions.size + p.replacedBodies.size + p.replacedScheduled.size +
+        p.replacedPrograms.size + p.replacedSessions.size + p.replacedBodies.size + p.replacedScheduled.size + p.replacedOneRms.size +
             p.exercises.count { it.replace } + p.programs.count { it.replace } + p.sessions.count { it.replace } + p.bodies.count { it.replace } +
-            p.scheduled.count { it.replace },
+            p.scheduled.count { it.replace } + p.oneRms.count { it.replace },
     )
     ImportBatches.update({ ImportBatches.id eq batchId }) { it[ImportBatches.summary] = AppJson.encodeToString(summary) }
     val row = ImportBatches.selectAll().where { ImportBatches.id eq batchId }.single()

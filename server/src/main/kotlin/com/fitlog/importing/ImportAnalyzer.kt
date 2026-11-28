@@ -14,6 +14,10 @@ import com.fitlog.core.ScheduledWorkouts
 import com.fitlog.core.SessionExercises
 import com.fitlog.core.Times
 import com.fitlog.core.UserSettingsTable
+import com.fitlog.records.OneRmRow
+import com.fitlog.records.currentOneRm
+import com.fitlog.records.normalizeOneRm
+import com.fitlog.records.userFormula
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
 import com.fitlog.engine.E1rmFormula
@@ -159,6 +163,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         scheduledWorkouts()
         sessions()
         bodies()
+        oneRms()
         if (errors.isNotEmpty()) throw invalid()
         return this
     }
@@ -484,24 +489,11 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
     // ================================================================ 인스턴스 시작
 
     private fun suggestValues(def: ProgramDefinition, needs: Map<String, Needs>): Map<String, Double> {
-        val formula = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
-            ?.get(UserSettingsTable.e1rmFormula)?.let { runCatching { E1rmFormula.valueOf(it) }.getOrNull() } ?: E1rmFormula.EPLEY
-        val since = Times.now().minus(Duration.ofDays(90))
+        val formula = userFormula(uid)
         val out = linkedMapOf<String, Double>()
         for ((key, need) in needs) {
             val exId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
-            val measured = OneRmMeasurements.selectAll()
-                .where { (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId eq exId) and OneRmMeasurements.deletedAt.isNull() }
-                .orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC).limit(1).firstOrNull()?.get(OneRmMeasurements.weightKg)?.toDouble()
-            val oneRm = measured ?: WorkoutSets
-                .join(SessionExercises, org.jetbrains.exposed.sql.JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
-                .join(WorkoutSessions, org.jetbrains.exposed.sql.JoinType.INNER, SessionExercises.sessionId, WorkoutSessions.id)
-                .selectAll().where {
-                    (WorkoutSessions.userId eq uid) and WorkoutSessions.deletedAt.isNull() and (WorkoutSessions.startedAt greaterEq since) and
-                        SessionExercises.deletedAt.isNull() and (SessionExercises.exerciseId eq exId) and WorkoutSets.deletedAt.isNull() and
-                        (WorkoutSets.isWarmup eq false) and WorkoutSets.completedAt.isNotNull()
-                }.mapNotNull { ProgramEngine.estimateOneRm(formula, it[WorkoutSets.weightKg]?.toDouble(), it[WorkoutSets.reps]) }.maxOrNull()
-                ?: continue
+            val oneRm = tx().currentOneRm(uid, exId, formula)?.oneRmKg ?: continue
             val pct = if (need == Needs.TM) def.tmPercent else def.workingPercent
             out[key] = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(pct)).setScale(2, RoundingMode.HALF_UP).toDouble()
         }
@@ -968,6 +960,9 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
 
     // ================================================================ 체중
 
+    private fun bodyLabel(day: Any, weight: Any?, fat: Any?, muscle: Any?) =
+        listOfNotNull(weight?.let { "${it}kg" }, fat?.let { "${it}%" }, muscle?.let { "근육 ${it}kg" }).joinToString(" ").let { "$day $it" }
+
     private fun bodies() {
         if (bundle.bodies.isEmpty()) return
         val lo = bundle.bodies.minOf { it.measuredAt }.minus(Duration.ofDays(2))
@@ -980,13 +975,17 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         bundle.bodies.filter { it.id != null }.groupBy { it.id }.filter { it.value.size > 1 }.values
             .forEach { l -> l.forEach { err("${it.ptr}/id", "duplicate id in bundle") } }
         for (b in bundle.bodies) {
-            val w = Kg.of(b.weightKg)
+            val w = b.weightKg?.let { Kg.of(it) }
+            val fat = b.bodyFatPct?.let { BigDecimal.valueOf(it).setScale(1, RoundingMode.HALF_UP) }
+            val muscle = b.skeletalMuscleKg?.let { Kg.of(it) }
+            fun same(a: BigDecimal?, c: BigDecimal?) = if (a == null || c == null) a == c else a.compareTo(c) == 0
             val c = classify(
                 b.ptr, b.id, true,
                 lookup = { id ->
                     BodyMeasurements.selectAll().where { BodyMeasurements.id eq id }.singleOrNull()?.let { r ->
                         Ex(r[BodyMeasurements.userId] == uid, r[BodyMeasurements.deletedAt] != null) {
-                            r[BodyMeasurements.measuredAt].toEpochMilli() == b.measuredAt.toEpochMilli() && r[BodyMeasurements.weightKg].compareTo(w) == 0
+                            r[BodyMeasurements.measuredAt].toEpochMilli() == b.measuredAt.toEpochMilli() && same(r[BodyMeasurements.weightKg], w) &&
+                                same(r[BodyMeasurements.bodyFatPct], fat) && same(r[BodyMeasurements.skeletalMuscleKg], muscle)
                         }
                     }
                 },
@@ -994,7 +993,9 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     BodyMeasurements.selectAll().where { BodyMeasurements.id eq id }.singleOrNull()?.let {
                         buildJsonObject {
                             put("id", id.toString()); put("measuredAt", Times.format(it[BodyMeasurements.measuredAt]))
-                            put("weightKg", it[BodyMeasurements.weightKg].toDouble())
+                            it[BodyMeasurements.weightKg]?.let { v -> put("weightKg", v.toDouble()) }
+                            it[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", v.toDouble()) }
+                            it[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", v.toDouble()) }
                         }
                     }
                 },
@@ -1008,30 +1009,110 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
             val day = b.measuredAt.atZone(zone).toLocalDate()
             val replaces = mutableListOf<Old>()
             if (!c.inPlace) {
-                val same = existing.filter { it[BodyMeasurements.id] != c.id && it[BodyMeasurements.measuredAt].atZone(zone).toLocalDate() == day }
-                if (same.isNotEmpty()) {
-                    val first = same.first()
+                val sameDay = existing.filter { it[BodyMeasurements.id] != c.id && it[BodyMeasurements.measuredAt].atZone(zone).toLocalDate() == day }
+                if (sameDay.isNotEmpty()) {
+                    val first = sameDay.first()
                     val r = decide(
-                        "BODY_SAME_DAY", b.ptr, "a weight record already exists on $day",
+                        "BODY_SAME_DAY", b.ptr, "a body record already exists on $day",
                         listOf("SKIP", "KEEP_BOTH", "REPLACE"),
                         buildJsonObject {
                             put("id", first[BodyMeasurements.id].toString())
                             put("measuredAt", Times.format(first[BodyMeasurements.measuredAt]))
-                            put("weightKg", first[BodyMeasurements.weightKg].toDouble())
-                            put("matches", same.size)
+                            first[BodyMeasurements.weightKg]?.let { v -> put("weightKg", v.toDouble()) }
+                            first[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", v.toDouble()) }
+                            first[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", v.toDouble()) }
+                            put("matches", sameDay.size)
                         },
                     )
                     when (r?.action) {
                         null -> continue
                         "SKIP" -> { count("bodyMeasurements", "SKIP"); continue }
-                        "REPLACE" -> same.forEach { replaces += Old(it[BodyMeasurements.id], "$day ${it[BodyMeasurements.weightKg]}kg") }
+                        "REPLACE" -> sameDay.forEach {
+                            replaces += Old(it[BodyMeasurements.id], bodyLabel(day, it[BodyMeasurements.weightKg], it[BodyMeasurements.bodyFatPct], it[BodyMeasurements.skeletalMuscleKg]))
+                        }
                         else -> {}
                     }
                 }
             }
             replaces.forEach { o -> if (plan.replacedBodies.none { it.id == o.id }) plan.replacedBodies += o }
-            plan.bodies += WBody(c.id, b.measuredAt, b.weightKg, "$day ${w}kg", c.inPlace)
+            plan.bodies += WBody(c.id, b.measuredAt, b.weightKg, bodyLabel(day, w, fat, muscle), c.inPlace, b.bodyFatPct, b.skeletalMuscleKg)
             count("bodyMeasurements", if (c.inPlace || replaces.isNotEmpty()) "REPLACE" else "NEW")
+        }
+    }
+
+    // ================================================================ 1RM 기록
+
+    private fun oneRmSummary(r: ResultRow) = buildJsonObject {
+        put("id", r[OneRmMeasurements.id].toString())
+        put("exerciseId", r[OneRmMeasurements.exerciseId].toString())
+        put("measuredAt", Times.format(r[OneRmMeasurements.measuredAt]))
+        put("weightKg", r[OneRmMeasurements.weightKg].toDouble())
+        put("method", r[OneRmMeasurements.method])
+    }
+
+    private fun oneRms() {
+        if (bundle.oneRms.isEmpty()) return
+        bundle.oneRms.filter { it.id != null }.groupBy { it.id }.filter { it.value.size > 1 }.values
+            .forEach { l -> l.forEach { err("${it.ptr}/id", "duplicate id in bundle") } }
+        val formula = userFormula(uid)
+        val zone = ZoneId.of(fallbackTz)
+        for (o in bundle.oneRms) {
+            val ex = when (val r = resolveEx(o.ref, o.ptr)) {
+                is ExRes.Found -> r.row
+                ExRes.Skipped -> { count("oneRmMeasurements", "SKIP"); continue }
+                ExRes.Pending -> continue
+            }
+            val cid = detId(uid, hash, o.ptr)
+            val row = try {
+                normalizeOneRm(o.id ?: cid, ex.id, o.weightKg, o.measuredAt, o.method, o.reps, o.sourceWeightKg, o.note, formula, "${o.ptr}/")
+            } catch (e: ApiException) {
+                err("${o.ptr}/${e.field?.removeSuffix("/")?.substringAfterLast('/') ?: "weightKg"}", e.message); continue
+            }
+            val c = classify(
+                o.ptr, o.id, true,
+                lookup = { id ->
+                    OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq id }.singleOrNull()?.let { r ->
+                        Ex(r[OneRmMeasurements.userId] == uid, r[OneRmMeasurements.deletedAt] != null) {
+                            r[OneRmMeasurements.exerciseId] == ex.id && r[OneRmMeasurements.measuredAt].toEpochMilli() == o.measuredAt.toEpochMilli() &&
+                                r[OneRmMeasurements.weightKg].compareTo(row.weightKg) == 0 && r[OneRmMeasurements.method] == row.method &&
+                                r[OneRmMeasurements.reps] == row.reps && blankNull(r[OneRmMeasurements.note]) == blankNull(row.note)
+                        }
+                    }
+                },
+                summary = { id -> OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq id }.singleOrNull()?.let(::oneRmSummary) },
+            )
+            when (c.out) {
+                Out.UNCHANGED -> { count("oneRmMeasurements", "UNCHANGED"); continue }
+                Out.SKIP -> { count("oneRmMeasurements", "SKIP"); continue }
+                Out.UNRESOLVED -> continue
+                Out.NEW -> {}
+            }
+            val replaces = mutableListOf<Old>()
+            val day = o.measuredAt.atZone(zone).toLocalDate()
+            if (!c.inPlace) {
+                // 같은 종목·같은 시각·같은 무게가 이미 있으면 충돌(DUPLICATE 계열)
+                val dup = OneRmMeasurements.selectAll().where {
+                    (OneRmMeasurements.userId eq uid) and OneRmMeasurements.deletedAt.isNull() and (OneRmMeasurements.exerciseId eq ex.id) and
+                        (OneRmMeasurements.measuredAt eq Instant.ofEpochMilli(o.measuredAt.toEpochMilli())) and (OneRmMeasurements.id neq c.id)
+                }.filter { it[OneRmMeasurements.weightKg].compareTo(row.weightKg) == 0 }
+                if (dup.isNotEmpty()) {
+                    val r = decide(
+                        "ONE_RM_DUPLICATE", o.ptr, "a 1RM record with the same exercise, time and weight already exists",
+                        listOf("SKIP", "KEEP_BOTH", "REPLACE"),
+                        JsonObject(oneRmSummary(dup.first()) + ("matches" to JsonPrimitive(dup.size))),
+                    )
+                    when (r?.action) {
+                        null -> continue
+                        "SKIP" -> { count("oneRmMeasurements", "SKIP"); continue }
+                        "REPLACE" -> dup.forEach { replaces += Old(it[OneRmMeasurements.id], "$day ${ex.nameKo} ${it[OneRmMeasurements.weightKg].toDouble()}kg") }
+                        else -> {}
+                    }
+                }
+            }
+            replaces.forEach { x -> if (plan.replacedOneRms.none { it.id == x.id }) plan.replacedOneRms += x }
+            val saved = OneRmRow(c.id, ex.id, row.weightKg, row.measuredAt, row.method, row.reps, row.sourceWeightKg, row.note)
+            plan.oneRms += WOneRm(c.id, saved, "$day ${ex.nameKo} ${row.weightKg.toDouble()}kg", c.inPlace)
+            count("oneRmMeasurements", if (c.inPlace || replaces.isNotEmpty()) "REPLACE" else "NEW")
         }
     }
 }
