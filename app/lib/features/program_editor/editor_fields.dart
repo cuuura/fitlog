@@ -8,9 +8,25 @@ import '../../core/settings/settings_controller.dart';
 import '../../core/units.dart';
 import 'program_definition.dart';
 
-/// 지금 설정의 무게 단위. 편집 중에는 바뀌지 않으므로 읽기만 한다.
+/// 편집 중인 종목(lift)의 표시 단위를 아래 칸들에 알린다. 종목 밖(프로그램 전체 값)은 kg.
+class EditorUnitScope extends InheritedWidget {
+  const EditorUnitScope({super.key, required this.unit, required super.child});
+  final WeightUnit unit;
+
+  @override
+  bool updateShouldNotify(EditorUnitScope old) => old.unit != unit;
+}
+
+/// 지금 칸의 무게 단위: 가까운 [EditorUnitScope]의 단위, 없으면 kg. 편집 중에는 바뀌지 않는다.
 WeightUnit weightUnitOf(BuildContext context) =>
-    ProviderScope.containerOf(context, listen: false).read(settingsProvider).weightUnit;
+    context.getInheritedWidgetOfExactType<EditorUnitScope>()?.unit ?? WeightUnit.KG;
+
+/// [liftKey] 종목이 운동 id를 가지면 그 운동의 단위, 아니면 kg.
+WeightUnit liftUnitOf(BuildContext context, ProgramDef def, String liftKey) {
+  final id = def.liftExerciseId(liftKey);
+  if (id == null) return WeightUnit.KG;
+  return ProviderScope.containerOf(context, listen: false).read(exerciseUnitProvider(id));
+}
 
 String fmtNum(num? v) {
   if (v == null) return '';

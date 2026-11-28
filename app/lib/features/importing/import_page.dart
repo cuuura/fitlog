@@ -11,7 +11,6 @@ import '../../core/api/ai_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/routes.dart';
-import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -121,7 +120,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     final repo = ref.read(importRepositoryProvider);
     final tz = await ref.read(deviceTimezoneProvider)();
     final now = ref.read(clockProvider)().toLocal();
-    final unit = ref.read(settingsProvider).weightUnit == WeightUnit.KG ? 'kg' : 'lb';
+    const unit = 'kg'; // 가져오기 프롬프트는 kg 고정
     String two(int n) => n.toString().padLeft(2, '0');
     final prompt = buildImportPrompt(
       schemaUrl: repo.importSchemaUrl,
@@ -364,7 +363,7 @@ class _PreviewViewState extends ConsumerState<_PreviewView> {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final ctrl = ref.read(importControllerProvider.notifier);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 충돌 값은 종목 키 기준이라 운동을 알 수 없어 kg
     final p = state.preview!;
     final conflicts = state.conflicts;
     return Column(

@@ -61,14 +61,14 @@ String stepWeightText(String text, double delta, WeightUnit unit, {bool allowNeg
 class WeightStepSelector extends ConsumerWidget {
   const WeightStepSelector({super.key, required this.unit});
 
-  /// 이 칸들이 쓰는 표시 단위(kg/lb).
-  final WeightUnit unit;
+  /// 이 칸들이 쓰는 표시 단위(kg/lb). 칸마다 단위가 섞여 있으면 null(라벨에 "kg/lb").
+  final WeightUnit? unit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final step = ref.watch(weightStepProvider);
-    final unitName = unit == WeightUnit.KG ? 'kg' : 'lb';
+    final unitName = unit == null ? 'kg/lb' : (unit == WeightUnit.KG ? 'kg' : 'lb');
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 6,

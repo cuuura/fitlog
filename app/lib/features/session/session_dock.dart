@@ -48,7 +48,6 @@ class SessionDock extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
     final cur = currentSetOf(session);
     final hasSets = session.exercises.any((e) => e.sets.isNotEmpty);
 
@@ -58,7 +57,7 @@ class SessionDock extends ConsumerWidget {
       final type = exercises[cur.se.exerciseId]?.type ?? ExerciseType.BARBELL;
       final name = _name(context, cur.se);
       final label = setLongLabel(l, cur.se, cur.set);
-      final summary = formatSetBrief(cur.set, type, unit);
+      final summary = formatSetBrief(cur.set, type, ref.watch(exerciseUnitProvider(cur.se.exerciseId)));
       final last = _lastDoneExercise();
       nextText = (last == null || last.id == cur.se.id)
           ? l.sessionCurNext(label, summary)

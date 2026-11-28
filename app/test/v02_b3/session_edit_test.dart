@@ -87,7 +87,7 @@ void main() {
   });
 
   testWidgets('lb 단위로 입력하면 kg로 저장', (tester) async {
-    final h = B3Harness(settings: const Settings(weightUnit: WeightUnit.LB));
+    final h = B3Harness(settings: const Settings(exerciseUnits: {'ex-squat': WeightUnit.LB}));
     final s = await h.finished(start, lifts: [
       ('ex-squat', [(100.0, 5)]),
     ]);

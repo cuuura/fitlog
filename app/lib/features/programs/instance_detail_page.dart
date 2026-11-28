@@ -225,13 +225,12 @@ class _Body extends ConsumerWidget {
   }
 
   Future<void> _adjust(BuildContext context, WidgetRef ref) async {
-    final unit = ref.read(settingsProvider).weightUnit;
     final repo = ref.read(programRepositoryProvider);
     await showFormSheet<bool>(
       context,
       builder: (_) => _AdjustSheet(
         state: inst.state,
-        unit: unit,
+        unitOf: (k) => ref.read(exerciseUnitProvider(view.lifts[k]?.exerciseId)),
         nameOf: (k) => _liftName(context, k),
         save: (tm, working) async {
           await repo.patchInstance(
@@ -265,12 +264,11 @@ class _Body extends ConsumerWidget {
   ) async {
     final exerciseId = await context.push<String>(Routes.pickExercise);
     if (exerciseId == null || !context.mounted) return;
-    final unit = ref.read(settingsProvider).weightUnit;
     final repo = ref.read(programRepositoryProvider);
     await showFormSheet<bool>(
       context,
       builder: (_) => AccessorySheet(
-        unit: unit,
+        unit: ref.read(exerciseUnitProvider(exerciseId)),
         save: (res) async {
           final same = view.accessories.where((a) => a.dayKey == dayKey).length;
           final list = [
@@ -400,7 +398,8 @@ class _Body extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final units = ref.watch(settingsProvider.select((s) => s.exerciseUnits));
+    WeightUnit unitOf(String? id) => id == null ? WeightUnit.KG : (units[id] ?? WeightUnit.KG);
     final st = inst.state;
     final fixedOk = programHasWeekdays(view.program.definition);
     final next = view.plan.firstOrNull;
@@ -473,7 +472,7 @@ class _Body extends ConsumerWidget {
                   for (final e in w.exercises)
                     Text(
                       '${view.exerciseNames[e.exerciseId]?.name(context) ?? e.exerciseId}'
-                      '${e.accessory ? ' (${l.instanceAccessories})' : ''}  ${_planSummary(e, unit)}',
+                      '${e.accessory ? ' (${l.instanceAccessories})' : ''}  ${_planSummary(e, unitOf(e.exerciseId))}',
                       style: theme.textTheme.bodySmall,
                     ),
                 ],
@@ -569,9 +568,9 @@ class _Body extends ConsumerWidget {
             subtitle: Text(
               [
                 if (st.tm[k] != null)
-                  l.instanceTmLabel(Units.format(st.tm[k]!, unit)),
+                  l.instanceTmLabel(Units.format(st.tm[k]!, unitOf(view.lifts[k]?.exerciseId))),
                 if (st.working[k] != null)
-                  l.instanceWorkingLabel(Units.format(st.working[k]!, unit)),
+                  l.instanceWorkingLabel(Units.format(st.working[k]!, unitOf(view.lifts[k]?.exerciseId))),
               ].join(' · '),
               style: AppNum.table(context),
             ),
@@ -633,7 +632,7 @@ class _Body extends ConsumerWidget {
                     subtitle: Text(
                       [
                         l.instanceAccessorySummary(a.sets, a.reps),
-                        if (a.weightKg != null) Units.format(a.weightKg!, unit),
+                        if (a.weightKg != null) Units.format(a.weightKg!, unitOf(a.exerciseId)),
                       ].join(' · '),
                     ),
                     trailing: Row(
@@ -693,12 +692,14 @@ class _Body extends ConsumerWidget {
 class _AdjustSheet extends StatefulWidget {
   const _AdjustSheet({
     required this.state,
-    required this.unit,
+    required this.unitOf,
     required this.nameOf,
     required this.save,
   });
   final InstanceState state;
-  final WeightUnit unit;
+
+  /// 종목 키 → 그 종목의 표시 단위.
+  final WeightUnit Function(String key) unitOf;
   final String Function(String key) nameOf;
 
   /// 바뀐 값(kg)을 저장한다. 실패하면 예외를 던져 시트가 입력을 유지하게 한다.
@@ -721,12 +722,12 @@ class _AdjustSheetState extends State<_AdjustSheet> {
     super.initState();
     for (final e in widget.state.tm.entries) {
       _tm[e.key] = TextEditingController(
-        text: Units.format(e.value, widget.unit, withUnit: false),
+        text: Units.format(e.value, widget.unitOf(e.key), withUnit: false),
       );
     }
     for (final e in widget.state.working.entries) {
       _working[e.key] = TextEditingController(
-        text: Units.format(e.value, widget.unit, withUnit: false),
+        text: Units.format(e.value, widget.unitOf(e.key), withUnit: false),
       );
     }
   }
@@ -748,10 +749,16 @@ class _AdjustSheetState extends State<_AdjustSheet> {
     for (final e in ctrls.entries) {
       final v = parseNumber(e.value.text);
       if (v == null || v <= 0) continue;
-      final kg = Units.fromDisplay(v, widget.unit);
+      final kg = Units.fromDisplay(v, widget.unitOf(e.key));
       if ((kg - old[e.key]!).abs() > 0.005) out[e.key] = kg;
     }
     return out;
+  }
+
+  /// 모든 칸이 같은 단위면 그 단위, 섞여 있으면 null.
+  WeightUnit? get _commonUnit {
+    final us = {for (final k in [..._tm.keys, ..._working.keys]) widget.unitOf(k)};
+    return us.length == 1 ? us.first : (us.isEmpty ? WeightUnit.KG : null);
   }
 
   Future<bool?> _submit() async {
@@ -764,7 +771,6 @@ class _AdjustSheetState extends State<_AdjustSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final unitText = widget.unit == WeightUnit.KG ? 'kg' : 'lb';
     Widget field(
       String keyPrefix,
       String key,
@@ -775,11 +781,11 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       minusKey: ValueKey('$keyPrefix-$key-minus'),
       plusKey: ValueKey('$keyPrefix-$key-plus'),
       controller: c,
-      unit: widget.unit,
+      unit: widget.unitOf(key),
       showSelector: false,
       textAlign: TextAlign.start,
       decoration: InputDecoration(
-        labelText: '$label ($unitText)',
+        labelText: '$label (${Units.unitName(widget.unitOf(key))})',
         border: const OutlineInputBorder(),
       ),
     );
@@ -791,7 +797,7 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       onSubmit: _submit,
       children: [
         Text(l.instanceAdjustHelp),
-        WeightStepSelector(unit: widget.unit),
+        WeightStepSelector(unit: _commonUnit),
         for (final e in _tm.entries)
           field('adjust-tm', e.key, '${widget.nameOf(e.key)} · TM', e.value),
         for (final e in _working.entries)

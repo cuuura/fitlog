@@ -169,7 +169,6 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
       : (v == v.roundToDouble() ? v.toInt().toString() : v.toString());
 
   Future<void> _load() async {
-    final unit = ref.read(settingsProvider).weightUnit;
     final today = dateOnly(ref.read(clockProvider)().toLocal());
     if (_isNew) {
       _date =
@@ -203,7 +202,11 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
               base: st,
               weight: st.targetWeightKg == null
                   ? ''
-                  : Units.format(st.targetWeightKg!, unit, withUnit: false),
+                  : Units.format(
+                      st.targetWeightKg!,
+                      ref.read(exerciseUnitProvider(i.exerciseId)),
+                      withUnit: false,
+                    ),
               reps: _numText(st.targetReps),
               repsMax: _numText(st.targetRepsMax),
               rir: _numText(st.targetRir),
@@ -276,7 +279,6 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
 
   /// 입력을 검증해 예정으로 만든다. 문제가 있으면 null과 함께 [_error]를 채운다.
   ScheduledWorkout? _build(AppLocalizations l) {
-    final unit = ref.read(settingsProvider).weightUnit;
     String? fail(String m) {
       _error = m;
       return null;
@@ -293,6 +295,7 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
     }
     final items = <ScheduledItem>[];
     for (final it in _items) {
+      final unit = ref.read(exerciseUnitProvider(it.exerciseId));
       if (it.sets.isEmpty) {
         fail(l.schedErrNoSets);
         return null;
@@ -406,7 +409,6 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
     final names =
         ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     final date = _date;
@@ -488,7 +490,7 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
               index: i,
               item: _items[i],
               name: nameOf(_items[i]),
-              unit: unit,
+              unit: ref.watch(exerciseUnitProvider(_items[i].exerciseId)),
               onRemove: () => _removeItem(i),
               onAddSet: () => _addSet(_items[i]),
               onRemoveSet: (j) => _removeSet(_items[i], j),

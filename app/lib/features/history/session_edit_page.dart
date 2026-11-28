@@ -174,7 +174,6 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     final async = ref.watch(sessionByIdProvider(widget.sessionId));
     final exercises =
         ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
-    final unit = ref.watch(settingsProvider).weightUnit;
     final s = async.value;
     if (s == null) {
       return Scaffold(
@@ -297,10 +296,11 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
         ),
         children: [
           for (var ei = 0; ei < s.exercises.length; ei++)
-            Builder(
+            Consumer(
               key: Key('edit-ex-${s.exercises[ei].id}'),
-              builder: (context) {
+              builder: (context, ref, _) {
                 final se = s.exercises[ei];
+                final unit = ref.watch(exerciseUnitProvider(se.exerciseId));
                 return Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),

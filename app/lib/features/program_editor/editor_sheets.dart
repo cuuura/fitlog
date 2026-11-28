@@ -1,6 +1,8 @@
 // 편집기 바텀시트: 세트·종목 설정·증량 규칙. 모두 사본을 고치다가 저장하면 결과를 돌려준다.
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/dto.dart' show WeightUnit;
+
 import '../../core/ui/form_sheet.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -10,10 +12,10 @@ import 'program_definition.dart';
 
 // ---------------------------------------------------------------- 세트
 
-Future<Json?> showSetSheet(BuildContext context, {required Json set, required bool isNew, String? error}) {
+Future<Json?> showSetSheet(BuildContext context, {required Json set, required bool isNew, String? error, WeightUnit unit = WeightUnit.KG}) {
   return showFormSheet<Json>(
     context,
-    builder: (_) => _SetSheet(initial: deepCopy(set), isNew: isNew, error: error),
+    builder: (_) => EditorUnitScope(unit: unit, child: _SetSheet(initial: deepCopy(set), isNew: isNew, error: error)),
   );
 }
 
@@ -231,10 +233,14 @@ Future<Json?> showRuleSheet(
   required String title,
   required Json? rule,
   String? error,
+  WeightUnit unit = WeightUnit.KG,
 }) {
   return showFormSheet<Json>(
     context,
-    builder: (_) => _RuleSheet(title: title, initial: rule == null ? ProgramDef.defaultRule('NONE') : deepCopy(rule), error: error),
+    builder: (_) => EditorUnitScope(
+      unit: unit,
+      child: _RuleSheet(title: title, initial: rule == null ? ProgramDef.defaultRule('NONE') : deepCopy(rule), error: error),
+    ),
   );
 }
 

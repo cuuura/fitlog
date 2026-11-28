@@ -2905,5 +2905,7 @@
   "weightStepLabel": "가감 단위 ({unit})",
   "@weightStepLabel": {"placeholders": {"unit": {"type": "String"}}},
   "weightStepOption": "{value}{unit}씩 가감",
-  "@weightStepOption": {"placeholders": {"value": {"type": "String"}, "unit": {"type": "String"}}}
+  "@weightStepOption": {"placeholders": {"value": {"type": "String"}, "unit": {"type": "String"}}},
+  "exerciseUnitToggleLabel": "이 운동의 무게 단위",
+  "exerciseUnitSaveFailed": "단위를 저장하지 못했어요"
 }

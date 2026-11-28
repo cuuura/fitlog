@@ -102,12 +102,13 @@ class _Big3PageState extends ConsumerState<Big3Page> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const totalUnit = WeightUnit.KG; // 합계는 kg
     final currents = ref.watch(big3CurrentsProvider);
     final names = ref.watch(exerciseMapProvider).value;
 
     Widget row(int i) {
       final lift = big3Lifts[i];
+      final unit = ref.watch(exerciseUnitProvider(lift.id));
       final cur = currents.value?[i];
       final name = names?[lift.id] == null ? lift.fullName(l) : exerciseDisplayName(context, names![lift.id]!);
       final src = cur == null
@@ -183,7 +184,7 @@ class _Big3PageState extends ConsumerState<Big3Page> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                 child: Text(
-                  total == null ? '' : big3TotalLabel(l, total, unit),
+                  total == null ? '' : big3TotalLabel(l, total, totalUnit),
                   key: const Key('big3-total'),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
@@ -230,7 +231,7 @@ class _Big3PageState extends ConsumerState<Big3Page> {
                 ],
               ),
             ),
-            _trend(context, l, unit),
+            _trend(context, l, ref.watch(exerciseUnitProvider(_id))),
           ],
         ),
       ),
