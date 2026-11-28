@@ -91,14 +91,15 @@ internal class SettingsPatch(
     val sex: Patch<String>,
     val birthYear: Patch<Int>,
     val currentLocationId: Patch<UUID> = Patch.absent(),
-) {
-    /** 값 범위 검증용(비움은 제외) */
-    fun asSettings() = Settings(weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula, currentLocationId.value?.toString())
     /** 키별 병합: 값이 null 이면 그 키 삭제(기본 KG) */
     val exerciseUnits: Map<String, String?>? = null,
 ) {
     /** 값 범위 검증용(비움은 제외) */
-    fun asSettings() = Settings(weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula, exerciseUnits?.filterValues { it != null }?.mapValues { it.value!! })
+    fun asSettings() = Settings(
+        weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula,
+        exerciseUnits = exerciseUnits?.filterValues { it != null }?.mapValues { it.value!! },
+        currentLocationId = currentLocationId.value?.toString(),
+    )
 }
 
 private fun JsonElement.asString(field: String): String =
@@ -132,16 +133,13 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
         heightCm = nullable("heightCm") { e, f -> e.asDouble(f) },
         sex = nullable("sex") { e, f -> e.asString(f) },
         birthYear = nullable("birthYear") { e, f -> e.asInt(f) },
-    val currentLocationId: Patch<UUID> = Patch.absent(),
-    /** 키별 병합: 값이 null 이면 그 키 삭제(기본 KG) */
-    val exerciseUnits: Map<String, String?>? = null,
-) {
-    /** 값 범위 검증용(비움은 제외) */
-    fun asSettings() = Settings(
-        weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula,
-        exerciseUnits = exerciseUnits?.filterValues { it != null }?.mapValues { it.value!! },
-        currentLocationId = currentLocationId.value?.toString(),
-    )
+        currentLocationId = nullable("currentLocationId") { e, f -> Ids.parse(e.asString(f), f) },
+        exerciseUnits = o["exerciseUnits"]?.let { e ->
+            val obj = e as? JsonObject ?: validation("exerciseUnits must be an object", "exerciseUnits")
+            obj.mapValues { (k, v) ->
+                if (v is JsonNull) null else v.asString("exerciseUnits.$k")
+            }
+        },
     )
 }
 

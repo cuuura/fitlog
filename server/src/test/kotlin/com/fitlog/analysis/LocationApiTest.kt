@@ -202,7 +202,8 @@ class LocationApiTest {
         startApplication()
         val c = jsonClient()
         val uid = createUser()
-        val builtIn = c.exercises(uid).filter { it["builtIn"]!!.jsonPrimitive.boolean }
+        // 다른 테스트가 만든 owner=null 종목이 섞일 수 있으니 V2 시드 id 만 본다
+        val builtIn = c.exercises(uid).filter { it["id"]!!.jsonPrimitive.content.startsWith("019b76da-4000-7000-8000-") }
         assertTrue(builtIn.size >= 77)
         fun eq(id: String) = builtIn.first { it["id"]!!.jsonPrimitive.content == id }["equipment"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet()
         assertEquals(setOf("BARBELL", "RACK"), eq("019b76da-4000-7000-8000-000000000001")) // 스쿼트
