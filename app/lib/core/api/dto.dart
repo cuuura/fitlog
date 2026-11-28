@@ -911,7 +911,11 @@ class PullResult {
   final bool hasMore;
   const PullResult({required this.changes, required this.nextSince, required this.hasMore});
   factory PullResult.fromJson(Map<String, Object?> j) => PullResult(
-    changes: [for (final c in (j['changes'] as List)) Change.fromJson((c as Map).cast())],
+    // 이 앱 버전이 모르는 entity(서버가 먼저 새 종류를 추가한 경우)는 건너뛴다. 한 줄 때문에 동기화 전체가 멈추지 않게.
+    changes: [
+      for (final c in (j['changes'] as List))
+        if (SyncEntity.values.any((e) => e.name == (c as Map)['entity'])) Change.fromJson((c as Map).cast()),
+    ],
     nextSince: j['nextSince'] as int,
     hasMore: j['hasMore'] as bool,
   );
