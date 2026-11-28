@@ -67,7 +67,7 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
 
   /// 검증 실패면 null(시트 유지). 저장이 실패하면 예외가 FormSheet까지 올라가 입력이 남는다.
   Future<bool?> _submit() async {
-    final unit = ref.read(settingsProvider).weightUnit;
+    final unit = ref.read(exerciseUnitProvider(_exerciseId));
     final v = double.tryParse(_weight.text.trim().replaceAll(',', '.'));
     if (v == null || v <= 0) {
       setState(() => _bad = true);
@@ -93,7 +93,7 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(_exerciseId));
     final choices = widget.choices;
     final prev = ref.watch(exerciseRecordsProvider(_exerciseId)).value?.latestMeasured;
     return FormSheet<bool>(

@@ -71,7 +71,7 @@ class _SetRowState extends ConsumerState<SetRow> {
 
   final _errors = <String, String?>{};
 
-  WeightUnit get _unit => ref.read(settingsProvider).weightUnit;
+  WeightUnit get _unit => ref.read(exerciseUnitProvider(widget.sessionExercise.exerciseId));
   bool get _isBodyweight => widget.type == ExerciseType.BODYWEIGHT;
 
   @override
@@ -427,7 +427,7 @@ class _SetRowState extends ConsumerState<SetRow> {
   ) {
     final s = widget.set;
     final theme = Theme.of(context);
-    final unit = settings.weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(widget.sessionExercise.exerciseId));
     final cellStyle = theme.textTheme.bodyMedium?.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -512,16 +512,17 @@ class _SetRowState extends ConsumerState<SetRow> {
   ) {
     final s = widget.set;
     final type = widget.type;
-    final unitName = settings.weightUnit == WeightUnit.KG ? 'kg' : 'lb';
+    final exUnit = ref.watch(exerciseUnitProvider(widget.sessionExercise.exerciseId));
+    final unitName = exUnit == WeightUnit.KG ? 'kg' : 'lb';
     final theme = Theme.of(context);
     // 예정 운동 세션은 "80kg × 12~15 · RIR 3"(판정 없음), 프로그램 세션은 기존 목표 문구.
     final scheduledSession =
         widget.session.scheduledWorkoutId != null &&
         widget.session.programInstanceId == null;
     final String? targetLine = scheduledSession
-        ? scheduledTargetText(l, s, settings.weightUnit)
+        ? scheduledTargetText(l, s, exUnit)
         : (s.targetReps != null
-              ? _targetText(l, s, settings.weightUnit)
+              ? _targetText(l, s, exUnit)
               : null);
     final weightLabel = type == ExerciseType.DUMBBELL
         ? l.sessionWeightPerSide(unitName)
@@ -678,7 +679,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                           formatSetBrief(
                             widget.previous!,
                             type,
-                            settings.weightUnit,
+                            exUnit,
                           ),
                         ),
                         style: theme.textTheme.bodySmall,
@@ -776,6 +777,7 @@ class _SetRowState extends ConsumerState<SetRow> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final settings = ref.watch(settingsProvider);
+    ref.listen(exerciseUnitProvider(widget.sessionExercise.exerciseId), (_, _) => _syncFrom(widget.set, force: true));
     final s = widget.set;
     final scheme = Theme.of(context).colorScheme;
     final failed = isSetFailed(widget.session, widget.sessionExercise, s);
@@ -849,7 +851,6 @@ Future<bool> completeSetChecked(
       return false;
     case SetCheck.ok:
   }
-  final unit = ref.read(settingsProvider).weightUnit;
   String? nextText;
   final next = currentSetOf(session, excluding: set.id);
   if (next != null) {
@@ -862,7 +863,7 @@ Future<bool> completeSetChecked(
     if (nextName != null) {
       nextText = l.sessionCurNextNotif(
         nextName,
-        formatSetBrief(next.set, ex?.type ?? type, unit),
+        formatSetBrief(next.set, ex?.type ?? type, ref.read(exerciseUnitProvider(next.se.exerciseId))),
       );
     }
   }

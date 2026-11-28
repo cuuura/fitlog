@@ -151,6 +151,9 @@ class StartPreviewState {
   final bool loading;
 }
 
+/// 운동 id → 그 운동의 표시 단위(없으면 kg).
+typedef UnitOfExercise = WeightUnit Function(String? exerciseId);
+
 /// 맨 위 "첫 운동 · 날짜 · 그날 종목". 미리 계산이 있으면 세트×횟수@무게와 예상 시간을 보이고,
 /// 없으면(칸이 비었거나 실패·오프라인) 날짜·종목과 "무게를 채우면 세트가 보여요". 앱은 무게를 계산하지 않는다.
 class FirstWorkoutBanner extends StatelessWidget {
@@ -161,14 +164,14 @@ class FirstWorkoutBanner extends StatelessWidget {
     required this.policy,
     required this.weekdays,
     required this.preview,
-    required this.unit,
+    required this.unitOf,
   });
   final StartView view;
   final ValueListenable<DateTime> startDate;
   final ValueListenable<SkipPolicy> policy;
   final ValueListenable<Map<String, String>> weekdays;
   final ValueListenable<StartPreviewState> preview;
-  final WeightUnit unit;
+  final UnitOfExercise unitOf;
 
   @override
   Widget build(BuildContext context) {
@@ -224,7 +227,7 @@ class FirstWorkoutBanner extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    summarizePlannedSets(e.sets, unit),
+                                    summarizePlannedSets(e.sets, unitOf(e.exerciseId)),
                                     key: Key('start-preview-${e.key}'),
                                     textAlign: TextAlign.end,
                                     style: AppNum.table(context),
@@ -358,7 +361,7 @@ class WeightsSection extends StatelessWidget {
     required this.controllers,
     required this.focusNodes,
     required this.rowKeys,
-    required this.unit,
+    required this.unitOf,
     required this.expanded,
     required this.optionalExpanded,
     required this.derivedExpanded,
@@ -376,7 +379,9 @@ class WeightsSection extends StatelessWidget {
   final Map<String, TextEditingController> controllers;
   final Map<String, FocusNode> focusNodes;
   final Map<String, GlobalKey> rowKeys;
-  final WeightUnit unit;
+
+  /// 칸(종목)별 표시 단위. 종목마다 kg·lb가 다를 수 있다.
+  final WeightUnit Function(SuggestItem) unitOf;
   final ValueNotifier<bool> expanded;
   final ValueNotifier<bool> optionalExpanded;
   final ValueListenable<bool> submitted;
@@ -389,22 +394,28 @@ class WeightsSection extends StatelessWidget {
 
   double? _kg(SuggestItem s) {
     final v = parseNumber(controllers[_itemId(s)]!.text);
-    return v == null || v <= 0 ? null : Units.fromDisplay(v, unit);
+    return v == null || v <= 0 ? null : Units.fromDisplay(v, unitOf(s));
   }
 
   void _setKg(SuggestItem s, double kg) =>
-      controllers[_itemId(s)]!.text = Units.format(kg, unit, withUnit: false);
+      controllers[_itemId(s)]!.text = Units.format(kg, unitOf(s), withUnit: false);
 
-  double _light(double sug) => Units.roundPlate(sug * 0.9, unit);
+  double _light(SuggestItem s, double sug) => Units.roundPlate(sug * 0.9, unitOf(s));
+
+  /// 모든 칸이 같은 단위면 그 단위, 섞여 있으면 null.
+  WeightUnit? get _commonUnit {
+    final us = {for (final s in items) unitOf(s)};
+    return us.length == 1 ? us.first : null;
+  }
 
   int? _selectedPreset() {
     final withSug = [for (final s in items) if (s.suggestedKg != null) s];
     if (withSug.isEmpty) return null;
-    bool all(double Function(double) f) => withSug.every((s) {
+    bool all(double Function(SuggestItem, double) f) => withSug.every((s) {
       final v = _kg(s);
-      return v != null && (v - f(s.suggestedKg!)).abs() < 0.011;
+      return v != null && (v - f(s, s.suggestedKg!)).abs() < 0.011;
     });
-    if (all((x) => x)) return 0;
+    if (all((s, x) => x)) return 0;
     if (all(_light)) return 1;
     return null;
   }
@@ -412,7 +423,7 @@ class WeightsSection extends StatelessWidget {
   void _applyPreset(int p) {
     for (final s in items) {
       final sug = s.suggestedKg;
-      if (sug != null) _setKg(s, p == 0 ? sug : _light(sug));
+      if (sug != null) _setKg(s, p == 0 ? sug : _light(s, sug));
     }
   }
 
@@ -443,7 +454,7 @@ class WeightsSection extends StatelessWidget {
       name: nameOf(s),
       controller: controllers[_itemId(s)]!,
       focus: focusNodes[_itemId(s)]!,
-      unit: unit,
+      unit: unitOf(s),
       submitted: submitted,
       details: details,
       basis: s.isDerived
@@ -463,8 +474,13 @@ class WeightsSection extends StatelessWidget {
             final missing = [for (final s in req) if (_kg(s) == null) nameOf(s)];
             return Text(l.programStartWeightsMissing(missing.join(', ')));
           }
-          final text = filled.map((s) => '${nameOf(s)} ${Units.format(_kg(s)!, unit, withUnit: false)}').join(' · ');
-          return Text('$text ${unit == WeightUnit.KG ? 'kg' : 'lb'}');
+          final common = _commonUnit;
+          if (common == null) {
+            // 단위가 섞이면 종목마다 단위를 붙인다.
+            return Text(filled.map((s) => '${nameOf(s)} ${Units.format(_kg(s)!, unitOf(s))}').join(' · '));
+          }
+          final text = filled.map((s) => '${nameOf(s)} ${Units.format(_kg(s)!, common, withUnit: false)}').join(' · ');
+          return Text('$text ${common == WeightUnit.KG ? 'kg' : 'lb'}');
         },
       ),
       chip: req.isEmpty
@@ -508,7 +524,7 @@ class WeightsSection extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           if (items.isNotEmpty) ...[
-            WeightStepSelector(unit: unit),
+            WeightStepSelector(unit: _commonUnit),
             const SizedBox(height: 10),
           ],
           for (final s in req) ...[row(s), const SizedBox(height: 10)],
@@ -1172,14 +1188,14 @@ class AccessoriesSection extends StatelessWidget {
     required this.view,
     required this.items,
     required this.expanded,
-    required this.unit,
+    required this.unitOf,
     required this.onAdd,
     required this.onRemove,
   });
   final StartView view;
   final ValueListenable<List<StartAccessory>> items;
   final ValueNotifier<bool> expanded;
-  final WeightUnit unit;
+  final UnitOfExercise unitOf;
   final void Function(String dayKey) onAdd;
   final void Function(StartAccessory a) onRemove;
 
@@ -1226,7 +1242,7 @@ class AccessoriesSection extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${a.exercise.name(context)}  ${l.instanceAccessorySummary(a.sets, a.reps)}'
-                          '${a.weightKg == null ? '' : ' @ ${Units.format(a.weightKg!, unit)}'}',
+                          '${a.weightKg == null ? '' : ' @ ${Units.format(a.weightKg!, unitOf(a.exercise.exerciseId))}'}',
                         ),
                       ),
                       RowMenu<String>(

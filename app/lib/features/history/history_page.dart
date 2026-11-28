@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
 import '../../core/routes.dart';
-import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/units.dart';
@@ -187,7 +186,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       if (v) setState(_consumeCalendarRequest);
     });
     final async = ref.watch(historySessionsProvider);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 기록 요약은 여러 운동의 합이라 kg
     final list = async.value;
 
     final l10n = l;

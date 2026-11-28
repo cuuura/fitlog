@@ -17,4 +17,10 @@ class FixedSettings extends SettingsController {
   Settings build() => initial;
   @override
   Future<void> update(Settings next) async => state = next;
+  @override
+  Future<void> setExerciseUnit(String exerciseId, WeightUnit unit) async {
+    final m = {...state.exerciseUnits};
+    unit == WeightUnit.KG ? m.remove(exerciseId) : m[exerciseId] = unit;
+    state = state.copyWith(exerciseUnits: m);
+  }
 }

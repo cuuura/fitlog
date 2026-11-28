@@ -346,7 +346,7 @@ void main() {
     });
 
     testWidgets('lb 입력은 kg로 변환해 저장', (tester) async {
-      final env = _Env(settings: const Settings(weightUnit: WeightUnit.LB));
+      final env = _Env(settings: const Settings(exerciseUnits: {'ex-squat': WeightUnit.LB, 'ex-bench': WeightUnit.LB}));
       await env.pump(tester, Routes.programStart('p-tpl'));
       expect(_text(tester, 'TM:squat'), '220.5');
       await tester.enterText(_field('TM:squat'), '225');

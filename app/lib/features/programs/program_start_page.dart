@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/api_client.dart';
+import '../../core/api/dto.dart' show WeightUnit;
 import '../../core/api/program_dto.dart';
 import '../../core/clock.dart';
 import '../../core/ids.dart';
@@ -88,6 +89,8 @@ class _StartFormState extends ConsumerState<_StartForm> {
   /// 자동 계산 종목 칸에 앱이 마지막으로 넣은 글자. 이것과 다르면 사용자가 고친 값이다.
   final Map<String, String> _auto = {};
 
+  WeightUnit _unitOf(String? exerciseId) => ref.read(exerciseUnitProvider(exerciseId));
+
   String _id(SuggestItem s) => '${s.needs.name}:${s.key}';
 
   @override
@@ -99,10 +102,9 @@ class _StartFormState extends ConsumerState<_StartForm> {
     _origWeekdays = programDayWeekdays(widget.view.program.definition);
     _weekdays = ValueNotifier({..._origWeekdays});
     _overlaps = ValueNotifier(computeOverlaps(widget.view));
-    final unit = ref.read(settingsProvider).weightUnit;
     for (final s in widget.view.suggestions) {
       _ctrls[_id(s)] = TextEditingController(
-        text: s.suggestedKg == null ? '' : Units.format(s.suggestedKg!, unit, withUnit: false),
+        text: s.suggestedKg == null ? '' : Units.format(s.suggestedKg!, _unitOf(s.exerciseId), withUnit: false),
       );
       _focus[_id(s)] = FocusNode();
       _rowKeys[_id(s)] = GlobalKey();
@@ -191,14 +193,13 @@ class _StartFormState extends ConsumerState<_StartForm> {
 
   /// 안 고친 자동 계산 칸에 서버가 계산한 값을 보여 준다.
   void _fillDerived(StartPreview r) {
-    final unit = ref.read(settingsProvider).weightUnit;
     _applying = true;
     try {
       for (final s in widget.view.suggestions) {
         if (!s.isDerived || _edited(s) || _focus[_id(s)]!.hasFocus) continue;
         final kg = (s.needs == SuggestNeeds.TM ? r.inputsTm : r.inputsWorking)[s.key];
         if (kg == null) continue;
-        final text = Units.format(kg, unit, withUnit: false);
+        final text = Units.format(kg, _unitOf(s.exerciseId), withUnit: false);
         _ctrls[_id(s)]!.text = text;
         _auto[_id(s)] = text;
       }
@@ -212,11 +213,10 @@ class _StartFormState extends ConsumerState<_StartForm> {
     if (id == null || !mounted) return;
     final ex = await ref.read(exerciseRepositoryProvider).byId(id);
     if (!mounted) return;
-    final unit = ref.read(settingsProvider).weightUnit;
     await showFormSheet<bool>(
       context,
       builder: (_) => AccessorySheet(
-        unit: unit,
+        unit: _unitOf(id),
         save: (res) async {
           _accessories.value = [
             ..._accessories.value,
@@ -267,7 +267,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
   double? _valueKg(SuggestItem s) {
     final v = parseNumber(_ctrls[_id(s)]!.text);
     if (v == null || v <= 0) return null;
-    return Units.fromDisplay(v, ref.read(settingsProvider).weightUnit);
+    return Units.fromDisplay(v, _unitOf(s.exerciseId));
   }
 
   Future<void> _pickDate() async {
@@ -389,7 +389,8 @@ class _StartFormState extends ConsumerState<_StartForm> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final units = ref.watch(settingsProvider.select((s) => s.exerciseUnits));
+    WeightUnit unitOf(String? id) => id == null ? WeightUnit.KG : (units[id] ?? WeightUnit.KG);
     final view = widget.view;
     final theme = Theme.of(context);
     final c = AppColors.of(context);
@@ -422,7 +423,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
                   policy: _policy,
                   weekdays: _weekdays,
                   preview: _preview,
-                  unit: unit,
+                  unitOf: unitOf,
                 ),
                 OverlapNotice(overlaps: _overlaps, pauseOthers: _pauseOthers),
                 if (view.suggestions.isNotEmpty) ...[
@@ -433,7 +434,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
                     controllers: _ctrls,
                     focusNodes: _focus,
                     rowKeys: _rowKeys,
-                    unit: unit,
+                    unitOf: (s) => unitOf(s.exerciseId),
                     expanded: _weightsOpen,
                     optionalExpanded: _optionalOpen,
                     derivedExpanded: _derivedOpen,
@@ -460,7 +461,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
                     view: view,
                     items: _accessories,
                     expanded: _accOpen,
-                    unit: unit,
+                    unitOf: unitOf,
                     onAdd: _addAccessory,
                     onRemove: _removeAccessory,
                   ),

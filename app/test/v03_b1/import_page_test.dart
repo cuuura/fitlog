@@ -204,7 +204,7 @@ void main() {
   });
 
   testWidgets('프롬프트 복사: 자리표시자를 채워 클립보드에 넣고 스낵바', (tester) async {
-    final env = _Env(settings: const Settings(weightUnit: WeightUnit.LB));
+    final env = _Env();
     await env.pump(tester);
     await tester.tap(find.byKey(const ValueKey('import-copy-prompt')));
     await tester.pumpAndSettle();
@@ -212,7 +212,7 @@ void main() {
     expect(p, contains('https://api.test/v1/public/schema/import.json'));
     expect(p, contains('https://api.test/v1/public/schema/program.json'));
     expect(p, contains('Asia/Seoul'));
-    expect(p, contains('lb이지만'));
+    expect(p, contains('kg이지만'));
     expect(RegExp(r'오늘은 2026-11-2[67]\.').hasMatch(p), isTrue);
     expect(p, isNot(contains('{SCHEMA_URL}')));
     expect(find.textContaining('프롬프트를 복사했어요'), findsOneWidget);
@@ -328,8 +328,8 @@ void main() {
     expect(v['working'], {'squat': 90.0});
   });
 
-  testWidgets('SET: lb 설정이면 입력을 kg로 바꿔 보낸다', (tester) async {
-    final env = _Env(settings: const Settings(weightUnit: WeightUnit.LB));
+  testWidgets('SET: 입력은 kg 그대로 보낸다(운동별 lb 설정과 무관)', (tester) async {
+    final env = _Env(settings: const Settings(exerciseUnits: {'ex-squat': WeightUnit.LB}));
     final c = _conflict(
       'INSTANCE_NEEDS_VALUE',
       '/startPrograms/0',
@@ -348,7 +348,7 @@ void main() {
     await tester.pumpAndSettle();
     await env.save(tester);
     final v = env.repo.submitted.single.resolutions[c.conflictId]!.value!;
-    expect((v['tm'] as Map)['squat'], closeTo(99.79, 0.01));
+    expect((v['tm'] as Map)['squat'], closeTo(220, 0.01));
   });
 
   testWidgets('모두 건너뛰기는 모든 충돌을 SKIP으로(REPLACE 없음)', (tester) async {

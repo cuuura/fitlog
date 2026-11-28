@@ -144,8 +144,8 @@ void main() {
     expect(find.text('횟수를 입력해 주세요'), findsOneWidget);
   });
 
-  testWidgets('lb 설정: 225 입력 -> 102.06kg 저장, 표시는 lb', (t) async {
-    final h = Harness(settings: const Settings(weightUnit: WeightUnit.LB));
+  testWidgets('운동별 lb 설정: 225 입력 -> 102.06kg 저장, 표시는 lb', (t) async {
+    final h = Harness(settings: Settings(exerciseUnits: {squat.id: WeightUnit.LB}));
     await h.pump(t);
     final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
     await h.sessions.addExercise(s0.id, squat.id);

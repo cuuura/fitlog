@@ -174,6 +174,7 @@ class LiftRef {
   const LiftRef(this.exercise, this.fallback);
   final Exercise? exercise;
   final String fallback;
+  String? get exerciseId => exercise?.id;
   String name(BuildContext context) => exercise == null ? fallback : exerciseDisplayName(context, exercise!);
 }
 
@@ -256,10 +257,24 @@ class RuleEntry {
 }
 
 /// 정의에서 읽을 수 있는 규칙만 만든다. 정의에 없는 규칙(예: 디로드 −%)은 넣지 않는다.
-List<RuleEntry> programRuleEntries(AppLocalizations l, Map<String, Object?> def, WeightUnit unit) {
-  String kg(num v) => Units.formatProgram(v.toDouble(), unit);
-  String signed(num v) => v == 0 ? l.progRuleHold : '+${Units.formatProgram(v.toDouble(), unit, withUnit: false)}';
+///
+/// [unitOfLift]가 있으면 규칙을 가진 종목(progression 키)의 단위로 보인다. 같은 규칙 종류가 여러 종목에 있고 단위가
+/// 다르면 kg로 보인다. 없으면 모두 [unit].
+List<RuleEntry> programRuleEntries(
+  AppLocalizations l,
+  Map<String, Object?> def,
+  WeightUnit unit, {
+  WeightUnit Function(String liftKey)? unitOfLift,
+}) {
   final prog = programProgressions(def);
+  final typeUnits = <String, Set<WeightUnit>>{};
+  for (final e in prog.entries) {
+    final t = e.value['type'] as String?;
+    if (t != null) (typeUnits[t] ??= {}).add(unitOfLift == null ? unit : unitOfLift(e.key));
+  }
+  var curUnit = unit;
+  String kg(num v) => Units.formatProgram(v.toDouble(), curUnit);
+  String signed(num v) => v == 0 ? l.progRuleHold : '+${Units.formatProgram(v.toDouble(), curUnit, withUnit: false)}';
   final out = <RuleEntry>[];
   final seen = <String>{};
   var failStreak = 0;
@@ -270,6 +285,8 @@ List<RuleEntry> programRuleEntries(AppLocalizations l, Map<String, Object?> def,
     if (r['failuresBeforeDeload'] is num) failStreak = (r['failuresBeforeDeload'] as num).toInt();
     deloadPct ??= r['deloadPercent'] as num?;
     if (type == null || !seen.add(type)) continue;
+    final us = typeUnits[type] ?? {unit};
+    curUnit = us.length == 1 ? us.first : WeightUnit.KG;
     switch (type) {
       case 'AMRAP_TABLE':
         final rows = <(String, String)>[];

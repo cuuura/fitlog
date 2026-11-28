@@ -3,10 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/dto.dart' show WeightUnit;
+
 import '../../core/api/api_client.dart';
 import '../../core/ids.dart';
 import '../../core/routes.dart';
-import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../core/ui/bottom_action_bar.dart';
@@ -16,7 +17,6 @@ import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/ui/unsaved_guard.dart';
 import '../../core/ui/weight_step.dart';
-import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -221,6 +221,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           builder: (_) => _MissingInputsSheet(
             paths: missing,
             labelOf: (key) => _names.labelFor(_def!, key),
+            unitOf: (key) => liftUnitOf(context, _def!, key),
             send: (tm, working) => repo.replaceInstanceDefinition(instanceId, def, tm: tm, working: working),
           ),
         );
@@ -276,6 +277,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       context,
       title: _names.labelFor(def, key),
       rule: def.progression[key] as Json?,
+      unit: liftUnitOf(context, def, key),
     );
     if (r == null) return;
     if (r['type'] == 'NONE') {
@@ -338,7 +340,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       for (final e in unclaimed) e.message,
       ..._errors.at('/days'),
     ];
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 프로그램 전체 값(바 무게 등)은 kg
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -534,7 +536,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rule is Map ? ET.ruleSummary(rule.cast<String, dynamic>(), weightUnitOf(context)) : ET.ruleTypeNames['NONE']!),
+          Text(rule is Map ? ET.ruleSummary(rule.cast<String, dynamic>(), liftUnitOf(context, def, key)) : ET.ruleTypeNames['NONE']!),
           if (errs.isNotEmpty) Text(errs.join('\n'), style: TextStyle(color: c.fail)),
         ],
       ),
@@ -546,9 +548,10 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
 
 /// 진행 중 프로그램에 적용할 때 빠진 시작 무게를 받는 시트. 보내기까지 이 안에서 한다.
 class _MissingInputsSheet extends ConsumerStatefulWidget {
-  const _MissingInputsSheet({required this.paths, required this.labelOf, required this.send});
+  const _MissingInputsSheet({required this.paths, required this.labelOf, required this.unitOf, required this.send});
   final List<String> paths;
   final String Function(String key) labelOf;
+  final WeightUnit Function(String key) unitOf;
   final Future<void> Function(Map<String, double> tm, Map<String, double> working) send;
 
   @override
@@ -558,6 +561,11 @@ class _MissingInputsSheet extends ConsumerStatefulWidget {
 class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
   late final Map<String, TextEditingController> _c = {for (final p in widget.paths) p: TextEditingController()};
   bool _invalid = false;
+
+  WeightUnit? get _commonUnit {
+    final us = {for (final p in widget.paths) widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))};
+    return us.length == 1 ? us.first : (us.isEmpty ? WeightUnit.KG : null);
+  }
 
   @override
   void dispose() {
@@ -577,7 +585,6 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
       onSubmit: () async {
         final tm = <String, double>{};
         final working = <String, double>{};
-        final unit = ref.read(settingsProvider).weightUnit;
         var bad = false;
         for (final e in _c.entries) {
           final v = double.tryParse(e.value.text.trim().replaceAll(',', '.'));
@@ -586,9 +593,9 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
             continue;
           }
           if (e.key.startsWith('/tm/')) {
-            tm[e.key.substring(4)] = Units.fromDisplay(v, unit);
+            tm[e.key.substring(4)] = Units.fromDisplay(v, widget.unitOf(e.key.substring(4)));
           } else {
-            working[e.key.substring(9)] = Units.fromDisplay(v, unit);
+            working[e.key.substring(9)] = Units.fromDisplay(v, widget.unitOf(e.key.substring(9)));
           }
         }
         if (bad) {
@@ -600,14 +607,14 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
       },
       children: [
         const Text(ET.missingBody),
-        WeightStepSelector(unit: ref.watch(settingsProvider).weightUnit),
+        WeightStepSelector(unit: _commonUnit),
         for (final p in widget.paths)
           WeightStepField(
             fieldKey: Key('missing-$p'),
             minusKey: Key('missing-minus-$p'),
             plusKey: Key('missing-plus-$p'),
             controller: _c[p]!,
-            unit: ref.watch(settingsProvider).weightUnit,
+            unit: widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9)),
             showSelector: false,
             textAlign: TextAlign.start,
             compact: true,

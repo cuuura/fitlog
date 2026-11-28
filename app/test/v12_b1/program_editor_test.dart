@@ -158,7 +158,7 @@ Future<_Repo> _pump(
     ProviderScope(
       overrides: [
         authControllerProvider.overrideWith(() => FixedAuthStatus(AuthStatus.signedIn)),
-        settingsProvider.overrideWith(() => FixedSettings(Settings(weightUnit: unit))),
+        settingsProvider.overrideWith(() => FixedSettings(Settings(exerciseUnits: unit == WeightUnit.LB ? {'ex-squat': WeightUnit.LB, 'ex-bench': WeightUnit.LB} : const {}))),
         programRepositoryProvider.overrideWithValue(repo),
         exerciseRepositoryProvider.overrideWithValue(
           MemoryExerciseRepository(seed: [_ex('ex-squat', '스쿼트'), _ex('ex-bench', '벤치프레스')]),
