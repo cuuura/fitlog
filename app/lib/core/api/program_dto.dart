@@ -764,7 +764,13 @@ class ExerciseRecords {
     this.inferenceRatio,
   });
 
-  factory ExerciseRecords.fromJson(Map<String, Object?> j) => ExerciseRecords(
+  factory ExerciseRecords.fromJson(Map<String, Object?> j) {
+    // 서버는 현재 1RM을 currentOneRm {oneRmKg, source, inferredFrom?, inferenceRatio?} 로 준다.
+    final c = j['currentOneRm'] is Map ? (j['currentOneRm'] as Map).cast<String, Object?>() : null;
+    return ExerciseRecords._fromJson(j, c);
+  }
+
+  factory ExerciseRecords._fromJson(Map<String, Object?> j, Map<String, Object?>? c) => ExerciseRecords(
     exerciseId: j['exerciseId'] as String,
     formula: j['formula'] as String,
     bestWeight: j['bestWeight'] == null ? null : RecordPoint.fromJson((j['bestWeight'] as Map).cast()),
@@ -774,10 +780,10 @@ class ExerciseRecords {
       for (final r in (j['byReps'] as List? ?? const []))
         (reps: (r as Map)['reps'] as int, point: RecordPoint.fromJson((r['point'] as Map).cast())),
     ],
-    oneRmKg: _num(j['oneRmKg']),
-    oneRmSource: OneRmSource.values.where((e) => e.name == j['oneRmSource']).firstOrNull,
-    inferredFrom: j['inferredFrom'] is String ? j['inferredFrom'] as String : null,
-    inferenceRatio: j['inferenceRatio'] is num ? (j['inferenceRatio'] as num).toDouble() : null,
+    oneRmKg: _num(c?['oneRmKg'] ?? j['oneRmKg']),
+    oneRmSource: OneRmSource.values.where((e) => e.name == (c?['source'] ?? j['oneRmSource'])).firstOrNull,
+    inferredFrom: (c?['inferredFrom'] ?? j['inferredFrom']) is String ? (c?['inferredFrom'] ?? j['inferredFrom']) as String : null,
+    inferenceRatio: (c?['inferenceRatio'] ?? j['inferenceRatio']) is num ? ((c?['inferenceRatio'] ?? j['inferenceRatio']) as num).toDouble() : null,
   );
 }
 
