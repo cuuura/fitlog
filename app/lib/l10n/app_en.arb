@@ -3269,5 +3269,11 @@
   "edRuleSummaryStages": "{rule} · {n} stages",
   "@edRuleSummaryStages": {"placeholders": {"rule": {"type": "String"}, "n": {"type": "int"}}},
   "edRuleSummaryTable": "{rule} · {n} rows",
-  "@edRuleSummaryTable": {"placeholders": {"rule": {"type": "String"}, "n": {"type": "int"}}}
+  "@edRuleSummaryTable": {"placeholders": {"rule": {"type": "String"}, "n": {"type": "int"}}},
+  "refCLast": "Last {when}",
+  "@refCLast": {"placeholders": {"when": {"type": "String"}}},
+  "refCWhenToday": "today",
+  "refCWhenYesterday": "yesterday",
+  "refCWhenDays": "{n} days ago",
+  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}}
 }

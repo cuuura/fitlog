@@ -335,6 +335,17 @@ class MemorySessionRepository implements SessionRepository {
   }
 
   @override
+  Future<DateTime?> lastEndedAtForInstance(String instanceId) async {
+    DateTime? best;
+    for (final s in _sessions.values) {
+      final e = s.endedAt;
+      if (s.programInstanceId != instanceId || e == null) continue;
+      if (best == null || e.isAfter(best)) best = e;
+    }
+    return best;
+  }
+
+  @override
   Future<void> endSession(String sessionId) async => _put(_copy(_sessions[sessionId]!, endedAt: () => now()));
 
   @override

@@ -3355,5 +3355,11 @@
   "edRuleSummaryStages": "{rule} · 단계 {n}개",
   "@edRuleSummaryStages": {"placeholders": {"rule": {"type": "String"}, "n": {"type": "int"}}},
   "edRuleSummaryTable": "{rule} · 표 {n}줄",
-  "@edRuleSummaryTable": {"placeholders": {"rule": {"type": "String"}, "n": {"type": "int"}}}
+  "@edRuleSummaryTable": {"placeholders": {"rule": {"type": "String"}, "n": {"type": "int"}}},
+  "refCLast": "마지막 {when}",
+  "@refCLast": {"placeholders": {"when": {"type": "String"}}},
+  "refCWhenToday": "오늘",
+  "refCWhenYesterday": "어제",
+  "refCWhenDays": "{n}일 전",
+  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}}
 }

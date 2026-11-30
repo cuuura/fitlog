@@ -507,6 +507,15 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   }
 
   @override
+  Future<DateTime?> lastEndedAtForInstance(String instanceId) async {
+    final q = db.select(db.sessions)
+      ..where((t) => t.programInstanceId.equals(instanceId) & t.deletedAt.isNull() & t.endedAt.isNotNull())
+      ..orderBy([(t) => OrderingTerm.desc(t.endedAt)])
+      ..limit(1);
+    return (await q.getSingleOrNull())?.endedAt;
+  }
+
+  @override
   Future<void> endSession(String sessionId) async {
     await db.transaction(() async {
       final r = await (db.select(
