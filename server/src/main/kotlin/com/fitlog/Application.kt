@@ -24,6 +24,7 @@ import com.fitlog.sync.syncRoutes
 import com.fitlog.ops.installOps
 import com.fitlog.ops.installSelfPing
 import com.fitlog.ops.opsRoutes
+import com.fitlog.ops.webStaticRoutes
 import com.fitlog.security.Bucket
 import com.fitlog.security.installRateLimits
 import com.fitlog.security.withRateLimit
@@ -106,5 +107,7 @@ fun Application.module(config: AppConfig) {
                 }
             }
         }
+        // v1.5 웹 앱을 같은 서버에서 서빙(WEB_STATIC_DIR 있을 때만)
+        config.webStaticDir?.let { java.io.File(it) }?.takeIf { it.isDirectory }?.let { webStaticRoutes(it) }
     }
 }
