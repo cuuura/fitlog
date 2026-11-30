@@ -543,14 +543,14 @@ void main() {
         await tester.pumpAndSettle();
         await _submit(tester); // 빠진 칸 오류 표시까지
         expect(tester.takeException(), isNull);
-        // 아이콘 버튼은 tooltip, 가감 버튼은 40 이상의 터치 영역
+        // 아이콘 버튼은 tooltip, 가감 버튼은 높이 40 이상(가운데 배치 한 줄이라 폭은 좁다)
         for (final b in tester.widgetList<IconButton>(find.byType(IconButton))) {
           expect(b.tooltip, isNotNull);
         }
         for (final k in ['start-p5-TM:squat', 'start-m5-TM:squat']) {
           final f = find.byKey(Key(k));
           if (f.evaluate().isEmpty) continue;
-          expect(tester.getSize(f).shortestSide, greaterThanOrEqualTo(40));
+          expect(tester.getSize(f).height, greaterThanOrEqualTo(40));
         }
       });
     }

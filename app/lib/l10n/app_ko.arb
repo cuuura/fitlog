@@ -3832,5 +3832,6 @@
   "setSheetDeleted": "세트를 삭제했어요",
   "schedRestChip": "휴식 {time}",
   "@schedRestChip": {"placeholders": {"time": {"type": "String"}}},
-  "schedRestChipEmpty": "휴식 설정"
+  "schedRestChipEmpty": "휴식 설정",
+  "historyEditSetTypeNormal": "일반 세트"
 }

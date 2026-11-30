@@ -1,6 +1,7 @@
 // B3 소유. LOG-10 끝난 세션 수정. 저장소가 쓰는 즉시 저장하므로 "저장" 버튼이 없다.
+// 세트는 표 한 줄(세트·kg·회·RPE·완료 체크)로 보이고, 줄을 누르면 공용 세트 시트(core/ui/set_sheet.dart)에서 고친다.
+// RPE·세트 종류·메모는 시트의 "자세히"에 있다.
 // 프로그램 세션이면 서버가 이후 계획을 다시 계산한다(engine.md §6).
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +13,8 @@ import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/confirm.dart';
-import '../../core/ui/weight_step.dart';
+import '../../core/ui/set_sheet.dart';
+import '../../core/ui/set_table.dart';
 import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
@@ -68,10 +70,235 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
   final _note = TextEditingController();
   bool _noteInit = false;
 
+  /// 세트 시트가 읽고 쓰는 입력 초안(세트 id별). 저장소가 새 값을 흘려도 입력 중인 글자를 지키려고 따로 둔다.
+  final _drafts = <String, _EditSetDraft>{};
+
+  /// 가장 최근에 그린 세션(시트의 콜백이 최신 세트 목록을 읽는다).
+  Session? _latest;
+
+  /// 시트가 열려 있는 세트(연한 초록 줄).
+  String? _selectedSetId;
+
   @override
   void dispose() {
     _note.dispose();
+    for (final d in _drafts.values) {
+      d.dispose();
+    }
     super.dispose();
+  }
+
+  _EditSetDraft _draftFor(WorkoutSet w, ExerciseType type, WeightUnit unit) =>
+      _drafts.putIfAbsent(
+        w.id,
+        () => _EditSetDraft(
+          w,
+          unit: unit,
+          bodyweight: type == ExerciseType.BODYWEIGHT,
+        ),
+      );
+
+  SessionExercise? _exerciseById(String id) =>
+      _latest?.exercises.where((e) => e.id == id).firstOrNull;
+
+  WorkoutSet? _setById(String id) {
+    for (final e in _latest?.exercises ?? const <SessionExercise>[]) {
+      for (final w in e.sets) {
+        if (w.id == id) return w;
+      }
+    }
+    return null;
+  }
+
+  /// 초안을 검사해 저장소에 쓴다. 잘못된 값이면 쓰지 않고 줄에 표시만 남긴다(타이핑 중 보호).
+  void _commit(_EditSetDraft d) {
+    final w = _setById(d.keyId);
+    final s = _latest;
+    if (w == null || s == null) return;
+    double? weight;
+    int? reps;
+    var wBad = false, rBad = false;
+    if (d.weight.text.trim().isNotEmpty) {
+      weight = d.parseKg(d.weight.text);
+      wBad =
+          weight == null || (!d.bodyweight && !SetLimits.validWeight(weight));
+    }
+    if (d.reps.text.trim().isNotEmpty) {
+      reps = int.tryParse(d.reps.text.trim());
+      rBad = reps == null || !SetLimits.validReps(reps);
+    }
+    setState(() {
+      d.weightBad = wBad;
+      d.repsBad = rBad;
+    });
+    if (wBad || rBad) return;
+    final note = d.note.text.trim();
+    final doneAt = d.completed
+        ? (w.completedAt ?? s.endedAt ?? ref.read(clockProvider)())
+        : null;
+    final oldWeight = d.bodyweight ? w.addedWeightKg : w.weightKg;
+    if (oldWeight == weight &&
+        w.reps == reps &&
+        w.isWarmup == d.warmup &&
+        w.rpe == d.rpe &&
+        w.setType == d.setType &&
+        w.note == (note.isEmpty ? null : note) &&
+        w.completedAt == doneAt) {
+      return;
+    }
+    _run(
+      () => ref
+          .read(sessionRepositoryProvider)
+          .updateSet(
+            w.copyWith(
+              weightKg: d.bodyweight ? null : () => weight,
+              addedWeightKg: d.bodyweight ? () => weight : null,
+              reps: () => reps,
+              isWarmup: d.warmup,
+              rpe: () => d.rpe,
+              setType: d.setType,
+              note: () => note.isEmpty ? null : note,
+              completedAt: () => doneAt,
+            ),
+          ),
+    );
+  }
+
+  /// [j]번 세트의 시트를 연다. 시트가 열려 있는 동안 그 줄이 선택(연한 초록)으로 보인다.
+  Future<void> _openSet(
+    String seId,
+    int j,
+    String name,
+    WeightUnit unit,
+    ExerciseType type,
+  ) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    List<WorkoutSet> sets() => _exerciseById(seId)?.sets ?? const [];
+    _EditSetDraft at(int i) => _draftFor(sets()[i], type, unit);
+    setState(() => _selectedSetId = sets()[j].id);
+    await showSetSheet(
+      context,
+      initialIndex: j,
+      count: () => sets().length,
+      entryAt: at,
+      titleOf: (i) {
+        final n = setOrdinals([
+          for (var k = 0; k < sets().length; k++) at(k).warmup,
+        ])[i];
+        return at(i).warmup
+            ? l.setSheetWarmupTitle(n)
+            : l.sessionTableSetLabel(n);
+      },
+      exerciseName: name,
+      unit: unit,
+      keyPrefix: 'edit',
+      allowNegative: type == ExerciseType.BODYWEIGHT,
+      onChanged: () {
+        // "아래 세트에도 적용"이 다른 세트 초안도 바꿀 수 있어 이 종목의 세트를 모두 살핀다(바뀐 것만 저장).
+        for (var k = 0; k < sets().length; k++) {
+          _commit(at(k));
+        }
+      },
+      onIndexChanged: (i) => setState(() => _selectedSetId = sets()[i].id),
+      onDelete: (i) {
+        final se = _exerciseById(seId);
+        final s = _latest;
+        if (se == null || s == null || i >= se.sets.length) return;
+        _run(
+          () => deleteSetWithUndo(
+            ref.read(sessionRepositoryProvider),
+            messenger,
+            l,
+            sessionId: s.id,
+            se: se,
+            set: se.sets[i],
+          ),
+        );
+      },
+      detailsSummary: (i) {
+        final d = at(i);
+        return [
+          if (d.rpe != null) 'RPE ${_numText(d.rpe!)}',
+          if (d.setType == SetType.DROP) l.sessionSetTypeDropName,
+          if (d.setType == SetType.FAILURE) l.sessionSetTypeFailureName,
+          if (d.note.text.trim().isNotEmpty) l.historyEditNote,
+          if (d.completed) l.sessionTableColDone,
+        ].join(' · ');
+      },
+      detailsBuilder: (i, refresh) => _details(l, at(i), () {
+        refresh();
+      }),
+    );
+    if (mounted) setState(() => _selectedSetId = null);
+  }
+
+  /// 시트 "자세히": RPE · 세트 종류 · 메모 · 완료.
+  List<Widget> _details(
+    AppLocalizations l,
+    _EditSetDraft d,
+    VoidCallback refresh,
+  ) {
+    final theme = Theme.of(context);
+    final id = d.keyId;
+    void change(VoidCallback f) {
+      f();
+      refresh();
+    }
+
+    const gap = SizedBox(height: 12);
+    return [
+      Text(l.sessionCurRpeLabel, style: theme.textTheme.labelMedium),
+      const SizedBox(height: 4),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final v in _rpeValues)
+            ChoiceChip(
+              key: Key('edit-rpe-$id-${_numText(v)}'),
+              label: Text(_numText(v)),
+              selected: d.rpe == v,
+              // 선택한 칩을 다시 누르면 비운다.
+              onSelected: (on) => change(() => d.rpe = on ? v : null),
+            ),
+        ],
+      ),
+      gap,
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final (t, label) in [
+            (SetType.NORMAL, l.historyEditSetTypeNormal),
+            (SetType.DROP, l.sessionSetTypeDropName),
+            (SetType.FAILURE, l.sessionSetTypeFailureName),
+          ])
+            ChoiceChip(
+              key: Key('edit-type-$id-${t.name}'),
+              label: Text(label),
+              selected: d.setType == t,
+              onSelected: (_) => change(() => d.setType = t),
+            ),
+        ],
+      ),
+      gap,
+      TextField(
+        key: Key('edit-set-note-$id'),
+        controller: d.note,
+        maxLines: null,
+        decoration: InputDecoration(
+          labelText: l.sessionSetNote,
+          border: const OutlineInputBorder(),
+        ),
+        onChanged: (_) => refresh(),
+      ),
+      SwitchListTile(
+        key: Key('edit-done-$id'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.sessionTableColDone),
+        value: d.completed,
+        onChanged: (v) => change(() => d.completed = v),
+      ),
+    ];
   }
 
   Future<void> _run(Future<void> Function() f) async {
@@ -189,6 +416,7 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
       _noteInit = true;
       _note.text = s.note ?? '';
     }
+    _latest = s;
     final startLocal = sessionLocalTime(s.startedAt, s.tz);
     final theme = Theme.of(context);
 
@@ -234,32 +462,33 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
                   ),
                 ),
               ),
-            ListTile(
-              key: const Key('edit-start'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(l.historyEditStart),
-              trailing: Text(
-                '${formatDate(startLocal)} ${formatClock(startLocal)}',
-                style: AppNum.table(context),
-              ),
-              onTap: () => _editTime(s, start: true),
-            ),
-            if (s.endedAt != null)
-              ListTile(
-                key: const Key('edit-end'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l.historyEditEnd),
-                trailing: Builder(
-                  builder: (_) {
-                    final e = sessionLocalTime(s.endedAt!, s.tz);
-                    return Text(
-                      '${formatDate(e)} ${formatClock(e)}',
-                      style: AppNum.table(context),
-                    );
-                  },
+            Row(
+              children: [
+                Expanded(
+                  child: _TimeButton(
+                    key: const Key('edit-start'),
+                    label: l.historyEditStart,
+                    value:
+                        '${formatDate(startLocal)} ${formatClock(startLocal)}',
+                    onTap: () => _editTime(s, start: true),
+                  ),
                 ),
-                onTap: () => _editTime(s, start: false),
-              ),
+                if (s.endedAt != null)
+                  Expanded(
+                    child: Builder(
+                      builder: (_) {
+                        final e = sessionLocalTime(s.endedAt!, s.tz);
+                        return _TimeButton(
+                          key: const Key('edit-end'),
+                          label: l.historyEditEnd,
+                          value: '${formatDate(e)} ${formatClock(e)}',
+                          onTap: () => _editTime(s, start: false),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 8),
             TextField(
               key: const Key('edit-note'),
@@ -340,49 +569,7 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
                             ),
                           ],
                         ),
-                        ReorderableListView.builder(
-                          key: Key('edit-sets-${se.id}'),
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          buildDefaultDragHandles: false,
-                          itemCount: se.sets.length,
-                          onReorderStart: (_) => reorderHaptic(),
-                          onReorderItem: (o, n) => _reorderSets(se, o, n),
-                          proxyDecorator: reorderProxy(),
-                          itemBuilder: (context, i) => _EditSetRow(
-                            key: ValueKey('row-${se.sets[i].id}'),
-                            set: se.sets[i],
-                            index: i,
-                            type:
-                                exercises[se.exerciseId]?.type ??
-                                ExerciseType.BARBELL,
-                            unit: unit,
-                            onSave: (w) => _run(
-                              () => ref
-                                  .read(sessionRepositoryProvider)
-                                  .updateSet(w),
-                            ),
-                            onDelete: () => _run(
-                              () => deleteSetWithUndo(
-                                ref.read(sessionRepositoryProvider),
-                                ScaffoldMessenger.of(context),
-                                l,
-                                sessionId: s.id,
-                                se: se,
-                                set: se.sets[i],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            key: Key('edit-set-add-${se.id}'),
-                            icon: const Icon(Icons.add),
-                            label: Text(l.historyEditAddSet),
-                            onPressed: () => _addSet(s, se),
-                          ),
-                        ),
+                        _setTable(l, s, se, exercises[se.exerciseId], unit),
                       ],
                     ),
                   ),
@@ -390,6 +577,135 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
               },
             ),
         ],
+      ),
+    );
+  }
+
+  /// 종목 한 개의 세트 표.
+  Widget _setTable(
+    AppLocalizations l,
+    Session s,
+    SessionExercise se,
+    Exercise? ex,
+    WeightUnit unit,
+  ) {
+    final type = ex?.type ?? ExerciseType.BARBELL;
+    final name = ex == null ? '' : exerciseDisplayName(context, ex);
+    final drafts = [for (final w in se.sets) _draftFor(w, type, unit)];
+    final ords = setOrdinals([for (final d in drafts) d.warmup]);
+    final last =
+        se.sets.where((w) => !w.isWarmup).lastOrNull ?? se.sets.lastOrNull;
+    final lastDraft = last == null ? null : _draftFor(last, type, unit);
+    String orDash(String t) => t.trim().isEmpty ? '–' : t.trim();
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SetTable(
+          listKey: Key('edit-sets-${se.id}'),
+          setHeader: l.setTableSet,
+          weightHeader: unit == WeightUnit.KG ? 'kg' : 'lb',
+          repsHeader: l.setTableReps,
+          lastHeader: l.sessionRpe,
+          rows: [
+            for (var j = 0; j < se.sets.length; j++)
+              SetTableRowData(
+                id: se.sets[j].id,
+                label: drafts[j].warmup ? 'W${ords[j]}' : '${ords[j]}',
+                warmup: drafts[j].warmup,
+                weight: drafts[j].weight.text.trim(),
+                reps: drafts[j].reps.text.trim(),
+                last: drafts[j].rpe != null
+                    ? _numText(drafts[j].rpe!)
+                    : (se.sets[j].rir == null ? '' : 'RIR ${se.sets[j].rir}'),
+                selected: _selectedSetId == se.sets[j].id,
+                rowKey: Key('edit-set-row-${se.sets[j].id}'),
+                handleKey: Key('edit-set-handle-${se.sets[j].id}'),
+              ),
+          ],
+          checkBuilder: (context, i) {
+            final d = drafts[i];
+            return Checkbox(
+              key: Key('edit-set-check-${d.keyId}'),
+              value: d.completed,
+              onChanged: (v) {
+                setState(() => d.completed = v ?? false);
+                _commit(d);
+              },
+            );
+          },
+          onRowTap: (i) => _openSet(se.id, i, name, unit, type),
+          onReorder: (o, n) => _reorderSets(se, o, n),
+          addLabel: l.historyEditAddSet,
+          addHint: lastDraft == null
+              ? null
+              : l.setTableCopyHint(
+                  '${orDash(lastDraft.weight.text)} × ${orDash(lastDraft.reps.text)}',
+                ),
+          addKey: Key('edit-set-add-${se.id}'),
+          onAdd: () => _addSet(s, se),
+        ),
+        for (var j = 0; j < se.sets.length; j++)
+          if (se.sets[j].isPlanned)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Text(
+                    drafts[j].warmup ? 'W${ords[j]}' : '${ords[j]}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    l.historyEditTarget(_targetText(se.sets[j], unit)),
+                    key: Key('edit-target-${se.sets[j].id}'),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// RPE 칩에 쓰는 값(7~10, 0.5 단위).
+const _rpeValues = <double>[7, 7.5, 8, 8.5, 9, 9.5, 10];
+
+String _numText(double v) =>
+    v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+/// 시작·종료 시각 한 칸(누르면 시각 고르기).
+class _TimeButton extends StatelessWidget {
+  const _TimeButton({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+  final String label, value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            Text(value, style: AppNum.table(context)),
+          ],
+        ),
       ),
     );
   }
@@ -401,225 +717,48 @@ String _targetText(WorkoutSet w, WeightUnit unit) {
   return wt == null ? '×$reps' : '${Units.format(wt, unit)}×$reps';
 }
 
-class _EditSetRow extends StatefulWidget {
-  const _EditSetRow({
-    super.key,
-    required this.set,
-    required this.index,
-    required this.type,
-    required this.unit,
-    required this.onSave,
-    required this.onDelete,
-  });
-  final WorkoutSet set;
-  final int index;
-  final ExerciseType type;
+/// 세트 시트가 읽고 쓰는 입력 초안. 무게는 표시 단위 글자.
+class _EditSetDraft implements SetSheetEntry {
+  _EditSetDraft(WorkoutSet w, {required this.unit, required this.bodyweight})
+    : keyId = w.id,
+      warmup = w.isWarmup,
+      setType = w.setType,
+      rpe = w.rpe,
+      completed = w.completedAt != null,
+      weight = TextEditingController(),
+      reps = TextEditingController(text: w.reps?.toString() ?? ''),
+      note = TextEditingController(text: w.note ?? '') {
+    final kg = bodyweight ? w.addedWeightKg : w.weightKg;
+    weight.text = kg == null ? '' : Units.format(kg, unit, withUnit: false);
+  }
+
   final WeightUnit unit;
-  final void Function(WorkoutSet) onSave;
-  final VoidCallback onDelete;
+  final bool bodyweight;
+  @override
+  final String keyId;
+  @override
+  final TextEditingController weight, reps;
+  final TextEditingController note;
+  @override
+  bool warmup;
+  SetType setType;
+  double? rpe;
+  bool completed;
+  bool weightBad = false, repsBad = false;
 
   @override
-  State<_EditSetRow> createState() => _EditSetRowState();
-}
-
-class _EditSetRowState extends State<_EditSetRow> {
-  final _weight = TextEditingController();
-  final _reps = TextEditingController();
-  bool _weightBad = false;
-  bool _repsBad = false;
-
-  bool get _bodyweight => widget.type == ExerciseType.BODYWEIGHT;
-  double? get _modelWeight =>
-      _bodyweight ? widget.set.addedWeightKg : widget.set.weightKg;
-
+  TextEditingController? get repsMax => null;
   @override
-  void initState() {
-    super.initState();
-    _weight.text = _kgText(_modelWeight);
-    _reps.text = widget.set.reps?.toString() ?? '';
-  }
+  TextEditingController? get rir => null;
 
-  @override
-  void didUpdateWidget(_EditSetRow old) {
-    super.didUpdateWidget(old);
-    // 입력창이 뜻하는 값이 모델과 다를 때만 덮어쓴다(타이핑 중·오류 중 보호).
-    if (!_weightBad && _parseKg(_weight.text) != _modelWeight) {
-      _weight.text = _kgText(_modelWeight);
-    }
-    if (!_repsBad && int.tryParse(_reps.text.trim()) != widget.set.reps) {
-      _reps.text = widget.set.reps?.toString() ?? '';
-    }
-  }
-
-  @override
-  void dispose() {
-    _weight.dispose();
-    _reps.dispose();
-    super.dispose();
-  }
-
-  String _kgText(double? kg) =>
-      kg == null ? '' : Units.format(kg, widget.unit, withUnit: false);
-
-  double? _parseKg(String t) {
+  double? parseKg(String t) {
     final v = double.tryParse(t.trim().replaceAll(',', '.'));
-    return v == null ? null : Units.fromDisplay(v, widget.unit);
+    return v == null ? null : Units.fromDisplay(v, unit);
   }
 
-  void _commit() {
-    double? weight;
-    int? reps;
-    var wBad = false, rBad = false;
-    if (_weight.text.trim().isNotEmpty) {
-      weight = _parseKg(_weight.text);
-      wBad = weight == null || (!_bodyweight && !SetLimits.validWeight(weight));
-    }
-    if (_reps.text.trim().isNotEmpty) {
-      reps = int.tryParse(_reps.text.trim());
-      rBad = reps == null || !SetLimits.validReps(reps);
-    }
-    setState(() {
-      _weightBad = wBad;
-      _repsBad = rBad;
-    });
-    if (wBad || rBad) return;
-    widget.onSave(
-      widget.set.copyWith(
-        weightKg: _bodyweight ? null : () => weight,
-        addedWeightKg: _bodyweight ? () => weight : null,
-        reps: () => reps,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final w = widget.set;
-    final unitName = widget.unit == WeightUnit.KG ? 'kg' : 'lb';
-    final id = w.id;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 28,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    w.isWarmup ? l.sessionWarmupShort : '${widget.index + 1}',
-                    textAlign: TextAlign.center,
-                    style: AppNum.table(
-                      context,
-                      color: AppColors.of(context).fg2,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: WeightStepField(
-                  fieldKey: Key('edit-weight-$id'),
-                  controller: _weight,
-                  unit: widget.unit,
-                  showButtons: false,
-                  allowNegative: _bodyweight,
-                  style: AppNum.style(context, 20),
-                  onChanged: (_) => _commit(),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                    labelText: _bodyweight
-                        ? l.historyEditAdded(unitName)
-                        : l.historyEditWeight(unitName),
-                    errorText: _weightBad ? l.historyEditInvalid : null,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: Key('edit-reps-$id'),
-                  controller: _reps,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  textAlign: TextAlign.center,
-                  style: AppNum.style(context, 20),
-                  onChanged: (_) => _commit(),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: const OutlineInputBorder(),
-                    labelText: l.historyEditReps,
-                    errorText: _repsBad ? l.historyEditInvalid : null,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 32, top: 4),
-            child: WeightStepButtons(
-              controller: _weight,
-              unit: widget.unit,
-              allowNegative: _bodyweight,
-              stepKey: (c) => Key('edit-weight-$c-$id'),
-              onChanged: (_) => _commit(),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 32, top: 4),
-            child: RepsStepButtons(
-              controller: _reps,
-              stepKey: (c) => Key('edit-reps-$c-$id'),
-              onChanged: (_) => _commit(),
-            ),
-          ),
-          Row(
-            children: [
-              ReorderableDragStartListener(
-                index: widget.index,
-                child: SizedBox(
-                  key: Key('edit-set-handle-$id'),
-                  width: 32,
-                  height: 40,
-                  child: const Icon(Icons.drag_handle, size: 20),
-                ),
-              ),
-              Expanded(
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    FilterChip(
-                      key: Key('edit-warmup-$id'),
-                      label: Text(l.historyEditWarmup),
-                      selected: w.isWarmup,
-                      visualDensity: VisualDensity.compact,
-                      onSelected: (v) => widget.onSave(w.copyWith(isWarmup: v)),
-                    ),
-                    if (w.isPlanned)
-                      Text(
-                        l.historyEditTarget(_targetText(w, widget.unit)),
-                        key: Key('edit-target-$id'),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ],
-                ),
-              ),
-              IconButton(
-                key: Key('edit-set-delete-$id'),
-                tooltip: l.historyEditDeleteSet,
-                icon: const Icon(Icons.delete_outline, size: 20),
-                onPressed: widget.onDelete,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+  void dispose() {
+    weight.dispose();
+    reps.dispose();
+    note.dispose();
   }
 }

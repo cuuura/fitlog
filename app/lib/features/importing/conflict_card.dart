@@ -454,15 +454,15 @@ class _SetSheetState extends State<_SetSheet> {
             for (final f in _fields[group]!.entries)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: WeightStepField(
-                  fieldKey: ValueKey('set-$group-${f.key}'),
-                  stepKey: (c) => ValueKey('set-$group-${f.key}-$c'),
-                  controller: f.value,
-                  unit: widget.unit,
-                  textAlign: TextAlign.start,
-                  decoration: InputDecoration(
-                    labelText: '${f.key} · ${group == 'tm' ? l.importSetTm(unit) : l.importSetWorking(unit)}',
-                    border: const OutlineInputBorder(),
+                child: LabeledStepField(
+                  label: '${f.key} · ${group == 'tm' ? l.importSetTm(unit) : l.importSetWorking(unit)}',
+                  child: WeightStepField(
+                    centered: true,
+                    fieldKey: ValueKey('set-$group-${f.key}'),
+                    stepKey: (c) => ValueKey('set-$group-${f.key}-$c'),
+                    controller: f.value,
+                    unit: widget.unit,
+                    decoration: const InputDecoration(border: OutlineInputBorder()),
                   ),
                 ),
               ),

@@ -355,3 +355,53 @@ class RepsStepField extends StatelessWidget {
     );
   }
 }
+
+/// 가운데 배치 칸([WeightStepField]·[RepsStepField]의 `centered`)에 라벨·도움말·오류 글을 붙이는 틀.
+/// 칸이 좁아 InputDecoration의 라벨·오류 글을 쓰면 잘리므로 칸 위·아래 Text로 둔다.
+class LabeledStepField extends StatelessWidget {
+  const LabeledStepField({
+    super.key,
+    required this.label,
+    required this.child,
+    this.helper,
+    this.error,
+  });
+
+  final String label;
+  final Widget child;
+  final String? helper, error;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: theme.textTheme.labelMedium),
+        const SizedBox(height: 4),
+        child,
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              error!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          )
+        else if (helper != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              helper!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

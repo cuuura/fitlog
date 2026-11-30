@@ -884,15 +884,15 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       String key,
       String label,
       TextEditingController c,
-    ) => WeightStepField(
-      fieldKey: ValueKey('$keyPrefix-$key'),
-      stepKey: (c) => ValueKey('$keyPrefix-$key-$c'),
-      controller: c,
-      unit: widget.unitOf(key),
-      textAlign: TextAlign.start,
-      decoration: InputDecoration(
-        labelText: '$label (${Units.unitName(widget.unitOf(key))})',
-        border: const OutlineInputBorder(),
+    ) => LabeledStepField(
+      label: '$label (${Units.unitName(widget.unitOf(key))})',
+      child: WeightStepField(
+        centered: true,
+        fieldKey: ValueKey('$keyPrefix-$key'),
+        stepKey: (c) => ValueKey('$keyPrefix-$key-$c'),
+        controller: c,
+        unit: widget.unitOf(key),
+        decoration: const InputDecoration(border: OutlineInputBorder()),
       ),
     );
     return FormSheet<bool>(
@@ -1048,21 +1048,26 @@ class AccessorySheetState extends State<AccessorySheet> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(labelText: l.instanceAccessorySets),
         ),
-        RepsStepField(
-          fieldKey: const ValueKey('acc-reps'),
-          controller: _reps,
-          stepKey: (c) => ValueKey('acc-reps-$c'),
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(labelText: l.instanceAccessoryReps),
+        LabeledStepField(
+          label: l.instanceAccessoryReps,
+          child: RepsStepField(
+            centered: true,
+            fieldKey: const ValueKey('acc-reps'),
+            controller: _reps,
+            stepKey: (c) => ValueKey('acc-reps-$c'),
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+          ),
         ),
-        WeightStepField(
-          fieldKey: const ValueKey('acc-weight'),
-          stepKey: (c) => ValueKey('acc-weight-$c'),
-          controller: _weight,
-          unit: widget.unit,
-          textAlign: TextAlign.start,
-          decoration: InputDecoration(
-            labelText: l.instanceAccessoryWeight(unitText),
+        LabeledStepField(
+          label: l.instanceAccessoryWeight(unitText),
+          child: WeightStepField(
+            centered: true,
+            fieldKey: const ValueKey('acc-weight'),
+            stepKey: (c) => ValueKey('acc-weight-$c'),
+            controller: _weight,
+            unit: widget.unit,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
           ),
         ),
       ],

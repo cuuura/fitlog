@@ -96,6 +96,29 @@ void main() {
     expect(find.text('직접 측정한 1RM이 없어요'), findsOneWidget);
   });
 
+  testWidgets('1RM 시트: 입력칸이 − 버튼과 + 버튼 한가운데, 320dp에서도 넘치지 않는다', (tester) async {
+    final h = B3Harness();
+    await h.pump(tester, route);
+    tester.view.physicalSize = const Size(320, 900);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.tap(find.byKey(const Key('records-add-onerm')));
+    await tester.pumpAndSettle();
+    final field = tester.getCenter(find.byKey(const Key('onerm-weight'))).dx;
+    final minus = [
+      for (final c in ['m5', 'm1', 'm0.5']) tester.getCenter(find.byKey(Key('onerm-weight-$c'))).dx,
+    ];
+    final plus = [
+      for (final c in ['p0.5', 'p1', 'p5']) tester.getCenter(find.byKey(Key('onerm-weight-$c'))).dx,
+    ];
+    expect(minus[0] < minus[1] && minus[1] < minus[2] && minus[2] < field, isTrue);
+    expect(field < plus[0] && plus[0] < plus[1] && plus[1] < plus[2], isTrue);
+    await tester.tap(find.byKey(const Key('onerm-weight-p5')));
+    await tester.tap(find.byKey(const Key('onerm-weight-p1')));
+    expect(tester.widget<TextField>(find.byKey(const Key('onerm-weight'))).controller!.text, '6');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('1RM 측정 추가(무게·메모)와 삭제(되돌리기)', (tester) async {
     final h = B3Harness();
     await h.pump(tester, route);

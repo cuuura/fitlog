@@ -759,18 +759,18 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
       children: [
         Text(l.edMissingBody),
         for (final p in widget.paths)
-          WeightStepField(
-            fieldKey: Key('missing-$p'),
-            stepKey: (c) => Key('missing-$c-$p'),
-            controller: _c[p]!,
-            unit: widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9)),
-            textAlign: TextAlign.start,
-            decoration: InputDecoration(
-              isDense: true,
-              labelText: '${widget.labelOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))} · '
-                  '${p.startsWith('/tm/') ? l.edMissingTm : l.edMissingWorking}',
-              errorText: _invalid && double.tryParse(_c[p]!.text.trim().replaceAll(',', '.')) == null ? l.edMissingInvalid : null,
-              border: const OutlineInputBorder(),
+          LabeledStepField(
+            label:
+                '${widget.labelOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))} · '
+                '${p.startsWith('/tm/') ? l.edMissingTm : l.edMissingWorking}',
+            error: _invalid && double.tryParse(_c[p]!.text.trim().replaceAll(',', '.')) == null ? l.edMissingInvalid : null,
+            child: WeightStepField(
+              centered: true,
+              fieldKey: Key('missing-$p'),
+              stepKey: (c) => Key('missing-$c-$p'),
+              controller: _c[p]!,
+              unit: widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9)),
+              decoration: const InputDecoration(border: OutlineInputBorder()),
             ),
           ),
       ],

@@ -189,30 +189,35 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
             _repsError = null;
           }),
         ),
-        WeightStepField(
-          fieldKey: const Key('onerm-weight'),
-          stepKey: (c) => Key('onerm-weight-$c'),
-          controller: _weight,
-          unit: unit,
-          autofocus: true,
-          onChanged: _calc ? (_) => setState(() {}) : null,
-          textAlign: TextAlign.start,
-          decoration: InputDecoration(
-            labelText: _calc
-                ? l.onermCalcWeight(unit == WeightUnit.KG ? 'kg' : 'lb')
-                : l.recordsOneRmWeight(unit == WeightUnit.KG ? 'kg' : 'lb'),
-            errorText: !_bad
-                ? null
-                : _range
-                ? l.onermInvalidRange(
-                    Units.format(oneRmMinKg, unit, withUnit: false),
-                    Units.format(oneRmMaxKg, unit, withUnit: false),
-                    unit == WeightUnit.KG ? 'kg' : 'lb',
-                  )
-                : l.recordsInvalidWeight,
-            helperText: prev == null
-                ? null
-                : l.big3PrevMeasured(Units.format(prev.weightKg, unit), shortDate(prev.measuredAt.toLocal())),
+        LabeledStepField(
+          label: _calc
+              ? l.onermCalcWeight(unit == WeightUnit.KG ? 'kg' : 'lb')
+              : l.recordsOneRmWeight(unit == WeightUnit.KG ? 'kg' : 'lb'),
+          error: !_bad
+              ? null
+              : _range
+              ? l.onermInvalidRange(
+                  Units.format(oneRmMinKg, unit, withUnit: false),
+                  Units.format(oneRmMaxKg, unit, withUnit: false),
+                  unit == WeightUnit.KG ? 'kg' : 'lb',
+                )
+              : l.recordsInvalidWeight,
+          helper: prev == null
+              ? null
+              : l.big3PrevMeasured(Units.format(prev.weightKg, unit), shortDate(prev.measuredAt.toLocal())),
+          child: WeightStepField(
+            centered: true,
+            fieldKey: const Key('onerm-weight'),
+            stepKey: (c) => Key('onerm-weight-$c'),
+            controller: _weight,
+            unit: unit,
+            autofocus: true,
+            onChanged: _calc ? (_) => setState(() {}) : null,
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
+              errorText: _bad ? '' : null,
+              errorStyle: const TextStyle(height: 0, fontSize: 0),
+            ),
           ),
         ),
         if (_calc) ...[

@@ -790,27 +790,30 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                   if (d.path.endsWith('/${s.key}')) d.message,
               ];
               final required = widget.submitted.value && !s.canSkip && _kg() == null;
-              return WeightStepField(
-                fieldKey: ValueKey('start-$id'),
-                stepKey: (c) => Key('start-$c-$id'),
-                controller: widget.controller,
-                unit: widget.unit,
-                focusNode: widget.focus,
-                onStep: _step,
-                style: AppNum.medium(context),
-                decoration: InputDecoration(
-                  labelText: switch (s.needs) {
-                    SuggestNeeds.TM => l.progStartTmField,
-                    SuggestNeeds.WORKING => l.progStartWorkingField,
-                    SuggestNeeds.E1RM => l.progStartE1rmField,
-                  },
-                  suffixText: unitText,
-                  errorText: errors.isNotEmpty ? errors.join('\n') : (required ? l.programStartRequired : null),
-                  errorMaxLines: 3,
-                  helperText: s.optional && !s.isDerived ? l.progStartOptionalHint : null,
-                  hintText: s.isDerived ? l.programStartDerivedPending : null,
-                  helperMaxLines: 2,
-                  border: const OutlineInputBorder(),
+              return LabeledStepField(
+                label: switch (s.needs) {
+                  SuggestNeeds.TM => l.progStartTmField,
+                  SuggestNeeds.WORKING => l.progStartWorkingField,
+                  SuggestNeeds.E1RM => l.progStartE1rmField,
+                },
+                error: errors.isNotEmpty ? errors.join('\n') : (required ? l.programStartRequired : null),
+                helper: s.optional && !s.isDerived
+                    ? l.progStartOptionalHint
+                    : (s.isDerived ? l.programStartDerivedPending : null),
+                child: WeightStepField(
+                  centered: true,
+                  fieldKey: ValueKey('start-$id'),
+                  stepKey: (c) => Key('start-$c-$id'),
+                  controller: widget.controller,
+                  unit: widget.unit,
+                  focusNode: widget.focus,
+                  onStep: _step,
+                  style: AppNum.medium(context),
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    errorText: errors.isNotEmpty || required ? '' : null,
+                    errorStyle: const TextStyle(height: 0, fontSize: 0),
+                  ),
                 ),
               );
             },

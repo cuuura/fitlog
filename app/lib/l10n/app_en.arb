@@ -3746,5 +3746,6 @@
   "setSheetDeleted": "Set deleted",
   "schedRestChip": "Rest {time}",
   "@schedRestChip": {"placeholders": {"time": {"type": "String"}}},
-  "schedRestChipEmpty": "Set rest"
+  "schedRestChipEmpty": "Set rest",
+  "historyEditSetTypeNormal": "Normal set"
 }

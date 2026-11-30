@@ -41,6 +41,7 @@ Future<void> showSetSheet(
   required String exerciseName,
   required WeightUnit unit,
   String keyPrefix = 'set',
+  bool allowNegative = false,
   VoidCallback? onChanged,
   ValueChanged<int>? onIndexChanged,
   bool Function(int index)? canDelete,
@@ -58,6 +59,7 @@ Future<void> showSetSheet(
       exerciseName: exerciseName,
       unit: unit,
       keyPrefix: keyPrefix,
+      allowNegative: allowNegative,
       onChanged: onChanged,
       onIndexChanged: onIndexChanged,
       canDelete: canDelete,
@@ -78,6 +80,7 @@ class SetSheet extends StatefulWidget {
     required this.exerciseName,
     required this.unit,
     this.keyPrefix = 'set',
+    this.allowNegative = false,
     this.onChanged,
     this.onIndexChanged,
     this.canDelete,
@@ -99,6 +102,9 @@ class SetSheet extends StatefulWidget {
   /// 종목의 무게 단위(kg/lb).
   final WeightUnit unit;
   final String keyPrefix;
+
+  /// 무게에 음수를 허용(맨몸 종목의 보조 무게).
+  final bool allowNegative;
 
   /// 값·워밍업이 바뀔 때마다(호출 화면이 setState로 표를 갱신).
   final VoidCallback? onChanged;
@@ -262,6 +268,7 @@ class _SetSheetState extends State<SetSheet> {
                       stepKey: (c) => Key(_key('w-$c')),
                       controller: e.weight,
                       unit: widget.unit,
+                      allowNegative: widget.allowNegative,
                       decoration: const InputDecoration(
                         border: OutlineInputBorder(),
                       ),

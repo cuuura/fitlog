@@ -510,6 +510,27 @@ void main() {
       expect(env.programs.instances['i1']!.status, InstanceStatus.FINISHED);
     });
 
+    testWidgets('보조운동 시트: 무게·횟수 입력칸이 가감 버튼 한가운데에 있다', (tester) async {
+      final env = _Env();
+      env.programs.instances['i1'] = _inst('i1');
+      await env.pump(tester, Routes.instanceDetail('i1'));
+      final add = find.byKey(const ValueKey('add-accessory-A'));
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('pick-bench'));
+      await tester.pumpAndSettle();
+      for (final k in ['acc-weight', 'acc-reps']) {
+        final field = tester.getCenter(find.byKey(ValueKey(k))).dx;
+        expect(tester.getCenter(find.byKey(ValueKey('$k-m1'))).dx < field, isTrue);
+        expect(tester.getCenter(find.byKey(ValueKey('$k-p1'))).dx > field, isTrue);
+      }
+      await tester.tap(find.byKey(const ValueKey('acc-weight-p5')));
+      await tester.tap(find.byKey(const ValueKey('acc-reps-m1')));
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('acc-weight'))).controller!.text, '5');
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('acc-reps'))).controller!.text, '9');
+    });
+
     testWidgets('보조운동 추가는 종목 선택 후 저장(kg)', (tester) async {
       final env = _Env(settings: const Settings(exerciseUnits: {'ex-bench': WeightUnit.LB}));
       env.programs.instances['i1'] = _inst('i1');
