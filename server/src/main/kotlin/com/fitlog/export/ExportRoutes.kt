@@ -184,6 +184,9 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                 val idef = runCatching { AppJson.decodeFromString<com.fitlog.engine.ProgramDefinition>(i[ProgramInstances.definition]) }.getOrNull()
                 idef?.durationWeeks?.let { put("durationWeeks", it) }
                 idef?.onEnd?.let { put("onEnd", AppJson.encodeToJsonElement(com.fitlog.engine.OnEnd.serializer(), it)) }
+                // 고른 슬롯 종목(v1.2 3차)
+                val chosen = idef?.lifts?.filterValues { it.slot != null && it.exercise.id != null }.orEmpty()
+                if (chosen.isNotEmpty()) putJsonObject("slotChoices") { chosen.forEach { (k, l) -> put(k, l.exercise.id!!) } }
             })
         }
         putJsonArray("sessions") {

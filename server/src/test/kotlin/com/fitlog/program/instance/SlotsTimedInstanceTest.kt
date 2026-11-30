@@ -20,6 +20,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -126,6 +127,10 @@ class SlotsTimedInstanceTest {
         assertNotNull(def["slot"])
         // 같은 id 재전송은 멱등
         assertEquals(HttpStatusCode.Created, c.start(w.uid, id, pid, ""","slotChoices":{"pull1":"${w.back}"}""").status)
+        // 내보내기에는 고른 슬롯 종목이 slotChoices 로 나온다(가져오기와 짝)
+        val exported = com.fitlog.core.AppJson.parseToJsonElement(c.get("/v1/export.json") { auth(w.uid) }.bodyAsText()).jsonObject
+        val sp = exported["startPrograms"]!!.jsonArray.map { it.jsonObject }.first { it.str("id") == id }
+        assertEquals(w.back.toString(), sp["slotChoices"]!!.jsonObject["pull1"]!!.jsonPrimitive.content)
     }
 
     @Test

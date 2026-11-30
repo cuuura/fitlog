@@ -70,7 +70,7 @@ private fun Rule.deloadPercentOrNull(): Double? = when (this) {
     is Rule.Cycle -> deloadPercent
     is Rule.Stages -> deloadPercent
     is Rule.Double -> deloadPercent
-    is Rule.Custom, Rule.NoRule -> null
+    is Rule.Custom, is Rule.Ladder, Rule.NoRule -> null
 }
 
 /** 정의의 규칙 deloadPercent 중 본운동 키(진행 규칙 순서) 첫 값, 없으면 0.1 */
