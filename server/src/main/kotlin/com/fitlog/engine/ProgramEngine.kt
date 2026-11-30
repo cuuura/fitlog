@@ -522,7 +522,7 @@ object ProgramEngine : ProgramCalculator {
         if (m.nextDayIndex < p.days.size) return
         m.nextDayIndex = 0
         m.week += 1
-        m.weeksDone += 1
+        if (p.durationWeeks != null) m.weeksDone += 1
         weekEnd(p, m)
         if (p.cycleWeeks != null && m.week > p.cycleWeeks) {
             m.week = 1
