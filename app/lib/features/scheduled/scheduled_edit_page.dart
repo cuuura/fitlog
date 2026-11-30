@@ -608,8 +608,6 @@ class _ItemCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            WeightStepSelector(unit: unit),
-            const SizedBox(height: 4),
             ReorderableListView.builder(
               key: Key('sched-sets-$id'),
               shrinkWrap: true,
@@ -735,12 +733,9 @@ class _SetEditor extends StatelessWidget {
           ),
           WeightStepField(
             fieldKey: Key('sched-w-$k'),
-            minusKey: Key('sched-w-minus-$k'),
-            plusKey: Key('sched-w-plus-$k'),
+            stepKey: (c) => Key('sched-w-$c-$k'),
             controller: item.weight,
             unit: unit,
-            showSelector: false,
-            compact: true,
             onChanged: (_) => onChanged(),
             decoration: InputDecoration(
               isDense: true,
@@ -756,6 +751,20 @@ class _SetEditor extends StatelessWidget {
               field('rm', item.repsMax, l.schedFieldRepsMax, flex: 2),
               const SizedBox(width: 6),
               field('rir', item.rir, l.schedFieldRir, flex: 2),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Text(l.schedFieldReps, style: theme.textTheme.labelMedium),
+              const SizedBox(width: 8),
+              Expanded(
+                child: RepsStepButtons(
+                  controller: item.reps,
+                  stepKey: (c) => Key('sched-r-$c-$k'),
+                  onChanged: (_) => onChanged(),
+                ),
+              ),
             ],
           ),
         ],

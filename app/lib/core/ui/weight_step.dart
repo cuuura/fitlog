@@ -1,52 +1,12 @@
-// 무게 ± 가감 단위(0.5 · 1 · 5). 설정 단위(kg/lb) 숫자 기준이며 모든 무게 칸이 하나를 공유한다.
-// 기기에만 저장한다(shared_preferences, 서버 설정과 무관).
+// 무게·횟수 입력 칸 + 즉시 가감 버튼(QuickStepButtons). 단위 선택 없이 칸 아래에
+// 무게는 −5 −1 −0.5 / +0.5 +1 +5, 횟수는 −5 −1 / +1 +5 를 바로 눌러 가감한다.
+// 버튼 키는 [stepKey]로 만든다(코드는 quick_step.dart 참고): 예) `weight-p5-<setId>`.
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../l10n/gen/app_localizations.dart';
 import '../api/dto.dart';
 import '../units.dart';
-
-/// 고를 수 있는 가감 단위(표시 단위 숫자).
-const List<double> kWeightSteps = [0.5, 1, 5];
-const double kDefaultWeightStep = 5;
-const weightStepPrefsKey = 'weight.step';
-
-String _stepText(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
-
-class WeightStepController extends Notifier<double> {
-  int _rev = 0;
-
-  @override
-  double build() {
-    Future.microtask(_load);
-    return kDefaultWeightStep;
-  }
-
-  Future<void> _load() async {
-    final rev = _rev;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final v = prefs.getDouble(weightStepPrefsKey);
-      if (v == null || !ref.mounted || rev != _rev || !kWeightSteps.contains(v)) return;
-      state = v;
-    } catch (_) {}
-  }
-
-  Future<void> set(double step) async {
-    if (!kWeightSteps.contains(step)) return;
-    _rev++;
-    state = step;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble(weightStepPrefsKey, step);
-    } catch (_) {}
-  }
-}
-
-final weightStepProvider = NotifierProvider<WeightStepController, double>(WeightStepController.new);
+import 'quick_step.dart';
 
 /// [text]의 무게(표시 단위)에 [delta]를 더한 새 입력 문구. 빈 칸은 0으로 본다.
 /// [allowNegative]가 아니면 0 아래로 내려가지 않는다. 표시는 [Units.format]처럼 불필요한 0을 뗀다.
@@ -57,100 +17,117 @@ String stepWeightText(String text, double delta, WeightUnit unit, {bool allowNeg
   return Units.format(Units.fromDisplay(v, unit), unit, withUnit: false);
 }
 
-/// 가감 단위 고르기: "가감 단위 (kg)  [0.5] [1] [5]". 한 화면에 한 번만 두고 무게 칸들이 같이 쓴다.
-class WeightStepSelector extends ConsumerWidget {
-  const WeightStepSelector({super.key, required this.unit});
-
-  /// 이 칸들이 쓰는 표시 단위(kg/lb). 칸마다 단위가 섞여 있으면 null(라벨에 "kg/lb").
-  final WeightUnit? unit;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
-    final step = ref.watch(weightStepProvider);
-    final unitName = unit == null ? 'kg/lb' : (unit == WeightUnit.KG ? 'kg' : 'lb');
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 6,
-      children: [
-        Text(l.weightStepLabel(unitName), style: Theme.of(context).textTheme.labelMedium),
-        for (final s in kWeightSteps)
-          Semantics(
-            label: l.weightStepOption(_stepText(s), unitName),
-            excludeSemantics: true,
-            child: ChoiceChip(
-              key: Key('weight-step-${_stepText(s)}'),
-              visualDensity: VisualDensity.compact,
-              label: Text(_stepText(s)),
-              selected: step == s,
-              onSelected: (_) => ref.read(weightStepProvider.notifier).set(s),
-            ),
-          ),
-      ],
-    );
-  }
+/// [text]의 횟수에 [delta]를 더한 새 문구(정수, 0 아래로 내려가지 않음). 빈 칸은 0.
+String stepRepsText(String text, double delta) {
+  final cur = double.tryParse(text.trim().replaceAll(',', '.')) ?? 0;
+  final v = (cur + delta).round();
+  return (v < 0 ? 0 : v).toString();
 }
 
-/// 무게 입력 칸: 양쪽에 − / + 버튼, 값은 사용자 표시 단위. 아래에 가감 단위 선택([showSelector]).
-/// 한 화면에 칸이 여럿이면 [showSelector]를 끄고 [WeightStepSelector]를 따로 한 번 둔다.
-class WeightStepField extends ConsumerWidget {
+void _setText(TextEditingController c, String t) =>
+    c.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
+
+/// 무게 칸의 가감 버튼만(칸을 따로 배치할 때). 누르면 [controller]를 바꾸고 [onChanged]를 부른다.
+class WeightStepButtons extends StatelessWidget {
+  const WeightStepButtons({
+    super.key,
+    required this.controller,
+    required this.unit,
+    this.stepKey,
+    this.onChanged,
+    this.onStep,
+    this.allowNegative = false,
+    this.big = false,
+  });
+
+  final TextEditingController controller;
+  final WeightUnit unit;
+  final Key? Function(String code)? stepKey;
+  final ValueChanged<String>? onChanged;
+
+  /// 있으면 기본 동작 대신 이것을 부른다(부호 있는 표시 단위 변화량).
+  final void Function(double delta)? onStep;
+  final bool allowNegative, big;
+
+  @override
+  Widget build(BuildContext context) => QuickStepButtons(
+    steps: kWeightQuickSteps,
+    keyOf: stepKey,
+    big: big,
+    onStep: (delta) {
+      if (onStep != null) {
+        onStep!(delta);
+        return;
+      }
+      final t = stepWeightText(controller.text, delta, unit, allowNegative: allowNegative);
+      _setText(controller, t);
+      onChanged?.call(t);
+    },
+  );
+}
+
+/// 횟수 칸의 가감 버튼만.
+class RepsStepButtons extends StatelessWidget {
+  const RepsStepButtons({super.key, required this.controller, this.stepKey, this.onChanged, this.big = false});
+
+  final TextEditingController controller;
+  final Key? Function(String code)? stepKey;
+  final ValueChanged<String>? onChanged;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) => QuickStepButtons(
+    steps: kRepsQuickSteps,
+    keyOf: stepKey,
+    big: big,
+    onStep: (delta) {
+      final t = stepRepsText(controller.text, delta);
+      _setText(controller, t);
+      onChanged?.call(t);
+    },
+  );
+}
+
+/// 무게 입력 칸(값은 사용자 표시 단위) + 아래 즉시 가감 버튼. [showButtons]를 끄면 칸만.
+class WeightStepField extends StatelessWidget {
   const WeightStepField({
     super.key,
     required this.controller,
     required this.unit,
     this.fieldKey,
-    this.minusKey,
-    this.plusKey,
+    this.stepKey,
     this.decoration = const InputDecoration(),
     this.focusNode,
     this.onChanged,
     this.onStep,
     this.allowNegative = false,
     this.big = false,
-    this.compact = false,
     this.autofocus = false,
-    this.showSelector = true,
+    this.showButtons = true,
     this.textAlign = TextAlign.center,
     this.style,
-    this.minusTooltip,
-    this.plusTooltip,
   });
 
   final TextEditingController controller;
 
   /// 입력값의 표시 단위(kg/lb). 호출하는 화면이 정한다.
   final WeightUnit unit;
-  /// 안쪽 TextField, − 버튼, + 버튼의 키(테스트·위치 찾기용).
-  final Key? fieldKey, minusKey, plusKey;
 
-  /// 라벨·오류 등. prefix/suffix 아이콘은 이 위젯이 채운다.
+  /// 안쪽 TextField의 키.
+  final Key? fieldKey;
+
+  /// 버튼 키 만들기(코드 m5 m1 m0.5 p0.5 p1 p5).
+  final Key? Function(String code)? stepKey;
   final InputDecoration decoration;
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
-
-  /// 있으면 기본 가감 동작 대신 이것을 부른다(부호 있는 표시 단위 변화량).
   final void Function(double delta)? onStep;
-  final bool allowNegative, big, compact, autofocus, showSelector;
+  final bool allowNegative, big, autofocus, showButtons;
   final TextAlign textAlign;
   final TextStyle? style;
-  final String? minusTooltip, plusTooltip;
-
-  void _press(WidgetRef ref, double sign) {
-    final delta = sign * ref.read(weightStepProvider);
-    if (onStep != null) {
-      onStep!(delta);
-      return;
-    }
-    final t = stepWeightText(controller.text, delta, unit, allowNegative: allowNegative);
-    controller.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
-    onChanged?.call(t);
-  }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
-    final iconSize = big ? 24.0 : 20.0;
-    final box = compact ? 36.0 : 48.0;
+  Widget build(BuildContext context) {
     final field = TextField(
       key: fieldKey,
       controller: controller,
@@ -161,30 +138,67 @@ class WeightStepField extends ConsumerWidget {
       textAlign: textAlign,
       style: style,
       onChanged: onChanged,
-      decoration: decoration.copyWith(
-        prefixIcon: IconButton(
-          key: minusKey,
-          visualDensity: compact ? VisualDensity.compact : null,
-          tooltip: minusTooltip ?? l.qaStepDecrease,
-          icon: Icon(Icons.remove, size: iconSize),
-          onPressed: () => _press(ref, -1),
-        ),
-        suffixIcon: IconButton(
-          key: plusKey,
-          visualDensity: compact ? VisualDensity.compact : null,
-          tooltip: plusTooltip ?? l.qaStepIncrease,
-          icon: Icon(Icons.add, size: iconSize),
-          onPressed: () => _press(ref, 1),
-        ),
-        prefixIconConstraints: BoxConstraints(minWidth: box, minHeight: box),
-        suffixIconConstraints: BoxConstraints(minWidth: box, minHeight: box),
-      ),
+      decoration: decoration,
     );
-    if (!showSelector) return field;
+    if (!showButtons) return field;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
-      children: [field, const SizedBox(height: 4), WeightStepSelector(unit: unit)],
+      children: [
+        field,
+        const SizedBox(height: 4),
+        WeightStepButtons(
+          controller: controller,
+          unit: unit,
+          stepKey: stepKey,
+          onChanged: onChanged,
+          onStep: onStep,
+          allowNegative: allowNegative,
+          big: big,
+        ),
+      ],
     );
   }
+}
+
+/// 횟수 입력 칸(정수) + 아래 즉시 가감 버튼.
+class RepsStepField extends StatelessWidget {
+  const RepsStepField({
+    super.key,
+    required this.controller,
+    this.fieldKey,
+    this.stepKey,
+    this.decoration = const InputDecoration(),
+    this.onChanged,
+    this.big = false,
+    this.style,
+  });
+
+  final TextEditingController controller;
+  final Key? fieldKey;
+  final Key? Function(String code)? stepKey;
+  final InputDecoration decoration;
+  final ValueChanged<String>? onChanged;
+  final bool big;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      TextField(
+        key: fieldKey,
+        controller: controller,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        textAlign: TextAlign.center,
+        style: style,
+        onChanged: onChanged,
+        decoration: decoration,
+      ),
+      const SizedBox(height: 4),
+      RepsStepButtons(controller: controller, stepKey: stepKey, onChanged: onChanged, big: big),
+    ],
+  );
 }

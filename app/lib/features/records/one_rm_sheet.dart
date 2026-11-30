@@ -191,8 +191,7 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
         ),
         WeightStepField(
           fieldKey: const Key('onerm-weight'),
-          minusKey: const Key('onerm-weight-minus'),
-          plusKey: const Key('onerm-weight-plus'),
+          stepKey: (c) => Key('onerm-weight-$c'),
           controller: _weight,
           unit: unit,
           autofocus: true,

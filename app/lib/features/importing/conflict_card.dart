@@ -449,20 +449,17 @@ class _SetSheetState extends State<_SetSheet> {
         children: [
           Text(l.importSetSheetTitle, style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          if (empty) Text(l.importSetNoKeys) else WeightStepSelector(unit: widget.unit),
+          if (empty) Text(l.importSetNoKeys),
           for (final group in const ['tm', 'working'])
             for (final f in _fields[group]!.entries)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: WeightStepField(
                   fieldKey: ValueKey('set-$group-${f.key}'),
-                  minusKey: ValueKey('set-$group-${f.key}-minus'),
-                  plusKey: ValueKey('set-$group-${f.key}-plus'),
+                  stepKey: (c) => ValueKey('set-$group-${f.key}-$c'),
                   controller: f.value,
                   unit: widget.unit,
-                  showSelector: false,
                   textAlign: TextAlign.start,
-                  compact: true,
                   decoration: InputDecoration(
                     labelText: '${f.key} · ${group == 'tm' ? l.importSetTm(unit) : l.importSetWorking(unit)}',
                     border: const OutlineInputBorder(),

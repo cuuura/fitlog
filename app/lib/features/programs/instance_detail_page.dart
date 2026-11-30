@@ -824,12 +824,6 @@ class _AdjustSheetState extends State<_AdjustSheet> {
     return out;
   }
 
-  /// 모든 칸이 같은 단위면 그 단위, 섞여 있으면 null.
-  WeightUnit? get _commonUnit {
-    final us = {for (final k in [..._tm.keys, ..._working.keys, ..._e1rm.keys]) widget.unitOf(k)};
-    return us.length == 1 ? us.first : (us.isEmpty ? WeightUnit.KG : null);
-  }
-
   Future<bool?> _submit() async {
     final tm = _changed(_tm, widget.state.tm);
     final working = _changed(_working, widget.state.working);
@@ -848,11 +842,9 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       TextEditingController c,
     ) => WeightStepField(
       fieldKey: ValueKey('$keyPrefix-$key'),
-      minusKey: ValueKey('$keyPrefix-$key-minus'),
-      plusKey: ValueKey('$keyPrefix-$key-plus'),
+      stepKey: (c) => ValueKey('$keyPrefix-$key-$c'),
       controller: c,
       unit: widget.unitOf(key),
-      showSelector: false,
       textAlign: TextAlign.start,
       decoration: InputDecoration(
         labelText: '$label (${Units.unitName(widget.unitOf(key))})',
@@ -867,7 +859,6 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       onSubmit: _submit,
       children: [
         Text(l.instanceAdjustHelp),
-        WeightStepSelector(unit: _commonUnit),
         for (final e in _tm.entries)
           field('adjust-tm', e.key, '${widget.nameOf(e.key)} · TM', e.value),
         for (final e in _working.entries)
@@ -1013,17 +1004,16 @@ class AccessorySheetState extends State<AccessorySheet> {
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(labelText: l.instanceAccessorySets),
         ),
-        TextField(
-          key: const ValueKey('acc-reps'),
+        RepsStepField(
+          fieldKey: const ValueKey('acc-reps'),
           controller: _reps,
-          keyboardType: TextInputType.number,
+          stepKey: (c) => ValueKey('acc-reps-$c'),
           onChanged: (_) => setState(() {}),
           decoration: InputDecoration(labelText: l.instanceAccessoryReps),
         ),
         WeightStepField(
           fieldKey: const ValueKey('acc-weight'),
-          minusKey: const ValueKey('acc-weight-minus'),
-          plusKey: const ValueKey('acc-weight-plus'),
+          stepKey: (c) => ValueKey('acc-weight-$c'),
           controller: _weight,
           unit: widget.unit,
           textAlign: TextAlign.start,

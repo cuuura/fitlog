@@ -153,7 +153,7 @@ void main() {
       await dragHandle(
         t,
         find.byKey(const Key('sched-handle-0')),
-        const Offset(0, 1400),
+        const Offset(0, 2600),
       );
       // 항목 0(스쿼트)은 여전히 sched-item-0 키, 세트 값도 그대로
       expect(
