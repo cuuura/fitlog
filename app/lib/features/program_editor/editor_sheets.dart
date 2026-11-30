@@ -7,7 +7,7 @@ import '../../core/ui/form_sheet.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'editor_fields.dart';
-import 'editor_text.dart';
+import 'editor_labels.dart';
 import 'program_definition.dart';
 
 // ---------------------------------------------------------------- 세트
@@ -30,6 +30,8 @@ class _SetSheet extends StatefulWidget {
 }
 
 class _SetSheetState extends State<_SetSheet> {
+  AppLocalizations get l => AppLocalizations.of(context);
+
   late final Json set = widget.initial;
 
   Json get load => (set['load'] ??= <String, dynamic>{'type': 'NONE'}) as Json;
@@ -97,8 +99,8 @@ class _SetSheetState extends State<_SetSheet> {
         key: Key('set-rpe-${rir ? 'rir' : 'rpe'}'),
         map: load,
         field: rir ? 'rir' : 'rpe',
-        label: rir ? ET.rirLabel : ET.rpeLabel,
-        helper: ET.rpeHelp,
+        label: rir ? l.edRirLabel : l.edRpeLabel,
+        helper: l.edRpeHelp,
         integer: rir,
       ),
     ];
@@ -116,7 +118,7 @@ class _SetSheetState extends State<_SetSheet> {
       onChanged: (v) => _exclusive(field, v),
     );
     return FormSheet<Json>(
-      title: widget.isNew ? ET.setNew : ET.setEdit,
+      title: widget.isNew ? l.edSetNew : l.edSetEdit,
       submitLabel: widget.isNew ? l.commonAdd : l.commonSave,
       onSubmit: () async => set,
       children: [
@@ -124,11 +126,11 @@ class _SetSheetState extends State<_SetSheet> {
         Row(
           children: [
             Expanded(
-              child: MapNumField(key: const Key('set-count'), map: set, field: 'count', label: ET.count, integer: true),
+              child: MapNumField(key: const Key('set-count'), map: set, field: 'count', label: l.edCount, integer: true),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: MapNumField(key: const Key('set-reps'), map: set, field: 'reps', label: ET.reps, integer: true),
+              child: MapNumField(key: const Key('set-reps'), map: set, field: 'reps', label: l.edReps, integer: true),
             ),
           ],
         ),
@@ -137,16 +139,16 @@ class _SetSheetState extends State<_SetSheet> {
             key: const Key('set-repsMax'),
             map: set,
             field: 'repsMax',
-            label: ET.repsMax,
-            helper: ET.repsMaxHelp,
+            label: l.edRepsMax,
+            helper: l.edRepsMaxHelp,
             integer: true,
           ),
         DropdownButtonFormField<String>(
           key: Key('set-loadType-$lt'),
           initialValue: lt,
           isExpanded: true,
-          decoration: const InputDecoration(isDense: true, labelText: ET.loadType, border: OutlineInputBorder()),
-          items: [for (final e in ET.loadTypeNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          decoration: InputDecoration(isDense: true, labelText: l.edLoadType, border: OutlineInputBorder()),
+          items: [for (final e in loadTypeNames(l).entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) {
             if (v != null && v != lt) _setLoadType(v);
           },
@@ -156,7 +158,7 @@ class _SetSheetState extends State<_SetSheet> {
             key: Key('set-loadValue-$lt'),
             map: load,
             field: 'value',
-            label: ET.loadValuePercent,
+            label: l.edLoadValuePercent,
             scale: 100,
             suffix: '%',
           ),
@@ -165,16 +167,16 @@ class _SetSheetState extends State<_SetSheet> {
             key: const Key('set-loadKg'),
             map: load,
             field: 'kg',
-            label: ET.loadValueKg(weightUnitOf(context)),
+            label: l.edLoadValueKg(Units.unitName(weightUnitOf(context))),
             programKg: true,
           ),
         if (lt == 'RPE') ..._rpeFields(),
-        flag('amrap', ET.amrap),
-        flag('warmup', ET.warmup),
-        flag('drop', ET.drop),
-        MapNumField(key: const Key('set-rest'), map: set, field: 'restSec', label: ET.restSec, integer: true),
+        flag('amrap', l.edAmrap),
+        flag('warmup', l.edWarmup),
+        flag('drop', l.edDrop),
+        MapNumField(key: const Key('set-rest'), map: set, field: 'restSec', label: l.edRestSec, integer: true),
         if (ProgramDef.hasWeekly(set))
-          Text(ET.weeklyKept, key: const Key('set-weekly-note'), style: Theme.of(context).textTheme.bodySmall),
+          Text(l.edWeeklyKept, key: const Key('set-weekly-note'), style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
@@ -215,7 +217,7 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return FormSheet<ExerciseSheetResult>(
-      title: ET.exerciseSettings,
+      title: l.edExerciseSettings,
       submitLabel: l.commonSave,
       onSubmit: () async {
         if (key != _newKeyValue) ex['lift'] = key;
@@ -226,17 +228,17 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
           key: const Key('ex-liftKey'),
           initialValue: key,
           isExpanded: true,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             isDense: true,
-            labelText: ET.liftKey,
-            helperText: ET.liftKeyHelp,
+            labelText: l.edLiftKey,
+            helperText: l.edLiftKeyHelp,
             helperMaxLines: 2,
             border: OutlineInputBorder(),
           ),
           items: [
             for (final e in widget.liftLabels.entries)
               DropdownMenuItem(value: e.key, child: Text('${e.value} (${e.key})', overflow: TextOverflow.ellipsis)),
-            const DropdownMenuItem(value: _newKeyValue, child: Text(ET.liftKeyNew)),
+            DropdownMenuItem(value: _newKeyValue, child: Text(l.edLiftKeyNew)),
           ],
           onChanged: (v) => setState(() => key = v ?? key),
         ),
@@ -244,20 +246,20 @@ class _ExerciseSheetState extends State<_ExerciseSheet> {
           key: const Key('ex-accessory'),
           map: ex,
           field: 'accessory',
-          label: ET.accessory,
-          subtitle: ET.accessoryHelp,
+          label: l.edAccessory,
+          subtitle: l.edAccessoryHelp,
           onChanged: () => setState(() {}),
         ),
         MapSwitch(
           key: const Key('ex-counts'),
           map: ex,
           field: 'countsForProgression',
-          label: ET.countsForProgression,
+          label: l.edCountsForProgression,
           defaultValue: true,
           onChanged: () => setState(() {}),
         ),
-        MapTextField(key: const Key('ex-superset'), map: ex, field: 'superset', label: ET.superset, maxLength: 8),
-        MapNumField(key: const Key('ex-rest'), map: ex, field: 'restSec', label: ET.restSecExercise, integer: true),
+        MapTextField(key: const Key('ex-superset'), map: ex, field: 'superset', label: l.edSuperset, maxLength: 8),
+        MapNumField(key: const Key('ex-rest'), map: ex, field: 'restSec', label: l.edRestSecExercise, integer: true),
       ],
     );
   }
@@ -293,6 +295,8 @@ class _RuleSheet extends StatefulWidget {
 }
 
 class _RuleSheetState extends State<_RuleSheet> {
+  AppLocalizations get l => AppLocalizations.of(context);
+
   late Json rule = widget.initial;
 
   String get type => rule['type'] is String ? rule['type'] as String : 'NONE';
@@ -309,11 +313,11 @@ class _RuleSheetState extends State<_RuleSheet> {
   List<Widget> _stagesForm() => [
     _RowsEditor(
       key: const Key('rule-stages'),
-      title: ET.stages,
+      title: l.edStages,
       rows: (rule['stages'] ??= <dynamic>[]) as List<dynamic>,
       makeRow: () => {'sets': 5, 'reps': 5},
-      fields: const [(field: 'sets', label: ET.stageSets, scale: 1.0), (field: 'reps', label: ET.stageReps, scale: 1.0)],
-      toggle: (field: 'lastAmrap', label: ET.stageLastAmrap),
+      fields: [(field: 'sets', label: l.edStageSets, scale: 1.0), (field: 'reps', label: l.edStageReps, scale: 1.0)],
+      toggle: (field: 'lastAmrap', label: l.edStageLastAmrap),
       onChanged: _refresh,
     ),
   ];
@@ -323,20 +327,20 @@ class _RuleSheetState extends State<_RuleSheet> {
       key: const Key('rule-applyAt'),
       map: rule,
       field: 'applyAt',
-      label: ET.applyAt,
-      options: ET.applyAtTableNames,
+      label: l.edApplyAt,
+      options: applyAtTableNames(l),
       defaultValue: 'WEEK_END',
       onChanged: _refresh,
     ),
     _RowsEditor(
       key: const Key('rule-table'),
-      title: ET.table,
+      title: l.edTable,
       rows: (rule['table'] ??= <dynamic>[]) as List<dynamic>,
       makeRow: () => {'minReps': 0, 'incrementKg': 0},
       fields: [
-        (field: 'minReps', label: ET.minReps, scale: 1.0),
-        (field: 'maxReps', label: ET.maxReps, scale: 1.0),
-        (field: 'incrementKg', label: ET.amountKg(weightUnitOf(context)), scale: 1.0),
+        (field: 'minReps', label: l.edMinReps, scale: 1.0),
+        (field: 'maxReps', label: l.edMaxReps, scale: 1.0),
+        (field: 'incrementKg', label: l.edAmountKg(Units.unitName(weightUnitOf(context))), scale: 1.0),
       ],
       onChanged: _refresh,
     ),
@@ -352,8 +356,8 @@ class _RuleSheetState extends State<_RuleSheet> {
         key: const Key('rule-target'),
         map: rule,
         field: 'target',
-        label: ET.target,
-        options: ET.targetNames,
+        label: l.edTarget,
+        options: targetNames(l),
         defaultValue: 'WORKING',
         onChanged: _refresh,
       ),
@@ -361,18 +365,18 @@ class _RuleSheetState extends State<_RuleSheet> {
         key: const Key('rule-applyAt'),
         map: rule,
         field: 'applyAt',
-        label: ET.applyAt,
-        options: ET.applyAtNames,
+        label: l.edApplyAt,
+        options: applyAtNames(l),
         defaultValue: 'SESSION',
         onChanged: _refresh,
       ),
-      Text(ET.success, style: Theme.of(context).textTheme.titleSmall),
+      Text(l.edSuccess, style: Theme.of(context).textTheme.titleSmall),
       MapDropdown(
         key: const Key('rule-success-when'),
         map: success,
         field: 'when',
-        label: ET.when,
-        options: ET.successWhenNames,
+        label: l.edWhen,
+        options: successWhenNames(l),
         defaultValue: 'ALL_SETS',
         onChanged: () {
           if (success['when'] == 'AMRAP_REPS') {
@@ -391,7 +395,7 @@ class _RuleSheetState extends State<_RuleSheet> {
               key: const Key('rule-success-after'),
               map: success,
               field: 'afterConsecutive',
-              label: ET.afterConsecutive,
+              label: l.edAfterConsecutive,
               integer: true,
             ),
           ),
@@ -401,10 +405,10 @@ class _RuleSheetState extends State<_RuleSheet> {
               key: const Key('rule-success-method'),
               map: success,
               field: 'method',
-              label: ET.method,
+              label: l.edMethod,
               options: when == 'AMRAP_REPS'
-                  ? {'ADD_KG': ET.successMethodNames(weightUnitOf(context))['ADD_KG']!}
-                  : ET.successMethodNames(weightUnitOf(context)),
+                  ? {'ADD_KG': successMethodNames(l, weightUnitOf(context))['ADD_KG']!}
+                  : successMethodNames(l, weightUnitOf(context)),
               defaultValue: 'ADD_KG',
               onChanged: _refresh,
             ),
@@ -416,7 +420,7 @@ class _RuleSheetState extends State<_RuleSheet> {
           key: const Key('rule-success-amount'),
           map: success,
           field: 'amount',
-          label: ET.amount,
+          label: l.edAmount,
           programKg: (success['method'] ?? 'ADD_KG') == 'ADD_KG',
           helper: switch (success['method']) {
             'ADD_PERCENT' => '예: 0.025는 2.5%',
@@ -427,21 +431,21 @@ class _RuleSheetState extends State<_RuleSheet> {
       else
         _RowsEditor(
           key: const Key('rule-steps'),
-          title: ET.steps,
+          title: l.edSteps,
           rows: (rule['steps'] ??= <dynamic>[]) as List<dynamic>,
           makeRow: () => {'minReps': 1, 'amount': 2.5},
           fields: [
-            (field: 'minReps', label: ET.minReps, scale: 1.0),
-            (field: 'maxReps', label: ET.maxReps, scale: 1.0),
-            (field: 'amount', label: ET.amountKg(weightUnitOf(context)), scale: 1.0),
+            (field: 'minReps', label: l.edMinReps, scale: 1.0),
+            (field: 'maxReps', label: l.edMaxReps, scale: 1.0),
+            (field: 'amount', label: l.edAmountKg(Units.unitName(weightUnitOf(context))), scale: 1.0),
           ],
           onChanged: _refresh,
         ),
-      Text(ET.failure, style: Theme.of(context).textTheme.titleSmall),
+      Text(l.edFailure, style: Theme.of(context).textTheme.titleSmall),
       SwitchListTile(
         key: const Key('rule-failure-on'),
         contentPadding: EdgeInsets.zero,
-        title: const Text(ET.failureOn),
+        title: Text(l.edFailureOn),
         value: hasFailure,
         onChanged: (v) {
           if (v) {
@@ -457,8 +461,8 @@ class _RuleSheetState extends State<_RuleSheet> {
           key: const Key('rule-failure-when'),
           map: failure,
           field: 'when',
-          label: ET.when,
-          options: ET.failureWhenNames,
+          label: l.edWhen,
+          options: failureWhenNames(l),
           defaultValue: 'ANY_SET',
           onChanged: _refresh,
         ),
@@ -469,7 +473,7 @@ class _RuleSheetState extends State<_RuleSheet> {
                 key: const Key('rule-failure-after'),
                 map: failure,
                 field: 'afterConsecutive',
-                label: ET.afterConsecutive,
+                label: l.edAfterConsecutive,
                 integer: true,
               ),
             ),
@@ -479,8 +483,8 @@ class _RuleSheetState extends State<_RuleSheet> {
                 key: const Key('rule-failure-method'),
                 map: failure,
                 field: 'method',
-                label: ET.method,
-                options: ET.failureMethodNames(weightUnitOf(context)),
+                label: l.edMethod,
+                options: failureMethodNames(l, weightUnitOf(context)),
                 defaultValue: 'MULTIPLY',
                 onChanged: _refresh,
               ),
@@ -492,7 +496,7 @@ class _RuleSheetState extends State<_RuleSheet> {
             key: const Key('rule-failure-amount'),
             map: failure,
             field: 'amount',
-            label: ET.amount,
+            label: l.edAmount,
             programKg: failure['method'] == 'SUBTRACT_KG',
             helper: failure['method'] == 'SUBTRACT_KG' ? Units.unitName(weightUnitOf(context)) : '0.5~1.0, 예: 0.9는 90%로 낮춤',
           ),
@@ -514,8 +518,8 @@ class _RuleSheetState extends State<_RuleSheet> {
           key: Key('rule-type-$t'),
           initialValue: t,
           isExpanded: true,
-          decoration: const InputDecoration(isDense: true, labelText: ET.ruleType, border: OutlineInputBorder()),
-          items: [for (final e in ET.ruleTypeNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          decoration: InputDecoration(isDense: true, labelText: l.edRuleType, border: OutlineInputBorder()),
+          items: [for (final e in ruleTypeNames(l).entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) {
             if (v != null) _setType(v);
           },
@@ -525,7 +529,7 @@ class _RuleSheetState extends State<_RuleSheet> {
             key: const Key('rule-incrementKg'),
             map: rule,
             field: 'incrementKg',
-            label: ET.incrementKg(weightUnitOf(context)),
+            label: l.edIncrementKg(Units.unitName(weightUnitOf(context))),
             programKg: true,
           ),
         if (t == 'LINEAR' || t == 'DOUBLE' || t == 'AMRAP_TABLE')
@@ -533,7 +537,7 @@ class _RuleSheetState extends State<_RuleSheet> {
             key: const Key('rule-failuresBeforeDeload'),
             map: rule,
             field: 'failuresBeforeDeload',
-            label: ET.failuresBeforeDeload,
+            label: l.edFailuresBeforeDeload,
             integer: true,
           ),
         if (t != 'NONE' && t != 'CUSTOM')
@@ -541,7 +545,7 @@ class _RuleSheetState extends State<_RuleSheet> {
             key: const Key('rule-deloadPercent'),
             map: rule,
             field: 'deloadPercent',
-            label: ET.deloadPercent,
+            label: l.edDeloadPercent,
             scale: 100,
             suffix: '%',
           ),
@@ -645,7 +649,7 @@ class _RowsEditor extends StatelessWidget {
               onChanged();
             },
             icon: const Icon(Icons.add),
-            label: const Text(ET.addRow),
+            label: Text(AppLocalizations.of(context).edAddRow),
           ),
         ),
       ],

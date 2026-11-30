@@ -2,8 +2,8 @@
 import '../../core/api/dto.dart';
 import '../../core/units.dart';
 import '../../domain/repositories.dart';
+import '../../l10n/gen/app_localizations.dart';
 import 'editor_fields.dart';
-import 'editor_text.dart';
 import 'program_definition.dart';
 
 /// 서버 검증 에러(JSON 포인터 경로)를 칸 아래에 붙이기 쉽게 다룬다.
@@ -71,7 +71,7 @@ class LiftNames {
 String keyNameOf(Exercise e) => (e.nameEn?.isNotEmpty ?? false) ? e.nameEn! : e.primaryMuscle.name;
 
 /// 세트 한 줄 요약: "3×5 · TM의 85% · AMRAP".
-String setSummary(Json set, WeightUnit unit) {
+String setSummary(AppLocalizations l, Json set, WeightUnit unit) {
   final count = set['count'] is num ? (set['count'] as num).toInt() : 1;
   final reps = set['reps'] is num ? fmtNum(set['reps'] as num) : '?';
   final max = set['repsMax'] is num ? '~${fmtNum(set['repsMax'] as num)}' : '';
@@ -95,7 +95,7 @@ String setSummary(Json set, WeightUnit unit) {
     }
   }
   if (set['amrap'] == true) parts.add('AMRAP');
-  if (set['warmup'] == true) parts.add(ET.warmup);
+  if (set['warmup'] == true) parts.add(l.edWarmup);
   if (set['drop'] == true) parts.add('드롭');
   if (set['restSec'] is num) parts.add('휴식 ${fmtNum(set['restSec'] as num)}초');
   return parts.join(' · ');

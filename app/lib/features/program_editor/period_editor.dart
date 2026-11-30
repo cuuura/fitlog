@@ -9,7 +9,7 @@ import '../programs/program_phase.dart';
 import '../programs/programs_providers.dart' show programListProvider;
 import '../programs/start_period_card.dart' show showNextProgramPicker;
 import 'editor_fields.dart';
-import 'editor_text.dart';
+import '../../l10n/gen/app_localizations.dart';
 import 'program_definition.dart';
 
 class EditorPeriod extends ConsumerStatefulWidget {
@@ -62,6 +62,7 @@ class _EditorPeriodState extends ConsumerState<EditorPeriod> {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = AppColors.of(context);
     final phases = programPhases(json.cast<String, Object?>());
@@ -75,22 +76,22 @@ class _EditorPeriodState extends ConsumerState<EditorPeriod> {
       key: const Key('editor-period'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(ET.period, style: theme.textTheme.titleMedium),
+        Text(l.edPeriod, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         if (_hasPhases) ...[
-          Text(ET.phasesTitle, style: theme.textTheme.titleSmall),
-          Text(ET.phasesReadOnly, key: const Key('editor-phases-note'), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+          Text(l.edPhasesTitle, style: theme.textTheme.titleSmall),
+          Text(l.edPhasesReadOnly, key: const Key('editor-phases-note'), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
           const SizedBox(height: 4),
           for (var i = 0; i < phases.length; i++)
-            Text(ET.phaseLine(i + 1, phases[i].name, phases[i].weeks), key: Key('editor-phase-${phases[i].key}')),
+            Text(l.edPhaseLine(i + 1, phases[i].name, phases[i].weeks), key: Key('editor-phase-${phases[i].key}')),
           const SizedBox(height: 12),
         ] else ...[
           SegmentedButton<bool>(
             key: const Key('editor-period-mode'),
             showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, label: Text(ET.periodContinue)),
-              ButtonSegment(value: true, label: Text(ET.periodWeeks)),
+            segments: [
+              ButtonSegment(value: false, label: Text(l.edPeriodContinue)),
+              ButtonSegment(value: true, label: Text(l.edPeriodWeeks)),
             ],
             selected: {_hasDuration},
             onSelectionChanged: (s) => _setMode(s.first),
@@ -101,8 +102,8 @@ class _EditorPeriodState extends ConsumerState<EditorPeriod> {
               key: const Key('editor-durationWeeks'),
               map: json,
               field: 'durationWeeks',
-              label: ET.durationWeeks,
-              helper: ET.durationWeeksHelp,
+              label: l.edDurationWeeks,
+              helper: l.edDurationWeeksHelp,
               integer: true,
               errorText: widget.durationError,
               onChanged: widget.onChanged,
@@ -111,15 +112,15 @@ class _EditorPeriodState extends ConsumerState<EditorPeriod> {
         ],
         if (hasEnd) ...[
           const SizedBox(height: 12),
-          Text(ET.onEndTitle, style: theme.textTheme.labelLarge),
+          Text(l.edOnEndTitle, style: theme.textTheme.labelLarge),
           const SizedBox(height: 6),
           SegmentedButton<OnEndType>(
             key: const Key('editor-onend'),
             showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: OnEndType.REPEAT, label: Text(ET.onEndRepeat, textAlign: TextAlign.center, maxLines: 2)),
-              ButtonSegment(value: OnEndType.FINISH, label: Text(ET.onEndFinish, textAlign: TextAlign.center, maxLines: 2)),
-              ButtonSegment(value: OnEndType.NEXT_PROGRAM, label: Text(ET.onEndNext, textAlign: TextAlign.center, maxLines: 2)),
+            segments: [
+              ButtonSegment(value: OnEndType.REPEAT, label: Text(l.edOnEndRepeat, textAlign: TextAlign.center, maxLines: 2)),
+              ButtonSegment(value: OnEndType.FINISH, label: Text(l.edOnEndFinish, textAlign: TextAlign.center, maxLines: 2)),
+              ButtonSegment(value: OnEndType.NEXT_PROGRAM, label: Text(l.edOnEndNext, textAlign: TextAlign.center, maxLines: 2)),
             ],
             selected: {end.type},
             onSelectionChanged: (s) {
@@ -138,7 +139,7 @@ class _EditorPeriodState extends ConsumerState<EditorPeriod> {
               children: [
                 Expanded(
                   child: Text(
-                    targetName ?? ET.onEndNextUnset,
+                    targetName ?? l.edOnEndNextUnset,
                     key: const Key('editor-onend-target'),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -147,14 +148,14 @@ class _EditorPeriodState extends ConsumerState<EditorPeriod> {
                   key: const Key('editor-onend-pick'),
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   onPressed: () => _pick(end),
-                  child: const Text(ET.onEndPick),
+                  child: Text(l.edOnEndPick),
                 ),
               ],
             ),
             SwitchListTile(
               key: const Key('editor-onend-carry'),
               contentPadding: EdgeInsets.zero,
-              title: const Text(ET.onEndCarry),
+              title: Text(l.edOnEndCarry),
               value: end.carryTm,
               onChanged: (v) => _setOnEnd(OnEnd(OnEndType.NEXT_PROGRAM, programId: end.programId, carryTm: v)),
             ),

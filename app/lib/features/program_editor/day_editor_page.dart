@@ -13,7 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import 'editor_common.dart';
 import 'editor_fields.dart';
 import 'editor_sheets.dart';
-import 'editor_text.dart';
+import 'editor_labels.dart';
 import 'program_definition.dart';
 
 class DayEditorPage extends ConsumerStatefulWidget {
@@ -90,12 +90,13 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
   }
 
   void _removeExercise(int j) {
+    final l = AppLocalizations.of(context);
     final removed = def.exercises(d).removeAt(j);
     _changed();
     showUndoSnack(
       ScaffoldMessenger.of(context),
-      AppLocalizations.of(context),
-      message: ET.exerciseDeleted,
+      l,
+      message: l.edExerciseDeleted,
       onUndo: () async {
         def.exercises(d).insert(j.clamp(0, def.exercises(d).length), removed);
         if (mounted) _changed();
@@ -122,13 +123,14 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
   }
 
   void _removeSet(int j, int k) {
+    final l = AppLocalizations.of(context);
     final sets = def.sets(d, j);
     final removed = sets.removeAt(k);
     _changed();
     showUndoSnack(
       ScaffoldMessenger.of(context),
-      AppLocalizations.of(context),
-      message: ET.setDeleted,
+      l,
+      message: l.edSetDeleted,
       onUndo: () async {
         sets.insert(k.clamp(0, sets.length), removed);
         if (mounted) _changed();
@@ -138,6 +140,7 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final theme = Theme.of(context);
     final day = def.day(d);
@@ -167,7 +170,7 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
               key: const Key('day-name'),
               map: day,
               field: 'name',
-              label: ET.dayName,
+              label: l.edDayName,
               maxLength: 40,
               errorText: widget.errors.textAt('$prefix/name'),
               onChanged: _changed,
@@ -177,9 +180,9 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
               key: const Key('day-weekday'),
               map: day,
               field: 'weekday',
-              label: ET.weekday,
-              options: {for (final w in kWeekdays) w: ET.weekdayName(w)},
-              noneLabel: ET.weekdayNone,
+              label: l.edWeekday,
+              options: {for (final w in kWeekdays) w: editorWeekdayName(l, w)},
+              noneLabel: l.edWeekdayNone,
               errorText: widget.errors.textAt('$prefix/weekday'),
               onChanged: _changed,
             ),
@@ -191,7 +194,7 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
             if (exs.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(ET.noExercises, textAlign: TextAlign.center, style: TextStyle(color: c.fg2)),
+                child: Text(l.edNoExercises, textAlign: TextAlign.center, style: TextStyle(color: c.fg2)),
               ),
           ],
         ),
@@ -201,7 +204,7 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
             key: const Key('day-add-exercise'),
             onPressed: _addExercise,
             icon: const Icon(Icons.add),
-            label: const Text(ET.addExercise),
+            label: Text(l.edAddExercise),
           ),
         ),
         children: [
@@ -263,6 +266,7 @@ class _ExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = AppColors.of(context);
     final ex = def.exercise(day, index);
@@ -272,7 +276,7 @@ class _ExerciseCard extends StatelessWidget {
     final own = [...errors.at(prefix), ...errors.at('$prefix/lift'), ...errors.at('$prefix/sets'), ...errors.at('$prefix/superset'), ...errors.at('$prefix/restSec')];
     final tags = [
       key,
-      if (ex['accessory'] == true) ET.accessory,
+      if (ex['accessory'] == true) l.edAccessory,
       if (ex['countsForProgression'] == false) '판정 제외',
       if (ex['superset'] is String) '슈퍼세트 ${ex['superset']}',
       if (ex['restSec'] is num) '휴식 ${fmtNum(ex['restSec'] as num)}초',
@@ -307,9 +311,9 @@ class _ExerciseCard extends StatelessWidget {
                 RowMenu<String>(
                   key: Key('ex-menu-$index'),
                   items: [
-                    RowMenuItem(value: 'settings', label: ET.exerciseSettings, key: Key('ex-settings-$index')),
-                    RowMenuItem(value: 'swap', label: ET.exerciseSwap, key: Key('ex-swap-$index')),
-                    RowMenuItem(value: 'delete', label: ET.exerciseDelete, destructive: true, key: Key('ex-delete-$index')),
+                    RowMenuItem(value: 'settings', label: l.edExerciseSettings, key: Key('ex-settings-$index')),
+                    RowMenuItem(value: 'swap', label: l.edExerciseSwap, key: Key('ex-swap-$index')),
+                    RowMenuItem(value: 'delete', label: l.edExerciseDelete, destructive: true, key: Key('ex-delete-$index')),
                   ],
                   onSelected: (v) => switch (v) {
                     'settings' => onSettings(),
@@ -351,9 +355,9 @@ class _ExerciseCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(setSummary(s, liftUnitOf(context, def, key)), key: Key('set-line-$index-$k')),
+                              Text(setSummary(l, s, liftUnitOf(context, def, key)), key: Key('set-line-$index-$k')),
                               if (ProgramDef.hasWeekly(s))
-                                Text(ET.weeklyKept, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+                                Text(l.edWeeklyKept, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
                               if (errs.isNotEmpty)
                                 Text(errs.join('\n'), style: theme.textTheme.bodySmall?.copyWith(color: c.fail)),
                             ],
@@ -362,8 +366,8 @@ class _ExerciseCard extends StatelessWidget {
                         RowMenu<String>(
                           key: Key('set-menu-$index-$k'),
                           items: [
-                            RowMenuItem(value: 'dup', label: ET.setDuplicate, key: Key('set-dup-$index-$k')),
-                            RowMenuItem(value: 'del', label: ET.setDelete, destructive: true, key: Key('set-del-$index-$k')),
+                            RowMenuItem(value: 'dup', label: l.edSetDuplicate, key: Key('set-dup-$index-$k')),
+                            RowMenuItem(value: 'del', label: l.edSetDelete, destructive: true, key: Key('set-del-$index-$k')),
                           ],
                           onSelected: (v) => v == 'dup' ? onDuplicateSet(k) : onRemoveSet(k),
                         ),
@@ -379,7 +383,7 @@ class _ExerciseCard extends StatelessWidget {
                 key: Key('ex-add-set-$index'),
                 onPressed: onAddSet,
                 icon: const Icon(Icons.add),
-                label: const Text(ET.addSet),
+                label: Text(l.edAddSet),
               ),
             ),
           ],
