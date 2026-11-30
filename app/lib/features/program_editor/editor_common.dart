@@ -88,6 +88,8 @@ String setSummary(Json set, WeightUnit unit) {
         parts.add(load['kg'] is num ? Units.formatProgram((load['kg'] as num).toDouble(), unit, withUnit: false) + Units.unitName(unit) : '?');
       case 'BODYWEIGHT':
         parts.add('맨몸');
+      case 'RPE':
+        parts.add(load['rir'] is num ? 'RIR ${fmtNum(load['rir'] as num)}' : (load['rpe'] is num ? 'RPE ${fmtNum(load['rpe'] as num)}' : 'RPE ?'));
       default:
         parts.add('직접 정함');
     }

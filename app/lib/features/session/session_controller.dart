@@ -492,6 +492,7 @@ Future<void> restoreSetAt(
       targetRir: old.targetRir,
       targetRestSec: old.targetRestSec,
       setType: old.setType,
+      targetRpe: old.targetRpe,
     ),
   );
   final session = await repo.watchSession(sessionId).first;

@@ -43,9 +43,10 @@ class _SetSheetState extends State<_SetSheet> {
     final next = switch (t) {
       'PERCENT_TM' => <String, dynamic>{'type': t, 'value': 0.8},
       'FIXED' => <String, dynamic>{'type': t, 'kg': 20},
+      'RPE' => <String, dynamic>{'type': t, 'rpe': 8},
       _ => <String, dynamic>{'type': t},
     };
-    if (of is String && (t == 'PERCENT_TM' || t == 'WORKING') && (old == 'PERCENT_TM' || old == 'WORKING')) {
+    if (of is String && (t == 'PERCENT_TM' || t == 'WORKING' || t == 'RPE') && (old == 'PERCENT_TM' || old == 'WORKING' || old == 'RPE')) {
       next['of'] = of;
     }
     if (t == 'WORKING' && old == 'WORKING' && load['value'] is num) next['value'] = load['value'];
@@ -65,6 +66,42 @@ class _SetSheetState extends State<_SetSheet> {
       set.remove(field);
     }
     _refresh();
+  }
+
+  /// RPE 하중: rpe(6~10, 0.5 단위) 또는 rir(0~4) 중 하나.
+  List<Widget> _rpeFields() {
+    final rir = load['rir'] is num;
+    return [
+      SegmentedButton<bool>(
+        key: const Key('set-rpe-mode'),
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: false, label: Text('RPE')),
+          ButtonSegment(value: true, label: Text('RIR')),
+        ],
+        selected: {rir},
+        onSelectionChanged: (s) {
+          // 둘 중 하나만 둔다.
+          load
+            ..remove('rpe')
+            ..remove('rir');
+          if (s.first) {
+            load['rir'] = 2;
+          } else {
+            load['rpe'] = 8;
+          }
+          _refresh();
+        },
+      ),
+      MapNumField(
+        key: Key('set-rpe-${rir ? 'rir' : 'rpe'}'),
+        map: load,
+        field: rir ? 'rir' : 'rpe',
+        label: rir ? ET.rirLabel : ET.rpeLabel,
+        helper: ET.rpeHelp,
+        integer: rir,
+      ),
+    ];
   }
 
   @override
@@ -131,6 +168,7 @@ class _SetSheetState extends State<_SetSheet> {
             label: ET.loadValueKg(weightUnitOf(context)),
             programKg: true,
           ),
+        if (lt == 'RPE') ..._rpeFields(),
         flag('amrap', ET.amrap),
         flag('warmup', ET.warmup),
         flag('drop', ET.drop),

@@ -296,7 +296,7 @@ class ApiClient {
   );
   Future<void> deleteProgram(String id) => _call(() async => dio.delete('/v1/programs/$id'));
   Future<List<SuggestItem>> suggest(String programId) => _call(
-    () async => [for (final j in _list(await dio.get('/v1/programs/$programId/suggest'))) SuggestItem.fromJson(j)],
+    () async => [for (final j in _list(await dio.get('/v1/programs/$programId/suggest'))) ?SuggestItem.tryParse(j)],
   );
 
   /// v1.1: 시작 전 미리 계산(저장 안 함).

@@ -13,7 +13,9 @@ import '../../l10n/gen/app_localizations.dart';
 import '../source_badge/source_badge.dart';
 import '../sync_status/sync_status_indicator.dart';
 import '../program_editor/program_editor.dart';
+import 'finished_section.dart';
 import 'program_add_sheet.dart';
+import 'program_phase.dart';
 import 'program_common.dart';
 import 'programs_providers.dart';
 
@@ -150,6 +152,7 @@ class _ActiveTab extends ConsumerWidget {
                     statusLabel(l, i.status),
                     if (i.state.week != null)
                       l.instanceProgress(i.state.week!, i.state.cycle ?? 1),
+                    ?instanceProgressText(l, i),
                     if (i.next != null) l.instanceNextLabel(i.next!.dayName),
                   ].join(' · '),
                   onTap: () async {
@@ -216,15 +219,20 @@ class _MineTab extends ConsumerWidget {
           for (final p in list)
             if (!p.builtIn) p,
         ];
+        final finished = ref.watch(finishedInstanceListProvider).value ?? const <Instance>[];
         return RefreshIndicator(
-          onRefresh: () => ref.refresh(programListProvider.future),
+          onRefresh: () {
+            ref.invalidate(finishedInstanceListProvider);
+            return ref.refresh(programListProvider.future);
+          },
           child: mine.isEmpty
               ? LayoutBuilder(
                   builder: (context, box) => ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 88),
                     children: [
                       SizedBox(
-                        height: box.maxHeight,
+                        height: finished.isEmpty ? box.maxHeight : box.maxHeight * 0.6,
                         child: Center(
                           child: Padding(
                             padding: const EdgeInsets.all(24),
@@ -236,6 +244,7 @@ class _MineTab extends ConsumerWidget {
                           ),
                         ),
                       ),
+                      FinishedSection(items: finished),
                     ],
                   ),
                 )
@@ -258,6 +267,7 @@ class _MineTab extends ConsumerWidget {
                         meta: [
                           if (running.contains(p.id)) l.progRunning,
                           l.progWeekDays(p.dayCount),
+                          if (p.totalWeeks != null) l.instanceWeeksCount(p.totalWeeks!),
                           ?programCategoryLabel(l, p.category),
                         ].join(' · '),
                         description: p.description,
@@ -303,6 +313,7 @@ class _MineTab extends ConsumerWidget {
                         ),
                         onTap: () => context.push(Routes.programDetail(p.id)),
                       ),
+                    FinishedSection(items: finished),
                   ],
                 ),
         );

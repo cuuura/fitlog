@@ -370,8 +370,11 @@ class WeightsSection extends StatelessWidget {
     required this.submitted,
     required this.details,
     required this.nameOfKey,
+    this.rpe = false,
   });
 
+  /// true면 RPE 카드(기준 1RM 입력, E1RM 항목만): 제목·설명이 다르고 추천값/가볍게 선택과 빈 봉 채우기는 없다.
+  final bool rpe;
   final List<SuggestItem> items;
   final String Function(SuggestItem) nameOf;
 
@@ -447,8 +450,8 @@ class WeightsSection extends StatelessWidget {
     final opt = _optional;
     final der = _derived;
     final anyTm = items.any((s) => s.needs == SuggestNeeds.TM);
-    final anySug = items.any((s) => s.suggestedKg != null);
-    final anyNoSug = req.any((s) => s.suggestedKg == null);
+    final anySug = !rpe && items.any((s) => s.suggestedKg != null);
+    final anyNoSug = !rpe && req.any((s) => s.suggestedKg == null);
 
     Widget row(SuggestItem s) => WeightRow(
       key: rowKeys[_itemId(s)],
@@ -465,8 +468,8 @@ class WeightsSection extends StatelessWidget {
     );
 
     return StartCard(
-      key: const Key('start-weights-card'),
-      title: l.programStartWeightsTitle,
+      key: Key(rpe ? 'start-rpe-card' : 'start-weights-card'),
+      title: rpe ? l.programStartRpeTitle : l.programStartWeightsTitle,
       expanded: expanded,
       summary: ListenableBuilder(
         listenable: _all,
@@ -501,6 +504,14 @@ class WeightsSection extends StatelessWidget {
         children: [
           if (anyTm) ...[
             Text(l.programStartWeightsHelp, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+            const SizedBox(height: 10),
+          ],
+          if (rpe) ...[
+            Text(
+              l.programStartRpeHelp,
+              key: const Key('start-rpe-help'),
+              style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
+            ),
             const SizedBox(height: 10),
           ],
           if (anySug) ...[
@@ -674,7 +685,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
       setState(() => _calcBad = true);
       return;
     }
-    _set(Units.roundPlate(rm * (s.needs == SuggestNeeds.TM ? 0.9 : 0.7), widget.unit));
+    _set(Units.roundPlate(rm * switch (s.needs) { SuggestNeeds.TM => 0.9, SuggestNeeds.WORKING => 0.7, SuggestNeeds.E1RM => 1.0 }, widget.unit));
     setState(() {
       _calcOpen = false;
       _calcBad = false;
@@ -688,6 +699,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     if (rm == null || kind == null) return sug == null ? l.programStartNoBasis : null;
     final measured = kind == _SrcKind.measured;
     String f(double v) => Units.format(v, widget.unit);
+    if (s.needs == SuggestNeeds.E1RM) return sug == null ? null : l.programStartE1rmBasis(f(rm));
     if (kind == _SrcKind.calculated || kind == _SrcKind.inferred) {
       final k = kind == _SrcKind.calculated ? l.oneRmKindCalculated : l.oneRmKindInferred;
       if (sug == null) return l.programStartOther(k, f(rm));
@@ -714,7 +726,6 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     final stepText = '${step == step.roundToDouble() ? step.toInt() : step} $unitText';
     final kind = _sourceKind(s);
     final id = _itemId(s);
-    final isTm = s.needs == SuggestNeeds.TM;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -782,7 +793,11 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                 plusTooltip: l.programStartStepUp(widget.name, stepText),
                 style: AppNum.medium(context),
                 decoration: InputDecoration(
-                  labelText: isTm ? l.progStartTmField : l.progStartWorkingField,
+                  labelText: switch (s.needs) {
+                    SuggestNeeds.TM => l.progStartTmField,
+                    SuggestNeeds.WORKING => l.progStartWorkingField,
+                    SuggestNeeds.E1RM => l.progStartE1rmField,
+                  },
                   suffixText: unitText,
                   errorText: errors.isNotEmpty ? errors.join('\n') : (required ? l.programStartRequired : null),
                   errorMaxLines: 3,

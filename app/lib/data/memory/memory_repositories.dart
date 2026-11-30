@@ -262,6 +262,7 @@ class MemorySessionRepository implements SessionRepository {
                     targetRepsMax: plan.exercises[ei].sets[si].targetRepsMax,
                     targetRestSec: plan.exercises[ei].sets[si].restSec,
                     setType: plan.exercises[ei].sets[si].isDrop ? SetType.DROP : SetType.NORMAL,
+                    targetRpe: plan.exercises[ei].sets[si].targetRpe,
                   ),
               ],
             ),
@@ -600,7 +601,7 @@ class MemoryProgramRepository implements ProgramRepository {
   @override
   Future<StartPreview> previewStart(String programId, StartPreviewRequest request) async {
     previewRequests.add(request);
-    return previews[programId] ?? StartPreview(inputsTm: request.tm, inputsWorking: request.working);
+    return previews[programId] ?? StartPreview(inputsTm: request.tm, inputsWorking: request.working, inputsE1rm: request.e1rm);
   }
 
   @override
@@ -622,7 +623,7 @@ class MemoryProgramRepository implements ProgramRepository {
       status: InstanceStatus.ACTIVE,
       skipPolicy: start.skipPolicy,
       startDate: start.startDate,
-      state: InstanceState(tm: start.tm, working: start.working, week: 1, cycle: 1, seq: 0),
+      state: InstanceState(tm: start.tm, working: start.working, e1rm: start.e1rm, week: 1, cycle: 1, seq: 0),
     );
     instances[i.id] = i;
     _changed(i.id);
@@ -644,6 +645,7 @@ class MemoryProgramRepository implements ProgramRepository {
       state: InstanceState(
         tm: {...st.tm, ...?patch.adjustTm},
         working: {...st.working, ...?patch.adjustWorking},
+        e1rm: {...st.e1rm, ...?patch.adjustE1rm},
         stage: st.stage,
         failStreak: st.failStreak,
         week: st.week,
@@ -651,6 +653,13 @@ class MemoryProgramRepository implements ProgramRepository {
         seq: st.seq,
       ),
       next: old.next,
+      phase: old.phase,
+      weeksDone: old.weeksDone,
+      totalWeeks: old.totalWeeks,
+      finishedAt: old.finishedAt,
+      previousInstanceId: old.previousInstanceId,
+      nextInstanceId: old.nextInstanceId,
+      nextError: old.nextError,
     );
     instances[id] = i;
     _changed(id);

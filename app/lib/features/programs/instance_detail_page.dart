@@ -23,7 +23,9 @@ import '../../l10n/gen/app_localizations.dart';
 import '../session/current_set.dart' show repsRangeText;
 import '../session/start_program_flow.dart';
 import '../program_editor/program_editor.dart';
+import 'finished_section.dart' show finishedPeriodText, finishedResultText;
 import 'program_common.dart';
+import 'program_phase.dart';
 import 'programs_providers.dart';
 
 class InstanceDetailPage extends ConsumerWidget {
@@ -35,6 +37,7 @@ class InstanceDetailPage extends ConsumerWidget {
     await ref.read(planCacheProvider).refresh(instanceId: instanceId);
     ref.invalidate(instanceViewProvider(instanceId));
     ref.invalidate(instanceListProvider);
+    ref.invalidate(finishedInstanceListProvider);
   }
 
   /// 변경을 실행하고 계획 캐시·화면을 갱신한다. 실패하면 스낵바.
@@ -234,12 +237,13 @@ class _Body extends ConsumerWidget {
         state: inst.state,
         unitOf: (k) => ref.read(exerciseUnitProvider(view.lifts[k]?.exerciseId)),
         nameOf: (k) => _liftName(context, k),
-        save: (tm, working) async {
+        save: (tm, working, e1rm) async {
           await repo.patchInstance(
             inst.id,
             InstancePatch(
               adjustTm: tm.isEmpty ? null : tm,
               adjustWorking: working.isEmpty ? null : working,
+              adjustE1rm: e1rm.isEmpty ? null : e1rm,
             ),
           );
           await refresh();
@@ -453,8 +457,26 @@ class _Body extends ConsumerWidget {
             Chip(label: Text(statusLabel(l, inst.status))),
             if (st.week != null)
               Text(l.instanceProgress(st.week!, st.cycle ?? 1)),
+            if (instanceProgressText(l, inst) case final t?) Text(t, key: const Key('instance-phase-progress')),
           ],
         ),
+        if (inst.status == InstanceStatus.FINISHED) ...[
+          const SizedBox(height: 8),
+          Text(finishedPeriodText(l, inst), key: const Key('instance-finished-period')),
+          if (finishedResultText(l, inst) case final r?) Text(r, key: const Key('instance-finished-result')),
+          if (inst.nextInstanceId != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const Key('instance-finished-next'),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () => context.push(Routes.instanceDetail(inst.nextInstanceId!)),
+                child: Text(l.progFinishedNextLink),
+              ),
+            )
+          else if (inst.nextError != null)
+            Text(l.progFinishedNextError(inst.nextError!), key: const Key('instance-finished-error')),
+        ],
         const SizedBox(height: 8),
         if (inst.status == InstanceStatus.PAUSED) ...[
           const SizedBox(height: 8),
@@ -586,7 +608,7 @@ class _Body extends ConsumerWidget {
           ),
         const SizedBox(height: 16),
         Text(l.instanceWeights, style: theme.textTheme.titleMedium),
-        for (final k in {...st.tm.keys, ...st.working.keys})
+        for (final k in {...st.tm.keys, ...st.working.keys, ...st.e1rm.keys})
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
@@ -610,6 +632,8 @@ class _Body extends ConsumerWidget {
                   l.instanceTmLabel(Units.format(st.tm[k]!, unitOf(view.lifts[k]?.exerciseId))),
                 if (st.working[k] != null)
                   l.instanceWorkingLabel(Units.format(st.working[k]!, unitOf(view.lifts[k]?.exerciseId))),
+                if (st.e1rm[k] != null)
+                  l.instanceE1rmLabel(Units.format(st.e1rm[k]!, unitOf(view.lifts[k]?.exerciseId))),
               ].join(' · '),
               style: AppNum.table(context),
             ),
@@ -746,6 +770,7 @@ class _AdjustSheet extends StatefulWidget {
   final Future<void> Function(
     Map<String, double> tm,
     Map<String, double> working,
+    Map<String, double> e1rm,
   )
   save;
 
@@ -756,10 +781,14 @@ class _AdjustSheet extends StatefulWidget {
 class _AdjustSheetState extends State<_AdjustSheet> {
   final Map<String, TextEditingController> _tm = {};
   final Map<String, TextEditingController> _working = {};
+  final Map<String, TextEditingController> _e1rm = {};
 
   @override
   void initState() {
     super.initState();
+    for (final e in widget.state.e1rm.entries) {
+      _e1rm[e.key] = TextEditingController(text: Units.format(e.value, widget.unitOf(e.key), withUnit: false));
+    }
     for (final e in widget.state.tm.entries) {
       _tm[e.key] = TextEditingController(
         text: Units.format(e.value, widget.unitOf(e.key), withUnit: false),
@@ -774,7 +803,7 @@ class _AdjustSheetState extends State<_AdjustSheet> {
 
   @override
   void dispose() {
-    for (final c in [..._tm.values, ..._working.values]) {
+    for (final c in [..._tm.values, ..._working.values, ..._e1rm.values]) {
       c.dispose();
     }
     super.dispose();
@@ -797,14 +826,15 @@ class _AdjustSheetState extends State<_AdjustSheet> {
 
   /// 모든 칸이 같은 단위면 그 단위, 섞여 있으면 null.
   WeightUnit? get _commonUnit {
-    final us = {for (final k in [..._tm.keys, ..._working.keys]) widget.unitOf(k)};
+    final us = {for (final k in [..._tm.keys, ..._working.keys, ..._e1rm.keys]) widget.unitOf(k)};
     return us.length == 1 ? us.first : (us.isEmpty ? WeightUnit.KG : null);
   }
 
   Future<bool?> _submit() async {
     final tm = _changed(_tm, widget.state.tm);
     final working = _changed(_working, widget.state.working);
-    if (tm.isNotEmpty || working.isNotEmpty) await widget.save(tm, working);
+    final e1rm = _changed(_e1rm, widget.state.e1rm);
+    if (tm.isNotEmpty || working.isNotEmpty || e1rm.isNotEmpty) await widget.save(tm, working, e1rm);
     return true;
   }
 
@@ -847,6 +877,8 @@ class _AdjustSheetState extends State<_AdjustSheet> {
             '${widget.nameOf(e.key)} · ${l.programStartWorking}',
             e.value,
           ),
+        for (final e in _e1rm.entries)
+          field('adjust-e1rm', e.key, '${widget.nameOf(e.key)} · ${l.progStartE1rmField}', e.value),
       ],
     );
   }
