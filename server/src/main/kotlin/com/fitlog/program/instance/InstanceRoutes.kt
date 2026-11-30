@@ -172,6 +172,7 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
             .where { (ProgramInstances.previousInstanceId eq ctx.id) and ProgramInstances.deletedAt.isNull() }.limit(1)
             .firstOrNull()?.get(ProgramInstances.id),
         nextError = r[ProgramInstances.nextError],
+        result = if (ctx.status == "FINISHED" && ctx.finishedAt != null) finishedResult(ctx, state, r) else null,
     )
 }
 
@@ -289,6 +290,7 @@ private fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, body
         it[ProgramInstances.startDate] = startDate
         it[tz] = body.tz
         it[initialState] = stateJson
+        it[startState] = stateJson
         it[state] = stateJson
         it[stateSeq] = initial.seq
         it[createdAt] = now

@@ -190,6 +190,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[startDate] = w.startDate
             it[tz] = w.tz
             it[initialState] = stateText
+            it[startState] = stateText
             it[state] = stateText
             it[stateSeq] = w.initial.seq
             it[createdAt] = now

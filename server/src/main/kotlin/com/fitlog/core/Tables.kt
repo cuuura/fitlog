@@ -174,6 +174,12 @@ object WorkoutSets : Table("workout_set") {
     val targetRepsMax = integer("target_reps_max").nullable()
     val targetRir = integer("target_rir").nullable()
     val targetRestSec = integer("target_rest_sec").nullable()
+    /** V14: 목표 RPE·시간 세트 목표(초)·총 반복 목표 */
+    val targetRpe = decimal("target_rpe", 3, 1).nullable()
+    val targetDurationSec = integer("target_duration_sec").nullable()
+    val targetDurationMaxSec = integer("target_duration_max_sec").nullable()
+    val totalRepsMin = integer("total_reps_min").nullable()
+    val totalRepsMax = integer("total_reps_max").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -239,6 +245,8 @@ object ProgramInstances : Table("program_instance") {
     val previousInstanceId = uuid("previous_instance_id").nullable()
     /** V9: NEXT_PROGRAM 으로 이어가지 못한 이유 */
     val nextError = text("next_error").nullable()
+    /** V14: 인스턴스를 만들 때의 상태(정의 교체와 무관한 '시작 값') */
+    val startState = jsonbText("start_state").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

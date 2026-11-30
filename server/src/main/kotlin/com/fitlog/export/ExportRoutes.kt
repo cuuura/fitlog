@@ -290,6 +290,12 @@ private fun setJson(w: ResultRow): JsonObject = buildJsonObject {
     w[WorkoutSets.rir]?.let { put("rir", it) }
     w[WorkoutSets.restSec]?.let { put("restSec", it) }
     w[WorkoutSets.note]?.let { put("note", it) }
+    // v1.2 W1 목표 값(값이 있을 때만). 가져오기 스키마도 받지만 가져올 때는 쓰지 않는다
+    w[WorkoutSets.targetRpe]?.let { put("targetRpe", num(it)) }
+    w[WorkoutSets.targetDurationSec]?.let { put("targetDurationSec", it) }
+    w[WorkoutSets.targetDurationMaxSec]?.let { put("targetDurationMaxSec", it) }
+    w[WorkoutSets.totalRepsMin]?.let { put("totalRepsMin", it) }
+    w[WorkoutSets.totalRepsMax]?.let { put("totalRepsMax", it) }
 }
 
 // ------------------------------------------------------------------ CSV

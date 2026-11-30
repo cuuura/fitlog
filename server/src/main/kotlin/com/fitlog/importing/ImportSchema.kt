@@ -366,9 +366,14 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         val before = errors.size
         keys(
             o, path,
-            setOf("id", "isWarmup", "weightKg", "addedWeightKg", "reps", "durationSec", "distanceM", "rpe", "rir", "restSec", "note", "setType"),
+            setOf("id", "isWarmup", "weightKg", "addedWeightKg", "reps", "durationSec", "distanceM", "rpe", "rir", "restSec", "note", "setType",
+                // 내보내기 JSON 왕복용 목표 값: 검사만 하고 가져오지는 않는다(v1.2 sync-targets.md)
+                "targetRpe", "targetDurationSec", "targetDurationMaxSec", "totalRepsMin", "totalRepsMax"),
             emptySet(),
         )
+        num(o, "targetRpe", path, min = 1.0, max = 10.0)
+        int(o, "targetDurationSec", path, 1, 3600); int(o, "targetDurationMaxSec", path, 1, 3600)
+        int(o, "totalRepsMin", path, 1, 1000); int(o, "totalRepsMax", path, 1, 1000)
         val id = uuid(o, "id", path)
         val warm = bool(o, "isWarmup", path) ?: false
         val w = num(o, "weightKg", path, min = 0.0)

@@ -15,7 +15,7 @@
 | `totalRepsMax` | `total_reps_max` int | `totalRepsMin` 이상, 1000 이하 | 총 반복 목표 최대 |
 
 - 어디에 실리나: `PUT /v1/sessions/{id}` 와 `GET` 세트 객체, 동기화 push·pull 의 `workout_set` payload(같은 Session DTO 세트 객체), 내보내기 JSON(`/v1/export` 의 세트 객체). 값이 없으면 키를 생략한다.
-- 내보내기 JSON 세트에는 이번에 위 5개와 함께 기존 목표 필드(`plannedSetKey`·`targetReps`·`targetWeightKg`·`isAmrap`·`targetRepsMax`·`targetRir`·`targetRestSec`)도 값이 있을 때만 싣는다(원래 빠져 있었음). CSV 는 변하지 않는다.
+- 내보내기 JSON 세트에는 위 5개를 값이 있을 때만 싣는다. 내보내기 JSON 은 가져오기 스키마(`contracts/v0.3/import.schema.json`)를 통과해야 하므로 스키마 `set` 에 같은 5개를 선택 필드로 추가했다(범위 검사만 하고 가져올 때는 쓰지 않는다 — 기록 가져오기이지 계획 복원이 아님). 기존 목표 필드(`plannedSetKey`·`targetReps` 등)는 예전처럼 내보내지 않는다. CSV 는 변하지 않는다.
 - 검증 실패는 기존 세트 검증과 같이 400(`/exercises/i/sets/j/<필드>`).
 - **구버전 앱 → 새 서버**: 새 필드를 안 보내면 null 로 저장, 아무 일도 없다. **새 서버 → 구버전 앱**: 구버전 DTO 는 모르는 키를 무시한다(앱 `WorkoutSet.fromJson` 은 키별 읽기). **새 앱 → 구버전 서버**: 구버전 서버는 모르는 키를 무시(ignoreUnknownKeys)하고 로컬 값은 남는다. **구버전 서버 → 새 앱**: 응답에 키가 없으면 앱은 로컬에 있던 값을 지우지 않는다(null 은 덮어쓰지 않음).
 - 앱은 로컬 값을 서버 값으로 덮을 때 서버가 null 이면 기존 로컬 값을 유지한다(모르는 서버 보호). 목표는 기록이 아니라 계획이므로 충돌 해소는 기존 세트 LWW 를 그대로 따른다.

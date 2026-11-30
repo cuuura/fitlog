@@ -58,6 +58,11 @@ internal fun ResultRow.toWorkoutSet() = WorkoutSet(
     targetRepsMax = this[WorkoutSets.targetRepsMax],
     targetRir = this[WorkoutSets.targetRir],
     targetRestSec = this[WorkoutSets.targetRestSec],
+    targetRpe = this[WorkoutSets.targetRpe]?.toDouble(),
+    targetDurationSec = this[WorkoutSets.targetDurationSec],
+    targetDurationMaxSec = this[WorkoutSets.targetDurationMaxSec],
+    totalRepsMin = this[WorkoutSets.totalRepsMin],
+    totalRepsMax = this[WorkoutSets.totalRepsMax],
 )
 
 /** 세 칸 중 하나라도 있으면 컨디션(빈 칸은 null) */
@@ -195,6 +200,11 @@ internal fun Transaction.upsertSetRow(sessionExerciseId: UUID, s: WorkoutSet, at
         b[WorkoutSets.targetRepsMax] = s.targetRepsMax
         b[WorkoutSets.targetRir] = s.targetRir
         b[WorkoutSets.targetRestSec] = s.targetRestSec
+        b[WorkoutSets.targetRpe] = s.targetRpe?.let { java.math.BigDecimal.valueOf(it).setScale(1) }
+        b[WorkoutSets.targetDurationSec] = s.targetDurationSec
+        b[WorkoutSets.targetDurationMaxSec] = s.targetDurationMaxSec
+        b[WorkoutSets.totalRepsMin] = s.totalRepsMin
+        b[WorkoutSets.totalRepsMax] = s.totalRepsMax
         b[WorkoutSets.updatedAt] = at
         b[WorkoutSets.deletedAt] = null
         b[WorkoutSets.serverSeq] = ChangeSeq.next
