@@ -3314,5 +3314,8 @@
   "gapW1FinishedLift": "{name} {kind} {from} → {to}kg{delta}",
   "@gapW1FinishedLift": {"placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "from": {"type": "String"}, "to": {"type": "String"}, "delta": {"type": "String"}}},
   "gapW1FinishedLiftEndOnly": "{name} {kind} {to}kg",
-  "@gapW1FinishedLiftEndOnly": {"placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "to": {"type": "String"}}}
+  "@gapW1FinishedLiftEndOnly": {"placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "to": {"type": "String"}}},
+  "gapW2PrCount": "PR {n}",
+  "@gapW2PrCount": {"placeholders": {"n": {"type": "int"}}},
+  "gapW2PrDay": "Personal record day"
 }

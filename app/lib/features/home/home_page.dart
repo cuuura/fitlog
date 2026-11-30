@@ -16,6 +16,7 @@ import '../../data/providers.dart';
 import '../../domain/repositories.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../deletion_requests/pending_deletion_banner.dart';
+import '../records/pr_tag.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../scheduled/scheduled_card.dart';
 import '../scheduled/scheduled_logic.dart' show HomeScheduled;
@@ -632,7 +633,7 @@ class _PlanChip extends StatelessWidget {
   );
 }
 
-class _RecentTile extends StatelessWidget {
+class _RecentTile extends ConsumerWidget {
   const _RecentTile({
     required this.session,
     required this.today,
@@ -643,10 +644,11 @@ class _RecentTile extends StatelessWidget {
   final WeightUnit unit;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final text = Theme.of(context).textTheme;
+    final prCount = ref.watch(sessionPrCountsProvider).value?[session.id] ?? 0;
     final local = sessionLocalTime(session.startedAt, session.tz);
     final day = DateTime(local.year, local.month, local.day);
     final diff = today.difference(day).inDays;
@@ -684,6 +686,11 @@ class _RecentTile extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (prCount > 0)
+                  KeyedSubtree(
+                    key: Key('home-pr-${session.id}'),
+                    child: PrTag(count: prCount),
+                  ),
                 const Icon(Icons.chevron_right),
               ],
             ),

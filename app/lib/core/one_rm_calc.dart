@@ -13,14 +13,17 @@ const oneRmMinKg = 1.0;
 const oneRmMaxKg = 500.0;
 
 /// 무게×횟수를 설정 추정식으로 1RM에 환산한다. 0.1kg 단위로 반올림. 횟수 1이면 무게 그대로.
-double calcOneRm(double weightKg, int reps, E1rmFormula formula) {
-  if (reps <= 1) return _round1(weightKg);
+double calcOneRm(double weightKg, int reps, E1rmFormula formula) => _round1(calcOneRmRaw(weightKg, reps, formula));
+
+/// 반올림 전 환산값(PR 판정은 서버와 같이 소수 둘째 자리로 반올림해 쓴다).
+double calcOneRmRaw(double weightKg, int reps, E1rmFormula formula) {
+  if (reps <= 1) return weightKg;
   final raw = switch (formula) {
     E1rmFormula.EPLEY => weightKg * (1 + reps / 30),
     E1rmFormula.BRZYCKI => weightKg * 36 / (37 - reps),
     E1rmFormula.LOMBARDI => weightKg * math.pow(reps, 0.10),
   };
-  return _round1(raw.toDouble());
+  return raw.toDouble();
 }
 
 double _round1(double v) => (v * 10).round() / 10;
