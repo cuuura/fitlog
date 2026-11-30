@@ -395,7 +395,7 @@ object ProgramEngine : ProgramCalculator {
                 if (event.policy == SkipPolicy.FIXED_DATE) advanceDay(program, m)
             }
             is ProgramEvent.Completed -> {
-                judge(program, state, event, settings, m)
+                if (!event.deload) judge(program, state, event, settings, m)
                 m.seq += 1
                 advanceDay(program, m)
             }

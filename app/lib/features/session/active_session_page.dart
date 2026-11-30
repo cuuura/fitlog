@@ -19,6 +19,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../rest_timer/session_wakelock.dart';
 import 'current_set.dart';
+import 'fatigue_banner.dart';
 import 'plan_logic.dart';
 import 'previous_match.dart';
 import 'session_controller.dart';
@@ -224,6 +225,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
           ),
           header: Column(
             children: [
+              if (session.isProgram) DeloadBanner(session: session),
               if (session.isProgram) _PlanHeader(session: session),
               if (session.exercises.isNotEmpty)
                 _Playlist(

@@ -353,7 +353,12 @@ data class PerformedExercise(val liftKey: String?, val accessory: Boolean, val s
 
 sealed interface ProgramEvent {
     /** 끝난 세션 하나. exercises 는 그 세션의 (삭제 안 된) 종목·세트 */
-    data class Completed(val planSeq: Int, val exercises: List<PerformedExercise>) : ProgramEvent
+    data class Completed(
+        val planSeq: Int,
+        val exercises: List<PerformedExercise>,
+        /** 디로드 수락 회차: 판정(성공·실패·연속 횟수·e1rm 갱신)을 하지 않고 날·주만 넘긴다 */
+        val deload: Boolean = false,
+    ) : ProgramEvent
 
     data class Skipped(val planSeq: Int, val policy: SkipPolicy) : ProgramEvent
 

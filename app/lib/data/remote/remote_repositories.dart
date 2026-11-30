@@ -78,6 +78,12 @@ class RemoteProgramRepository implements ProgramRepository {
     int limit = 5,
   }) => api.getAccessoryRecommendations(instanceId: instanceId, locationId: locationId, limit: limit);
   @override
+  Future<FatigueResult> fatigue(String instanceId, {int? sleep, int? energy, int? soreness}) =>
+      api.getFatigue(instanceId, sleep: sleep, energy: energy, soreness: soreness);
+  @override
+  Future<PlannedWorkout?> deloadToday(String instanceId, int planSeq, {required bool accept}) =>
+      api.postDeloadToday(instanceId, planSeq, accept);
+  @override
   Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId) =>
       _notify(instanceId, api.swapLift(instanceId, liftKey, exerciseId));
   @override

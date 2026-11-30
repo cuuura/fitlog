@@ -182,11 +182,11 @@ class SessionController {
   }
 
   /// 프로그램 회차 세션 시작(PRG-5): 계획을 받아 세션을 만든다. 무게 없는 계획 세트는 지난 기록으로 채운다.
-  Future<Session> startProgram(String instanceId, {String? programName}) async {
+  Future<Session> startProgram(String instanceId, {String? programName, Readiness? readiness}) async {
     final tz = await _ref.read(deviceTimezoneProvider)();
     final plan = await _ref.read(planCacheProvider).nextPlan(instanceId);
     if (plan == null) throw StateError('no plan for $instanceId');
-    final session = await _repo.startSession(tz: tz, plan: plan);
+    final session = await _repo.startSession(tz: tz, plan: plan, readiness: readiness);
     if (session.programInstanceId == instanceId &&
         session.planSeq == plan.planSeq) {
       _ref.read(planOrdersProvider)[session.id] = [

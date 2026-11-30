@@ -3,6 +3,7 @@ package com.fitlog.mcp
 import com.fitlog.core.AppJson
 import com.fitlog.core.Ids
 import com.fitlog.core.dbQuery
+import com.fitlog.program.instance.computeFatigue
 import com.fitlog.recommend.accessoryRecommendations
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,6 +13,29 @@ private val idS = S.str("UUID", format = "uuid")
 
 /** v1.1 분석 읽기 도구 (contracts/v1.1/analysis.md 4절) */
 internal val ANALYSIS_TOOLS: List<Tool> = listOf(
+    Tool(
+        name = "get_fatigue", title = "피로도·디로드 추천",
+        description = "프로그램 인스턴스의 피로도 점수와 디로드 추천 여부를 조회합니다(REST /v1/program-instances/{id}/fatigue와 같음, 운동 전 컨디션 없이). 디로드 결정은 앱에서만 합니다. / Get the fatigue score and deload recommendation of a program instance (read-only; the deload decision is made in the app).",
+        write = false,
+        input = S.obj("instanceId" to idS, required = listOf("instanceId")),
+        output = S.obj(
+            "score" to S.int("0~100"), "level" to S.str("LOW | MODERATE | HIGH"), "recommendDeload" to S.bool(),
+            "deloadPercent" to S.num("디로드 때 줄일 비율"),
+            "reasons" to S.arr(S.obj("code" to S.str(), "text" to S.str(), required = listOf("code", "text"))),
+            "suppressed" to S.bool("최근 7일 안에 디로드 결정을 했으면 true"),
+            required = listOf("score", "level", "recommendDeload", "deloadPercent", "reasons", "suppressed"),
+        ),
+        run = { ctx, a ->
+            val id = a.uuid("instanceId")
+            val f = dbQuery { computeFatigue(ctx.userId, id, null) }
+            ToolOutput(
+                "피로도 ${f.score}점(${f.level})" +
+                    (if (f.recommendDeload) ", 디로드 추천(${Math.round(f.deloadPercent * 100)}% 감량)" else "") +
+                    (if (f.reasons.isNotEmpty()) ": " + f.reasons.joinToString(", ") { it.text } else ""),
+                AppJson.encodeToJsonElement(f) as JsonObject,
+            )
+        },
+    ),
     Tool(
         name = "recommend_accessories", title = "보조운동 추천",
         description = "최근 7일 부위별 세트 수가 주간 목표에 모자란 근육의 보조운동을 추천합니다(REST /v1/recommendations/accessories와 같음). 장소를 주면 그 장소 기구로 할 수 있는 종목만, 프로그램 인스턴스를 주면 이미 정의에 있는 종목은 뺍니다. / Recommend accessory exercises for muscles below the weekly set target, optionally filtered by gym location equipment and excluding exercises already in a program instance.",

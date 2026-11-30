@@ -14,6 +14,10 @@ import '../b3/fake_server.dart';
 
 /// v5 시점의 body_measurements(체중 NOT NULL, 새 열 없음).
 const _v5 = [
+  '''CREATE TABLE sessions (
+    id TEXT NOT NULL PRIMARY KEY, started_at TEXT NOT NULL, ended_at TEXT, tz TEXT NOT NULL, note TEXT, source TEXT,
+    updated_at TEXT NOT NULL, deleted_at TEXT, program_instance_id TEXT, plan_seq INTEGER, plan_day_key TEXT,
+    import_batch_id TEXT, scheduled_workout_id TEXT)''',
   '''CREATE TABLE body_measurements (
     id TEXT NOT NULL PRIMARY KEY, measured_at TEXT NOT NULL, weight_kg REAL NOT NULL,
     source TEXT NOT NULL DEFAULT 'MANUAL', updated_at TEXT NOT NULL, deleted_at TEXT, import_batch_id TEXT)''',
@@ -87,10 +91,10 @@ void main() {
       expect(o.reps, isNull);
     });
 
-    test('새 설치도 최신 스키마(7)', () async {
+    test('새 설치도 최신 스키마(8)', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 7);
+      expect(db.schemaVersion, 8);
       expect(await db.select(db.oneRmMeasurements).get(), isEmpty);
     });
   });
