@@ -222,6 +222,13 @@ class SettingsPage extends ConsumerWidget {
             onChanged: (v) => _update(context, ref, s.copyWith(rpeInputEnabled: v)),
           ),
           SwitchListTile(
+            key: const Key('readinessCheck'),
+            title: Text(l.settingsReadiness),
+            subtitle: Text(l.settingsReadinessDesc),
+            value: s.readinessCheckEnabled,
+            onChanged: (v) => _update(context, ref, s.copyWith(readinessCheckEnabled: v)),
+          ),
+          SwitchListTile(
             key: const Key('plateDisplay'),
             title: Text(l.settingsPlateDisplay),
             subtitle: Text(l.settingsPlateDisplayDesc),
