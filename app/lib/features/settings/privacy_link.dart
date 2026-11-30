@@ -5,7 +5,8 @@ import '../../core/config.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 /// 처리방침 주소: {API_BASE_URL}/privacy.
-Uri privacyPolicyUri([String baseUrl = AppConfig.apiBaseUrl]) {
+Uri privacyPolicyUri([String? baseUrl]) {
+  baseUrl ??= AppConfig.apiBaseUrl;
   final base = baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
   return Uri.parse('$base/privacy');
 }

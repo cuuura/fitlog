@@ -150,6 +150,15 @@ class AuthController extends Notifier<AuthStatus> {
     try {
       final idToken = await ref.read(googleIdTokenSourceProvider).fetchIdToken();
       if (idToken == null) return; // 취소
+      await signInWithGoogleIdToken(idToken);
+    } catch (e) {
+      throw AuthFailure.from(e);
+    }
+  }
+
+  /// 이미 받은 Google ID 토큰으로 로그인한다(웹은 Google 버튼 이벤트로 토큰을 받는다).
+  Future<void> signInWithGoogleIdToken(String idToken) async {
+    try {
       if (idToken.isEmpty) throw const AuthFailure(AuthFailureKind.noIdToken);
       await _completeSignIn(await _api.authGoogle(idToken));
     } catch (e) {

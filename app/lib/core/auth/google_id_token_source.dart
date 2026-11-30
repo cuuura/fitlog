@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -10,12 +11,19 @@ abstract interface class GoogleIdTokenSource {
   Future<void> signOut();
 }
 
-class GoogleSignInIdTokenSource implements GoogleIdTokenSource {
-  Future<void>? _init;
+Future<void>? _googleInit;
 
-  Future<void> _ensureInit() => _init ??= GoogleSignIn.instance.initialize(
+/// GoogleSignIn 초기화(앱 전체에서 한 번). 웹은 웹 클라이언트 ID(clientId)를, 모바일은 서버용 클라이언트 ID를 쓴다.
+Future<void> ensureGoogleSignInInitialized() => _googleInit ??= kIsWeb
+    ? GoogleSignIn.instance.initialize(
+        clientId: AppConfig.googleWebClientId.isEmpty ? null : AppConfig.googleWebClientId,
+      )
+    : GoogleSignIn.instance.initialize(
         serverClientId: AppConfig.googleServerClientId.isEmpty ? null : AppConfig.googleServerClientId,
       );
+
+class GoogleSignInIdTokenSource implements GoogleIdTokenSource {
+  Future<void> _ensureInit() => ensureGoogleSignInInitialized();
 
   @override
   Future<String?> fetchIdToken() async {

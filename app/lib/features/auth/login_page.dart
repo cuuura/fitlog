@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/dto.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/auth/google_web_button.dart';
+import '../../core/config.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 final _usernameRe = RegExp(r'^[a-zA-Z0-9._-]{3,32}$');
@@ -60,6 +63,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _signIn() => _run((c) => c.signInWithGoogle());
+
+  /// 웹: Google 버튼이 준 ID 토큰으로 로그인한다.
+  Future<void> _signInWithToken(String idToken) => _run((c) => c.signInWithGoogleIdToken(idToken));
+
+  void _googleWebError(Object e) {
+    if (mounted) setState(() => _error = AuthFailure.from(e));
+  }
 
   Future<void> _submitPassword() async {
     if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
@@ -212,7 +222,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final methods = ref.watch(authMethodsProvider);
     final m = methods.value ?? AuthMethods.googleOnly;
     // 둘 다 꺼져 있으면 로그인 수단이 없으므로 Google 버튼을 남긴다.
-    final showGoogle = m.google || !m.password;
+    final showGoogleByServer = m.google || !m.password;
+    // 웹은 웹 클라이언트 ID(GOOGLE_WEB_CLIENT_ID)가 있을 때만 Google 로그인을 보인다. 없으면 아이디·비밀번호만.
+    final webGoogle = kIsWeb && AppConfig.googleWebClientId.isNotEmpty;
+    final showGoogle = showGoogleByServer && (!kIsWeb || webGoogle);
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -235,7 +248,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   const SizedBox(height: 12),
                   Text(l.authLoginSubtitle, textAlign: TextAlign.center, style: t.textTheme.bodyLarge),
                   const SizedBox(height: 40),
-                  if (showGoogle)
+                  if (showGoogle && kIsWeb)
+                    GoogleWebSignInButton(key: const Key('googleWebButton'), onIdToken: _signInWithToken, onError: _googleWebError)
+                  else if (showGoogle)
                     FilledButton.icon(
                       key: const Key('googleSignIn'),
                       onPressed: _busy ? null : _signIn,
@@ -244,7 +259,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           : const Icon(Icons.login),
                       label: Text(l.authSignInGoogle),
                     ),
-                  if (m.password) ...[
+                  if (m.password || (kIsWeb && !showGoogle)) ...[
                     if (showGoogle) ...[
                       const SizedBox(height: 20),
                       Row(
