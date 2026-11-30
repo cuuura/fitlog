@@ -50,6 +50,7 @@ class AppEnv {
   final body = MemoryBodyRepository();
   MemoryRecordsRepository records = MemoryRecordsRepository();
   final stats = MemoryStatsRepository();
+  final locations = MemoryLocationRepository();
   final deletions = MemoryDeletionRequestRepository();
   late ProviderContainer container;
   late GoRouter router;
@@ -62,6 +63,7 @@ class AppEnv {
     programRepositoryProvider.overrideWithValue(programs),
     recordsRepositoryProvider.overrideWithValue(records),
     statsRepositoryProvider.overrideWithValue(stats),
+    locationRepositoryProvider.overrideWithValue(locations),
     planCacheProvider.overrideWithValue(planCache),
     importRepositoryProvider.overrideWithValue(imports),
     deletionRequestRepositoryProvider.overrideWithValue(deletions),

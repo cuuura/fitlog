@@ -5,6 +5,7 @@
 // 반환하는 시각은 모두 UTC.
 
 import '../core/api/ai_dto.dart';
+import '../core/api/analysis_dto.dart';
 import '../core/api/dto.dart';
 import '../core/api/program_dto.dart';
 import '../core/api/stats_dto.dart';
@@ -158,6 +159,9 @@ abstract interface class ProgramRepository {
   Future<List<Accessory>> accessories(String instanceId);
   Future<List<Accessory>> putAccessories(String instanceId, List<Accessory> list);
 
+  /// v1.1 PRG-9 추천 보조운동(서버 계산). [locationId] 생략 시 서버가 설정의 현재 장소를 쓴다. 온라인 필요.
+  Future<List<AccessoryRecommendation>> recommendAccessories(String instanceId, {String? locationId, int limit = 5});
+
   /// v1.2 종목 교체(PRG-7, 앞으로 계속): lifts[liftKey].exercise만 바꾼다. 온라인 필요.
   Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId);
 
@@ -197,6 +201,28 @@ class InstancePlan {
 abstract interface class StatsRepository {
   Future<ExerciseProgress> progress(String exerciseId, {DateTime? from, DateTime? to, int? limit});
   Future<SessionComparison> comparison(String sessionId);
+
+  /// v1.1 STA-7 최근 [weeks]주(1~26) 근육별 세트·볼륨. 오래된 주부터.
+  Future<WeeklyVolume> weeklyVolume({int weeks = 8, String? tz});
+
+  /// v1.1 STA-5 [date]가 든 주·달 요약(이전 기간 비교 포함).
+  Future<PeriodSummary> summary(SummaryPeriod period, DateTime date, {String? tz});
+
+  /// v1.1 LOG-6 서버가 추정한 세션 칼로리(kcal). 체중이 없거나 못 구하면 null.
+  Future<int?> sessionCalories(String sessionId);
+}
+
+/// v1.1 EXR-3 운동 장소(기구·원판·덤벨). 온라인 REST, 마지막 응답은 기기에 캐시해 오프라인에서도 보여 준다.
+/// 쓰기 실패는 ApiException.
+abstract interface class LocationRepository {
+  /// 서버 목록(성공하면 캐시 갱신). 오프라인이면 캐시, 캐시도 없으면 빈 목록.
+  Future<List<GymLocation>> list();
+
+  /// 마지막으로 받은 목록(없으면 빈 목록). 네트워크를 쓰지 않는다.
+  Future<List<GymLocation>> cached();
+  Future<GymLocation> create(GymLocation location);
+  Future<GymLocation> update(GymLocation location);
+  Future<void> delete(String id);
 }
 
 abstract interface class PlanCache {

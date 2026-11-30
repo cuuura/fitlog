@@ -2,12 +2,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/analysis_dto.dart' show equipmentCodes;
 import '../../core/api/dto.dart';
 import '../../core/ids.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../locations/locations_labels.dart';
+import '../locations/locations_logic.dart';
 import 'exercise_controller.dart';
 import 'exercise_labels.dart';
 
@@ -22,6 +25,9 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
   String _query = '';
   Muscle? _muscle;
   ExerciseType? _type;
+
+  /// '이 장소에서 가능한 것만'. 현재 장소가 있으면 기본 켬.
+  bool _atLocation = true;
   List<Exercise> _items = const [];
   int _seq = 0;
 
@@ -66,6 +72,10 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     ref.listen(allExercisesProvider, (_, _) => _reload());
+    final location = ref.watch(currentLocationProvider);
+    final shown = _atLocation && location != null
+        ? [for (final e in _items) if (exerciseAvailableAt(e, location)) e]
+        : _items;
 
     return Scaffold(
       appBar: AppBar(
@@ -125,7 +135,7 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                     value: _type,
                     items: [
                       DropdownMenuItem(value: null, child: Text(l.exerciseAllTypes)),
-                      for (final t in v01ExerciseTypes) DropdownMenuItem(value: t, child: Text(typeLabel(l, t))),
+                      for (final t in loggableExerciseTypes) DropdownMenuItem(value: t, child: Text(typeLabel(l, t))),
                     ],
                     onChanged: (t) {
                       _type = t;
@@ -137,13 +147,26 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
               ],
             ),
           ),
+          if (location != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FilterChip(
+                  key: const Key('filter-location'),
+                  label: Text(l.exerciseAtLocationOnly(location.name)),
+                  selected: _atLocation,
+                  onSelected: (v) => setState(() => _atLocation = v),
+                ),
+              ),
+            ),
           Expanded(
-            child: _items.isEmpty
+            child: shown.isEmpty
                 ? Center(child: Text(l.exerciseEmpty))
                 : ListView.builder(
-                    itemCount: _items.length,
+                    itemCount: shown.length,
                     itemBuilder: (_, i) {
-                      final e = _items[i];
+                      final e = shown[i];
                       return ListTile(
                         key: Key('exercise-${e.id}'),
                         title: Text(exerciseDisplayName(context, e)),
@@ -195,6 +218,7 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
   late ExerciseType _type = widget.editing?.type ?? ExerciseType.BARBELL;
   late Muscle _primary = widget.editing?.primaryMuscle ?? Muscle.CHEST;
   late final Set<Muscle> _secondary = {...?widget.editing?.secondaryMuscles};
+  late final Set<String> _equipment = {...?widget.editing?.equipment};
   bool _showError = false;
 
   @override
@@ -222,6 +246,10 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
       type: _type,
       primaryMuscle: _primary,
       secondaryMuscles: _secondary.where((m) => m != _primary).toList(),
+      equipment: [
+        for (final c in equipmentCodes)
+          if (_equipment.contains(c)) c,
+      ],
     );
     final ctrl = ref.read(exerciseControllerProvider);
     if (widget.editing == null) {
@@ -262,7 +290,7 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
         Wrap(
           spacing: 8,
           children: [
-            for (final t in v01ExerciseTypes)
+            for (final t in loggableExerciseTypes)
               ChoiceChip(
                 key: Key('custom-type-${t.name}'),
                 label: Text(typeLabel(l, t)),
@@ -281,6 +309,19 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
                 label: Text(muscleLabel(l, m)),
                 selected: _primary == m,
                 onSelected: (_) => setState(() => _primary = m),
+              ),
+          ],
+        ),
+        Text(l.exerciseEquipment, style: label),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final c in equipmentCodes)
+              FilterChip(
+                key: Key('custom-equip-$c'),
+                label: Text(equipmentLabel(l, c)),
+                selected: _equipment.contains(c),
+                onSelected: (v) => setState(() => v ? _equipment.add(c) : _equipment.remove(c)),
               ),
           ],
         ),

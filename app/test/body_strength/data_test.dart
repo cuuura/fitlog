@@ -83,10 +83,10 @@ void main() {
       expect(o.reps, isNull);
     });
 
-    test('새 설치도 스키마 6', () async {
+    test('새 설치도 최신 스키마(7)', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 6);
+      expect(db.schemaVersion, 7);
       expect(await db.select(db.oneRmMeasurements).get(), isEmpty);
     });
   });

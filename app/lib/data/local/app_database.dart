@@ -27,6 +27,9 @@ class Exercises extends Table {
   TextColumn get source => text().nullable()();
   TextColumn get importBatchId => text().nullable()();
 
+  // v7: 필요한 기구 코드(쉼표로 이음, analysis.md §3)
+  TextColumn get equipment => text().withDefault(const Constant(''))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -237,7 +240,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -281,6 +284,9 @@ class AppDatabase extends _$AppDatabase {
         );
         await m.createTable(oneRmMeasurements);
         await m.createIndex(idxOneRmExercise);
+      }
+      if (from < 7) {
+        await m.addColumn(exercises, exercises.equipment);
       }
     },
   );

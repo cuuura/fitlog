@@ -22,6 +22,9 @@ enum ExerciseType { BARBELL, DUMBBELL, MACHINE, BODYWEIGHT, BAND, CARDIO }
 /// v0.1 화면에 제공하는 기록 유형.
 const v01ExerciseTypes = [ExerciseType.BARBELL, ExerciseType.DUMBBELL, ExerciseType.MACHINE, ExerciseType.BODYWEIGHT];
 
+/// v1.1 종목 고르기·내 종목에서 다루는 기록 유형(밴드·유산소 포함, analysis.md §5).
+const loggableExerciseTypes = ExerciseType.values;
+
 enum Muscle {
   CHEST,
   BACK,
@@ -168,6 +171,9 @@ class Settings {
   final int? birthYear;
   final E1rmFormula e1rmFormula;
 
+  /// v1.1 현재 운동 장소(analysis.md §3). null이면 장소 없음.
+  final String? currentLocationId;
+
   /// 서버 기본값(V1__init.sql user_settings)과 같다.
   const Settings({
     this.weightUnit = WeightUnit.KG,
@@ -178,6 +184,7 @@ class Settings {
     this.sex,
     this.birthYear,
     this.e1rmFormula = E1rmFormula.EPLEY,
+    this.currentLocationId,
   });
 
   factory Settings.fromJson(Map<String, Object?> j) => Settings(
@@ -189,6 +196,7 @@ class Settings {
     sex: Sex.values.where((e) => e.name == j['sex']).firstOrNull,
     birthYear: j['birthYear'] as int?,
     e1rmFormula: j['e1rmFormula'] == null ? E1rmFormula.EPLEY : _enumByName(E1rmFormula.values, j['e1rmFormula']),
+    currentLocationId: j['currentLocationId'] as String?,
   );
 
   /// v0.2: PUT은 JSON merge-patch. heightCm·sex·birthYear는 null을 명시해서 보내야 서버에서 비워진다.
@@ -201,6 +209,7 @@ class Settings {
     'sex': sex?.name,
     'birthYear': birthYear,
     'e1rmFormula': e1rmFormula.name,
+    'currentLocationId': currentLocationId,
   };
 
   Settings copyWith({
@@ -212,6 +221,7 @@ class Settings {
     Sex? Function()? sex,
     int? Function()? birthYear,
     E1rmFormula? e1rmFormula,
+    String? Function()? currentLocationId,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
     defaultRestSec: defaultRestSec ?? this.defaultRestSec,
@@ -221,6 +231,7 @@ class Settings {
     sex: sex != null ? sex() : this.sex,
     birthYear: birthYear != null ? birthYear() : this.birthYear,
     e1rmFormula: e1rmFormula ?? this.e1rmFormula,
+    currentLocationId: currentLocationId != null ? currentLocationId() : this.currentLocationId,
   );
 }
 
@@ -252,6 +263,9 @@ class ExerciseInput {
   final ExerciseType type;
   final Muscle primaryMuscle;
   final List<Muscle> secondaryMuscles;
+
+  /// v1.1 필요한 기구 코드(analysis.md §3). 빈 목록이면 장소 필터에서 항상 보인다.
+  final List<String> equipment;
   const ExerciseInput({
     required this.id,
     required this.nameKo,
@@ -259,6 +273,7 @@ class ExerciseInput {
     required this.type,
     required this.primaryMuscle,
     this.secondaryMuscles = const [],
+    this.equipment = const [],
   });
 
   Map<String, Object?> toJson() => _compact({
@@ -268,6 +283,7 @@ class ExerciseInput {
     'type': type.name,
     'primaryMuscle': primaryMuscle.name,
     'secondaryMuscles': [for (final m in secondaryMuscles) m.name],
+    if (equipment.isNotEmpty) 'equipment': equipment,
   });
 }
 
@@ -285,6 +301,7 @@ class Exercise extends ExerciseInput {
     required super.type,
     required super.primaryMuscle,
     super.secondaryMuscles,
+    super.equipment,
     required this.builtIn,
     required this.updatedAt,
     this.source,
@@ -298,6 +315,7 @@ class Exercise extends ExerciseInput {
     type: _enumByName(ExerciseType.values, j['type']),
     primaryMuscle: _enumByName(Muscle.values, j['primaryMuscle']),
     secondaryMuscles: [for (final m in (j['secondaryMuscles'] as List? ?? const [])) _enumByName(Muscle.values, m)],
+    equipment: [for (final e in (j['equipment'] as List? ?? const [])) e as String],
     builtIn: j['builtIn'] as bool,
     updatedAt: _dt(j['updatedAt'])!,
     source: j['source'] == null ? null : _enumByName(SessionSource.values, j['source']),
@@ -527,6 +545,10 @@ class Session {
 
   /// v1.0: 예정 운동으로 시작한 세션이면 그 예정 id(scheduled-workout.md §4). 예정이 지워져도 그대로 남는다.
   final String? scheduledWorkoutId;
+
+  /// v1.1 서버가 계산한 칼로리 추정(readOnly, analysis.md §1 LOG-6). 서버에서 읽은 세션에만 있고 null 가능.
+  final int? caloriesKcal;
+  final bool caloriesEstimated;
   const Session({
     required this.id,
     required this.startedAt,
@@ -541,6 +563,8 @@ class Session {
     this.planDayKey,
     this.importBatchId,
     this.scheduledWorkoutId,
+    this.caloriesKcal,
+    this.caloriesEstimated = false,
   });
 
   /// AI가 넣은 데이터(출처 배지 대상).
@@ -564,6 +588,8 @@ class Session {
     planDayKey: j['planDayKey'] as String?,
     importBatchId: j['importBatchId'] as String?,
     scheduledWorkoutId: j['scheduledWorkoutId'] as String?,
+    caloriesKcal: (j['caloriesKcal'] as num?)?.toInt(),
+    caloriesEstimated: j['caloriesEstimated'] as bool? ?? false,
   );
 
   /// source, updatedAt, importBatchId는 readOnly라 보내지 않는다.

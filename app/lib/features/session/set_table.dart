@@ -41,10 +41,15 @@ class SetTableHeader extends ConsumerWidget {
             Expanded(
               flex: 2,
               child: h(
-                type == ExerciseType.BODYWEIGHT ? '+$unitName' : unitName,
+                switch (type) {
+                  ExerciseType.BODYWEIGHT => '+$unitName',
+                  ExerciseType.BAND => l.sessionTableColBand,
+                  ExerciseType.CARDIO => l.sessionTableColTime,
+                  _ => unitName,
+                },
               ),
             ),
-            Expanded(flex: 2, child: h(l.sessionTableColReps)),
+            Expanded(flex: 2, child: h(type == ExerciseType.CARDIO ? 'km' : l.sessionTableColReps)),
             SizedBox(
               width: 48,
               child: h(l.sessionTableColDone, align: TextAlign.center),

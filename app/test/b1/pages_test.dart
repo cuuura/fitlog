@@ -385,6 +385,8 @@ void main() {
       );
       await tester.pumpWidget(containerApp(container, const SettingsPage()));
       await tester.scrollUntilVisible(find.byKey(const Key('signOut')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(const Key('signOut')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('signOut')));
       await tester.pumpAndSettle();
       expect(find.text('아직 동기화되지 않은 변경이 있어요'), findsOneWidget);

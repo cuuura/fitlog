@@ -14,6 +14,11 @@ List<Muscle> parseMuscles(String s) => [
     if (n.isNotEmpty) Muscle.values.firstWhere((m) => m.name == n),
 ];
 
+List<String> parseEquipment(String s) => [
+  for (final n in s.split(','))
+    if (n.isNotEmpty) n,
+];
+
 Exercise exerciseOf(ExerciseRow r) => Exercise(
   id: r.id,
   nameKo: r.nameKo,
@@ -21,6 +26,7 @@ Exercise exerciseOf(ExerciseRow r) => Exercise(
   type: ExerciseType.values.byName(r.type),
   primaryMuscle: Muscle.values.byName(r.primaryMuscle),
   secondaryMuscles: parseMuscles(r.secondaryMuscles),
+  equipment: parseEquipment(r.equipment),
   builtIn: r.builtIn,
   updatedAt: r.updatedAt.toUtc(),
   source: r.source == null ? null : SessionSource.values.byName(r.source!),
@@ -132,6 +138,7 @@ Map<String, Object?> exercisePayload(ExerciseRow r) => ExerciseInput(
   type: ExerciseType.values.byName(r.type),
   primaryMuscle: Muscle.values.byName(r.primaryMuscle),
   secondaryMuscles: parseMuscles(r.secondaryMuscles),
+  equipment: parseEquipment(r.equipment),
 ).toJson();
 
 Map<String, Object?> sessionPayload(SessionRow r) => sessionOf(r, const []).toJson()..remove('exercises');
@@ -223,6 +230,7 @@ ExercisesCompanion exerciseCompanion(Exercise e, {DateTime? updatedAt}) => Exerc
   deletedAt: const Value(null),
   source: Value(e.source?.name),
   importBatchId: Value(e.importBatchId),
+  equipment: Value(e.equipment.join(',')),
 );
 
 // ---------- 서버 Change를 로컬에 덮어쓰기 ----------

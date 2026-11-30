@@ -13,6 +13,9 @@ abstract final class Routes {
   static const me = '/me'; // 하단 내비 'MY' 탭
   static const firstSetup = '/first-setup'; // 로그인·동의 직후 한 번(키·체중·3대 1RM, 건너뛰기)
   static const big3 = '/me/big3'; // MY 탭 아래 3대 운동 1RM·추이
+  static const locations = '/me/locations'; // v1.1 MY 탭 아래 운동 장소(EXR-3)
+  static const summary = '/me/summary'; // v1.1 주간·월간 요약(STA-5)
+  static const muscleVolume = '/me/muscle-volume'; // v1.1 부위별 볼륨(STA-7)
 
   // v0.2
   static const programs = '/programs'; // B1 템플릿·내 프로그램 목록 + 진행 중 인스턴스

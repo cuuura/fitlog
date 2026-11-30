@@ -11,10 +11,10 @@ class ExerciseController {
   ExerciseController(this._ref);
   final Ref _ref;
 
-  /// v0.1이 제공하는 기록 유형만 돌려준다.
+  /// 기록할 수 있는 유형(v1.1부터 밴드·유산소 포함)만 돌려준다.
   Future<List<Exercise>> search({String? query, Muscle? muscle, ExerciseType? type}) async {
     final r = await _ref.read(exerciseRepositoryProvider).search(query: query, muscle: muscle, type: type);
-    return r.where((e) => v01ExerciseTypes.contains(e.type)).toList();
+    return r.where((e) => loggableExerciseTypes.contains(e.type)).toList();
   }
 
   Future<Exercise> createCustom(ExerciseInput input) => _ref.read(exerciseRepositoryProvider).createCustom(input);

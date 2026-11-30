@@ -1,7 +1,12 @@
 // v0.2 REST 전용 저장소(프로그램·인스턴스·기록). 트랙 리드 소유. 온라인에서만 동작하고 실패는 ApiException.
 import 'dart:async';
 
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/api/ai_dto.dart';
+import '../../core/api/analysis_dto.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
@@ -67,6 +72,12 @@ class RemoteProgramRepository implements ProgramRepository {
   Future<List<Accessory>> putAccessories(String instanceId, List<Accessory> list) =>
       _notify(instanceId, api.putAccessories(instanceId, list));
   @override
+  Future<List<AccessoryRecommendation>> recommendAccessories(
+    String instanceId, {
+    String? locationId,
+    int limit = 5,
+  }) => api.getAccessoryRecommendations(instanceId: instanceId, locationId: locationId, limit: limit);
+  @override
   Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId) =>
       _notify(instanceId, api.swapLift(instanceId, liftKey, exerciseId));
   @override
@@ -100,6 +111,78 @@ class RemoteStatsRepository implements StatsRepository {
       api.getProgress(exerciseId, from: from, to: to, limit: limit);
   @override
   Future<SessionComparison> comparison(String sessionId) => api.getComparison(sessionId);
+  @override
+  Future<WeeklyVolume> weeklyVolume({int weeks = 8, String? tz}) => api.getWeeklyVolume(weeks: weeks, tz: tz);
+  @override
+  Future<PeriodSummary> summary(SummaryPeriod period, DateTime date, {String? tz}) =>
+      api.getSummary(period, date, tz: tz);
+  @override
+  Future<int?> sessionCalories(String sessionId) async => (await api.getSession(sessionId)).caloriesKcal;
+}
+
+const locationsCacheKey = 'locations.v1';
+
+/// 운동 장소(EXR-3). 서버가 진실이고, 마지막 응답을 shared_preferences에 캐시한다.
+class RemoteLocationRepository implements LocationRepository {
+  final ApiClient api;
+  RemoteLocationRepository(this.api);
+
+  Future<void> _save(List<GymLocation> list) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(locationsCacheKey, jsonEncode([for (final l in list) l.toJson()]));
+    } catch (_) {}
+  }
+
+  @override
+  Future<List<GymLocation>> cached() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(locationsCacheKey);
+      if (raw == null) return const [];
+      return [for (final j in jsonDecode(raw) as List) GymLocation.fromJson((j as Map).cast())];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<List<GymLocation>> list() async {
+    try {
+      final r = await api.getLocations();
+      await _save(r);
+      return r;
+    } on ApiException catch (e) {
+      if (e.code == 'NETWORK' || (e.statusCode ?? 0) >= 500) return cached();
+      rethrow;
+    }
+  }
+
+  Future<void> _refreshCache() async {
+    try {
+      await _save(await api.getLocations());
+    } catch (_) {}
+  }
+
+  @override
+  Future<GymLocation> create(GymLocation location) async {
+    final r = await api.postLocation(location);
+    await _refreshCache();
+    return r;
+  }
+
+  @override
+  Future<GymLocation> update(GymLocation location) async {
+    final r = await api.putLocation(location);
+    await _refreshCache();
+    return r;
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    await api.deleteLocation(id);
+    await _refreshCache();
+  }
 }
 
 /// 서버 데이터가 바뀐 뒤 앱이 할 일(동기화 pull, 계획 캐시 갱신). providers에서 연결한다.

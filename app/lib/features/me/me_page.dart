@@ -15,6 +15,7 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../deletion_requests/deletion_providers.dart';
 import '../records/one_rm_sheet.dart';
+import '../stats/summary_card.dart';
 import '../session/session_format.dart';
 import '../sync_status/sync_status_indicator.dart';
 import 'big3_logic.dart';
@@ -125,6 +126,14 @@ class MePage extends ConsumerWidget {
           const SizedBox(height: 20),
           const _BodyCard(),
           const _Big3Card(),
+          const SummaryCard(),
+          tile(
+            key: const Key('me-locations'),
+            icon: Icons.place_outlined,
+            title: l.locTitle,
+            subtitle: l.locSubtitle,
+            route: Routes.locations,
+          ),
           tile(
             key: const Key('me-profile'),
             icon: Icons.badge_outlined,

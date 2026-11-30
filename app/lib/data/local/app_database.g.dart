@@ -125,6 +125,18 @@ class $ExercisesTable extends Exercises
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _equipmentMeta = const VerificationMeta(
+    'equipment',
+  );
+  @override
+  late final GeneratedColumn<String> equipment = GeneratedColumn<String>(
+    'equipment',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -138,6 +150,7 @@ class $ExercisesTable extends Exercises
     deletedAt,
     source,
     importBatchId,
+    equipment,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -233,6 +246,12 @@ class $ExercisesTable extends Exercises
         ),
       );
     }
+    if (data.containsKey('equipment')) {
+      context.handle(
+        _equipmentMeta,
+        equipment.isAcceptableOrUnknown(data['equipment']!, _equipmentMeta),
+      );
+    }
     return context;
   }
 
@@ -286,6 +305,10 @@ class $ExercisesTable extends Exercises
         DriftSqlType.string,
         data['${effectivePrefix}import_batch_id'],
       ),
+      equipment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}equipment'],
+      )!,
     );
   }
 
@@ -309,6 +332,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
   final DateTime? deletedAt;
   final String? source;
   final String? importBatchId;
+  final String equipment;
   const ExerciseRow({
     required this.id,
     required this.nameKo,
@@ -321,6 +345,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     this.deletedAt,
     this.source,
     this.importBatchId,
+    required this.equipment,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -344,6 +369,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     if (!nullToAbsent || importBatchId != null) {
       map['import_batch_id'] = Variable<String>(importBatchId);
     }
+    map['equipment'] = Variable<String>(equipment);
     return map;
   }
 
@@ -368,6 +394,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       importBatchId: importBatchId == null && nullToAbsent
           ? const Value.absent()
           : Value(importBatchId),
+      equipment: Value(equipment),
     );
   }
 
@@ -388,6 +415,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
       source: serializer.fromJson<String?>(json['source']),
       importBatchId: serializer.fromJson<String?>(json['importBatchId']),
+      equipment: serializer.fromJson<String>(json['equipment']),
     );
   }
   @override
@@ -405,6 +433,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
       'source': serializer.toJson<String?>(source),
       'importBatchId': serializer.toJson<String?>(importBatchId),
+      'equipment': serializer.toJson<String>(equipment),
     };
   }
 
@@ -420,6 +449,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     Value<DateTime?> deletedAt = const Value.absent(),
     Value<String?> source = const Value.absent(),
     Value<String?> importBatchId = const Value.absent(),
+    String? equipment,
   }) => ExerciseRow(
     id: id ?? this.id,
     nameKo: nameKo ?? this.nameKo,
@@ -434,6 +464,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     importBatchId: importBatchId.present
         ? importBatchId.value
         : this.importBatchId,
+    equipment: equipment ?? this.equipment,
   );
   ExerciseRow copyWithCompanion(ExercisesCompanion data) {
     return ExerciseRow(
@@ -454,6 +485,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       importBatchId: data.importBatchId.present
           ? data.importBatchId.value
           : this.importBatchId,
+      equipment: data.equipment.present ? data.equipment.value : this.equipment,
     );
   }
 
@@ -470,7 +502,8 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('source: $source, ')
-          ..write('importBatchId: $importBatchId')
+          ..write('importBatchId: $importBatchId, ')
+          ..write('equipment: $equipment')
           ..write(')'))
         .toString();
   }
@@ -488,6 +521,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     deletedAt,
     source,
     importBatchId,
+    equipment,
   );
   @override
   bool operator ==(Object other) =>
@@ -503,7 +537,8 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt &&
           other.source == this.source &&
-          other.importBatchId == this.importBatchId);
+          other.importBatchId == this.importBatchId &&
+          other.equipment == this.equipment);
 }
 
 class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
@@ -518,6 +553,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
   final Value<DateTime?> deletedAt;
   final Value<String?> source;
   final Value<String?> importBatchId;
+  final Value<String> equipment;
   final Value<int> rowid;
   const ExercisesCompanion({
     this.id = const Value.absent(),
@@ -531,6 +567,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     this.deletedAt = const Value.absent(),
     this.source = const Value.absent(),
     this.importBatchId = const Value.absent(),
+    this.equipment = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExercisesCompanion.insert({
@@ -545,6 +582,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     this.deletedAt = const Value.absent(),
     this.source = const Value.absent(),
     this.importBatchId = const Value.absent(),
+    this.equipment = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        nameKo = Value(nameKo),
@@ -563,6 +601,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     Expression<DateTime>? deletedAt,
     Expression<String>? source,
     Expression<String>? importBatchId,
+    Expression<String>? equipment,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -577,6 +616,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (source != null) 'source': source,
       if (importBatchId != null) 'import_batch_id': importBatchId,
+      if (equipment != null) 'equipment': equipment,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -593,6 +633,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     Value<DateTime?>? deletedAt,
     Value<String?>? source,
     Value<String?>? importBatchId,
+    Value<String>? equipment,
     Value<int>? rowid,
   }) {
     return ExercisesCompanion(
@@ -607,6 +648,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
       deletedAt: deletedAt ?? this.deletedAt,
       source: source ?? this.source,
       importBatchId: importBatchId ?? this.importBatchId,
+      equipment: equipment ?? this.equipment,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -647,6 +689,9 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     if (importBatchId.present) {
       map['import_batch_id'] = Variable<String>(importBatchId.value);
     }
+    if (equipment.present) {
+      map['equipment'] = Variable<String>(equipment.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -667,6 +712,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
           ..write('deletedAt: $deletedAt, ')
           ..write('source: $source, ')
           ..write('importBatchId: $importBatchId, ')
+          ..write('equipment: $equipment, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6186,6 +6232,7 @@ typedef $$ExercisesTableCreateCompanionBuilder = ExercisesCompanion Function({
   Value<DateTime?> deletedAt,
   Value<String?> source,
   Value<String?> importBatchId,
+  Value<String> equipment,
   Value<int> rowid,
 });
 typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
@@ -6200,6 +6247,7 @@ typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
   Value<DateTime?> deletedAt,
   Value<String?> source,
   Value<String?> importBatchId,
+  Value<String> equipment,
   Value<int> rowid,
 });
 
@@ -6264,6 +6312,11 @@ class $$ExercisesTableFilterComposer
 
   ColumnFilters<String> get importBatchId => $composableBuilder(
     column: $table.importBatchId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get equipment => $composableBuilder(
+    column: $table.equipment,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6331,6 +6384,11 @@ class $$ExercisesTableOrderingComposer
     column: $table.importBatchId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get equipment => $composableBuilder(
+    column: $table.equipment,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ExercisesTableAnnotationComposer
@@ -6380,6 +6438,9 @@ class $$ExercisesTableAnnotationComposer
     column: $table.importBatchId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get equipment =>
+      $composableBuilder(column: $table.equipment, builder: (column) => column);
 }
 
 class $$ExercisesTableTableManager
@@ -6424,6 +6485,7 @@ class $$ExercisesTableTableManager
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String?> source = const Value.absent(),
                 Value<String?> importBatchId = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExercisesCompanion(
                 id: id,
@@ -6437,6 +6499,7 @@ class $$ExercisesTableTableManager
                 deletedAt: deletedAt,
                 source: source,
                 importBatchId: importBatchId,
+                equipment: equipment,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6452,6 +6515,7 @@ class $$ExercisesTableTableManager
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String?> source = const Value.absent(),
                 Value<String?> importBatchId = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExercisesCompanion.insert(
                 id: id,
@@ -6465,6 +6529,7 @@ class $$ExercisesTableTableManager
                 deletedAt: deletedAt,
                 source: source,
                 importBatchId: importBatchId,
+                equipment: equipment,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

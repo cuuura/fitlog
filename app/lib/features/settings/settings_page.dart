@@ -9,6 +9,7 @@ import '../../core/crash/crash_reporting.dart';
 import '../../core/reminders/reminder_scheduler.dart';
 import '../../core/reminders/reminder_settings.dart';
 import '../../core/routes.dart';
+import '../../core/settings/plate_display.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../data/providers.dart';
@@ -236,6 +237,13 @@ class SettingsPage extends ConsumerWidget {
             subtitle: Text(l.settingsRpeDesc),
             value: s.rpeInputEnabled,
             onChanged: (v) => _update(context, ref, s.copyWith(rpeInputEnabled: v)),
+          ),
+          SwitchListTile(
+            key: const Key('plateDisplay'),
+            title: Text(l.settingsPlateDisplay),
+            subtitle: Text(l.settingsPlateDisplayDesc),
+            value: ref.watch(plateDisplayProvider),
+            onChanged: (v) => ref.read(plateDisplayProvider.notifier).set(v),
           ),
           ListTile(
             title: Text(l.settingsE1rm),

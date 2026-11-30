@@ -19,6 +19,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../programs/program_common.dart' show loadLiftRefs, LiftRef;
 import '../progress/session_comparison_page.dart' show sessionComparisonProvider;
+import '../stats/session_calories.dart';
 import '../sync_status/sync_status_indicator.dart';
 import 'plan_logic.dart';
 import 'session_controller.dart';
@@ -108,6 +109,7 @@ class SessionSummaryPage extends ConsumerWidget {
               ),
             ],
           ),
+          SessionCaloriesLine(sessionId: sessionId),
           const SizedBox(height: 16),
           for (final c in prs) _PrCard(c: c, name: nameOf(c.exerciseId), unit: unit),
           if (misses.isNotEmpty) _MissCard(misses: misses),

@@ -1,4 +1,6 @@
 // B1 소유. PRG-6·8: 진행 중 프로그램 관리(상태·무게·다음 회차·건너뛰기·보조운동·삭제).
+import '../../core/api/analysis_dto.dart' show AccessoryRecommendation;
+import 'recommended_accessories.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -263,8 +265,45 @@ class _Body extends ConsumerWidget {
     WidgetRef ref,
     String dayKey,
   ) async {
-    final exerciseId = await context.push<String>(Routes.pickExercise);
+    // v1.1 추천이 있으면 먼저 추천 목록(이유 한 줄)과 '직접 고르기'를 보여 준다.
+    final recs = ref.read(accessoryRecsProvider(inst.id)).value ?? const <AccessoryRecommendation>[];
+    String? exerciseId;
+    if (recs.isEmpty) {
+      exerciseId = await context.push<String>(Routes.pickExercise);
+    } else {
+      final choice = await showFormSheet<String>(
+        context,
+        builder: (_) => _AccessoryChoiceSheet(recs: recs),
+      );
+      if (choice == null || !context.mounted) return;
+      exerciseId = choice == _kPickMyself ? await context.push<String>(Routes.pickExercise) : choice;
+    }
     if (exerciseId == null || !context.mounted) return;
+    await _addAccessoryWith(context, ref, dayKey, exerciseId);
+  }
+
+  /// 인스턴스 상세의 추천 항목을 눌렀을 때: 요일이 하나면 바로, 여럿이면 요일을 먼저 고른다.
+  Future<void> _addRecommended(BuildContext context, WidgetRef ref, AccessoryRecommendation rec) async {
+    final days = _days;
+    if (days.isEmpty) return;
+    var dayKey = days.first['key'] as String;
+    if (days.length > 1) {
+      final picked = await showFormSheet<String>(
+        context,
+        builder: (_) => _DayChoiceSheet(days: days),
+      );
+      if (picked == null || !context.mounted) return;
+      dayKey = picked;
+    }
+    await _addAccessoryWith(context, ref, dayKey, rec.exerciseId);
+  }
+
+  Future<void> _addAccessoryWith(
+    BuildContext context,
+    WidgetRef ref,
+    String dayKey,
+    String exerciseId,
+  ) async {
     final unit = ref.read(settingsProvider).weightUnit;
     final repo = ref.read(programRepositoryProvider);
     await showFormSheet<bool>(
@@ -586,6 +625,7 @@ class _Body extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         Text(l.instanceAccessories, style: theme.textTheme.titleMedium),
+        RecommendedAccessories(instanceId: inst.id, onPick: (r) => _addRecommended(context, ref, r)),
         for (final day in _days) ...[
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -798,6 +838,76 @@ class _AdjustSheetState extends State<_AdjustSheet> {
             e.value,
           ),
       ],
+    );
+  }
+}
+
+const _kPickMyself = '__pick__';
+
+/// 보조 종목 추가 첫 단계: 추천(이유 한 줄)을 누르면 그 종목으로, '직접 고르기'는 종목 고르기 화면으로.
+class _AccessoryChoiceSheet extends StatelessWidget {
+  const _AccessoryChoiceSheet({required this.recs});
+  final List<AccessoryRecommendation> recs;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l.instanceAccessoryAdd, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(l.accRecTitle, style: Theme.of(context).textTheme.titleSmall),
+            for (final r in recs)
+              ListTile(
+                key: ValueKey('sheet-rec-${r.exerciseId}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(r.nameKo),
+                subtitle: Text(r.reason),
+                trailing: const Icon(Icons.add),
+                onTap: () => Navigator.of(context).pop(r.exerciseId),
+              ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const ValueKey('sheet-pick-myself'),
+              onPressed: () => Navigator.of(context).pop(_kPickMyself),
+              child: Text(l.accRecPickMyself),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 추천을 어느 요일에 넣을지 고른다.
+class _DayChoiceSheet extends StatelessWidget {
+  const _DayChoiceSheet({required this.days});
+  final List<Map<String, Object?>> days;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l.accRecWhichDay, style: Theme.of(context).textTheme.titleLarge),
+            for (final d in days)
+              ListTile(
+                key: ValueKey('rec-day-${d['key']}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(d['name'] as String),
+                onTap: () => Navigator.of(context).pop(d['key'] as String),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

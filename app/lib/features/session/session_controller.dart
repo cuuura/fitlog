@@ -150,9 +150,14 @@ abstract final class SetLimits {
 }
 
 /// 세트 입력이 기록 유형에 맞게 채워졌는지(완료 체크 전 확인).
-enum SetCheck { ok, needsReps, needsWeight }
+enum SetCheck { ok, needsReps, needsWeight, needsDuration }
 
 SetCheck checkComplete(ExerciseType type, WorkoutSet s) {
+  // v1.1 유산소는 시간, 시간 세트(맨몸 플랭크 등: 시간이 있고 횟수가 없음)도 시간이 있으면 된다.
+  final timeOnly = type == ExerciseType.BODYWEIGHT && s.durationSec != null && s.reps == null;
+  if (type == ExerciseType.CARDIO || timeOnly) {
+    return (s.durationSec ?? 0) > 0 ? SetCheck.ok : SetCheck.needsDuration;
+  }
   if (s.reps == null) return SetCheck.needsReps;
   final needsWeight =
       type == ExerciseType.BARBELL ||
@@ -400,6 +405,9 @@ class SessionController {
       weightKg: base?.weightKg,
       addedWeightKg: base?.addedWeightKg,
       reps: base?.reps,
+      durationSec: base?.durationSec,
+      distanceM: base?.distanceM,
+      bandLevel: base?.bandLevel,
     );
     return await _ref.read(sessionRepositoryProvider).addSet(se.id, draft);
   }
@@ -437,6 +445,9 @@ class SessionController {
     // 휴식 규칙(5절): 다음 세트가 DROP이거나 슈퍼세트 한 바퀴 중간이면 타이머를 띄우지 않는다.
     final owner = session.exercises.where((e) => e.sets.any((w) => w.id == set.id)).firstOrNull;
     if (owner != null && skipRestAfter(session, owner, set, currentSetOf(session, excluding: set.id))) return;
+    // v1.1 유산소는 휴식 타이머 기본 끔(세트에 목표 휴식이 있으면 켠다).
+    final ownerType = owner == null ? null : _ref.read(exerciseMapProvider).value?[owner.exerciseId]?.type;
+    if (ownerType == ExerciseType.CARDIO && set.targetRestSec == null) return;
     _ref
         .read(restTimerProvider.notifier)
         .start(

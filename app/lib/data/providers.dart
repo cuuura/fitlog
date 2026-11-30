@@ -47,3 +47,8 @@ final exportRepositoryProvider = Provider<ExportRepository>(
 
 // v1.0
 final statsRepositoryProvider = Provider<StatsRepository>((ref) => RemoteStatsRepository(ref.watch(apiClientProvider)));
+
+// v1.1
+final locationRepositoryProvider = Provider<LocationRepository>(
+  (ref) => RemoteLocationRepository(ref.watch(apiClientProvider)),
+);

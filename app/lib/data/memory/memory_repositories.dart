@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import '../../core/api/ai_dto.dart';
+import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
@@ -58,6 +59,7 @@ class MemoryExerciseRepository implements ExerciseRepository {
     type: i.type,
     primaryMuscle: i.primaryMuscle,
     secondaryMuscles: i.secondaryMuscles,
+    equipment: i.equipment,
     builtIn: false,
     updatedAt: now(),
   );
@@ -670,6 +672,22 @@ class MemoryProgramRepository implements ProgramRepository {
   @override
   Future<List<Accessory>> accessories(String instanceId) async => accessoryLists[instanceId] ?? const [];
 
+  /// 테스트가 넣어 두는 추천. [recommendFailure]가 있으면 그 예외를 던진다.
+  final Map<String, List<AccessoryRecommendation>> recommendations = {};
+  Object? recommendFailure;
+  final recommendCalls = <({String instanceId, String? locationId})>[];
+
+  @override
+  Future<List<AccessoryRecommendation>> recommendAccessories(
+    String instanceId, {
+    String? locationId,
+    int limit = 5,
+  }) async {
+    recommendCalls.add((instanceId: instanceId, locationId: locationId));
+    if (recommendFailure != null) throw recommendFailure!;
+    return (recommendations[instanceId] ?? const []).take(limit).toList();
+  }
+
   @override
   Future<List<Accessory>> putAccessories(String instanceId, List<Accessory> list) async {
     accessoryLists[instanceId] = list;
@@ -776,6 +794,76 @@ class MemoryStatsRepository implements StatsRepository {
   Future<SessionComparison> comparison(String sessionId) async {
     if (failure != null) throw failure!;
     return comparisonBySession[sessionId] ?? SessionComparison(sessionId: sessionId, formula: 'EPLEY');
+  }
+
+  /// v1.1 집계: 넣어 둔 값을 돌려준다.
+  WeeklyVolume weekly = const WeeklyVolume([]);
+  final Map<SummaryPeriod, PeriodSummary> summaries = {};
+  final Map<String, int?> calories = {};
+  final summaryCalls = <(SummaryPeriod, DateTime)>[];
+
+  @override
+  Future<WeeklyVolume> weeklyVolume({int weeks = 8, String? tz}) async {
+    if (failure != null) throw failure!;
+    return weekly;
+  }
+
+  @override
+  Future<PeriodSummary> summary(SummaryPeriod period, DateTime date, {String? tz}) async {
+    summaryCalls.add((period, date));
+    if (failure != null) throw failure!;
+    return summaries[period] ?? PeriodSummary(from: formatDate(date), to: formatDate(date));
+  }
+
+  @override
+  Future<int?> sessionCalories(String sessionId) async {
+    if (failure != null) throw failure!;
+    return calories[sessionId];
+  }
+}
+
+/// 테스트용 운동 장소 저장소: 메모리 목록. [failure]가 있으면 쓰기와 읽기가 그 예외를 던진다.
+class MemoryLocationRepository implements LocationRepository {
+  final List<GymLocation> items = [];
+  Object? failure;
+
+  @override
+  Future<List<GymLocation>> list() async {
+    if (failure != null) throw failure!;
+    return [...items];
+  }
+
+  @override
+  Future<List<GymLocation>> cached() async => [...items];
+
+  void _single(GymLocation l) {
+    if (!l.isDefault) return;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].id != l.id && items[i].isDefault) items[i] = items[i].copyWith(isDefault: false);
+    }
+  }
+
+  @override
+  Future<GymLocation> create(GymLocation location) async {
+    if (failure != null) throw failure!;
+    _single(location);
+    items.add(location);
+    return location;
+  }
+
+  @override
+  Future<GymLocation> update(GymLocation location) async {
+    if (failure != null) throw failure!;
+    _single(location);
+    final i = items.indexWhere((e) => e.id == location.id);
+    if (i >= 0) items[i] = location;
+    return location;
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    if (failure != null) throw failure!;
+    items.removeWhere((e) => e.id == id);
   }
 }
 

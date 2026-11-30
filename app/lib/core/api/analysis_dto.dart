@@ -1,0 +1,250 @@
+// contracts/v1.1/analysis.md DTO(집계 §1, 장소 §3, 보조운동 추천 §4). 서버 계산 결과를 그대로 읽는다.
+
+double _num0(Object? v) => v == null ? 0 : (v as num).toDouble();
+
+// ---------- 집계 (STA-5, STA-7, LOG-6) ----------
+
+/// 한 주의 근육 하나: 세트 수(보조근 0.5 포함)와 볼륨(주동근만).
+class MuscleVolume {
+  final String muscle;
+  final double sets;
+  final double volumeKg;
+  const MuscleVolume({required this.muscle, required this.sets, required this.volumeKg});
+
+  factory MuscleVolume.fromJson(Map<String, Object?> j) =>
+      MuscleVolume(muscle: j['muscle'] as String, sets: _num0(j['sets']), volumeKg: _num0(j['volumeKg']));
+}
+
+class WeekVolume {
+  /// 월요일 yyyy-MM-dd.
+  final String weekStart;
+  final List<MuscleVolume> muscles;
+  final double totalSets;
+  final double totalVolumeKg;
+  const WeekVolume({required this.weekStart, this.muscles = const [], this.totalSets = 0, this.totalVolumeKg = 0});
+
+  factory WeekVolume.fromJson(Map<String, Object?> j) => WeekVolume(
+    weekStart: j['weekStart'] as String,
+    muscles: [for (final m in (j['muscles'] as List? ?? const [])) MuscleVolume.fromJson((m as Map).cast())],
+    totalSets: _num0(j['totalSets']),
+    totalVolumeKg: _num0(j['totalVolumeKg']),
+  );
+
+  double setsOf(String muscle) => muscles.where((m) => m.muscle == muscle).firstOrNull?.sets ?? 0;
+}
+
+/// GET /v1/stats/weekly-volume. 오래된 주가 먼저, 최신 주가 마지막.
+class WeeklyVolume {
+  final List<WeekVolume> weeks;
+  const WeeklyVolume(this.weeks);
+
+  factory WeeklyVolume.fromJson(Map<String, Object?> j) =>
+      WeeklyVolume([for (final w in (j['weeks'] as List? ?? const [])) WeekVolume.fromJson((w as Map).cast())]);
+
+  WeekVolume? get latest => weeks.lastOrNull;
+}
+
+class OneRmChange {
+  final String exerciseId;
+  final String nameKo;
+  final double fromKg;
+  final double toKg;
+  const OneRmChange({required this.exerciseId, required this.nameKo, required this.fromKg, required this.toKg});
+
+  factory OneRmChange.fromJson(Map<String, Object?> j) => OneRmChange(
+    exerciseId: j['exerciseId'] as String,
+    nameKo: j['nameKo'] as String? ?? '',
+    fromKg: _num0(j['fromKg']),
+    toKg: _num0(j['toKg']),
+  );
+
+  double get deltaKg => toKg - fromKg;
+}
+
+class BodyweightChange {
+  final double fromKg;
+  final double toKg;
+  const BodyweightChange({required this.fromKg, required this.toKg});
+
+  factory BodyweightChange.fromJson(Map<String, Object?> j) =>
+      BodyweightChange(fromKg: _num0(j['fromKg']), toKg: _num0(j['toKg']));
+}
+
+class PreviousSummary {
+  final int sessions;
+  final double volumeKg;
+  final int? caloriesKcal;
+  const PreviousSummary({this.sessions = 0, this.volumeKg = 0, this.caloriesKcal});
+
+  factory PreviousSummary.fromJson(Map<String, Object?> j) => PreviousSummary(
+    sessions: (j['sessions'] as num?)?.toInt() ?? 0,
+    volumeKg: _num0(j['volumeKg']),
+    caloriesKcal: (j['caloriesKcal'] as num?)?.toInt(),
+  );
+}
+
+// ignore: constant_identifier_names
+enum SummaryPeriod { WEEK, MONTH }
+
+/// GET /v1/stats/summary
+class PeriodSummary {
+  final String from;
+  final String to;
+  final int sessions;
+  final int totalSets;
+  final double volumeKg;
+  final int durationMin;
+  final int? caloriesKcal;
+  final int prCount;
+  final List<OneRmChange> oneRmChanges;
+  final BodyweightChange? bodyweight;
+  final PreviousSummary? previous;
+  const PeriodSummary({
+    required this.from,
+    required this.to,
+    this.sessions = 0,
+    this.totalSets = 0,
+    this.volumeKg = 0,
+    this.durationMin = 0,
+    this.caloriesKcal,
+    this.prCount = 0,
+    this.oneRmChanges = const [],
+    this.bodyweight,
+    this.previous,
+  });
+
+  factory PeriodSummary.fromJson(Map<String, Object?> j) => PeriodSummary(
+    from: j['from'] as String,
+    to: j['to'] as String,
+    sessions: (j['sessions'] as num?)?.toInt() ?? 0,
+    totalSets: (j['totalSets'] as num?)?.toInt() ?? 0,
+    volumeKg: _num0(j['volumeKg']),
+    durationMin: (j['durationMin'] as num?)?.toInt() ?? 0,
+    caloriesKcal: (j['caloriesKcal'] as num?)?.toInt(),
+    prCount: (j['prCount'] as num?)?.toInt() ?? 0,
+    oneRmChanges: [for (final c in (j['oneRmChanges'] as List? ?? const [])) OneRmChange.fromJson((c as Map).cast())],
+    bodyweight: j['bodyweight'] == null ? null : BodyweightChange.fromJson((j['bodyweight'] as Map).cast()),
+    previous: j['previous'] == null ? null : PreviousSummary.fromJson((j['previous'] as Map).cast()),
+  );
+}
+
+// ---------- 장소·기구 (EXR-3, EXR-4, PRG-10) ----------
+
+/// 장소 equipment 코드(계약 §3).
+const equipmentCodes = [
+  'BARBELL',
+  'RACK',
+  'BENCH',
+  'DUMBBELL',
+  'CABLE',
+  'MACHINE',
+  'SMITH',
+  'PULLUP_BAR',
+  'DIP_BAR',
+  'KETTLEBELL',
+  'BAND',
+  'CARDIO',
+];
+
+/// 원판 한 종류: kg 무게와 쌍 수(한 쌍 = 양쪽 한 장씩).
+class PlateStock {
+  final double kg;
+  final int pairs;
+  const PlateStock({required this.kg, required this.pairs});
+
+  factory PlateStock.fromJson(Map<String, Object?> j) =>
+      PlateStock(kg: _num0(j['kg']), pairs: (j['pairs'] as num?)?.toInt() ?? 0);
+  Map<String, Object?> toJson() => {'kg': kg, 'pairs': pairs};
+
+  @override
+  bool operator ==(Object other) => other is PlateStock && other.kg == kg && other.pairs == pairs;
+  @override
+  int get hashCode => Object.hash(kg, pairs);
+}
+
+class GymLocation {
+  final String id;
+  final String name;
+  final bool isDefault;
+  final double barKg;
+  final List<PlateStock> plates;
+  final List<double> dumbbells;
+  final List<String> equipment;
+  const GymLocation({
+    required this.id,
+    required this.name,
+    this.isDefault = false,
+    this.barKg = 20,
+    this.plates = const [],
+    this.dumbbells = const [],
+    this.equipment = const [],
+  });
+
+  factory GymLocation.fromJson(Map<String, Object?> j) => GymLocation(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    isDefault: j['isDefault'] as bool? ?? false,
+    barKg: j['barKg'] == null ? 20 : _num0(j['barKg']),
+    plates: [for (final p in (j['plates'] as List? ?? const [])) PlateStock.fromJson((p as Map).cast())],
+    dumbbells: [for (final d in (j['dumbbells'] as List? ?? const [])) (d as num).toDouble()],
+    equipment: [for (final e in (j['equipment'] as List? ?? const [])) e as String],
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'isDefault': isDefault,
+    'barKg': barKg,
+    'plates': [for (final p in plates) p.toJson()],
+    'dumbbells': dumbbells,
+    'equipment': equipment,
+  };
+
+  GymLocation copyWith({
+    String? name,
+    bool? isDefault,
+    double? barKg,
+    List<PlateStock>? plates,
+    List<double>? dumbbells,
+    List<String>? equipment,
+  }) => GymLocation(
+    id: id,
+    name: name ?? this.name,
+    isDefault: isDefault ?? this.isDefault,
+    barKg: barKg ?? this.barKg,
+    plates: plates ?? this.plates,
+    dumbbells: dumbbells ?? this.dumbbells,
+    equipment: equipment ?? this.equipment,
+  );
+}
+
+/// 사용자당 최대 장소 수(계약 §3).
+const maxLocations = 10;
+
+// ---------- 보조운동 추천 (PRG-9) ----------
+
+class AccessoryRecommendation {
+  final String exerciseId;
+  final String nameKo;
+  final String muscle;
+  final String reason;
+  final double deficitSets;
+  final String? relatedLift;
+  const AccessoryRecommendation({
+    required this.exerciseId,
+    required this.nameKo,
+    required this.muscle,
+    required this.reason,
+    this.deficitSets = 0,
+    this.relatedLift,
+  });
+
+  factory AccessoryRecommendation.fromJson(Map<String, Object?> j) => AccessoryRecommendation(
+    exerciseId: j['exerciseId'] as String,
+    nameKo: j['nameKo'] as String? ?? '',
+    muscle: j['muscle'] as String? ?? '',
+    reason: j['reason'] as String? ?? '',
+    deficitSets: _num0(j['deficitSets']),
+    relatedLift: j['relatedLift'] as String?,
+  );
+}

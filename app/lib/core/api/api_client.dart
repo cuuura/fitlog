@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../integrity/integrity.dart';
 import 'ai_dto.dart';
+import 'analysis_dto.dart';
 import 'csv_import_dto.dart';
 import 'dto.dart';
 import 'program_dto.dart';
@@ -173,10 +174,13 @@ class ApiClient {
       _call(() async => Consent.fromJson(_map(await dio.post('/v1/me/consents', data: c.toJson()))));
 
   // exercise
-  Future<List<Exercise>> getExercises({String? q, Muscle? muscle, ExerciseType? type}) => _call(
+  Future<List<Exercise>> getExercises({String? q, Muscle? muscle, ExerciseType? type, String? locationId}) => _call(
     () async => [
       for (final j in _list(
-        await dio.get('/v1/exercises', queryParameters: {'q': ?q, 'muscle': ?muscle?.name, 'type': ?type?.name}),
+        await dio.get(
+          '/v1/exercises',
+          queryParameters: {'q': ?q, 'muscle': ?muscle?.name, 'type': ?type?.name, 'locationId': ?locationId},
+        ),
       ))
         Exercise.fromJson(j),
     ],
@@ -474,6 +478,46 @@ class ApiClient {
   );
   Future<SessionComparison> getComparison(String sessionId) =>
       _call(() async => SessionComparison.fromJson(_map(await dio.get('/v1/sessions/$sessionId/comparison'))));
+
+  // ---------- v1.1: 집계·장소·보조운동 추천 (contracts/v1.1/analysis.md) ----------
+
+  Future<WeeklyVolume> getWeeklyVolume({int weeks = 8, String? tz}) => _call(
+    () async => WeeklyVolume.fromJson(
+      _map(await dio.get('/v1/stats/weekly-volume', queryParameters: {'weeks': weeks, 'tz': ?tz})),
+    ),
+  );
+  Future<PeriodSummary> getSummary(SummaryPeriod period, DateTime date, {String? tz}) => _call(
+    () async => PeriodSummary.fromJson(
+      _map(
+        await dio.get(
+          '/v1/stats/summary',
+          queryParameters: {'period': period.name, 'date': formatDate(date), 'tz': ?tz},
+        ),
+      ),
+    ),
+  );
+
+  Future<List<GymLocation>> getLocations() =>
+      _call(() async => [for (final j in _list(await dio.get('/v1/locations'))) GymLocation.fromJson(j)]);
+  Future<GymLocation> postLocation(GymLocation l) =>
+      _call(() async => GymLocation.fromJson(_map(await dio.post('/v1/locations', data: l.toJson()))));
+  Future<GymLocation> putLocation(GymLocation l) =>
+      _call(() async => GymLocation.fromJson(_map(await dio.put('/v1/locations/${l.id}', data: l.toJson()))));
+  Future<void> deleteLocation(String id) => _call(() async => dio.delete('/v1/locations/$id'));
+
+  Future<List<AccessoryRecommendation>> getAccessoryRecommendations({
+    required String instanceId,
+    String? locationId,
+    int limit = 5,
+  }) => _call(() async {
+    final r = _map(
+      await dio.get(
+        '/v1/recommendations/accessories',
+        queryParameters: {'instanceId': instanceId, 'locationId': ?locationId, 'limit': limit},
+      ),
+    );
+    return [for (final j in (r['items'] as List? ?? const [])) AccessoryRecommendation.fromJson((j as Map).cast())];
+  });
 
   // ---------- v1.2: CSV 가져오기(B3) ----------
 

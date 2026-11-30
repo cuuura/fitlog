@@ -13,8 +13,10 @@ import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import 'current_set.dart';
 import 'plan_logic.dart';
+import 'plate_hint.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
+import 'set_inputs.dart';
 
 class SetRow extends ConsumerStatefulWidget {
   const SetRow({
@@ -68,10 +70,20 @@ class _SetRowState extends ConsumerState<SetRow> {
   bool _details = false;
   bool? _showRir;
 
+  /// 맨몸 종목을 시간 세트로 기록 중인지. null이면 세트·종목 이름으로 짐작한다(set_inputs.dart).
+  bool? _timed;
+
   final _errors = <String, String?>{};
 
   WeightUnit get _unit => ref.read(settingsProvider).weightUnit;
   bool get _isBodyweight => widget.type == ExerciseType.BODYWEIGHT;
+  SetKind get _kind => setKindOf(
+    widget.type,
+    timed:
+        _timed ??
+        (setHasDurationOnly(widget.set) ||
+            (looksTimedBodyweight(widget.exerciseName) && widget.set.reps == null && widget.set.addedWeightKg == null)),
+  );
 
   @override
   void initState() {
@@ -449,9 +461,14 @@ class _SetRowState extends ConsumerState<SetRow> {
     final w = _isBodyweight ? s.addedWeightKg : s.weightKg;
     var wText = w == null ? '–' : Units.format(w, unit, withUnit: false);
     if (_isBodyweight && w != null && w > 0) wText = '+$wText';
-    final repsText = s.reps == null
+    var repsText = s.reps == null
         ? '–'
         : (failed ? '${s.reps}/${s.targetReps}' : '${s.reps}');
+    final over = compactOverride(_kind, s);
+    if (over != null) {
+      wText = over.weight;
+      repsText = over.reps;
+    }
     Widget cell(String t, {Key? key, TextStyle? style}) => FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
@@ -496,6 +513,14 @@ class _SetRowState extends ConsumerState<SetRow> {
                   _doneButton(l, scheme, failed),
                 ],
               ),
+              if (_kind == SetKind.weightReps)
+                Padding(
+                  padding: const EdgeInsets.only(left: kSetColWidth),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: PlateHint(hintKey: 'c-${s.id}', type: widget.type, weightKg: s.weightKg),
+                  ),
+                ),
               if (failed || differsFromPlan(s))
                 Padding(
                   padding: const EdgeInsets.only(left: kSetColWidth, bottom: 4),
@@ -678,11 +703,10 @@ class _SetRowState extends ConsumerState<SetRow> {
                         style: theme.textTheme.bodySmall,
                       ),
                     const SizedBox(height: 8),
-                    _isBodyweight ? addedField : weightField,
-                    const SizedBox(height: 8),
-                    repsField,
-                    if (settings.rpeInputEnabled) _rpeSection(l, scheme),
+                    ..._inputFields(l, addedField: addedField, weightField: weightField, repsField: repsField),
+                    if (_kind == SetKind.weightReps && settings.rpeInputEnabled) _rpeSection(l, scheme),
                     const SizedBox(height: 6),
+                    if (_kind != SetKind.cardio)
                     Row(
                       children: [
                         Icon(
@@ -714,6 +738,15 @@ class _SetRowState extends ConsumerState<SetRow> {
                       ),
                     ),
                     if (_details) ...[
+                      if (_isBodyweight)
+                        SwitchListTile(
+                          key: Key('timed-${s.id}'),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(l.timedSetSwitch),
+                          value: _kind == SetKind.timeOnly,
+                          onChanged: _setTimed,
+                        ),
                       SwitchListTile(
                         key: Key('warmup-${s.id}'),
                         dense: true,
@@ -753,6 +786,67 @@ class _SetRowState extends ConsumerState<SetRow> {
         ),
       ),
     );
+  }
+
+  /// 종류에 맞는 입력 칸들. 보통 세트는 기존 무게·횟수 칸.
+  List<Widget> _inputFields(
+    AppLocalizations l, {
+    required Widget addedField,
+    required Widget weightField,
+    required Widget repsField,
+  }) {
+    final s = widget.set;
+    final ctrl = ref.read(sessionControllerProvider);
+    switch (_kind) {
+      case SetKind.weightReps:
+        return [
+          _isBodyweight ? addedField : weightField,
+          if (!_isBodyweight) PlateHint(hintKey: 'p-${s.id}', type: widget.type, weightKg: s.weightKg),
+          const SizedBox(height: 8),
+          repsField,
+        ];
+      case SetKind.band:
+        return [
+          BandLevelChips(
+            setId: s.id,
+            level: s.bandLevel,
+            onChanged: (v) => ctrl.updateSet(s.copyWith(bandLevel: () => v)),
+          ),
+          const SizedBox(height: 8),
+          repsField,
+        ];
+      case SetKind.cardio:
+        return [
+          DurationField(
+            fieldKey: Key('duration-${s.id}'),
+            seconds: s.durationSec,
+            onChanged: (v) => ctrl.updateSet(s.copyWith(durationSec: () => v)),
+          ),
+          const SizedBox(height: 8),
+          DistanceField(
+            fieldKey: Key('distance-${s.id}'),
+            meters: s.distanceM,
+            onChanged: (v) => ctrl.updateSet(s.copyWith(distanceM: () => v)),
+          ),
+        ];
+      case SetKind.timeOnly:
+        return [
+          DurationField(
+            fieldKey: Key('duration-${s.id}'),
+            seconds: s.durationSec,
+            onChanged: (v) => ctrl.updateSet(s.copyWith(durationSec: () => v)),
+          ),
+        ];
+    }
+  }
+
+  /// 맨몸 종목의 '시간으로 기록' 전환. 끄면 시간 값을 비운다.
+  void _setTimed(bool on) {
+    setState(() => _timed = on);
+    final s = widget.set;
+    if (!on && s.durationSec != null) {
+      ref.read(sessionControllerProvider).updateSet(s.copyWith(durationSec: () => null));
+    }
   }
 
   void _deleteWithUndo(AppLocalizations l) {
@@ -840,6 +934,9 @@ Future<bool> completeSetChecked(
       return false;
     case SetCheck.needsWeight:
       messenger.showSnackBar(SnackBar(content: Text(l.sessionNeedsWeight)));
+      return false;
+    case SetCheck.needsDuration:
+      messenger.showSnackBar(SnackBar(content: Text(l.sessionNeedsDuration)));
       return false;
     case SetCheck.ok:
   }

@@ -21,6 +21,9 @@ import '../features/first_setup/first_setup_host.dart';
 import '../features/first_setup/first_setup_page.dart';
 import '../features/me/big3_page.dart';
 import '../features/me/me_page.dart';
+import '../features/locations/locations_page.dart';
+import '../features/stats/muscle_volume_page.dart';
+import '../features/stats/summary_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/program_editor/program_editor_page.dart';
 import '../features/programs/instance_detail_page.dart';
@@ -125,6 +128,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [
             GoRoute(path: Routes.me, builder: (_, _) => const MePage()),
             GoRoute(path: Routes.big3, builder: (_, _) => const Big3Page()),
+            GoRoute(path: Routes.locations, builder: (_, _) => const LocationsPage()),
+            GoRoute(path: Routes.summary, builder: (_, _) => const SummaryPage()),
+            GoRoute(path: Routes.muscleVolume, builder: (_, _) => const MuscleVolumePage()),
             GoRoute(path: Routes.settings, builder: (_, _) => const SettingsPage()),
             GoRoute(path: Routes.profile, builder: (_, _) => const ProfilePage()),
             GoRoute(path: Routes.body, builder: (_, _) => const BodyWeightPage()),

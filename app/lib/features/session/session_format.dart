@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/api/dto.dart';
 import '../../core/units.dart';
+import 'set_inputs.dart' show formatDuration, kmText;
 
 /// 세션이 시작된 날짜(세션 tz 기준)로 보여줄 시각.
 /// 지금은 timezone 데이터베이스가 없어 기기 로컬로 근사한다. 같은 기기에서 만든 세션이면 정확하다.
@@ -30,6 +31,12 @@ String formatVolume(double kg, WeightUnit unit) {
 
 /// "100kg×5" 같은 한 줄 요약. 덤벨 한쪽 무게는 그대로(기록 값 기준).
 String formatSetBrief(WorkoutSet s, ExerciseType type, WeightUnit unit) {
+  // v1.1 유산소 "12:30 · 2.5km", 시간 세트 "0:45", 밴드 "M×12"
+  if (type == ExerciseType.CARDIO || (s.durationSec != null && s.reps == null)) {
+    final d = s.durationSec == null ? '-' : formatDuration(s.durationSec!);
+    return s.distanceM == null ? d : '$d · ${kmText(s.distanceM)}km';
+  }
+  if (type == ExerciseType.BAND) return '${s.bandLevel ?? '-'}×${s.reps ?? '-'}';
   final reps = s.reps?.toString() ?? '-';
   if (type == ExerciseType.BODYWEIGHT) {
     final add = s.addedWeightKg;

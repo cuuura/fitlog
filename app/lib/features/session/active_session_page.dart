@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../locations/location_switch.dart';
 import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/settings/settings_controller.dart';
@@ -185,6 +186,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
               ? _Elapsed(startedAt: session.startedAt)
               : Text(l.sessionTitle),
           actions: [
+            const LocationSwitchButton(),
             if (!largeText) ...[
               Center(child: _Elapsed(startedAt: session.startedAt)),
               const SizedBox(width: 8),
