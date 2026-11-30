@@ -1,4 +1,5 @@
 // B2 소유. 세션 기록 화면이 쓰는 Provider와 컨트롤러. 저장소 호출은 여기서만 한다.
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -17,6 +18,7 @@ import '../../data/providers.dart';
 import '../../domain/repositories.dart';
 import '../rest_timer/rest_timer_controller.dart';
 import 'current_set.dart' show currentSetOf, restSecFor;
+import 'plan_ladder_store.dart';
 import 'superset.dart';
 import 'previous_match.dart';
 
@@ -100,8 +102,19 @@ class PlanLabel {
 
 final planLabelsProvider = Provider<Map<String, PlanLabel>>((ref) => {});
 
-/// 세션 id → lift 키 → 시작 때의 사다리 단계(세션 화면 '2/3단계'와 요약 '다음엔 …'용, 앱을 껐다 켜면 비어 있다).
+/// 세션 id → lift 키 → 시작 때의 사다리 단계(세션 화면 '2/3단계'와 요약 '다음엔 …'용). 메모리 캐시이고,
+/// 앱을 껐다 켜면 [sessionLaddersProvider]가 기기 저장소([PlanLadderStore])에서 다시 채운다.
 final planLaddersProvider = Provider<Map<String, Map<String, PlannedLadder>>>((ref) => {});
+
+/// 한 세션의 사다리 단계 맵(없으면 빈 맵). 메모리에 없으면 기기 저장소에서 읽는다.
+final sessionLaddersProvider = FutureProvider.family<Map<String, PlannedLadder>, String>((ref, sessionId) async {
+  final cache = ref.read(planLaddersProvider);
+  final mem = cache[sessionId];
+  if (mem != null) return mem;
+  final loaded = await PlanLadderStore.load(sessionId);
+  if (loaded != null) cache[sessionId] = loaded;
+  return loaded ?? const {};
+});
 
 /// 세션 시작 때의 프로그램 본운동 순서(정의 인덱스). 순서 기억(8.2)이 끝낼 때 비교한다. 앱을 다시 켜면 사라진다.
 final planOrdersProvider = Provider<Map<String, List<int>>>((ref) => {});
@@ -197,10 +210,13 @@ class SessionController {
           if (!e.accessory && !e.key.startsWith('acc:') && e.exerciseId != null)
             ?_planDefIndex(e),
       ];
-      _ref.read(planLaddersProvider)[session.id] = {
+      final ladders = {
         for (final e in plan.exercises)
           if (e.ladder != null) e.key: e.ladder!,
       };
+      _ref.read(planLaddersProvider)[session.id] = ladders;
+      unawaited(PlanLadderStore.save(session.id, ladders));
+      _ref.invalidate(sessionLaddersProvider(session.id));
       _ref.read(planLabelsProvider)[session.id] = PlanLabel(
         programName: programName ?? '',
         dayName: plan.dayName,

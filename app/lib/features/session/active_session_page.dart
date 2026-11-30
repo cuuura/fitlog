@@ -487,7 +487,7 @@ class _ExerciseCard extends ConsumerWidget {
     final progress = exerciseProgress(se);
     final ladder = se.liftKey == null
         ? null
-        : ref.watch(planLaddersProvider)[session.id]?[se.liftKey];
+        : ref.watch(sessionLaddersProvider(session.id)).value?[se.liftKey];
     final totalReps = totalRepsProgress(se);
     final pastText = pastSe == null
         ? ''

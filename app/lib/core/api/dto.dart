@@ -382,10 +382,10 @@ class WorkoutSet {
   /// v1.2: 세트 종류(NORMAL 기본). isWarmup과 별개.
   final SetType setType;
 
-  /// v1.2 2차: 프로그램 계획의 목표 RPE(RPE 하중 세트). 로컬 전용이라 toJson에는 싣지 않는다.
+  /// v1.2 2차: 프로그램 계획의 목표 RPE(RPE 하중 세트). 서버 동기화 대상(v1.2 W1).
   final double? targetRpe;
 
-  /// v1.2 3차: 시간 세트 목표(초)·DOUBLE 상한, 총 반복 목표(최소·최대). 로컬 전용이라 toJson에는 싣지 않는다.
+  /// v1.2 3차: 시간 세트 목표(초)·DOUBLE 상한, 총 반복 목표(최소·최대). 서버 동기화 대상(v1.2 W1).
   final int? targetDurationSec;
   final int? targetDurationMaxSec;
   final int? totalRepsMin;
@@ -450,6 +450,11 @@ class WorkoutSet {
     targetRir: j['targetRir'] as int?,
     targetRestSec: j['targetRestSec'] as int?,
     setType: j['setType'] == null ? SetType.NORMAL : _enumByName(SetType.values, j['setType']),
+    targetRpe: _num(j['targetRpe']),
+    targetDurationSec: (j['targetDurationSec'] as num?)?.toInt(),
+    targetDurationMaxSec: (j['targetDurationMaxSec'] as num?)?.toInt(),
+    totalRepsMin: (j['totalRepsMin'] as num?)?.toInt(),
+    totalRepsMax: (j['totalRepsMax'] as num?)?.toInt(),
   );
 
   Map<String, Object?> toJson() => _compact({
@@ -475,6 +480,12 @@ class WorkoutSet {
     'targetRir': targetRir,
     'targetRestSec': targetRestSec,
     'setType': setType.name,
+    // v1.2 W1: 서버가 보관·동기화한다(구버전 서버는 모르는 키를 무시한다)
+    'targetRpe': targetRpe,
+    'targetDurationSec': targetDurationSec,
+    'targetDurationMaxSec': targetDurationMaxSec,
+    'totalRepsMin': totalRepsMin,
+    'totalRepsMax': totalRepsMax,
   });
 
   /// nullable 필드는 `() => null`처럼 함수로 넘겨야 null로 바꿀 수 있다.

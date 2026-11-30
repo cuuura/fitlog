@@ -170,9 +170,10 @@ void main() {
     });
   });
 
-  test('WorkoutSet.targetRpe는 로컬 값이라 toJson에 싣지 않는다', () {
+  test('WorkoutSet.targetRpe는 서버 동기화 대상이라 toJson에 싣고, 없으면 키를 생략한다', () {
     const s = WorkoutSet(id: 's', position: 0, targetRpe: 8);
-    expect(s.toJson().containsKey('targetRpe'), isFalse);
+    expect(s.toJson()['targetRpe'], 8);
     expect(s.copyWith(reps: () => 5).targetRpe, 8);
+    expect(const WorkoutSet(id: 's', position: 0).toJson().containsKey('targetRpe'), isFalse);
   });
 }

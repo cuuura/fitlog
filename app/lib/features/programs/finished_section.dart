@@ -7,19 +7,50 @@ import '../../core/api/dto.dart' show WeightUnit;
 import '../../core/api/program_dto.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
+import '../exercise_picker/exercise_controller.dart';
+import '../exercise_picker/exercise_labels.dart' show exerciseDisplayName;
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 
-/// 결과 요약 한 줄 묶음: 기간·주 수·회차 수 / 끝 시점의 TM·1RM(기준 값). 시작 값은 서버가 주지 않아 끝 값만 보인다.
+/// 결과 요약 한 줄 묶음: 기간·주 수·회차 수 / 종목별 시작 값 → 끝 값(서버 result, v1.2 W1).
+/// 구버전 서버처럼 result 가 없으면 끝 시점의 TM·1RM(기준 값)만 보인다.
 String finishedPeriodText(AppLocalizations l, Instance i) {
   String md(DateTime d) => '${d.month}.${d.day}';
   final end = i.finishedAt?.toLocal();
   final parts = <String>[
     if (end != null) '${md(i.startDate)} ~ ${md(end)}' else md(i.startDate),
     if (i.weeksDone > 0 || i.totalWeeks != null) l.instanceWeeksCount(i.totalWeeks ?? i.weeksDone),
-    if ((i.state.seq ?? 0) > 0) l.progFinishedSessions(i.state.seq!),
+    if (i.result != null)
+      l.gapW1FinishedDone(i.result!.sessionsDone)
+    else if ((i.state.seq ?? 0) > 0)
+      l.progFinishedSessions(i.state.seq!),
   ];
   return parts.join(' · ');
+}
+
+/// 종목별 '스쿼트 TM 100 → 120kg (+20)' 줄. 이름은 [names](종목 id → 표시 이름)에서, 없으면 lift 키.
+String? finishedLiftsText(AppLocalizations l, Instance i, Map<String, String> names) {
+  final r = i.result;
+  if (r == null || r.lifts.isEmpty) return null;
+  String f(double v) => Units.format(v, WeightUnit.KG, withUnit: false);
+  final lines = <String>[];
+  for (final lift in r.lifts) {
+    final name = names[lift.exerciseId] ?? lift.key;
+    final kind = switch (lift.kind) {
+      'WORKING' => l.gapW1KindWorking,
+      'E1RM' => l.gapW1KindE1rm,
+      _ => l.gapW1KindTm,
+    };
+    final s = lift.startKg;
+    if (s == null) {
+      lines.add(l.gapW1FinishedLiftEndOnly(name, kind, f(lift.endKg)));
+    } else {
+      final d = lift.endKg - s;
+      final delta = d.abs() < 0.005 ? '' : ' (${d > 0 ? '+' : '-'}${f(d.abs())})';
+      lines.add(l.gapW1FinishedLift(name, kind, f(s), f(lift.endKg), delta));
+    }
+  }
+  return lines.join('\n');
 }
 
 String? finishedResultText(AppLocalizations l, Instance i) {
@@ -78,17 +109,19 @@ class _FinishedSectionState extends ConsumerState<FinishedSection> {
   }
 }
 
-class _FinishedTile extends StatelessWidget {
+class _FinishedTile extends ConsumerWidget {
   const _FinishedTile({required this.instance});
   final Instance instance;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final text = Theme.of(context).textTheme;
     final i = instance;
-    final result = finishedResultText(l, i);
+    final exercises = ref.watch(allExercisesProvider).value ?? const [];
+    final names = {for (final e in exercises) e.id: exerciseDisplayName(context, e)};
+    final result = finishedLiftsText(l, i, names) ?? finishedResultText(l, i);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(

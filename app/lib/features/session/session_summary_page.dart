@@ -281,6 +281,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
   bool _loading = true;
   PlannedWorkout? _plan;
   List<_TmRow> _tm = const [];
+  Map<String, PlannedLadder> _ladderBefore = const {};
 
   @override
   void initState() {
@@ -290,6 +291,9 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
 
   Future<void> _load() async {
     final id = widget.session.programInstanceId!;
+    try {
+      _ladderBefore = await ref.read(sessionLaddersProvider(widget.session.id).future);
+    } catch (_) {}
     PlannedWorkout? plan;
     var tm = <_TmRow>[];
     try {
@@ -337,7 +341,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
 
   bool _ladderUp(PlannedExercise e) {
     final now = e.ladder;
-    final before = ref.read(planLaddersProvider)[widget.session.id]?[e.key];
+    final before = _ladderBefore[e.key];
     return now != null && before != null && now.index > before.index;
   }
 

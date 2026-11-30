@@ -3391,5 +3391,14 @@
   "refDCancelBody": "기록한 {n}세트가 지워져요.",
   "@refDCancelBody": {"placeholders": {"n": {"type": "int"}}},
   "refDCancelBodyEmpty": "이 운동은 기록이 모두 지워져요.",
-  "refDCancelAction": "운동 취소"
+  "refDCancelAction": "운동 취소",
+  "gapW1FinishedDone": "완료 {n}회",
+  "@gapW1FinishedDone": {"placeholders": {"n": {"type": "int"}}},
+  "gapW1KindTm": "TM",
+  "gapW1KindWorking": "작업 무게",
+  "gapW1KindE1rm": "기준 1RM",
+  "gapW1FinishedLift": "{name} {kind} {from} → {to}kg{delta}",
+  "@gapW1FinishedLift": {"placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "from": {"type": "String"}, "to": {"type": "String"}, "delta": {"type": "String"}}},
+  "gapW1FinishedLiftEndOnly": "{name} {kind} {to}kg",
+  "@gapW1FinishedLiftEndOnly": {"placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "to": {"type": "String"}}}
 }

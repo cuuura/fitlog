@@ -2,8 +2,10 @@
 import 'package:fitlog/core/api/api_client.dart';
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/api/program_dto.dart';
+import 'package:fitlog/features/session/session_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../b2/harness.dart';
 
@@ -279,6 +281,37 @@ void main() {
       h.programs.plans['i1'] = [_plan(seq: 2, exercises: [push(2, dbPress.id)])];
       await _endSession(t);
       expect(find.byKey(const Key('summary-ladder-next-push')), findsOneWidget);
+      expect(find.text('다음엔 덤벨 프레스'), findsOneWidget);
+    });
+
+    testWidgets('사다리: 앱을 껐다 켜서 메모리가 비어도(기기 저장소에서) 같은 단계와 \'다음엔 …\' 이 보인다', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      PlannedExercise push(int idx, String id) => PlannedExercise(
+        key: 'push',
+        exerciseId: id,
+        accessory: false,
+        ladder: PlannedLadder(index: idx, count: 3),
+        sets: [_set('A.0.0', reps: 8)],
+      );
+      final h = Harness(seed: [squat, dbPress, pullUp, legPress]);
+      h.programs.instances['i1'] = _inst();
+      h.programs.plans['i1'] = [_plan(exercises: [push(1, pullUp.id)])];
+      await h.planCache.refresh();
+      await h.pump(t);
+      await t.tap(find.byKey(const Key('plan-start-i1')));
+      await _settle(t);
+      await _active(h);
+      // 재시작 흉내: 메모리 캐시를 비우고 provider 를 다시 만든다. 화면은 저장소에서 다시 읽는다.
+      final session = await _active(h);
+      h.container.read(planLaddersProvider).clear();
+      h.container.invalidate(sessionLaddersProvider(session.id));
+      await _settle(t);
+      expect(find.text('풀업 · 2/3단계'), findsOneWidget);
+
+      h.container.read(planLaddersProvider).clear();
+      h.container.invalidate(sessionLaddersProvider(session.id));
+      h.programs.plans['i1'] = [_plan(seq: 2, exercises: [push(2, dbPress.id)])];
+      await _endSession(t);
       expect(find.text('다음엔 덤벨 프레스'), findsOneWidget);
     });
 

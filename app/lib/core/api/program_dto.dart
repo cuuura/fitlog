@@ -539,6 +539,9 @@ class Instance {
   final String? previousInstanceId;
   final String? nextInstanceId;
   final String? nextError;
+
+  /// v1.2 W1: 끝난(FINISHED) 인스턴스의 종목별 시작→끝 값·완료 회차. 구버전 서버·진행 중이면 null.
+  final InstanceResult? result;
   const Instance({
     required this.id,
     required this.programId,
@@ -557,6 +560,7 @@ class Instance {
     this.previousInstanceId,
     this.nextInstanceId,
     this.nextError,
+    this.result,
   });
 
   factory Instance.fromJson(Map<String, Object?> j) => Instance(
@@ -580,6 +584,7 @@ class Instance {
     previousInstanceId: j['previousInstanceId'] as String?,
     nextInstanceId: j['nextInstanceId'] as String?,
     nextError: j['nextError'] as String?,
+    result: j['result'] is Map ? InstanceResult.fromJson((j['result'] as Map).cast()) : null,
   );
   Map<String, Object?> toJson() => {
     'id': id,
@@ -606,6 +611,46 @@ class Instance {
     'previousInstanceId': ?previousInstanceId,
     'nextInstanceId': ?nextInstanceId,
     'nextError': ?nextError,
+    if (result != null) 'result': result!.toJson(),
+  };
+}
+
+/// v1.2 W1: 끝난 인스턴스 결과(contracts/v1.2/sync-targets.md 3절). 서버가 계산한다.
+class InstanceResult {
+  final int sessionsDone;
+  final List<LiftResult> lifts;
+  const InstanceResult({required this.sessionsDone, this.lifts = const []});
+  factory InstanceResult.fromJson(Map<String, Object?> j) => InstanceResult(
+    sessionsDone: (j['sessionsDone'] as num?)?.toInt() ?? 0,
+    lifts: [
+      for (final l in (j['lifts'] as List? ?? const []))
+        if (l is Map) LiftResult.fromJson(l.cast()),
+    ],
+  );
+  Map<String, Object?> toJson() => {'sessionsDone': sessionsDone, 'lifts': [for (final l in lifts) l.toJson()]};
+}
+
+/// kind: TM | WORKING | E1RM (모르는 값은 그대로 문자열로 두고 화면이 TM처럼 다룬다).
+class LiftResult {
+  final String key;
+  final String? exerciseId;
+  final String kind;
+  final double? startKg;
+  final double endKg;
+  const LiftResult({required this.key, this.exerciseId, required this.kind, this.startKg, required this.endKg});
+  factory LiftResult.fromJson(Map<String, Object?> j) => LiftResult(
+    key: j['key'] as String,
+    exerciseId: j['exerciseId'] as String?,
+    kind: j['kind'] as String? ?? 'TM',
+    startKg: _num(j['startKg']),
+    endKg: _num(j['endKg']) ?? 0,
+  );
+  Map<String, Object?> toJson() => {
+    'key': key,
+    if (exerciseId != null) 'exerciseId': exerciseId,
+    'kind': kind,
+    if (startKg != null) 'startKg': startKg,
+    'endKg': endKg,
   };
 }
 
