@@ -460,28 +460,6 @@
       }
     }
   },
-  "programStartStepDown": "Decrease {name} by {step}",
-  "@programStartStepDown": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "step": {
-        "type": "String"
-      }
-    }
-  },
-  "programStartStepUp": "Increase {name} by {step}",
-  "@programStartStepUp": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "step": {
-        "type": "String"
-      }
-    }
-  },
   "programStartCalcLink": "Calculate from a lift",
   "programStartCalcWeight": "Weight lifted",
   "programStartCalcReps": "Reps",
@@ -2815,10 +2793,6 @@
   "big3SheetTitle": "Add 1RM measurement",
   "big3PrevMeasured": "Last measured {weight} ({date})",
   "@big3PrevMeasured": {"placeholders": {"weight": {"type": "String"}, "date": {"type": "String"}}},
-  "weightStepLabel": "Step ({unit})",
-  "@weightStepLabel": {"placeholders": {"unit": {"type": "String"}}},
-  "weightStepOption": "Adjust by {value} {unit}",
-  "@weightStepOption": {"placeholders": {"value": {"type": "String"}, "unit": {"type": "String"}}},
   "exerciseUnitToggleLabel": "Weight unit for this exercise",
   "exerciseUnitSaveFailed": "Couldn't save the unit",
   "meBodyCellWeight": "Weight",

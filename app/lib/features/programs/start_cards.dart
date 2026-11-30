@@ -537,8 +537,6 @@ class WeightsSection extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           if (items.isNotEmpty) ...[
-            WeightStepSelector(unit: _commonUnit),
-            const SizedBox(height: 10),
           ],
           for (final s in req) ...[row(s), const SizedBox(height: 10)],
           if (anyNoSug) ...[
@@ -722,8 +720,6 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     final theme = Theme.of(context);
     final c = AppColors.of(context);
     final unitText = widget.unit == WeightUnit.KG ? 'kg' : 'lb';
-    final step = ref.watch(weightStepProvider);
-    final stepText = '${step == step.roundToDouble() ? step.toInt() : step} $unitText';
     final kind = _sourceKind(s);
     final id = _itemId(s);
 
@@ -782,15 +778,11 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               final required = widget.submitted.value && !s.canSkip && _kg() == null;
               return WeightStepField(
                 fieldKey: ValueKey('start-$id'),
-                minusKey: Key('start-down-$id'),
-                plusKey: Key('start-up-$id'),
+                stepKey: (c) => Key('start-$c-$id'),
                 controller: widget.controller,
                 unit: widget.unit,
                 focusNode: widget.focus,
-                showSelector: false,
                 onStep: _step,
-                minusTooltip: l.programStartStepDown(widget.name, stepText),
-                plusTooltip: l.programStartStepUp(widget.name, stepText),
                 style: AppNum.medium(context),
                 decoration: InputDecoration(
                   labelText: switch (s.needs) {

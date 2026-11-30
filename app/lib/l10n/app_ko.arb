@@ -532,28 +532,6 @@
       }
     }
   },
-  "programStartStepDown": "{name} {step} 줄이기",
-  "@programStartStepDown": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "step": {
-        "type": "String"
-      }
-    }
-  },
-  "programStartStepUp": "{name} {step} 늘리기",
-  "@programStartStepUp": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      },
-      "step": {
-        "type": "String"
-      }
-    }
-  },
   "programStartCalcLink": "든 무게와 횟수로 계산",
   "programStartCalcWeight": "든 무게",
   "programStartCalcReps": "횟수",
@@ -2901,10 +2879,6 @@
   "big3SheetTitle": "1RM 측정 추가",
   "big3PrevMeasured": "지난 측정 {weight} ({date})",
   "@big3PrevMeasured": {"placeholders": {"weight": {"type": "String"}, "date": {"type": "String"}}},
-  "weightStepLabel": "가감 단위 ({unit})",
-  "@weightStepLabel": {"placeholders": {"unit": {"type": "String"}}},
-  "weightStepOption": "{value}{unit}씩 가감",
-  "@weightStepOption": {"placeholders": {"value": {"type": "String"}, "unit": {"type": "String"}}},
   "exerciseUnitToggleLabel": "이 운동의 무게 단위",
   "exerciseUnitSaveFailed": "단위를 저장하지 못했어요",
   "meBodyCellWeight": "체중",

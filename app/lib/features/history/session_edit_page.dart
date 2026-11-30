@@ -340,10 +340,6 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
                             ),
                           ],
                         ),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: WeightStepSelector(unit: unit),
-                        ),
                         ReorderableListView.builder(
                           key: Key('edit-sets-${se.id}'),
                           shrinkWrap: true,
@@ -528,12 +524,9 @@ class _EditSetRowState extends State<_EditSetRow> {
               Expanded(
                 child: WeightStepField(
                   fieldKey: Key('edit-weight-$id'),
-                  minusKey: Key('edit-weight-minus-$id'),
-                  plusKey: Key('edit-weight-plus-$id'),
                   controller: _weight,
                   unit: widget.unit,
-                  showSelector: false,
-                  compact: true,
+                  showButtons: false,
                   allowNegative: _bodyweight,
                   style: AppNum.style(context, 20),
                   onChanged: (_) => _commit(),
@@ -566,6 +559,24 @@ class _EditSetRowState extends State<_EditSetRow> {
                 ),
               ),
             ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 32, top: 4),
+            child: WeightStepButtons(
+              controller: _weight,
+              unit: widget.unit,
+              allowNegative: _bodyweight,
+              stepKey: (c) => Key('edit-weight-$c-$id'),
+              onChanged: (_) => _commit(),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 32, top: 4),
+            child: RepsStepButtons(
+              controller: _reps,
+              stepKey: (c) => Key('edit-reps-$c-$id'),
+              onChanged: (_) => _commit(),
+            ),
           ),
           Row(
             children: [

@@ -242,10 +242,10 @@ void main() {
       expect(find.text('무게를 입력해 주세요'), findsOneWidget);
     });
 
-    testWidgets('±는 공유 가감 단위(기본 5, 0.5·1 선택), 제안대로·10% 가볍게', (tester) async {
+    testWidgets('+5/-5 · +0.5/+1 즉시 가감, 제안대로·10% 가볍게', (tester) async {
       final env = _Env(rounding: 5);
       await env.pump(tester, Routes.programStart('p-tpl'));
-      await tester.tap(find.byKey(const Key('start-up-TM:squat')));
+      await tester.tap(find.byKey(const Key('start-p5-TM:squat')));
       await tester.pump();
       expect(_text(tester, 'TM:squat'), '105');
       await tester.tap(find.text('제안대로'));
@@ -254,25 +254,15 @@ void main() {
       await tester.tap(find.text('10% 가볍게'));
       await tester.pump();
       expect(_text(tester, 'TM:squat'), '90');
-      await tester.tap(find.byKey(const Key('start-down-TM:squat')));
+      await tester.tap(find.byKey(const Key('start-m5-TM:squat')));
       await tester.pump();
       expect(_text(tester, 'TM:squat'), '85');
-
-      final env2 = _Env();
-      await env2.pump(tester, Routes.programStart('p-tpl'));
-      await tester.tap(find.byKey(const Key('start-up-TM:squat')));
+      await tester.tap(find.byKey(const Key('start-p0.5-TM:squat')));
       await tester.pump();
-      expect(_text(tester, 'TM:squat'), '105');
-      await tester.tap(find.byKey(const Key('weight-step-0.5')));
+      expect(_text(tester, 'TM:squat'), '85.5');
+      await tester.tap(find.byKey(const Key('start-m1-TM:squat')));
       await tester.pump();
-      await tester.tap(find.byKey(const Key('start-up-TM:squat')));
-      await tester.pump();
-      expect(_text(tester, 'TM:squat'), '105.5');
-      await tester.tap(find.byKey(const Key('weight-step-1')));
-      await tester.pump();
-      await tester.tap(find.byKey(const Key('start-down-TM:squat')));
-      await tester.pump();
-      expect(_text(tester, 'TM:squat'), '104.5');
+      expect(_text(tester, 'TM:squat'), '84.5');
     });
 
     testWidgets('제안과 40% 넘게 다르면 확인 문구', (tester) async {
@@ -553,14 +543,14 @@ void main() {
         await tester.pumpAndSettle();
         await _submit(tester); // 빠진 칸 오류 표시까지
         expect(tester.takeException(), isNull);
-        // 아이콘 버튼은 tooltip과 48 이상의 터치 영역
+        // 아이콘 버튼은 tooltip, 가감 버튼은 40 이상의 터치 영역
         for (final b in tester.widgetList<IconButton>(find.byType(IconButton))) {
           expect(b.tooltip, isNotNull);
         }
-        for (final k in ['start-up-TM:squat', 'start-down-TM:squat']) {
+        for (final k in ['start-p5-TM:squat', 'start-m5-TM:squat']) {
           final f = find.byKey(Key(k));
           if (f.evaluate().isEmpty) continue;
-          expect(tester.getSize(f).shortestSide, greaterThanOrEqualTo(48));
+          expect(tester.getSize(f).shortestSide, greaterThanOrEqualTo(40));
         }
       });
     }

@@ -182,13 +182,6 @@ class _SetRowState extends ConsumerState<SetRow> {
     ref.read(sessionControllerProvider).updateSet(next);
   }
 
-  void _stepReps(double delta) {
-    final cur = _parseNum(_reps.text) ?? 0;
-    final v = cur + delta < 0 ? 0 : cur + delta;
-    _setText(_reps, _numText(v.round()));
-    _commit();
-  }
-
   Future<void> _toggleDone(bool? v) => completeSetChecked(
     context,
     ref,
@@ -208,12 +201,8 @@ class _SetRowState extends ConsumerState<SetRow> {
     required bool decimal,
     bool signed = false,
     String? helper,
-    VoidCallback? onMinus,
-    VoidCallback? onPlus,
     bool big = false,
   }) {
-    final iconSize = big ? 24.0 : 18.0;
-    final box = big ? 48.0 : 36.0;
     return TextField(
       key: Key('$id-${widget.set.id}'),
       controller: c,
@@ -241,26 +230,6 @@ class _SetRowState extends ConsumerState<SetRow> {
         errorText: _errors[id],
         errorMaxLines: 2,
         border: const OutlineInputBorder(),
-        prefixIcon: onMinus == null
-            ? null
-            : IconButton(
-                key: Key('$id-minus-${widget.set.id}'),
-                visualDensity: big ? null : VisualDensity.compact,
-                tooltip: AppLocalizations.of(context).qaStepDecrease,
-                icon: Icon(Icons.remove, size: iconSize),
-                onPressed: onMinus,
-              ),
-        suffixIcon: onPlus == null
-            ? null
-            : IconButton(
-                key: Key('$id-plus-${widget.set.id}'),
-                visualDensity: big ? null : VisualDensity.compact,
-                tooltip: AppLocalizations.of(context).qaStepIncrease,
-                icon: Icon(Icons.add, size: iconSize),
-                onPressed: onPlus,
-              ),
-        prefixIconConstraints: BoxConstraints(minWidth: box, minHeight: box),
-        suffixIconConstraints: BoxConstraints(minWidth: box, minHeight: box),
       ),
     );
   }
@@ -570,8 +539,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     );
     final weightField = WeightStepField(
       fieldKey: Key('weight-${s.id}'),
-      minusKey: Key('weight-minus-${s.id}'),
-      plusKey: Key('weight-plus-${s.id}'),
+      stepKey: (c) => Key('weight-$c-${s.id}'),
       controller: _weight,
       unit: _unit,
       big: true,
@@ -587,8 +555,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     );
     final addedField = WeightStepField(
       fieldKey: Key('added-${s.id}'),
-      minusKey: Key('added-minus-${s.id}'),
-      plusKey: Key('added-plus-${s.id}'),
+      stepKey: (c) => Key('added-$c-${s.id}'),
       controller: _added,
       unit: _unit,
       big: true,
@@ -610,8 +577,20 @@ class _SetRowState extends ConsumerState<SetRow> {
       l.sessionReps,
       decimal: false,
       big: true,
-      onMinus: () => _stepReps(-1),
-      onPlus: () => _stepReps(1),
+    );
+    final repsWithSteps = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        repsField,
+        const SizedBox(height: 4),
+        RepsStepButtons(
+          controller: _reps,
+          big: true,
+          stepKey: (c) => Key('reps-$c-${s.id}'),
+          onChanged: (_) => _commit(),
+        ),
+      ],
     );
 
     return Padding(
@@ -722,7 +701,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                         style: theme.textTheme.bodySmall,
                       ),
                     const SizedBox(height: 8),
-                    ..._inputFields(l, addedField: addedField, weightField: weightField, repsField: repsField),
+                    ..._inputFields(l, addedField: addedField, weightField: weightField, repsField: repsWithSteps),
                     // RPE 하중 세트(목표 RPE가 있는 세트)는 설정과 상관없이 RPE 입력을 기본으로 펼친다(값은 선택).
                     if (_kind == SetKind.weightReps && (settings.rpeInputEnabled || s.targetRpe != null)) _rpeSection(l, scheme),
                     const SizedBox(height: 6),

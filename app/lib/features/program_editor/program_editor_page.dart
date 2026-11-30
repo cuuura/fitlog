@@ -571,11 +571,6 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
   late final Map<String, TextEditingController> _c = {for (final p in widget.paths) p: TextEditingController()};
   bool _invalid = false;
 
-  WeightUnit? get _commonUnit {
-    final us = {for (final p in widget.paths) widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))};
-    return us.length == 1 ? us.first : (us.isEmpty ? WeightUnit.KG : null);
-  }
-
   @override
   void dispose() {
     for (final c in _c.values) {
@@ -616,17 +611,13 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
       },
       children: [
         const Text(ET.missingBody),
-        WeightStepSelector(unit: _commonUnit),
         for (final p in widget.paths)
           WeightStepField(
             fieldKey: Key('missing-$p'),
-            minusKey: Key('missing-minus-$p'),
-            plusKey: Key('missing-plus-$p'),
+            stepKey: (c) => Key('missing-$c-$p'),
             controller: _c[p]!,
             unit: widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9)),
-            showSelector: false,
             textAlign: TextAlign.start,
-            compact: true,
             decoration: InputDecoration(
               isDense: true,
               labelText: '${widget.labelOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))} · '

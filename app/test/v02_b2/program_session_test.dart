@@ -149,7 +149,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 700));
       await g.moveBy(const Offset(0, -20));
       await t.pump();
-      await g.moveBy(const Offset(0, -700));
+      await g.moveBy(const Offset(0, -1400));
       await t.pump();
       await g.up();
       await settle(t);
