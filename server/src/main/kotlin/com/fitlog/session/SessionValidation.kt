@@ -51,7 +51,8 @@ internal fun checkSet(s: WorkoutSet, type: String?, path: String): WorkoutSet {
     if (s.completedAt != null && type != null) {
         val required: List<Pair<String, Any?>> = when (type) {
             "BARBELL", "DUMBBELL", "MACHINE" -> listOf("weightKg" to s.weightKg, "reps" to s.reps)
-            "BODYWEIGHT", "BAND" -> listOf("reps" to s.reps)
+            // v1.2 3차: 시간 세트(플랭크 등)는 횟수 대신 durationSec 로 기록한다
+            "BODYWEIGHT", "BAND" -> listOf("reps" to (s.reps ?: s.durationSec))
             "CARDIO" -> listOf("durationSec" to s.durationSec)
             else -> emptyList()
         }

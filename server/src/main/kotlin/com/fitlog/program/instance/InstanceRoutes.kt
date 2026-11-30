@@ -219,6 +219,7 @@ private fun Transaction.prepareStart(
     engine: ProgramCalculator, uid: UUID, programId: UUID, policy: SkipPolicy,
     tm: Map<String, Double>, working: Map<String, Double>, weekdays: Map<String, String>,
     e1rm: Map<String, Double> = emptyMap(), durationWeeks: Int? = null, onEnd: OnEnd? = null,
+    slotChoices: Map<String, UUID> = emptyMap(),
 ): StartPrep {
     val program = Programs.selectAll().where {
         (Programs.id eq programId) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
@@ -233,7 +234,7 @@ private fun Transaction.prepareStart(
     } catch (e: WeekdayException) {
         validation(e.message ?: "invalid weekdays", e.field)
     }
-    val def = applyEnd(uid, withWeekdays, durationWeeks, onEnd)
+    val def = applySlotChoices(uid, applyEnd(uid, withWeekdays, durationWeeks, onEnd), slotChoices)
     val defText = if (def == stored) program[Programs.definition] else AppJson.encodeToString(ProgramDefinition.serializer(), def)
     if (policy == SkipPolicy.FIXED_DATE) requireWeekdays(def)
 
@@ -274,7 +275,7 @@ private fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, body
     val startDate = parseStartDate(body.startDate)
     checkTz(body.tz)
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) } ?: SkipPolicy.SHIFT
-    val prep = prepareStart(engine, uid, body.programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd)
+    val prep = prepareStart(engine, uid, body.programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd, body.slotChoices)
     val initial = prep.initial
     val stateJson = AppJson.encodeToString(ProgramState.serializer(), initial)
     val now = Times.now()
@@ -307,7 +308,7 @@ private fun Transaction.previewStart(engine: ProgramCalculator, uid: UUID, progr
     val startDate = body.startDate?.let(::parseStartDate) ?: InstanceClock.today(tz)
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) } ?: SkipPolicy.SHIFT
     if (body.count !in 1..4) validation("count must be between 1 and 4", "count")
-    val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd)
+    val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd, body.slotChoices)
     val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, engineSettings(uid, prep.def))
     val workouts = rows.map { (p, scheduled) ->
         PreviewWorkout(
@@ -557,6 +558,8 @@ fun Route.instanceRoutes(config: AppConfig) {
                 val def = validateDefinition(uid, body.definition)
                 call.respond(dbQuery { replaceInstanceDefinition(config.engine, uid, id, def, body.tm, body.working, body.e1rm) })
             }
+
+            slotCandidatesRoute()
 
             post("/swap") {
                 val uid = call.userId

@@ -314,6 +314,12 @@ class McpToolsTest {
             assertTrue(ctx.call("start_program", """{"program":{"templateKey":"x"},"startDate":"2026-11-02","weekdays":"MON"}""").isError())
             importer.calls.clear()
 
+            ctx.call("start_program", """{"program":{"templateKey":"bodyweight-ladder-3day"},"startDate":"2026-11-02","slotChoices":{"core":"019b76da-4000-7000-8000-000000000042"}}""")
+            val ssp = importer.calls.single().second.bundle.jsonObject["startPrograms"]!!.jsonArray[0].jsonObject
+            assertEquals("019b76da-4000-7000-8000-000000000042", ssp["slotChoices"]!!.jsonObject["core"]!!.jsonPrimitive.content)
+            assertTrue(ctx.call("start_program", """{"program":{"templateKey":"x"},"startDate":"2026-11-02","slotChoices":"core"}""").isError())
+            importer.calls.clear()
+
             ctx.call("log_session", """{"session":{"startedAt":"2026-11-01T10:00:00+09:00","exercises":[]}}""")
             assertEquals("2026-11-01T10:00:00+09:00", importer.calls.single().second.bundle.jsonObject["sessions"]!!.jsonArray[0].jsonObject["startedAt"]!!.jsonPrimitive.content)
             importer.calls.clear()

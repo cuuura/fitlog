@@ -290,6 +290,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 "programId" to idS, "carryTm" to S.bool("NEXT_PROGRAM: 같은 종목의 TM·작업 무게·1RM 을 이어받기(기본 true)"),
                 required = listOf("type"), desc = "끝나는 시점의 동작. 끝이 있는(phases 또는 durationWeeks) 프로그램에만. 기본: phases 면 REPEAT, durationWeeks 만 있으면 FINISH",
             ),
+            "slotChoices" to S.map(idS, "선택형 보조 슬롯 키 → 종목 id. 슬롯은 프로그램 정의의 lifts.<key>.slot 이 있는 곳(라벨·근육 조건). 주동근이 조건에 맞는 종목만 가능. 안 주면 앱에서 나중에 고름"),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("program", "startDate"),
         ),
@@ -308,6 +309,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 if (a.has("e1rm")) put("e1rm", a.obj("e1rm")!!)
                 a.int("durationWeeks", 1, 104)?.let { put("durationWeeks", it) }
                 if (a.has("onEnd")) put("onEnd", a.obj("onEnd")!!)
+                if (a.has("slotChoices")) put("slotChoices", a.obj("slotChoices")!!)
             }
             importBundle(ctx, a, bundleOf(a, "startPrograms" to JsonArray(listOf(sp))), tz = a.str("tz"))
         },

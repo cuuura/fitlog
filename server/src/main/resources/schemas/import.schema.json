@@ -81,6 +81,11 @@
           "type": "integer", "minimum": 1, "maximum": 104,
           "description": "N주 뒤에 끝내기. 단계(phases)가 있는 프로그램에는 쓸 수 없음. 인스턴스 정의 사본에만 반영(v1.2 2차)"
         },
+        "slotChoices": {
+          "type": "object",
+          "description": "선택형 보조 슬롯 lift 키(정의의 lifts.<key>.slot) → 종목 id. 주동근이 슬롯 조건에 맞는 종목만. 안 주면 앱에서 나중에 고름(v1.2 3차)",
+          "additionalProperties": { "$ref": "#/$defs/uuid" }
+        },
         "onEnd": {
           "type": "object",
           "required": ["type"],

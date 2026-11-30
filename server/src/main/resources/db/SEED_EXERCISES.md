@@ -2,7 +2,7 @@
 
 ID는 고정 상수다. 앱이 참조할 수 있으므로 변경·재사용 금지. 새 종목은 새 마이그레이션에서 다음 순번으로 추가한다.
 
-총 77개
+총 84개
 
 | # | ID | 한글 | English | 유형 | 주근육 | 보조근육 |
 |---|----|------|---------|------|--------|----------|
@@ -83,3 +83,10 @@ ID는 고정 상수다. 앱이 참조할 수 있으므로 변경·재사용 금�
 | 75 | `019b76da-4000-7000-8000-00000000004b` | 사이클 | Cycling | CARDIO | CARDIO | QUADS, GLUTES |
 | 76 | `019b76da-4000-7000-8000-00000000004c` | 로잉 | Rowing Machine | CARDIO | CARDIO | BACK, QUADS |
 | 77 | `019b76da-4000-7000-8000-00000000004d` | 스텝밀 | Stair Climber | CARDIO | CARDIO | GLUTES, QUADS |
+| 78 | `019b76da-4000-7000-8000-00000000004e` | 무릎 푸시업 | Knee Push-Up | BODYWEIGHT | CHEST | TRICEPS, SHOULDERS |
+| 79 | `019b76da-4000-7000-8000-00000000004f` | 디클라인 푸시업 | Decline Push-Up | BODYWEIGHT | CHEST | SHOULDERS, TRICEPS |
+| 80 | `019b76da-4000-7000-8000-000000000050` | 인버티드 로우 | Inverted Row | BODYWEIGHT | BACK | LATS, BICEPS, REAR_DELTS |
+| 81 | `019b76da-4000-7000-8000-000000000051` | 풋 엘리베이티드 인버티드 로우 | Feet-Elevated Inverted Row | BODYWEIGHT | BACK | LATS, BICEPS, REAR_DELTS |
+| 82 | `019b76da-4000-7000-8000-000000000052` | 박스 스쿼트 | Bodyweight Box Squat | BODYWEIGHT | QUADS | GLUTES, HAMSTRINGS |
+| 83 | `019b76da-4000-7000-8000-000000000053` | 피스톨 박스 스쿼트 | Box Pistol Squat | BODYWEIGHT | QUADS | GLUTES, HAMSTRINGS |
+| 84 | `019b76da-4000-7000-8000-000000000054` | 플랭크 | Plank | BODYWEIGHT | ABS | OBLIQUES, SHOULDERS |

@@ -16,7 +16,7 @@ import org.jetbrains.exposed.sql.update
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** 기본 템플릿 22종. 순서·id 는 고정이다(앱·인스턴스가 참조). 새 템플릿은 뒤에 추가 */
+/** 기본 템플릿 25종. 순서·id 는 고정이다(앱·인스턴스가 참조). 새 템플릿은 뒤에 추가 */
 object ProgramTemplates {
     data class Template(val key: String, val id: UUID)
 
@@ -45,6 +45,9 @@ object ProgramTemplates {
         Template("rippler-12week", tid(20)),
         Template("block-periodization-12week", tid(21)),
         Template("rpe-upper-lower-4day", tid(22)),
+        Template("bodyweight-ladder-3day", tid(23)),
+        Template("chest-back-superset-3split", tid(24)),
+        Template("bro-split-5day-drop", tid(25)),
     )
 
     fun idOf(key: String): UUID = all.first { it.key == key }.id

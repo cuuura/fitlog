@@ -159,6 +159,7 @@ internal fun Transaction.loadReplayData(ctx: InstanceCtx): ReplayData {
                         it[WorkoutSets.plannedSetKey], it[WorkoutSets.reps], it[WorkoutSets.weightKg]?.toDouble(),
                         it[WorkoutSets.isWarmup], it[WorkoutSets.setType],
                         it[WorkoutSets.rpe]?.toDouble() ?: it[WorkoutSets.rir]?.let { rir -> 10.0 - rir },
+                        durationSec = it[WorkoutSets.durationSec],
                     )
                 },
             )

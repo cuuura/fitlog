@@ -26,6 +26,8 @@ data class StartInstance(
     /** v1.2 2차: 1~104. phases 가 있는 정의엔 400. 인스턴스 정의 사본에만 반영 */
     val durationWeeks: Int? = null,
     val onEnd: OnEnd? = null,
+    /** v1.2 3차: 슬롯 lift 키 → 종목 id. 인스턴스 정의 사본의 lifts.<key>.exercise 에 들어간다. 비워도 된다 */
+    val slotChoices: Map<String, UUID> = emptyMap(),
 )
 
 /** POST /programs/{id}/preview 요청. StartInstance 에서 id·programId 를 뺀 모양 + count */
@@ -41,6 +43,7 @@ data class PreviewRequest(
     val e1rm: Map<String, Double> = emptyMap(),
     val durationWeeks: Int? = null,
     val onEnd: OnEnd? = null,
+    val slotChoices: Map<String, UUID> = emptyMap(),
 )
 
 @Serializable

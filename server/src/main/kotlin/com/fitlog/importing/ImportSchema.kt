@@ -46,6 +46,8 @@ internal class PStart(
     val e1rm: Map<String, Double> = emptyMap(),
     val durationWeeks: Int? = null,
     val onEnd: com.fitlog.engine.OnEnd? = null,
+    /** v1.2 3차: 슬롯 lift 키 → 종목 id */
+    val slotChoices: Map<String, UUID> = emptyMap(),
 )
 
 internal class PSet(
@@ -288,7 +290,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
     fun start(el: JsonElement, path: String): PStart? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "program", "startDate", "tz", "skipPolicy", "tm", "working", "weekdays", "e1rm", "durationWeeks", "onEnd"), setOf("program", "startDate"))
+        keys(o, path, setOf("id", "program", "startDate", "tz", "skipPolicy", "tm", "working", "weekdays", "e1rm", "durationWeeks", "onEnd", "slotChoices"), setOf("program", "startDate"))
         val id = uuid(o, "id", path)
         var ref: PProgRef? = null
         o["program"]?.let { p ->
@@ -321,8 +323,15 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         val e1rm = weights(o, "e1rm", path)
         val durationWeeks = int(o, "durationWeeks", path, 1, 104)
         val onEnd = o["onEnd"]?.let { onEnd(it, "$path/onEnd") }
+        val slotChoices = linkedMapOf<String, UUID>()
+        o["slotChoices"]?.let { el ->
+            obj(el, "$path/slotChoices")?.forEach { (k, v) ->
+                val u = prim(v)?.takeIf { it.isString }?.content?.let { s -> runCatching { UUID.fromString(s) }.getOrNull() }
+                if (u == null) err("$path/slotChoices/${escPtr(k)}", "must be an exercise id (UUID)") else slotChoices[k] = u
+            }
+        }
         if (errors.size > before || ref == null || date == null) return null
-        return PStart(path, id, ref!!, date, tz, policy, tm, working, weekdays, e1rm, durationWeeks, onEnd)
+        return PStart(path, id, ref!!, date, tz, policy, tm, working, weekdays, e1rm, durationWeeks, onEnd, slotChoices)
     }
 
     private fun onEnd(el: JsonElement, path: String): com.fitlog.engine.OnEnd? {

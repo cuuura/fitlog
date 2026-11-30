@@ -70,13 +70,31 @@ data class ExerciseRef(val id: String? = null, val name: String? = null)
 
 @Serializable
 data class Lift(
-    val exercise: ExerciseRef,
+    /** 슬롯을 아직 안 골랐으면 비어 있다(v1.2 3차). 사다리 lift 는 현재 단계 종목을 상태(ladderIndex)로 정한다 */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val exercise: ExerciseRef = ExerciseRef(),
     val tmFrom: String? = null,
     /** 시작 값을 비우면 from 종목 시작 값 × ratio 로 채운다(v1.1 계약 4절) */
     val derive: Derive? = null,
     /** WORKING 키만. 시작 때 비워도 되고, 첫 완료 회차의 최소 무게로 working 을 정한다 */
     val fromFirstSession: Boolean = false,
+    /** v1.2 3차: 선택형 보조 슬롯(slots-timed.md 1절). 고른 종목은 exercise 에 들어간다 */
+    val slot: SlotSpec? = null,
+    /** v1.2 3차: 맨몸 사다리(쉬운 것부터, 2~8개 종목 id). 현재 단계는 상태 ladderIndex */
+    val ladder: List<String>? = null,
 )
+
+/** 슬롯 조건: 후보 종목의 주동근(하나 이상)과 종목 type 필터(선택) */
+@Serializable
+data class SlotSpec(val label: String, val muscles: List<String>, val type: List<String>? = null)
+
+/** 세트 대신 그날 총 반복 목표. 합계 >= min 이면 성공(DOUBLE 은 max 가 상한) */
+@Serializable
+data class TotalReps(val min: Int, val max: Int? = null)
+
+/** 계획 종목의 사다리 위치: index 는 0부터 */
+@Serializable
+data class LadderInfo(val index: Int, val count: Int)
 
 @Serializable
 data class Derive(val from: String, val ratio: Double)
@@ -120,7 +138,8 @@ data class WeeklyOverride(
 @Serializable
 data class SetSpec(
     val count: Int = 1,
-    val reps: Int,
+    /** 시간 세트(durationSec)·총 반복(totalReps)이면 0 으로 둬도 된다 */
+    val reps: Int = 0,
     val amrap: Boolean = false,
     val warmup: Boolean = false,
     val load: Load,
@@ -130,6 +149,12 @@ data class SetSpec(
     /** v1.2: 드롭 세트. 모든 규칙의 판정에서 워밍업처럼 제외 */
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
     val drop: Boolean = false,
+    /** v1.2 3차: 시간 세트 목표 초(1~3600). 있으면 reps 대신 초로 판정 */
+    val durationSec: Int? = null,
+    /** 시간 DOUBLE 의 범위 위 끝(초) */
+    val durationMaxSec: Int? = null,
+    /** v1.2 3차: 있으면 count 무시, 그날 총 반복 목표 */
+    val totalReps: TotalReps? = null,
 )
 
 @Serializable
@@ -156,7 +181,11 @@ data class Stage(val sets: Int, val reps: Int, val lastAmrap: Boolean = false)
 @Serializable
 sealed interface Rule {
     @Serializable @SerialName("LINEAR")
-    data class Linear(val incrementKg: kotlin.Double, val failuresBeforeDeload: Int = 3, val deloadPercent: kotlin.Double = 0.1) : Rule
+    data class Linear(
+        val incrementKg: kotlin.Double, val failuresBeforeDeload: Int = 3, val deloadPercent: kotlin.Double = 0.1,
+        /** 시간 세트만 있는 lift 는 증량 대신 목표 초를 이만큼 늘린다 */
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val incrementSec: Int = 5,
+    ) : Rule
 
     @Serializable @SerialName("AMRAP_TABLE")
     data class AmrapTable(
@@ -173,7 +202,10 @@ sealed interface Rule {
     data class Stages(val incrementKg: kotlin.Double, val stages: List<Stage>, val deloadPercent: kotlin.Double = 0.15) : Rule
 
     @Serializable @SerialName("DOUBLE")
-    data class Double(val incrementKg: kotlin.Double, val failuresBeforeDeload: Int = 3, val deloadPercent: kotlin.Double = 0.1) : Rule
+    data class Double(
+        val incrementKg: kotlin.Double, val failuresBeforeDeload: Int = 3, val deloadPercent: kotlin.Double = 0.1,
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val incrementSec: Int = 5,
+    ) : Rule
 
     /** v1.2 사용자 정의 증량 규칙(contracts/v1.2/edit.md 1절) */
     @Serializable @SerialName("CUSTOM")
@@ -183,6 +215,21 @@ sealed interface Rule {
         val success: CustomSuccess = CustomSuccess(),
         val failure: CustomFailure? = null,
         val steps: List<CustomStep>? = null,
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val incrementSec: Int = 5,
+    ) : Rule
+
+    /**
+     * v1.2 3차 맨몸 사다리(slots-timed.md 3절). 모든 작업 세트가 upperReps(시간 세트면 upperSec) 이상인 회차가
+     * afterConsecutive 번 이어지면 다음 단계로, 목표는 resetReps(resetSec)로. 단계 안에서는 회차마다 목표 +1회(+incrementSec 초)
+     */
+    @Serializable @SerialName("LADDER")
+    data class Ladder(
+        val upperReps: Int? = null,
+        val upperSec: Int? = null,
+        val resetReps: Int? = null,
+        val resetSec: Int? = null,
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val afterConsecutive: Int = 2,
+        @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val incrementSec: Int = 5,
     ) : Rule
 
     @Serializable @SerialName("NONE")
@@ -263,6 +310,15 @@ data class ProgramState(
     /** v1.2 2차: 끝난 프로그램(plan 은 빈 목록) */
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
     val finished: Boolean = false,
+    /** v1.2 3차: 사다리 현재 단계(0부터) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val ladderIndex: Map<String, Int> = emptyMap(),
+    /** v1.2 3차: 사다리 단계 안의 현재 목표(횟수, 시간 세트면 초). 없으면 정의의 reps/durationSec */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val ladderTarget: Map<String, Int> = emptyMap(),
+    /** v1.2 3차: 시간 세트 lift 가 정의 목표 초에 더한 초(증량 대신) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val durationAdd: Map<String, Int> = emptyMap(),
 )
 
 @Serializable
@@ -289,6 +345,8 @@ data class PerformedSet(
     val setType: String = "NORMAL",
     /** 기록 RPE(없고 rir 만 있으면 10 − rir). RPE 하중 세트의 e1rm 갱신에 쓴다 */
     val rpe: Double? = null,
+    /** 기록한 시간(초). 시간 세트의 판정에 쓴다 */
+    val durationSec: Int? = null,
 )
 
 data class PerformedExercise(val liftKey: String?, val accessory: Boolean, val sets: List<PerformedSet>)
@@ -316,15 +374,25 @@ data class PlannedSet(
     val setType: String? = null,
     /** v1.2 2차: RPE 하중 세트의 목표 RPE. 아니면 생략 */
     val targetRpe: Double? = null,
+    /** v1.2 3차: 시간 세트의 목표 초(이때 targetReps 는 0). DOUBLE 이면 범위 위 끝이 targetDurationMaxSec */
+    val targetDurationSec: Int? = null,
+    val targetDurationMaxSec: Int? = null,
+    /** v1.2 3차: 총 반복 목표. 이 운동은 이 세트 하나만 계획에 나오고(targetReps = min) 앱이 세트를 더한다 */
+    val totalReps: TotalReps? = null,
 )
 
 @Serializable
 data class PlannedExercise(
     val key: String,
-    val exerciseId: String,
+    /** 아직 안 고른 슬롯이면 생략 */
+    val exerciseId: String? = null,
     val accessory: Boolean,
     val sets: List<PlannedSet>,
     val superset: String? = null,
+    /** v1.2 3차: 슬롯 lift 면 슬롯 조건(고른 뒤에도 같이 나옴) */
+    val slot: SlotSpec? = null,
+    /** v1.2 3차: 사다리 lift 면 현재 단계 */
+    val ladder: LadderInfo? = null,
 )
 
 /** engine.md 7절. instanceId·scheduledDate 는 API 계층이 붙인다 */

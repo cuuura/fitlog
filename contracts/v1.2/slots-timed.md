@@ -43,3 +43,12 @@
 ## 5. 테스트 기준
 
 엔진: 슬롯 미선택 계획(exerciseId 생략), totalReps 판정, 시간 세트 판정(LINEAR·DOUBLE 초), LADDER 단계 오름·resetReps·마지막 단계, 회귀 골든 불변, 검증 400(슬롯 규칙 제한, ladder 길이, durationSec 범위). 서버: slotChoices 시작, swap 슬롯 검사, slot-candidates 장소 필터, MCP start_program slotChoices e2e 케이스. 앱: 고르기 버튼→swap, totalReps 남은 반복, 시간 세트 타이머, 사다리 표시, 알림 탭→홈, 편집기 ARB.
+
+## 6. 서버 구현 메모(계약 보충)
+
+- 슬롯 `type` 필터 값은 종목 type(`BARBELL`·`DUMBBELL`·`MACHINE`·`BODYWEIGHT`·`BAND`·`CARDIO`)이다. 예시의 `CABLE` 은 종목 type 이 아니라(케이블 종목은 `MACHINE`) 검증에서 400 이다
+- 고른 뒤에도 계획의 `PlannedExercise.slot` 은 계속 나온다(다시 고르기용). 슬롯 lift 는 하중 `PERCENT_TM`·`RPE`, `tmFrom`·`derive`·`fromFirstSession` 을 쓸 수 없다(시작 무게는 첫 운동에서). 슬롯 종목을 다른 종목으로 바꾸면 이전 종목의 working·연속 기록은 비워진다(swap 의 `working` 이 있으면 그 값)
+- 총 반복 세트는 계획에 세트 하나로 나온다: `PlannedSet {targetReps: min, totalReps: {min, max?}}`. 판정 합계 = 그 lift 의 그 회차 기록 세트(계획 밖 추가 세트 포함, 워밍업·드롭 제외)의 횟수 합. DOUBLE 이면 max 가 상한
+- 시간 세트: `PlannedSet {targetReps: 0, targetDurationSec, targetDurationMaxSec?}`. 시간 세트만 있는 lift 의 LINEAR·DOUBLE·CUSTOM(SESSION·ADD_KG·ALL_SETS/RANGE_TOP)은 증량 대신 목표 초를 `incrementSec`(규칙 필드, 기본 5)만큼 올린다(상태 `durationAdd`). 실패 감량은 누적 증가분에 적용. 한 종목에 시간 세트와 횟수 세트를 섞으면 규칙을 둘 수 없다. 기록 세트는 BODYWEIGHT·BAND 종목에서 `reps` 대신 `durationSec` 만 있어도 된다
+- 사다리: `ladder` 항목은 종목 id 또는 이름. `exercise` 를 생략하면 `ladder[0]`. 상태 `ladderIndex`·`ladderTarget`(단계 안 현재 목표, 횟수 또는 초). LADDER 규칙은 `upperReps`+`resetReps`(횟수 세트) 또는 `upperSec`+`resetSec`(시간 세트)를 함께 준다. 사다리 lift 는 swap 불가
+- 시작 응답·preview·import `startPrograms` 모두 `slotChoices` 를 받는다. 후보 조회 `GET /v1/program-instances/{id}/slot-candidates?liftKey=&locationId=`(locationId 생략하면 설정의 현재 장소)

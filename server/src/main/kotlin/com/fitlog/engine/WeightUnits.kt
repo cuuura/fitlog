@@ -44,7 +44,7 @@ object WeightUnits {
                 r.steps.orEmpty().forEach { xs += it.amount }
                 if (r.success.method == SuccessMethod.ADD_KG) xs += r.success.amount
             }
-            Rule.NoRule -> {}
+            Rule.NoRule, is Rule.Ladder -> {}
         }
         return xs.filter { it > 0.0 }.minOrNull()
     }
@@ -80,7 +80,7 @@ object WeightUnits {
             failure = r.failure?.let { if (it.method == FailureMethod.SUBTRACT_KG) it.copy(amount = f(it.amount)) else it },
             steps = r.steps?.map { it.copy(amount = f(it.amount)) },
         )
-        Rule.NoRule -> r
+        Rule.NoRule, is Rule.Ladder -> r
     }
 
     /** lb 공간 반올림: lb 단위 배수 중 가장 가까운 값(동률 내림). 결과는 소수 둘째 자리 kg. roundingKg 는 lb step 을 kg 로 바꾼 값 */

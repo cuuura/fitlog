@@ -82,7 +82,7 @@ private fun Rule?.kind() = (this ?: Rule.NoRule)::class
  * 키별 연속·단계·보류 값 필드. 상태 JSON 을 이름으로 다뤄, 엔진에 새 필드가 생겨도(A1: successStreak·periodResult)
  * 목록에 있으면 함께 비워진다.
  */
-private val PER_KEY_FIELDS = listOf("stage", "failStreak", "successStreak", "periodResult", "pendingTmDelta")
+private val PER_KEY_FIELDS = listOf("stage", "failStreak", "successStreak", "periodResult", "pendingTmDelta", "ladderIndex", "ladderTarget", "durationAdd")
 
 private fun clearKeys(state: ProgramState, keys: Set<String>): ProgramState {
     if (keys.isEmpty()) return state
@@ -100,6 +100,8 @@ private fun clearKeys(state: ProgramState, keys: Set<String>): ProgramState {
 internal fun Transaction.replaceInstanceDefinition(
     engine: ProgramCalculator, uid: UUID, id: UUID, newDef: ProgramDefinition,
     tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double> = emptyMap(),
+    /** 종목이 바뀐 슬롯 키: 이전 종목의 working·연속 기록을 비운다(본문 working 이 있으면 그 값) */
+    resetKeys: Set<String> = emptySet(),
 ): Instance {
     lockUser(uid)
     val row = ownInstance(uid, id)
@@ -119,7 +121,7 @@ internal fun Transaction.replaceInstanceDefinition(
     val oldDef = ctx.definition
     if (ctx.policy == com.fitlog.engine.SkipPolicy.FIXED_DATE) requireWeekdays(newDef, "definition")
     val tmNew = s.tm + tm
-    val workingNew = s.working + working
+    val workingNew = s.working.filterKeys { it !in resetKeys || it in working } + working
     val e1rmNew = s.e1rm + e1rm
     val missing = ArrayList<ErrorDetail>()
     val optional = engine.optionalInputs(newDef)
@@ -155,7 +157,7 @@ internal fun Transaction.replaceInstanceDefinition(
     }
     val changedKeys = (oldDef.progression.keys + newDef.progression.keys)
         .filter { oldDef.progression[it].kind() != newDef.progression[it].kind() }.toSet()
-    val base = clearKeys(s, changedKeys)
+    val base = clearKeys(s, changedKeys + resetKeys)
     val initial = base.copy(tm = tmNew, working = workingNew, e1rm = e1rmNew, nextDayIndex = nextIndex, week = week, phase = phase)
     val stateJson = AppJson.encodeToString(ProgramState.serializer(), initial)
 
@@ -181,6 +183,11 @@ internal fun Transaction.swapInstanceLift(engine: ProgramCalculator, uid: UUID, 
     val ctx = InstanceCtx(ownInstance(uid, id))
     val lift = ctx.definition.lifts[body.liftKey] ?: validation("unknown liftKey", "liftKey")
     if (!visibleExercise(uid, body.exerciseId)) notFound("exercise not found")
+    if (lift.ladder != null) validation("a ladder lift steps up by its own rule and cannot be swapped", "liftKey")
+    // 슬롯이면 같은 검사: 주동근이 muscles 안(type 필터가 있으면 그 안)
+    val isSlot = lift.slot != null
+    if (isSlot) requireSlotExercise(uid, body.liftKey, lift, body.exerciseId, "exerciseId")
+    val changed = isSlot && lift.exercise.id != body.exerciseId.toString()
     val newDef = ctx.definition.copy(
         lifts = ctx.definition.lifts + (body.liftKey to lift.copy(exercise = ExerciseRef(id = body.exerciseId.toString()))),
     )
@@ -189,5 +196,6 @@ internal fun Transaction.swapInstanceLift(engine: ProgramCalculator, uid: UUID, 
         tm = body.tm?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
         working = body.working?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
         e1rm = body.e1rm?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
+        resetKeys = if (changed) setOf(body.liftKey) else emptySet(),
     )
 }

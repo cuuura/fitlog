@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "name": "맨몸 사다리 전신 3일",
+  "description": "기구 없이 주 3회 전신을 하는 맨몸 루틴이다. 푸시·로우·스쿼트는 쉬운 변형에서 어려운 변형으로 오르는 사다리이고, 모든 세트가 상한 횟수를 두 번 연속 채우면 다음 변형으로 올라가 목표 횟수가 다시 낮아진다. 단계 안에서는 운동마다 목표가 1회씩 늘어난다. 플랭크는 시간 세트로 모든 세트를 채우면 다음에 5초 늘어난다. 마지막 코어 운동은 직접 고르는 슬롯이고 그날 총 30~60회를 세트 수 상관없이 채운다. 푸시와 로우, 스쿼트와 플랭크는 슈퍼세트로 번갈아 한다.",
+  "category": "BODYWEIGHT",
+  "level": "BEGINNER",
+  "aka": [
+    "맨몸 루틴",
+    "Bodyweight Fitness RR",
+    "맨몸 사다리"
+  ],
+  "rules": {
+    "progress": "상한 횟수를 두 번 연속 채우면 다음 변형으로 올라가요.",
+    "failure": "못 채워도 그대로 이어가요. 목표는 단계 안에서 천천히 늘어나요.",
+    "deload": "따로 없어요. 힘들면 쉬운 변형으로 직접 바꿔요."
+  },
+  "roundingKg": 1,
+  "lifts": {
+    "push": {
+      "ladder": [
+        "019b76da-4000-7000-8000-00000000004e",
+        "019b76da-4000-7000-8000-00000000003f",
+        "019b76da-4000-7000-8000-00000000004f"
+      ]
+    },
+    "row": {
+      "ladder": [
+        "019b76da-4000-7000-8000-000000000050",
+        "019b76da-4000-7000-8000-000000000051",
+        "019b76da-4000-7000-8000-00000000003c"
+      ]
+    },
+    "squat": {
+      "ladder": [
+        "019b76da-4000-7000-8000-000000000052",
+        "019b76da-4000-7000-8000-000000000044",
+        "019b76da-4000-7000-8000-000000000053"
+      ]
+    },
+    "plank": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000054"
+      }
+    },
+    "core": {
+      "slot": {
+        "label": "코어",
+        "muscles": [
+          "ABS",
+          "OBLIQUES"
+        ],
+        "type": [
+          "BODYWEIGHT",
+          "MACHINE"
+        ]
+      }
+    }
+  },
+  "progression": {
+    "push": {
+      "type": "LADDER",
+      "upperReps": 15,
+      "afterConsecutive": 2,
+      "resetReps": 8
+    },
+    "row": {
+      "type": "LADDER",
+      "upperReps": 12,
+      "afterConsecutive": 2,
+      "resetReps": 6
+    },
+    "squat": {
+      "type": "LADDER",
+      "upperReps": 20,
+      "afterConsecutive": 2,
+      "resetReps": 10
+    },
+    "plank": {
+      "type": "LINEAR",
+      "incrementKg": 0,
+      "incrementSec": 5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "core": {
+      "type": "NONE"
+    }
+  },
+  "days": [
+    {
+      "key": "A",
+      "name": "맨몸 전신",
+      "exercises": [
+        {
+          "lift": "push",
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "load": {
+                "type": "BODYWEIGHT"
+              }
+            }
+          ],
+          "superset": "A"
+        },
+        {
+          "lift": "row",
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 6,
+              "load": {
+                "type": "BODYWEIGHT"
+              }
+            }
+          ],
+          "superset": "A"
+        },
+        {
+          "lift": "squat",
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "load": {
+                "type": "BODYWEIGHT"
+              }
+            }
+          ],
+          "superset": "B"
+        },
+        {
+          "lift": "plank",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 3,
+              "durationSec": 20,
+              "load": {
+                "type": "NONE"
+              }
+            }
+          ],
+          "superset": "B"
+        },
+        {
+          "lift": "core",
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 60
+              },
+              "load": {
+                "type": "BODYWEIGHT"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

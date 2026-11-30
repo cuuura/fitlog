@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fitlog.app/schemas/program/v1.json",
   "title": "Fitlog Program",
-  "description": "프로그램 정의. 템플릿·사용자 프로그램·AI 입력이 모두 이 형식. 의미는 engine.md 참고. v1.1: repsMax·restSec·weekly(count/addKg/skip/repsMax)·DOUBLE 추가(contracts/v1.1/program-ext.md). v1.2: CUSTOM 규칙, set.drop, dayExercise.superset(contracts/v1.2/edit.md). v1.2 2차: phases·durationWeeks·onEnd(기간·단계), RPE 하중(contracts/v1.2/phases-rpe.md).",
+  "description": "프로그램 정의. 템플릿·사용자 프로그램·AI 입력이 모두 이 형식. 의미는 engine.md 참고. v1.1: repsMax·restSec·weekly(count/addKg/skip/repsMax)·DOUBLE 추가(contracts/v1.1/program-ext.md). v1.2: CUSTOM 규칙, set.drop, dayExercise.superset(contracts/v1.2/edit.md). v1.2 2차: phases·durationWeeks·onEnd(기간·단계), RPE 하중(contracts/v1.2/phases-rpe.md). v1.2 3차: 선택형 보조 슬롯(lift.slot)·시간 세트(durationSec)·총 반복(totalReps)·맨몸 사다리(lift.ladder, LADDER 규칙)(contracts/v1.2/slots-timed.md).",
   "type": "object",
   "dependentRequired": { "family": ["variantLabel"] },
   "allOf": [
@@ -196,13 +196,48 @@
     },
     "lift": {
       "type": "object",
-      "required": [
-        "exercise"
+      "anyOf": [
+        { "required": ["exercise"] },
+        { "required": ["slot"] },
+        { "required": ["ladder"] }
       ],
+      "not": { "required": ["slot", "ladder"] },
       "additionalProperties": false,
       "properties": {
         "exercise": {
-          "$ref": "#/$defs/exerciseRef"
+          "$ref": "#/$defs/exerciseRef",
+          "description": "종목. slot 이 있으면 고른 종목(시작 때 slotChoices 또는 나중에 swap 으로 들어감, 비워도 됨). ladder 가 있으면 시작 단계 종목(생략하면 ladder[0])"
+        },
+        "slot": {
+          "type": "object",
+          "description": "선택형 보조 슬롯: 종목 대신 조건(라벨·주동근·type)만 정의하고 사용자가 시작 때나 운동 전에 고른다. 시작 무게는 첫 운동에서 정한다(규칙은 DOUBLE·CUSTOM(WORKING)·NONE 만, 하중은 PERCENT_TM·RPE 불가, tmFrom·derive·fromFirstSession 불가)",
+          "required": ["label", "muscles"],
+          "additionalProperties": false,
+          "properties": {
+            "label": { "type": "string", "minLength": 1, "maxLength": 30 },
+            "muscles": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": { "type": "string", "enum": ["CHEST", "BACK", "LATS", "TRAPS", "SHOULDERS", "REAR_DELTS", "BICEPS", "TRICEPS", "FOREARMS", "QUADS", "HAMSTRINGS", "GLUTES", "CALVES", "ADDUCTORS", "ABS", "OBLIQUES", "LOWER_BACK", "FULL_BODY", "CARDIO"] },
+              "description": "후보 종목의 주동근(하나 이상)"
+            },
+            "type": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "items": { "type": "string", "enum": ["BARBELL", "DUMBBELL", "MACHINE", "BODYWEIGHT", "BAND", "CARDIO"] },
+              "description": "종목 type 필터(선택). 케이블은 MACHINE 종목이다"
+            }
+          }
+        },
+        "ladder": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "description": "종목 id(UUID) 또는 이름" },
+          "description": "맨몸 사다리: 쉬운 것부터 어려운 순서의 종목. 있으면 progression 에 LADDER 규칙(또는 NONE)이 필요. 현재 단계는 서버가 상태로 관리"
         },
         "tmFrom": {
           "type": "string",
@@ -347,11 +382,37 @@
     "set": {
       "type": "object",
       "required": [
-        "reps",
         "load"
+      ],
+      "anyOf": [
+        { "required": ["reps"] },
+        { "required": ["durationSec"] },
+        { "required": ["totalReps"] }
       ],
       "additionalProperties": false,
       "properties": {
+        "durationSec": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "시간 세트: 목표 초(플랭크·홀드). 있으면 reps 는 생략하거나 0. 기록 durationSec 가 이 이상이면 성공. amrap·repsMax·totalReps·RPE 하중과 같이 쓸 수 없음. LINEAR·DOUBLE·LADDER·CUSTOM(SESSION) 규칙은 횟수 대신 초로 판정하고 증량 대신 incrementSec 만큼 목표 초를 올림"
+        },
+        "durationMaxSec": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "시간 DOUBLE 의 범위 위 끝(초). durationSec 이상"
+        },
+        "totalReps": {
+          "type": "object",
+          "required": ["min"],
+          "additionalProperties": false,
+          "properties": {
+            "min": { "type": "integer", "minimum": 1, "maximum": 1000 },
+            "max": { "type": "integer", "minimum": 1, "maximum": 1000 }
+          },
+          "description": "세트 수·횟수 대신 그날 총 반복 목표(예 50~100). 있으면 count 는 무시, 계획에는 이 세트 하나가 나오고 사용자가 세트를 원하는 만큼 더한다. 합계가 min 이상이면 성공(DOUBLE 은 max 가 상한). warmup·drop·amrap·repsMax 와 같이 쓸 수 없음"
+        },
         "count": {
           "type": "integer",
           "minimum": 1,
@@ -543,6 +604,13 @@
             "incrementKg": {
               "type": "number"
             },
+            "incrementSec": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300,
+              "default": 5,
+              "description": "시간 세트만 있는 종목: 증량 대신 목표 초에 더하는 값"
+            },
             "failuresBeforeDeload": {
               "type": "integer",
               "minimum": 1,
@@ -697,6 +765,13 @@
             "incrementKg": {
               "type": "number"
             },
+            "incrementSec": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300,
+              "default": 5,
+              "description": "시간 세트만 있는 종목: 증량 대신 목표 초(범위 양 끝)에 더하는 값"
+            },
             "failuresBeforeDeload": {
               "type": "integer",
               "minimum": 1,
@@ -721,6 +796,13 @@
           "properties": {
             "type": {
               "const": "CUSTOM"
+            },
+            "incrementSec": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300,
+              "default": 5,
+              "description": "시간 세트만 있는 종목(SESSION·ADD_KG·ALL_SETS/RANGE_TOP): 성공 반영 때 목표 초에 더하는 값"
             },
             "target": {
               "enum": ["WORKING", "TM"],
@@ -803,6 +885,25 @@
             }
           },
           "description": "사용자 정의 증량 규칙(contracts/v1.2/edit.md 1절). FAIL이 SUCCESS보다 우선. 워밍업·드롭 세트는 판정 제외"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "LADDER"
+            },
+            "upperReps": { "type": "integer", "minimum": 1, "maximum": 100, "description": "횟수 세트: 이 횟수 이상이면 '채운 회차'" },
+            "resetReps": { "type": "integer", "minimum": 1, "maximum": 100, "description": "다음 단계로 오른 회차의 목표 횟수(upperReps 이하). upperReps 와 같이" },
+            "upperSec": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "시간 세트: 이 초 이상이면 '채운 회차'" },
+            "resetSec": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "시간 세트: 다음 단계로 오른 회차의 목표 초(upperSec 이하). upperSec 와 같이" },
+            "afterConsecutive": { "type": "integer", "minimum": 1, "maximum": 10, "default": 2, "description": "채운 회차가 이만큼 이어지면 다음 단계(마지막 단계면 그대로)" },
+            "incrementSec": { "type": "integer", "minimum": 1, "maximum": 300, "default": 5, "description": "시간 세트: 단계 안에서 회차마다 목표 초 증가분(횟수 세트는 +1회)" }
+          },
+          "description": "맨몸 사다리(lifts 에 ladder 가 있는 키 전용). 그 종목의 모든 작업 세트가 상한 이상인 회차가 연속되면 다음 단계 종목으로 올리고 목표를 reset 값으로 되돌림. 단계 안에서는 회차마다 목표가 상한까지 늘어남. 실패 판정·디로드 없음"
         },
         {
           "type": "object",

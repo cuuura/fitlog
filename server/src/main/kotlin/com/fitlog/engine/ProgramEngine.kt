@@ -50,6 +50,8 @@ object ProgramEngine : ProgramCalculator {
             if (key !in required || lift.tmFrom != null) continue
             if (lift.derive != null) out += key
             if (lift.fromFirstSession && required[key] == Needs.WORKING) out += key
+            // 슬롯 lift 는 항상 fromFirstSession 처럼: 시작 무게를 비워 두고 첫 운동에서 정한다
+            if (lift.slot != null && required[key] == Needs.WORKING) out += key
         }
         return out
     }
@@ -107,6 +109,10 @@ object ProgramEngine : ProgramCalculator {
             working = workingAll.mapValues { r2(it.value) },
             nextDayIndex = program.phases?.firstOrNull()?.let { firstDayIndex(program, it) } ?: 0,
             e1rm = e1rm.mapValues { r2(it.value) },
+            ladderIndex = program.lifts.mapNotNull { (k, l) ->
+                val i = l.ladder?.indexOf(l.exercise.id) ?: -1
+                if (i > 0) k to i else null
+            }.toMap(),
         )
     }
 
@@ -128,7 +134,7 @@ object ProgramEngine : ProgramCalculator {
 
     /** 이 상태 키의 working 이 비어 있어도 되는 키(DOUBLE·derive·fromFirstSession). 첫 완료에서 정한다 */
     private fun mayStartEmpty(p: ProgramDefinition, key: String): Boolean =
-        p.progression[key].let { it is Rule.Double || (it != null && isCustomStartWeight(it)) } || p.lifts[key]?.let { it.fromFirstSession || it.derive != null } == true
+        p.progression[key].let { it is Rule.Double || (it != null && isCustomStartWeight(it)) } || p.lifts[key]?.let { it.fromFirstSession || it.derive != null || it.slot != null } == true
 
     // ------------------------------------------------------------ 계획
 
@@ -153,14 +159,22 @@ object ProgramEngine : ProgramCalculator {
                 phaseKey = phase?.key,
                 phaseName = phase?.name,
                 exercises = expanded.map { x ->
+                    val lift = program.lifts[x.de.lift]
                     PlannedExercise(
                         key = x.de.lift,
                         exerciseId = x.exerciseId,
                         accessory = x.de.accessory,
                         sets = x.sets.mapIndexed { si, xs ->
-                            PlannedSet("${day.key}.${x.index}.$si", xs.reps, xs.weight, xs.amrap, xs.warmup, xs.repsMax, xs.restSec, if (xs.drop) "DROP" else null, xs.rpe)
+                            PlannedSet(
+                                "${day.key}.${x.index}.$si", if (xs.timed) 0 else xs.reps, xs.weight, xs.amrap, xs.warmup,
+                                if (xs.timed || xs.total != null) null else xs.repsMax,
+                                xs.restSec, if (xs.drop) "DROP" else null, xs.rpe,
+                                if (xs.timed) xs.reps else null, if (xs.timed) xs.repsMax else null, xs.total,
+                            )
                         },
                         superset = x.de.superset,
+                        slot = lift?.slot,
+                        ladder = lift?.ladder?.let { LadderInfo((s.ladderIndex[x.de.lift] ?: 0).coerceIn(0, it.lastIndex), it.size) },
                     )
                 },
             )
@@ -203,7 +217,10 @@ object ProgramEngine : ProgramCalculator {
                         val lowestPositive = rule.steps.orEmpty().filter { it.amount > 0 }.minOfOrNull { it.minReps }
                         if (lowestPositive != null) reps = maxOf(reps, lowestPositive)
                     }
-                    PerformedSet("${day.key}.${x.index}.$si", reps, xs.weight, xs.warmup, if (xs.drop) "DROP" else "NORMAL")
+                    PerformedSet(
+                        "${day.key}.${x.index}.$si", if (xs.timed) 0 else reps, xs.weight, xs.warmup, if (xs.drop) "DROP" else "NORMAL",
+                        durationSec = if (xs.timed) reps else null,
+                    )
                 },
             )
         }
@@ -217,15 +234,23 @@ object ProgramEngine : ProgramCalculator {
         val rpe: Double? = null,
         /** RPE 하중이 기준으로 쓰는 e1rm 키 */
         val eKey: String? = null,
+        /** 시간 세트: reps(·repsMax)가 초를 뜻한다 */
+        val timed: Boolean = false,
+        /** 총 반복 목표 세트(reps = min, repsMax = max) */
+        val total: TotalReps? = null,
     ) {
         /** 성공·실패 판정에서 빠지는 세트(드롭·RPE) */
         val excluded: Boolean get() = drop || rpe != null
     }
-    private class XEx(val de: DayExercise, val index: Int, val exerciseId: String, val sets: List<XSet>)
+    private class XEx(val de: DayExercise, val index: Int, val exerciseId: String?, val sets: List<XSet>)
 
     private fun expandDay(p: ProgramDefinition, s: ProgramState, day: Day, settings: EngineSettings): List<XEx> =
         day.exercises.mapIndexedNotNull { ei, de ->
-            val exerciseId = requireNotNull(p.lifts[de.lift]?.exercise?.id) { "lift has no exercise id: ${de.lift}" }
+            val liftDef = p.lifts[de.lift]
+            val exerciseId = liftDef?.ladder?.let { it[(s.ladderIndex[de.lift] ?: 0).coerceIn(0, it.lastIndex)] }
+                ?: liftDef?.exercise?.id
+            require(exerciseId != null || liftDef?.slot != null) { "lift has no exercise id: ${de.lift}" }
+            val ladderRule = p.progression[de.lift] as? Rule.Ladder
             val stageRule = p.progression[de.lift] as? Rule.Stages
             val sets = ArrayList<XSet>()
             var stageDone = false
@@ -242,8 +267,20 @@ object ProgramEngine : ProgramCalculator {
                     val st = stageRule.stages[idx]
                     val w = weightOf(p, s, de, load, exerciseId, settings, addKg)
                     repeat(st.sets) { n -> sets += XSet(st.reps, st.lastAmrap && n == st.sets - 1, false, w, null, rest) }
+                } else if (spec.totalReps != null) {
+                    // 총 반복 목표: 세트 하나로 펼친다(count 무시). 무게는 하중 그대로
+                    val t = spec.totalReps
+                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg, maxOf(1, t.min))
+                    sets += XSet(t.min, false, false, w, t.max?.takeIf { it > t.min }, rest, total = t)
+                } else if (spec.durationSec != null) {
+                    // 시간 세트: reps 자리에 목표 초(+ 단계 안 목표·누적 증가)를 담는다
+                    val add = s.durationAdd[de.lift] ?: 0
+                    val base = if (ladderRule != null && !spec.warmup && !spec.drop) s.ladderTarget[de.lift] ?: spec.durationSec else spec.durationSec + add
+                    val max = spec.durationMaxSec?.let { it + add }
+                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg, 1)
+                    repeat(weekly?.count ?: spec.count) { sets += XSet(base, false, spec.warmup, w, max, rest, spec.drop, timed = true) }
                 } else {
-                    val reps = weekly?.reps ?: spec.reps
+                    val reps = if (ladderRule != null && !spec.warmup && !spec.drop) s.ladderTarget[de.lift] ?: spec.reps else weekly?.reps ?: spec.reps
                     val w = weightOf(p, s, de, load, exerciseId, settings, addKg, reps)
                     val amrap = weekly?.amrap ?: spec.amrap
                     val repsMax = (weekly?.repsMax ?: spec.repsMax)?.takeIf { !amrap }
@@ -266,8 +303,8 @@ object ProgramEngine : ProgramCalculator {
     private fun unitOf(settings: EngineSettings, exerciseId: String?): WeightUnit =
         if (exerciseId != null && exerciseId in settings.lbExerciseIds) WeightUnit.LB else WeightUnit.KG
 
-    private fun weightOf(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String, settings: EngineSettings, addKg: Double = 0.0, reps: Int = 1): Double? {
-        val barbell = exerciseId in settings.barbellExerciseIds
+    private fun weightOf(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String?, settings: EngineSettings, addKg: Double = 0.0, reps: Int = 1): Double? {
+        val barbell = exerciseId != null && exerciseId in settings.barbellExerciseIds
         val unit = unitOf(settings, exerciseId)
         val step = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.roundingKg!!) else p.roundingKg!!
         val bar = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.barKg) else p.barKg
@@ -324,10 +361,14 @@ object ProgramEngine : ProgramCalculator {
         var phase = s.phase
         var weeksDone = s.weeksDone
         var finished = s.finished
+        val ladderIndex = s.ladderIndex.toMutableMap()
+        val ladderTarget = s.ladderTarget.toMutableMap()
+        val durationAdd = s.durationAdd.toMutableMap()
 
         fun toState() = ProgramState(
             tm, working, stage, failStreak, pending, week, cycle, nextDayIndex, seq, successStreak, periodResult,
             e1rm = e1rm, phase = phase, weeksDone = weeksDone, finished = finished,
+            ladderIndex = ladderIndex, ladderTarget = ladderTarget, durationAdd = durationAdd,
         )
     }
 
@@ -370,12 +411,18 @@ object ProgramEngine : ProgramCalculator {
                 if ("${day.key}.${x.index}.$si" in droppedKeys) xs.copy(drop = true) else xs
             })
         }
-        // plannedSetKey -> 실제 횟수(워밍업 제외, 같은 키가 여럿이면 최대)
+        // plannedSetKey -> 실제 횟수(워밍업 제외, 같은 키가 여럿이면 최대). 시간 세트는 기록 초
+        val timedKeys = expanded.flatMap { x -> x.sets.indices.filter { x.sets[it].timed }.map { "${day.key}.${x.index}.$it" } }.toSet()
         val performed = HashMap<String, Int>()
         for (pe in event.exercises) for (ps in pe.sets) {
             val key = ps.plannedSetKey ?: continue
             if (ps.isWarmup || ps.setType == "DROP") continue
-            performed.merge(key, ps.reps ?: 0, ::maxOf)
+            performed.merge(key, (if (key in timedKeys) ps.durationSec else ps.reps) ?: 0, ::maxOf)
+        }
+        // 총 반복 세트: 그 lift 의 기록 세트(계획 밖 추가 세트 포함)의 횟수 합계
+        for (x in expanded) for (si in x.sets.indices) if (x.sets[si].total != null) {
+            performed["${day.key}.${x.index}.$si"] = event.exercises.filter { it.liftKey == x.de.lift && !it.accessory }
+                .flatMap { it.sets }.filter { !it.isWarmup && it.setType != "DROP" }.sumOf { it.reps ?: 0 }
         }
         val weights = HashMap<String, Double>()
         // RPE 하중 세트의 기록(무게·횟수가 모두 있는 것): plannedSetKey -> (무게, 횟수, 기록 RPE)
@@ -405,8 +452,16 @@ object ProgramEngine : ProgramCalculator {
             if (xs.isEmpty()) continue
             // 그날 이 종목의 판정 세트가 RPE 하중뿐이면(다른 날엔 다른 하중이어도) 규칙은 건드리지 않는다
             if (xs.all { x -> x.sets.all { it.warmup || it.excluded } } && xs.any { x -> x.sets.any { it.rpe != null } }) continue
+            if (rule is Rule.Linear || rule is Rule.Double || rule is Rule.Custom) {
+                val workSets = xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].excluded }.map { x to it } }
+                if (workSets.isNotEmpty() && workSets.all { (x, si) -> x.sets[si].timed }) {
+                    judgeTimed(key, rule, workSets, ::repsOf, m)
+                    continue
+                }
+            }
             when (rule) {
                 is Rule.NoRule -> {}
+                is Rule.Ladder -> judgeLadder(key, rule, xs, p.lifts[key]?.ladder?.size ?: 1, ::repsOf, m)
                 is Rule.Linear -> {
                     val w = m.working[key] ?: firstWeight(key, xs) ?: continue
                     m.working[key] = w
@@ -486,6 +541,81 @@ object ProgramEngine : ProgramCalculator {
             }
         }
         updateE1rm(day, expanded, recorded, m)
+    }
+
+    /**
+     * 시간 세트만 있는 lift 의 LINEAR·DOUBLE·CUSTOM(ALL_SETS·RANGE_TOP): 횟수 대신 초로 같은 규칙을 적용하고,
+     * 증량 대신 목표 초를 incrementSec 만큼 올린다(상태 durationAdd). 실패 감량은 누적 증가분에 곱한다.
+     */
+    private fun judgeTimed(key: String, rule: Rule, judged: List<Pair<XEx, Int>>, repsOf: (XEx, Int) -> Int, m: M) {
+        val add = m.durationAdd[key] ?: 0
+        val allReach = judged.all { (x, si) -> repsOf(x, si) >= x.sets[si].reps }
+        val allTop = judged.all { (x, si) -> repsOf(x, si) >= (x.sets[si].repsMax ?: x.sets[si].reps) }
+        val anyBelow = !allReach
+        fun deload(pct: kotlin.Double) { m.durationAdd[key] = (add * (1 - pct)).toInt().coerceAtLeast(0) }
+        when (rule) {
+            is Rule.Linear -> if (allReach) {
+                m.durationAdd[key] = add + rule.incrementSec
+                m.failStreak[key] = 0
+            } else {
+                val fs = (m.failStreak[key] ?: 0) + 1
+                if (fs >= rule.failuresBeforeDeload) { deload(rule.deloadPercent); m.failStreak[key] = 0 } else m.failStreak[key] = fs
+            }
+            is Rule.Double -> if (allTop) {
+                m.durationAdd[key] = add + rule.incrementSec
+                m.failStreak[key] = 0
+            } else if (anyBelow) {
+                val fs = (m.failStreak[key] ?: 0) + 1
+                if (fs >= rule.failuresBeforeDeload) { deload(rule.deloadPercent); m.failStreak[key] = 0 } else m.failStreak[key] = fs
+            } else m.failStreak[key] = 0
+            is Rule.Custom -> {
+                val success = if (rule.success.whenCond == SuccessWhen.RANGE_TOP) allTop else allReach
+                val fail = anyBelow
+                if (fail) {
+                    m.successStreak[key] = 0
+                    val f = rule.failure
+                    val n = (m.failStreak[key] ?: 0) + 1
+                    if (f != null && n >= f.afterConsecutive) {
+                        m.failStreak[key] = 0
+                        when (f.method) {
+                            FailureMethod.MULTIPLY -> m.durationAdd[key] = (add * f.amount).toInt().coerceAtLeast(0)
+                            FailureMethod.SUBTRACT_KG -> m.durationAdd[key] = (add - f.amount.toInt()).coerceAtLeast(0)
+                            FailureMethod.NONE -> {}
+                        }
+                    } else m.failStreak[key] = n
+                } else if (success) {
+                    m.failStreak[key] = 0
+                    val n = (m.successStreak[key] ?: 0) + 1
+                    if (n >= rule.success.afterConsecutive) { m.successStreak[key] = 0; m.durationAdd[key] = add + rule.incrementSec } else m.successStreak[key] = n
+                } else {
+                    m.successStreak[key] = 0
+                    m.failStreak[key] = 0
+                }
+            }
+            else -> {}
+        }
+    }
+
+    /** LADDER: 모든 작업 세트가 상한 이상이면 연속 +1, 연속이 채워지면 다음 단계(마지막이면 그대로)로 올리고 목표를 reset 값으로. 아니면 목표 +1(시간은 +incrementSec, 상한까지) */
+    private fun judgeLadder(key: String, rule: Rule.Ladder, xs: List<XEx>, ladderSize: Int, repsOf: (XEx, Int) -> Int, m: M) {
+        val judged = xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].excluded }.map { x to it } }
+        if (judged.isEmpty()) return
+        val timed = judged.first().let { (x, si) -> x.sets[si].timed }
+        val upper = (if (timed) rule.upperSec else rule.upperReps) ?: return
+        val reset = (if (timed) rule.resetSec else rule.resetReps) ?: return
+        val step = if (timed) rule.incrementSec else 1
+        val cur = judged.first().let { (x, si) -> x.sets[si].reps }
+        val success = judged.all { (x, si) -> repsOf(x, si) >= upper }
+        val streak = if (success) (m.successStreak[key] ?: 0) + 1 else 0
+        val idx = m.ladderIndex[key] ?: 0
+        if (success && streak >= rule.afterConsecutive && idx < ladderSize - 1) {
+            m.ladderIndex[key] = idx + 1
+            m.ladderTarget[key] = reset
+            m.successStreak[key] = 0
+        } else {
+            m.successStreak[key] = streak
+            m.ladderTarget[key] = minOf(cur + step, upper)
+        }
     }
 
     /**

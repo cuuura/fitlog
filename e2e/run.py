@@ -1270,9 +1270,10 @@ def build_call_cases(R, cc):
     cases["import_bundle"] = lambda: {"bundle": {"schemaVersion": 1, "note": "e2e", "bodyMeasurements": [
         {"measuredAt": (datetime.now(timezone.utc) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ"), "weightKg": 81.2}]}}
     cases["create_program"] = lambda: {"definition": cc.new_definition}
-    cases["start_program"] = lambda: {"program": {"templateKey": "stronglifts-5x5"}, "startDate": today,
-                                      "working": {"squat": 60, "bench": 40, "row": 40, "ohp": 30, "deadlift": 80},
-                                      "weekdays": {"A": "TUE"}, "durationWeeks": 12, "onEnd": {"type": "FINISH"}}
+    # 맨몸 사다리 템플릿: 사다리·시간 세트·총 반복(코어 슬롯)을 한 번에 쓴다. slotChoices 로 코어 종목(크런치)을 고른다
+    cases["start_program"] = lambda: {"program": {"templateKey": "bodyweight-ladder-3day"}, "startDate": today,
+                                      "weekdays": {"A": "TUE"}, "durationWeeks": 12, "onEnd": {"type": "FINISH"},
+                                      "slotChoices": {"core": "019b76da-4000-7000-8000-000000000042"}}
     cases["log_session"] = lambda: {"session": {
         "startedAt": (datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%dT%H:%M:%SZ"), "tz": "Asia/Seoul",
         "exercises": [{"exercise": {"id": cc.exercise_id}, "sets": [{"weightKg": 110, "reps": 5}, {"weightKg": 110, "reps": 5, "rpe": 8}]}]}}
@@ -1360,6 +1361,17 @@ def mcp_tools(R):
             if name in ("create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "import_bundle"):
                 expect(sc.get("status") == "SAVED", f"{name}: status={sc.get('status')} (SAVED 기대) {json.dumps(sc, ensure_ascii=False)[:400]}")
                 expect(sc.get("importBatchId"), f"{name}: importBatchId 없음")
+            if name == "start_program":
+                # slotChoices 가 정의 사본에 들어가 계획에 종목이 나오고, 사다리·시간 세트·총 반복 필드가 계획에 실려 온다
+                lst = api(R, "GET", "/v1/program-instances?status=ACTIVE", R.need("app_access")).json()
+                inst = next((i for i in lst if i.get("name") == "맨몸 사다리 전신 3일"), None)
+                expect(inst and inst.get("next"), f"start_program 으로 시작한 맨몸 사다리 인스턴스가 없음: {[i.get('name') for i in lst]}")
+                exs = {e["key"]: e for e in inst["next"]["exercises"]}
+                expect(exs["core"].get("exerciseId") == "019b76da-4000-7000-8000-000000000042" and exs["core"].get("slot", {}).get("label") == "코어",
+                       f"slotChoices 결과(core): {json.dumps(exs['core'], ensure_ascii=False)[:300]}")
+                expect(exs["core"]["sets"][0].get("totalReps") == {"min": 30, "max": 60}, f"totalReps 모양: {exs['core']['sets']}")
+                expect(exs["push"].get("ladder") == {"index": 0, "count": 3}, f"ladder 모양: {exs['push'].get('ladder')}")
+                expect(exs["plank"]["sets"][0].get("targetDurationSec") == 20, f"targetDurationSec: {exs['plank']['sets'][0]}")
             if name == "log_one_rm":
                 expect("tmSuggestions" in sc and "TM" in (sc.get("tmNotice") or ""), f"log_one_rm 응답에 tmSuggestions/tmNotice 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
             if name == "get_strength_summary":

@@ -1,0 +1,583 @@
+{
+  "schemaVersion": 1,
+  "name": "5분할 드롭 세트 보디빌딩",
+  "description": "가슴 / 등 / 어깨 / 팔 / 하체를 하루씩 하는 5분할이다. 부위마다 복합 종목은 8~12회 더블 프로그레션이고, 마지막 고립 종목은 본 세트 뒤에 무게를 20% 낮춰 한 번 더 하는 드롭 세트를 붙인다. 드롭 세트는 증량 판정에서 빠진다. 시작 무게는 첫 운동에서 정한다.",
+  "category": "BODYBUILDING",
+  "level": "INTERMEDIATE",
+  "aka": [
+    "브로 분할",
+    "Bro Split",
+    "5분할"
+  ],
+  "rules": {
+    "progress": "모든 세트가 상한 횟수를 채우면 다음 운동에 무게를 올려요.",
+    "failure": "하한을 못 채우면 같은 무게로 다시 해요.",
+    "deload": "3번 이어서 하한 미달이면 무게를 10% 낮춰요."
+  },
+  "roundingKg": 2.5,
+  "lifts": {
+    "bench": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000003"
+      }
+    },
+    "incline": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000014"
+      }
+    },
+    "cable_fly": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000002a"
+      }
+    },
+    "row": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000000a"
+      }
+    },
+    "pulldown": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000028"
+      }
+    },
+    "cable_row": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000029"
+      }
+    },
+    "face_pull": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000002e"
+      }
+    },
+    "ohp": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000009"
+      }
+    },
+    "lateral": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000017"
+      }
+    },
+    "reardelt": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000018"
+      }
+    },
+    "bb_curl": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000000c"
+      }
+    },
+    "hammer": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000001a"
+      }
+    },
+    "pushdown": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000002d"
+      }
+    },
+    "oh_ext": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000038"
+      }
+    },
+    "squat": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000001"
+      }
+    },
+    "leg_press": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000025"
+      }
+    },
+    "leg_curl": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000027"
+      }
+    },
+    "leg_ext": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000026"
+      }
+    },
+    "calf": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000002f"
+      }
+    }
+  },
+  "progression": {
+    "bench": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "incline": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "cable_fly": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "row": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "pulldown": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "cable_row": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "face_pull": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "ohp": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "lateral": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "reardelt": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "bb_curl": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "hammer": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "pushdown": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "oh_ext": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "squat": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "leg_press": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "leg_curl": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "leg_ext": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "calf": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    }
+  },
+  "days": [
+    {
+      "key": "A",
+      "name": "가슴",
+      "exercises": [
+        {
+          "lift": "bench",
+          "restSec": 150,
+          "sets": [
+            {
+              "count": 4,
+              "reps": 6,
+              "repsMax": 10,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "incline",
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "cable_fly",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            },
+            {
+              "count": 1,
+              "reps": 12,
+              "drop": true,
+              "load": {
+                "type": "WORKING",
+                "value": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "B",
+      "name": "등",
+      "exercises": [
+        {
+          "lift": "row",
+          "restSec": 150,
+          "sets": [
+            {
+              "count": 4,
+              "reps": 6,
+              "repsMax": 10,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "pulldown",
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "cable_row",
+          "restSec": 75,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "face_pull",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 12,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            },
+            {
+              "count": 1,
+              "reps": 12,
+              "drop": true,
+              "load": {
+                "type": "WORKING",
+                "value": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "C",
+      "name": "어깨",
+      "exercises": [
+        {
+          "lift": "ohp",
+          "restSec": 150,
+          "sets": [
+            {
+              "count": 4,
+              "reps": 6,
+              "repsMax": 10,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "lateral",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 4,
+              "reps": 10,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "reardelt",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 12,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            },
+            {
+              "count": 1,
+              "reps": 12,
+              "drop": true,
+              "load": {
+                "type": "WORKING",
+                "value": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "D",
+      "name": "팔",
+      "exercises": [
+        {
+          "lift": "bb_curl",
+          "restSec": 75,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "hammer",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            },
+            {
+              "count": 1,
+              "reps": 12,
+              "drop": true,
+              "load": {
+                "type": "WORKING",
+                "value": 0.8
+              }
+            }
+          ]
+        },
+        {
+          "lift": "pushdown",
+          "restSec": 75,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "oh_ext",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            },
+            {
+              "count": 1,
+              "reps": 12,
+              "drop": true,
+              "load": {
+                "type": "WORKING",
+                "value": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "E",
+      "name": "하체",
+      "exercises": [
+        {
+          "lift": "squat",
+          "restSec": 150,
+          "sets": [
+            {
+              "count": 4,
+              "reps": 6,
+              "repsMax": 10,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "leg_press",
+          "restSec": 120,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "leg_curl",
+          "restSec": 75,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 10,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        },
+        {
+          "lift": "leg_ext",
+          "restSec": 75,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 12,
+              "repsMax": 15,
+              "load": {
+                "type": "WORKING"
+              }
+            },
+            {
+              "count": 1,
+              "reps": 12,
+              "drop": true,
+              "load": {
+                "type": "WORKING",
+                "value": 0.8
+              }
+            }
+          ]
+        },
+        {
+          "lift": "calf",
+          "restSec": 60,
+          "sets": [
+            {
+              "count": 4,
+              "reps": 12,
+              "repsMax": 20,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

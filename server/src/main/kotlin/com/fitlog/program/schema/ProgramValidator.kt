@@ -19,6 +19,10 @@ import com.fitlog.engine.Needs
 import com.fitlog.engine.OnEnd
 import com.fitlog.engine.OnEndType
 import com.fitlog.engine.Phase
+import com.fitlog.engine.SlotSpec
+import com.fitlog.engine.TotalReps
+import com.fitlog.exercise.EXERCISE_TYPES
+import com.fitlog.exercise.MUSCLES
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.DayExercise
 import com.fitlog.engine.ExerciseRef
@@ -85,7 +89,7 @@ private val WEEKDAYS = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 
 private fun esc(k: String) = k.replace("~", "~0").replace("/", "~1")
 
-private class SetInfo(val exPath: String, val lift: String, val index: Int, val amrap: Boolean, val load: Load, val warmup: Boolean, val drop: Boolean = false)
+private class SetInfo(val exPath: String, val lift: String, val index: Int, val amrap: Boolean, val load: Load, val warmup: Boolean, val drop: Boolean = false, val timed: Boolean = false, val total: Boolean = false)
 
 private class Run(val resolver: ExerciseResolver) {
     val errors = mutableListOf<ErrorDetail>()
@@ -223,6 +227,7 @@ private class Run(val resolver: ExerciseResolver) {
         val phases = phases(o)
         val onEnd = onEnd(o, hasPhases || durationWeeks != null)
         crossChecks(progression)
+        if (lifts != null) slotLadderTimedChecks(lifts, progression ?: emptyMap())
         if (errors.isEmpty() && lifts != null && days != null) deriveChecks(lifts, progression ?: emptyMap(), roundingKg, o, days)
 
         if (errors.isNotEmpty() || name == null || lifts == null || days == null) return null
@@ -339,15 +344,63 @@ private class Run(val resolver: ExerciseResolver) {
 
     fun lift(el: JsonElement, path: String): Lift? {
         val o = obj(el, path) ?: return null
-        checkKeys(o, path, setOf("exercise", "tmFrom", "derive", "fromFirstSession"), setOf("exercise"))
+        checkKeys(o, path, setOf("exercise", "tmFrom", "derive", "fromFirstSession", "slot", "ladder"), emptySet())
+        if ("exercise" !in o && "slot" !in o && "ladder" !in o) err(path, "missing required property 'exercise'")
+        if ("slot" in o && "ladder" in o) err(path, "'slot' and 'ladder' cannot be used together")
         val ex = o["exercise"]?.let { exerciseRef(it, "$path/exercise") }
         val tmFrom = str(o, "tmFrom", path)
         if (tmFrom != null && tmFrom !in liftKeys) err("$path/tmFrom", "'$tmFrom' is not a key in lifts")
         val derive = o["derive"]?.let { derive(it, "$path/derive") }
         val ffs = bool(o, "fromFirstSession", path)
-        return if (ex != null && (!o.containsKey("fromFirstSession") || ffs != null) && (!o.containsKey("derive") || derive != null)) {
-            Lift(ex, tmFrom, derive, ffs ?: false)
-        } else null
+        val slot = o["slot"]?.let { slot(it, "$path/slot") }
+        val ladder = if ("ladder" in o) ladder(o, "$path/ladder") else null
+        if ("slot" in o) {
+            if ("tmFrom" in o) err("$path/tmFrom", "cannot be used together with 'slot'")
+            if ("derive" in o) err("$path/derive", "cannot be used together with 'slot'")
+            if ("fromFirstSession" in o) err("$path/fromFirstSession", "not needed with 'slot' (slot lifts always start from the first session)")
+        }
+        var exercise = ex
+        if (ladder != null) {
+            if (ex != null && ex.id !in ladder) err("$path/exercise", "must be one of the 'ladder' exercises")
+            if ("exercise" !in o) exercise = ExerciseRef(id = ladder.first())
+        }
+        val exOk = if ("exercise" in o) ex != null else true
+        val hasOne = "exercise" in o || "slot" in o || "ladder" in o
+        val partsOk = (!o.containsKey("fromFirstSession") || ffs != null) && (!o.containsKey("derive") || derive != null) &&
+            (!o.containsKey("slot") || slot != null) && (!o.containsKey("ladder") || ladder != null)
+        return if (hasOne && exOk && partsOk) Lift(exercise ?: ExerciseRef(), tmFrom, derive, ffs ?: false, slot, ladder) else null
+    }
+
+    fun slot(el: JsonElement, path: String): SlotSpec? {
+        val o = obj(el, path) ?: return null
+        checkKeys(o, path, setOf("label", "muscles", "type"), setOf("label", "muscles"))
+        val label = str(o, "label", path, 1, 30)
+        val before = errors.size
+        fun names(key: String, allowed: Set<String>): List<String>? = arr(o, key, path, 1, 8)?.mapIndexed { i, e ->
+            val v = (e as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (v == null || v !in allowed) { err("$path/$key/$i", "must be one of ${allowed.joinToString(", ")}"); null } else v
+        }?.filterNotNull()?.distinct()
+        val muscles = names("muscles", MUSCLES)
+        val type = if ("type" in o) names("type", EXERCISE_TYPES) else null
+        return if (errors.size == before && label != null && muscles != null) SlotSpec(label, muscles, type) else null
+    }
+
+    /** 사다리: 종목 id(UUID) 또는 이름 문자열 2~8개를 종목 id 로 푼다 */
+    fun ladder(top: JsonObject, path: String): List<String>? {
+        val a = arr(top, "ladder", path.substringBeforeLast('/'), 2, 8) ?: return null
+        val out = a.mapIndexed { i, e ->
+            val v = (e as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (v == null) { err("$path/$i", "must be a string (exercise id or name)"); return@mapIndexed null }
+            val ref = if (UUID_RE.matches(v)) ExerciseRef(id = v.lowercase()) else ExerciseRef(name = v)
+            when (val r = resolver(ref)) {
+                is ResolveResult.Found -> r.exerciseId
+                is ResolveResult.Failed -> { err("$path/$i", r.message); null }
+            }
+        }
+        if (out.any { it == null }) return null
+        val ids = out.filterNotNull()
+        if (ids.size != ids.toSet().size) { err(path, "must not repeat an exercise"); return null }
+        return ids
     }
 
     fun derive(el: JsonElement, path: String): Derive? {
@@ -397,7 +450,7 @@ private class Run(val resolver: ExerciseResolver) {
         return out
     }
 
-    private val ruleTypes = listOf("LINEAR", "AMRAP_TABLE", "CYCLE", "STAGES", "DOUBLE", "CUSTOM", "NONE")
+    private val ruleTypes = listOf("LINEAR", "AMRAP_TABLE", "CYCLE", "STAGES", "DOUBLE", "CUSTOM", "LADDER", "NONE")
 
     fun rule(el: JsonElement, path: String): Rule? {
         val o = obj(el, path) ?: return null
@@ -405,12 +458,14 @@ private class Run(val resolver: ExerciseResolver) {
         val type = enum(o, "type", path, ruleTypes) ?: return null
         when (type) {
             "LINEAR" -> {
-                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent"), setOf("type", "incrementKg"))
+                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent", "incrementSec"), setOf("type", "incrementKg"))
                 val inc = num(o, "incrementKg", path)
                 val f = int(o, "failuresBeforeDeload", path, min = 1)
                 val d = num(o, "deloadPercent", path, 0.0, 0.5)
-                val ok = inc != null && (!o.containsKey("failuresBeforeDeload") || f != null) && (!o.containsKey("deloadPercent") || d != null)
-                return if (ok) Rule.Linear(inc!!, f ?: 3, d ?: 0.1) else null
+                val sec = int(o, "incrementSec", path, 1, 300)
+                val ok = inc != null && (!o.containsKey("failuresBeforeDeload") || f != null) && (!o.containsKey("deloadPercent") || d != null) &&
+                    (!o.containsKey("incrementSec") || sec != null)
+                return if (ok) Rule.Linear(inc!!, f ?: 3, d ?: 0.1, sec ?: 5) else null
             }
             "AMRAP_TABLE" -> {
                 checkKeys(o, path, setOf("type", "table", "applyAt", "failuresBeforeDeload", "deloadPercent"), setOf("type", "table"))
@@ -425,12 +480,14 @@ private class Run(val resolver: ExerciseResolver) {
                 } else null
             }
             "DOUBLE" -> {
-                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent"), setOf("type", "incrementKg"))
+                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent", "incrementSec"), setOf("type", "incrementKg"))
                 val inc = num(o, "incrementKg", path)
                 val f = int(o, "failuresBeforeDeload", path, min = 1)
                 val d = num(o, "deloadPercent", path, 0.0, 0.5)
-                val ok = inc != null && (!o.containsKey("failuresBeforeDeload") || f != null) && (!o.containsKey("deloadPercent") || d != null)
-                return if (ok) Rule.Double(inc!!, f ?: 3, d ?: 0.1) else null
+                val sec = int(o, "incrementSec", path, 1, 300)
+                val ok = inc != null && (!o.containsKey("failuresBeforeDeload") || f != null) && (!o.containsKey("deloadPercent") || d != null) &&
+                    (!o.containsKey("incrementSec") || sec != null)
+                return if (ok) Rule.Double(inc!!, f ?: 3, d ?: 0.1, sec ?: 5) else null
             }
             "CYCLE" -> {
                 checkKeys(o, path, setOf("type", "incrementKg", "deloadPercent"), setOf("type", "incrementKg"))
@@ -447,6 +504,22 @@ private class Run(val resolver: ExerciseResolver) {
                 return if (ok) Rule.Stages(inc!!, stages!!.filterNotNull(), d ?: 0.15) else null
             }
             "CUSTOM" -> return customRule(o, path)
+            "LADDER" -> {
+                checkKeys(o, path, setOf("type", "upperReps", "upperSec", "resetReps", "resetSec", "afterConsecutive", "incrementSec"), setOf("type"))
+                val before = errors.size
+                val ur = int(o, "upperReps", path, 1, 100)
+                val us = int(o, "upperSec", path, 1, 3600)
+                val rr = int(o, "resetReps", path, 1, 100)
+                val rs = int(o, "resetSec", path, 1, 3600)
+                val ac = int(o, "afterConsecutive", path, 1, 10)
+                val inc = int(o, "incrementSec", path, 1, 300)
+                if (ur != null && rr != null && rr > ur) err("$path/resetReps", "must not exceed upperReps")
+                if (us != null && rs != null && rs > us) err("$path/resetSec", "must not exceed upperSec")
+                if (("upperReps" in o) != ("resetReps" in o)) err(path, "'upperReps' and 'resetReps' go together")
+                if (("upperSec" in o) != ("resetSec" in o)) err(path, "'upperSec' and 'resetSec' go together")
+                if ("upperReps" !in o && "upperSec" !in o) err(path, "missing required property 'upperReps' (or 'upperSec' for timed sets)")
+                return if (errors.size == before) Rule.Ladder(ur, us, rr, rs, ac ?: 2, inc ?: 5) else null
+            }
             else -> {
                 checkKeys(o, path, setOf("type"), setOf("type"))
                 return Rule.NoRule
@@ -457,8 +530,9 @@ private class Run(val resolver: ExerciseResolver) {
     // ---- CUSTOM (v1.2 edit.md 1절·9.5)
 
     private fun customRule(o: JsonObject, path: String): Rule? {
-        checkKeys(o, path, setOf("type", "target", "applyAt", "success", "failure", "steps"), setOf("type", "success"))
+        checkKeys(o, path, setOf("type", "target", "applyAt", "success", "failure", "steps", "incrementSec"), setOf("type", "success"))
         val before = errors.size
+        val incSec = int(o, "incrementSec", path, 1, 300)
         val target = enum(o, "target", path, CustomTarget.entries.map { it.name })
         val applyAt = enum(o, "applyAt", path, CustomApplyAt.entries.map { it.name })
         val success = o["success"]?.let { customSuccess(it, "$path/success") }
@@ -477,6 +551,7 @@ private class Run(val resolver: ExerciseResolver) {
             success = success,
             failure = failure,
             steps = steps?.filterNotNull(),
+            incrementSec = incSec ?: 5,
         )
     }
 
@@ -611,9 +686,14 @@ private class Run(val resolver: ExerciseResolver) {
 
     fun set(el: JsonElement, path: String, lift: String?, index: Int, exPath: String): SetSpec? {
         val o = obj(el, path) ?: return null
-        checkKeys(o, path, setOf("count", "reps", "amrap", "warmup", "load", "weekly", "repsMax", "restSec", "drop"), setOf("reps", "load"))
+        checkKeys(o, path, setOf("count", "reps", "amrap", "warmup", "load", "weekly", "repsMax", "restSec", "drop", "durationSec", "durationMaxSec", "totalReps"), setOf("load"))
+        // 시간 세트·총 반복 세트는 reps 를 생략해도 된다
+        if ("reps" !in o && "durationSec" !in o && "totalReps" !in o) err(path, "missing required property 'reps'")
         val count = int(o, "count", path, 1, 20)
         val reps = int(o, "reps", path, 0, 100)
+        val durationSec = int(o, "durationSec", path, 1, 3600)
+        val durationMaxSec = int(o, "durationMaxSec", path, 1, 3600)
+        val totalReps = o["totalReps"]?.let { totalReps(it, "$path/totalReps") }
         val amrap = bool(o, "amrap", path)
         val warmup = bool(o, "warmup", path)
         val repsMax = int(o, "repsMax", path, 1, 100)
@@ -625,25 +705,44 @@ private class Run(val resolver: ExerciseResolver) {
             if (cw != null && a.size > cw) err("$path/weekly", "must not have more items than cycleWeeks ($cw)")
             a.mapIndexed { i, w -> weeklyOverride(w, "$path/weekly/$i") }
         }
-        val ok = reps != null && load != null && (!o.containsKey("count") || count != null) &&
+        val repsOk = if ("reps" in o) reps != null else ("durationSec" in o || "totalReps" in o)
+        val ok = repsOk && load != null && (!o.containsKey("count") || count != null) &&
+            (!o.containsKey("durationSec") || durationSec != null) && (!o.containsKey("durationMaxSec") || durationMaxSec != null) &&
+            (!o.containsKey("totalReps") || totalReps != null) &&
             (!o.containsKey("amrap") || amrap != null) && (!o.containsKey("warmup") || warmup != null) &&
             (weekly == null || weekly.all { it != null }) &&
             (!o.containsKey("repsMax") || repsMax != null) && (!o.containsKey("restSec") || restSec != null) &&
             (!o.containsKey("drop") || drop != null)
         if (!ok) return null
-        if (load is Load.Rpe && reps!! < 1) err("$path/reps", "must be at least 1 with an RPE load")
+        val reps0 = reps ?: 0
+        if (load is Load.Rpe && reps0 < 1) err("$path/reps", "must be at least 1 with an RPE load")
+        if (durationMaxSec != null && durationSec == null) err("$path/durationMaxSec", "requires durationSec")
+        if (durationSec != null && durationMaxSec != null && durationMaxSec < durationSec) err("$path/durationMaxSec", "must be at least durationSec ($durationSec)")
+        if (durationSec != null) {
+            if (amrap == true) err("$path/durationSec", "cannot be used together with amrap")
+            if (repsMax != null) err("$path/durationSec", "cannot be used together with repsMax (use durationMaxSec)")
+            if (totalReps != null) err("$path/durationSec", "cannot be used together with totalReps")
+            if (load is Load.Rpe) err("$path/load", "an RPE load cannot be used with a timed set")
+        }
+        if (totalReps != null) {
+            if (amrap == true) err("$path/totalReps", "cannot be used together with amrap")
+            if (repsMax != null) err("$path/totalReps", "cannot be used together with repsMax (use totalReps.max)")
+            if (warmup == true) err("$path/totalReps", "cannot be used together with warmup")
+            if (drop == true) err("$path/totalReps", "cannot be used together with drop")
+            if (load is Load.Rpe) err("$path/load", "an RPE load cannot be used with totalReps")
+        }
         if (drop == true) {
             if (amrap == true) err("$path/drop", "cannot be used together with amrap")
             if (warmup == true) err("$path/drop", "cannot be used together with warmup")
             weekly?.forEachIndexed { i, w -> if (w?.amrap == true) err("$path/weekly/$i/amrap", "cannot be used together with drop") }
         }
         if (repsMax != null) {
-            if (repsMax < reps!!) err("$path/repsMax", "must be at least reps ($reps)")
+            if (repsMax < reps0) err("$path/repsMax", "must be at least reps ($reps0)")
             if (amrap == true) err("$path/repsMax", "cannot be used together with amrap")
         }
         weekly?.forEachIndexed { i, w ->
             if (w == null || (w.reps == null && w.repsMax == null && w.amrap == null)) return@forEachIndexed
-            val er = w.reps ?: reps!!
+            val er = w.reps ?: reps0
             val em = w.repsMax ?: repsMax
             val ea = w.amrap ?: (amrap ?: false)
             if (em != null && em < er) err("$path/weekly/$i/${if (w.repsMax != null) "repsMax" else "reps"}", "repsMax ($em) must be at least reps ($er) in this week")
@@ -651,12 +750,21 @@ private class Run(val resolver: ExerciseResolver) {
                 err("$path/weekly/$i/${if (w.repsMax != null) "repsMax" else "amrap"}", "repsMax cannot be used together with amrap in this week")
             }
         }
-        val spec = SetSpec(count ?: 1, reps!!, amrap ?: false, warmup ?: false, load!!, weekly?.filterNotNull(), repsMax, restSec, drop ?: false)
+        val spec = SetSpec(count ?: 1, reps0, amrap ?: false, warmup ?: false, load!!, weekly?.filterNotNull(), repsMax, restSec, drop ?: false, durationSec, durationMaxSec, totalReps)
         if (lift != null) {
             val anyAmrap = spec.amrap || spec.weekly?.any { it.amrap == true } == true
-            setInfos += SetInfo(exPath, lift, index, anyAmrap, spec.load, spec.warmup, spec.drop)
+            setInfos += SetInfo(exPath, lift, index, anyAmrap, spec.load, spec.warmup, spec.drop, durationSec != null, totalReps != null)
         }
         return spec
+    }
+
+    fun totalReps(el: JsonElement, path: String): TotalReps? {
+        val o = obj(el, path) ?: return null
+        checkKeys(o, path, setOf("min", "max"), setOf("min"))
+        val min = int(o, "min", path, 1, 1000)
+        val max = int(o, "max", path, 1, 1000)
+        if (min != null && max != null && max < min) { err("$path/max", "must be at least min"); return null }
+        return if (min != null && (!o.containsKey("max") || max != null)) TotalReps(min, max) else null
     }
 
     fun weeklyOverride(el: JsonElement, path: String): WeeklyOverride? {
@@ -816,6 +924,49 @@ private class Run(val resolver: ExerciseResolver) {
                     err(p, "'$key' uses only RPE loads, so it cannot have a progression rule (its e1rm is updated from the logged top set)")
                 }
             }
+        }
+    }
+
+    /** v1.2 3차: 슬롯·사다리·시간 세트의 키 간 검사(slots-timed.md) */
+    private fun slotLadderTimedChecks(lifts: Map<String, Lift>, progression: Map<String, Rule>) {
+        val slotKeys = lifts.filter { it.value.slot != null }.keys
+        for (s in setInfos) {
+            val ref = when (val l = s.load) {
+                is Load.PercentTm -> stateKeyOf(s.lift, l.of)
+                is Load.Rpe -> stateKeyOf(s.lift, l.of)
+                else -> continue
+            }
+            if (ref in slotKeys) err("${s.exPath}/sets/${s.index}/load", "a slot lift ('$ref') cannot use PERCENT_TM or RPE loads (its start weight is set in the first session)")
+        }
+        for ((key, rule) in progression) {
+            val p = "/progression/${esc(key)}"
+            val lift = lifts[key] ?: continue
+            if (lift.slot != null) {
+                val ok = rule is Rule.Double || rule is Rule.NoRule || (rule is Rule.Custom && rule.target == CustomTarget.WORKING)
+                if (!ok) err(p, "a slot lift ('$key') can only use DOUBLE, CUSTOM (target WORKING) or NONE")
+            }
+            if (rule is Rule.Ladder) {
+                if (lift.ladder == null) err(p, "LADDER requires 'ladder' on lifts/$key")
+            } else if (lift.ladder != null && rule !is Rule.NoRule) {
+                err(p, "a ladder lift ('$key') can only use the LADDER rule")
+            }
+            val own = setInfos.filter { it.lift == key && !it.warmup && !it.drop }
+            val timed = own.any { it.timed }
+            if (timed && own.any { !it.timed } && rule !is Rule.NoRule) err(p, "'$key' mixes timed and rep sets, so it cannot have a progression rule")
+            if (timed) {
+                val ok = rule is Rule.Linear || rule is Rule.Double || rule is Rule.Ladder || rule is Rule.NoRule ||
+                    (rule is Rule.Custom && rule.applyAt == CustomApplyAt.SESSION && rule.success.method == SuccessMethod.ADD_KG &&
+                        rule.success.whenCond != SuccessWhen.AMRAP_REPS && rule.failure?.whenCond != FailureWhen.AMRAP_BELOW)
+                if (!ok) err(p, "timed sets of '$key' can only use LINEAR, DOUBLE, LADDER, NONE or a SESSION CUSTOM rule with ALL_SETS/RANGE_TOP and ADD_KG")
+            }
+            if (rule is Rule.Ladder) {
+                if (own.any { it.total }) err(p, "a ladder lift ('$key') cannot use totalReps")
+                if (timed && (rule.upperSec == null || rule.resetSec == null)) err(p, "timed sets of '$key' need upperSec and resetSec")
+                if (!timed && own.isNotEmpty() && (rule.upperReps == null || rule.resetReps == null)) err(p, "rep sets of '$key' need upperReps and resetReps")
+            }
+        }
+        for ((key, lift) in lifts) if (lift.ladder != null && progression[key] == null) {
+            err("/progression", "ladder lift '$key' needs a LADDER rule (or NONE to step manually)")
         }
     }
 

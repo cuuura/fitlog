@@ -20,6 +20,7 @@ import com.fitlog.records.normalizeOneRm
 import com.fitlog.records.userFormula
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
+import com.fitlog.program.instance.applySlotChoices
 import com.fitlog.program.instance.engineSettings
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.Needs
@@ -583,7 +584,9 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                         err("${sp.ptr}/${e.field.replace('.', '/')}", e.message ?: "invalid weekdays"); continue
                     }
                     val def = try {
-                        com.fitlog.program.instance.applyEnd(uid, withWeekdays, sp.durationWeeks, sp.onEnd)
+                        with(tx()) {
+                            applySlotChoices(uid, com.fitlog.program.instance.applyEnd(uid, withWeekdays, sp.durationWeeks, sp.onEnd), sp.slotChoices)
+                        }
                     } catch (e: ApiException) {
                         err("${sp.ptr}/${(e.field ?: "onEnd").replace('.', '/')}", e.message); continue
                     }
