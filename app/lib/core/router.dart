@@ -44,9 +44,15 @@ import 'auth/auth_controller.dart';
 import 'routes.dart';
 import '../features/progress/exercise_progress_page.dart';
 import '../features/progress/session_comparison_page.dart';
+import '../features/analysis/analysis_dashboard_page.dart';
+import '../features/analysis/analysis_detail_page.dart';
+import '../features/web/plan/web_plan_page.dart';
+import '../features/web/web_history_page.dart';
+import '../features/web/web_mode.dart';
+import '../features/web/week/web_week_page.dart';
 
 /// 로그인 상태에 따른 이동. null이면 그대로 둔다.
-String? authRedirect(AuthStatus status, String location) {
+String? authRedirect(AuthStatus status, String location, {String home = Routes.home}) {
   const gate = {Routes.splash, Routes.login, Routes.consent};
   switch (status) {
     case AuthStatus.unknown:
@@ -56,18 +62,124 @@ String? authRedirect(AuthStatus status, String location) {
     case AuthStatus.needsConsent:
       return location == Routes.consent ? null : Routes.consent;
     case AuthStatus.signedIn:
-      return gate.contains(location) ? Routes.home : null;
+      return gate.contains(location) ? home : null;
   }
 }
+
+/// 웹은 운동 수행(/session)과 오늘 화면(/)이 없어 "이번 주"로 보낸다. 웹이 아니면 null.
+String? webRedirect(String location) =>
+    (location == Routes.home || location == Routes.session) ? Routes.week : null;
 
 final routerProvider = Provider<GoRouter>((ref) {
   final auth = ValueNotifier<AuthStatus>(ref.read(authControllerProvider));
   ref.listen<AuthStatus>(authControllerProvider, (_, next) => auth.value = next);
   ref.onDispose(auth.dispose);
+  final web = ref.read(isWebProvider);
+  final scheduledRoutes = <RouteBase>[
+    // 하루짜리 예정 운동: 오늘 탭 아래라 하단 내비가 그대로 보인다.
+    GoRoute(path: Routes.scheduled, builder: (_, _) => const ScheduledListPage()),
+    GoRoute(
+      path: Routes.scheduledNew,
+      builder: (_, s) => ScheduledEditPage(initialDate: s.uri.queryParameters['date']),
+    ),
+    GoRoute(
+      path: '/scheduled/:id/edit',
+      builder: (_, s) => ScheduledEditPage(scheduledId: s.pathParameters['id']!),
+    ),
+  ];
+  final historyRoutes = <RouteBase>[
+    GoRoute(path: '/sessions/:id', builder: (_, s) => SessionDetailPage(sessionId: s.pathParameters['id']!)),
+    GoRoute(path: '/sessions/:id/edit', builder: (_, s) => SessionEditPage(sessionId: s.pathParameters['id']!)),
+    GoRoute(
+        path: '/sessions/:id/summary', builder: (_, s) => SessionSummaryPage(sessionId: s.pathParameters['id']!)),
+    GoRoute(
+        path: '/sessions/:id/comparison',
+        builder: (_, s) => SessionComparisonPage(sessionId: s.pathParameters['id']!)),
+    GoRoute(
+        path: '/exercises/:id/records', builder: (_, s) => ExerciseRecordsPage(exerciseId: s.pathParameters['id']!)),
+    GoRoute(
+        path: '/exercises/:id/progress',
+        builder: (_, s) => ExerciseProgressPage(exerciseId: s.pathParameters['id']!)),
+  ];
+  final programRoutes = <RouteBase>[
+    GoRoute(path: Routes.programs, builder: (_, _) => const ProgramsPage()),
+    GoRoute(
+      path: Routes.programEditor,
+      builder: (_, s) => ProgramEditorPage(
+        programId: s.uri.queryParameters['programId'],
+        copyFromProgramId: s.uri.queryParameters['copyFrom'],
+        instanceId: s.uri.queryParameters['instanceId'],
+      ),
+    ),
+    GoRoute(path: '/programs/:id', builder: (_, s) => ProgramDetailPage(programId: s.pathParameters['id']!)),
+    GoRoute(
+        path: '/programs/:id/start', builder: (_, s) => ProgramStartPage(programId: s.pathParameters['id']!)),
+    GoRoute(path: '/instances/:id', builder: (_, s) => InstanceDetailPage(instanceId: s.pathParameters['id']!)),
+  ];
+  final meRoutes = <RouteBase>[
+    GoRoute(path: Routes.me, builder: (_, _) => const MePage()),
+    GoRoute(path: Routes.big3, builder: (_, _) => const Big3Page()),
+    GoRoute(path: Routes.locations, builder: (_, _) => const LocationsPage()),
+    GoRoute(path: Routes.summary, builder: (_, _) => const SummaryPage()),
+    GoRoute(path: Routes.muscleVolume, builder: (_, _) => const MuscleVolumePage()),
+    GoRoute(path: Routes.settings, builder: (_, _) => const SettingsPage()),
+    GoRoute(path: Routes.profile, builder: (_, _) => const ProfilePage()),
+    GoRoute(path: Routes.body, builder: (_, _) => const BodyWeightPage()),
+    GoRoute(path: Routes.ai, builder: (_, _) => const AiHubPage()),
+    GoRoute(path: Routes.importJson, builder: (_, _) => const ImportPage()),
+    GoRoute(path: Routes.aiHistory, builder: (_, _) => const AiHistoryPage()),
+    GoRoute(path: '/ai/history/:id', builder: (_, s) => AiHistoryDetailPage(batchId: s.pathParameters['id']!)),
+    GoRoute(path: Routes.deletionRequests, builder: (_, _) => const DeletionRequestsPage()),
+    GoRoute(path: Routes.aiConnect, builder: (_, _) => const AiConnectPage()),
+    GoRoute(path: Routes.export, builder: (_, _) => const ExportPage()),
+    GoRoute(path: Routes.csvImport, builder: (_, _) => const CsvImportPage()),
+  ];
+  final branches = web
+      ? [
+          // 웹: 이번 주 · 계획 · 프로그램 · 기록 · 분석, 그리고 내비에 없는 설정·MY 하위 화면.
+          StatefulShellBranch(routes: [GoRoute(path: Routes.week, builder: (_, _) => const WebWeekPage())]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.plan, builder: (_, _) => const WebPlanPage()),
+            ...scheduledRoutes,
+          ]),
+          StatefulShellBranch(routes: programRoutes),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: Routes.history,
+              builder: (_, s) => WebHistoryPage(date: s.uri.queryParameters['date']),
+            ),
+            ...historyRoutes,
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.analysis, builder: (_, _) => const AnalysisDashboardPage()),
+            GoRoute(
+              path: '/analysis/:tool',
+              builder: (_, s) => AnalysisDetailPage(tool: s.pathParameters['tool']!),
+            ),
+          ]),
+          StatefulShellBranch(routes: meRoutes),
+        ]
+      : [
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.home, builder: (_, _) => const HomePage()),
+            ...scheduledRoutes,
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.history, builder: (_, _) => const HistoryPage()),
+            ...historyRoutes,
+          ]),
+          StatefulShellBranch(routes: programRoutes),
+          StatefulShellBranch(routes: meRoutes),
+        ];
   return GoRouter(
-    initialLocation: Routes.home,
+    initialLocation: web ? Routes.week : Routes.home,
     refreshListenable: auth,
-    redirect: (context, state) => authRedirect(auth.value, state.uri.path),
+    redirect: (context, state) {
+      final path = state.uri.path;
+      final r = authRedirect(auth.value, path, home: web ? Routes.week : Routes.home);
+      if (r != null) return r;
+      return web ? webRedirect(path) : null;
+    },
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
@@ -78,72 +190,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // 하단 내비가 보이는 화면들. 하위 화면은 속한 탭 아래에 둔다.
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => FirstSetupHost(child: AppShell(navigationShell: shell)),
-        branches: [
-          StatefulShellBranch(routes: [
-            GoRoute(path: Routes.home, builder: (_, _) => const HomePage()),
-            // 하루짜리 예정 운동: 오늘 탭 아래라 하단 내비가 그대로 보인다.
-            GoRoute(path: Routes.scheduled, builder: (_, _) => const ScheduledListPage()),
-            GoRoute(
-              path: Routes.scheduledNew,
-              builder: (_, s) => ScheduledEditPage(initialDate: s.uri.queryParameters['date']),
-            ),
-            GoRoute(
-              path: '/scheduled/:id/edit',
-              builder: (_, s) => ScheduledEditPage(scheduledId: s.pathParameters['id']!),
-            ),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: Routes.history, builder: (_, _) => const HistoryPage()),
-            GoRoute(path: '/sessions/:id', builder: (_, s) => SessionDetailPage(sessionId: s.pathParameters['id']!)),
-            GoRoute(path: '/sessions/:id/edit', builder: (_, s) => SessionEditPage(sessionId: s.pathParameters['id']!)),
-            GoRoute(
-                path: '/sessions/:id/summary',
-                builder: (_, s) => SessionSummaryPage(sessionId: s.pathParameters['id']!)),
-            GoRoute(
-                path: '/sessions/:id/comparison',
-                builder: (_, s) => SessionComparisonPage(sessionId: s.pathParameters['id']!)),
-            GoRoute(
-                path: '/exercises/:id/records',
-                builder: (_, s) => ExerciseRecordsPage(exerciseId: s.pathParameters['id']!)),
-            GoRoute(
-                path: '/exercises/:id/progress',
-                builder: (_, s) => ExerciseProgressPage(exerciseId: s.pathParameters['id']!)),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: Routes.programs, builder: (_, _) => const ProgramsPage()),
-            GoRoute(
-              path: Routes.programEditor,
-              builder: (_, s) => ProgramEditorPage(
-                programId: s.uri.queryParameters['programId'],
-                copyFromProgramId: s.uri.queryParameters['copyFrom'],
-                instanceId: s.uri.queryParameters['instanceId'],
-              ),
-            ),
-            GoRoute(path: '/programs/:id', builder: (_, s) => ProgramDetailPage(programId: s.pathParameters['id']!)),
-            GoRoute(
-                path: '/programs/:id/start',
-                builder: (_, s) => ProgramStartPage(programId: s.pathParameters['id']!)),
-            GoRoute(path: '/instances/:id', builder: (_, s) => InstanceDetailPage(instanceId: s.pathParameters['id']!)),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: Routes.me, builder: (_, _) => const MePage()),
-            GoRoute(path: Routes.big3, builder: (_, _) => const Big3Page()),
-            GoRoute(path: Routes.locations, builder: (_, _) => const LocationsPage()),
-            GoRoute(path: Routes.summary, builder: (_, _) => const SummaryPage()),
-            GoRoute(path: Routes.muscleVolume, builder: (_, _) => const MuscleVolumePage()),
-            GoRoute(path: Routes.settings, builder: (_, _) => const SettingsPage()),
-            GoRoute(path: Routes.profile, builder: (_, _) => const ProfilePage()),
-            GoRoute(path: Routes.body, builder: (_, _) => const BodyWeightPage()),
-            GoRoute(path: Routes.ai, builder: (_, _) => const AiHubPage()),
-            GoRoute(path: Routes.importJson, builder: (_, _) => const ImportPage()),
-            GoRoute(path: Routes.aiHistory, builder: (_, _) => const AiHistoryPage()),
-            GoRoute(path: '/ai/history/:id', builder: (_, s) => AiHistoryDetailPage(batchId: s.pathParameters['id']!)),
-            GoRoute(path: Routes.deletionRequests, builder: (_, _) => const DeletionRequestsPage()),
-            GoRoute(path: Routes.aiConnect, builder: (_, _) => const AiConnectPage()),
-            GoRoute(path: Routes.export, builder: (_, _) => const ExportPage()),
-            GoRoute(path: Routes.csvImport, builder: (_, _) => const CsvImportPage()),
-          ]),
-        ],
+        branches: branches,
       ),
     ],
   );

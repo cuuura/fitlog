@@ -54,4 +54,10 @@ abstract final class Routes {
     path: programEditor,
     queryParameters: {'programId': ?programId, 'copyFrom': ?copyFromProgramId, 'instanceId': ?instanceId},
   ).toString();
+
+  // 웹 v1.5 (웹 셸 전용 목적지)
+  static const week = '/week'; // 이번 주
+  static const plan = '/plan'; // 계획 달력
+  static const analysis = '/analysis'; // 분석 대시보드
+  static String analysisTool(String tool) => '/analysis/$tool'; // strength, plateau, balance, intensity, programs, goal, patterns, muscle-fatigue
 }

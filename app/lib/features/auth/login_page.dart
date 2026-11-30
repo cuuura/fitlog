@@ -9,6 +9,8 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/auth/google_web_button.dart';
 import '../../core/config.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../web/app_download_button.dart';
+import '../web/web_mode.dart';
 
 final _usernameRe = RegExp(r'^[a-zA-Z0-9._-]{3,32}$');
 
@@ -294,6 +296,25 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       key: const Key('methodsRetry'),
                       onPressed: () => ref.invalidate(authMethodsProvider),
                       child: Text(l.authMethodsRetry),
+                    ),
+                  ],
+                  // 웹: 운동 기록은 앱에서 하므로 앱 받기 안내를 붙인다.
+                  if (ref.watch(isWebProvider)) ...[
+                    const SizedBox(height: 32),
+                    const Divider(),
+                    const SizedBox(height: 16),
+                    Text(
+                      l.webLoginAppNote,
+                      key: const Key('web-login-app-note'),
+                      textAlign: TextAlign.center,
+                      style: t.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: AppDownloadButton(
+                        key: const Key('web-login-download'),
+                        label: l.webGetAppApk,
+                      ),
                     ),
                   ],
                   if (_error != null) ...[

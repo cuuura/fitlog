@@ -13,15 +13,20 @@ import '../exercise_picker/exercise_labels.dart';
 import '../rest_timer/rest_timer_bar.dart' show formatRestRemaining;
 import '../rest_timer/rest_timer_controller.dart';
 import '../session/session_controller.dart';
+import '../web/web_mode.dart';
+import '../web/web_shell.dart';
 
 /// 하단 4탭(오늘·기록·프로그램·나) 셸. 진행 중 세션이 있으면 내비 위에 미니바를 붙인다.
-class AppShell extends StatelessWidget {
+///
+/// 웹([isWebProvider])에서는 5개 목적지의 웹 셸([WebShell])을 대신 보인다.
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(isWebProvider)) return WebShell(navigationShell: navigationShell);
     final l = AppLocalizations.of(context);
     return Scaffold(
       body: navigationShell,

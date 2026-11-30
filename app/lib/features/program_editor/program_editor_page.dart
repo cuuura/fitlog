@@ -29,6 +29,8 @@ import 'editor_sheets.dart';
 import 'editor_labels.dart';
 import 'period_editor.dart';
 import 'program_definition.dart';
+import 'wide_editor.dart';
+import '../web/web_mode.dart';
 
 enum EditorMode { create, edit, copy, instance }
 
@@ -312,7 +314,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
             ? (_loadError == null
                   ? const Center(child: CircularProgressIndicator())
                   : ErrorRetry(error: _loadError!, onRetry: _load))
-            : _body(context, def),
+            : (useWideWeb(context, ref) ? _wideBody(context, def) : _body(context, def)),
         bottomNavigationBar: def == null
             ? null
             : BottomActionBar(
@@ -476,6 +478,143 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
         for (final k in liftKeys) _ruleTile(context, def, k),
         const SizedBox(height: 24),
       ],
+    );
+  }
+
+  /// 넓은 웹: 날 목록 | 종목 표 | 규칙 패널 세 칸. 정의·저장·검증은 위 모바일 화면과 같다.
+  Widget _wideBody(BuildContext context, ProgramDef def) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+    final liftKeys = [
+      for (final k in def.lifts.keys)
+        if (def.usageCount(k) > 0) k,
+    ];
+    final unclaimed = _errors.unclaimed(_basicPaths, [
+      '/days',
+      for (final k in def.lifts.keys) '/progression/$k',
+    ]);
+    final topErrors = [for (final e in unclaimed) e.message, ..._errors.at('/days')];
+    const unit = WeightUnit.KG;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: WideProgramEditor(
+        def: def,
+        names: _names,
+        errors: _errors,
+        onChanged: _changed,
+        onSave: () {
+          if (!_saving) _save();
+        },
+        top: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_mode == EditorMode.instance)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(l.edInstanceNote, key: const Key('editor-instance-note'), style: TextStyle(color: c.fg2)),
+              ),
+            if (topErrors.isNotEmpty)
+              Card(
+                key: const Key('editor-errors'),
+                color: theme.colorScheme.errorContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [for (final m in topErrors) Text(m, style: TextStyle(color: theme.colorScheme.onErrorContainer))],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        leftTop: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MapTextField(
+              key: const Key('editor-name'),
+              map: def.json,
+              field: 'name',
+              label: l.edName,
+              maxLength: 80,
+              errorText: _err('/name'),
+              onChanged: _changed,
+            ),
+            MapTextField(
+              key: const Key('editor-description'),
+              map: def.json,
+              field: 'description',
+              label: l.edDescription,
+              maxLength: 2000,
+              maxLines: null,
+              errorText: _err('/description'),
+              onChanged: _changed,
+            ),
+          ],
+        ),
+        rightPanel: ListView(
+          children: [
+            Text(l.edBasicInfo, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: MapNumField(
+                    key: const Key('editor-barKg'),
+                    map: def.json,
+                    field: 'barKg',
+                    label: l.edBarKg,
+                    programKg: true,
+                    suffix: Units.unitName(unit),
+                    errorText: _err('/barKg'),
+                    onChanged: _changed,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: MapNumField(
+                    key: const Key('editor-tmPercent'),
+                    map: def.json,
+                    field: 'tmPercent',
+                    label: l.edTmPercent,
+                    scale: 100,
+                    suffix: '%',
+                    errorText: _err('/tmPercent'),
+                    onChanged: _changed,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            MapNumField(
+              key: const Key('editor-cycleWeeks'),
+              map: def.json,
+              field: 'cycleWeeks',
+              label: l.edCycleWeeks,
+              helper: l.edCycleWeeksHelp,
+              integer: true,
+              errorText: _err('/cycleWeeks'),
+              onChanged: _changed,
+            ),
+            const SizedBox(height: 20),
+            EditorPeriod(
+              def: def,
+              programId: widget.programId,
+              onChanged: _changed,
+              durationError: _err('/durationWeeks'),
+              onEndError: _errors.under('/onEnd').isEmpty ? _err('/phases') : _errors.under('/onEnd').join('\n'),
+            ),
+            const SizedBox(height: 20),
+            Text(l.webEdRules, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(l.edRulesHelp, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+            const SizedBox(height: 8),
+            if (liftKeys.isEmpty) Text(l.edNoLifts, style: TextStyle(color: c.fg2)),
+            for (final k in liftKeys) _ruleTile(context, def, k),
+          ],
+        ),
+      ),
     );
   }
 

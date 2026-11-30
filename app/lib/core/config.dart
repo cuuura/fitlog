@@ -24,4 +24,10 @@ abstract final class AppConfig {
   /// 동의 문서 버전(ACC-6). 문서가 바뀌면 올린다.
   /// 서버 CURRENT_CONSENT_VERSION(server/.../account/AccountRoutes.kt)과 같아야 한다. 다르면 동의해도 계속 동의 화면에 남는다.
   static const consentVersion = '2026-11-01';
+
+  /// 안드로이드 앱(APK) 내려받기 주소. 웹의 "안드로이드 앱 받기" 버튼이 연다.
+  static const appDownloadUrl = String.fromEnvironment(
+    'APP_DOWNLOAD_URL',
+    defaultValue: 'https://github.com/cuuura/fitlog/releases/download/test-build/fitlog-test.apk',
+  );
 }
