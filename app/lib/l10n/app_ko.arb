@@ -3380,5 +3380,16 @@
   "refCWhenToday": "오늘",
   "refCWhenYesterday": "어제",
   "refCWhenDays": "{n}일 전",
-  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}}
+  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}},
+  "refDSheetTitle": "운동 설정",
+  "refDStartTime": "시작 시각",
+  "refDStartTimeFuture": "시작 시각은 지금보다 늦을 수 없어요.",
+  "refDLocation": "장소",
+  "refDLocationNone": "정하지 않음",
+  "refDCancel": "이 운동 취소",
+  "refDCancelTitle": "이 운동을 취소할까요?",
+  "refDCancelBody": "기록한 {n}세트가 지워져요.",
+  "@refDCancelBody": {"placeholders": {"n": {"type": "int"}}},
+  "refDCancelBodyEmpty": "이 운동은 기록이 모두 지워져요.",
+  "refDCancelAction": "운동 취소"
 }

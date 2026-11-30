@@ -3294,5 +3294,16 @@
   "refCWhenToday": "today",
   "refCWhenYesterday": "yesterday",
   "refCWhenDays": "{n} days ago",
-  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}}
+  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}},
+  "refDSheetTitle": "Workout settings",
+  "refDStartTime": "Start time",
+  "refDStartTimeFuture": "Start time cannot be in the future.",
+  "refDLocation": "Location",
+  "refDLocationNone": "Not set",
+  "refDCancel": "Cancel this workout",
+  "refDCancelTitle": "Cancel this workout?",
+  "refDCancelBody": "{n} logged sets will be deleted.",
+  "@refDCancelBody": {"placeholders": {"n": {"type": "int"}}},
+  "refDCancelBodyEmpty": "Everything in this workout will be deleted.",
+  "refDCancelAction": "Cancel workout"
 }
