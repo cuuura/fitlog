@@ -108,6 +108,37 @@ private val McpCors = createApplicationPlugin("McpCors") {
     }
 }
 
+/** 웹 앱이 쓰는 API 경로: /v1 하위 전체 (인증 엔드포인트 /v1/auth 포함) */
+internal fun isWebApiPath(path: String): Boolean = path == "/v1" || path.startsWith("/v1/")
+
+private class WebCorsConfig { var origins: List<String> = emptyList() }
+
+/**
+ * 웹 앱(Flutter web) CORS. WEB_ALLOWED_ORIGINS 와 Origin 이 정확히 같고 /v1 하위일 때만 헤더를 붙인다.
+ * Bearer 토큰 방식이라 자격 증명(쿠키) 허용은 하지 않는다. 사전 요청(OPTIONS)은 인증·호출 제한보다 먼저 204 로 답한다
+ * (이 플러그인은 installOps 에서 설치되어 인증/호출 제한 플러그인보다 앞선다)
+ */
+private val WebCors = createApplicationPlugin("WebCors", ::WebCorsConfig) {
+    val allowed = pluginConfig.origins.toSet()
+    onCall { call ->
+        val origin = call.request.header(HttpHeaders.Origin) ?: return@onCall
+        if (origin !in allowed) return@onCall
+        if (!isWebApiPath(call.request.local.uri.substringBefore('?'))) return@onCall
+        call.response.header("Access-Control-Allow-Origin", origin)
+        call.response.header(HttpHeaders.Vary, "Origin")
+        call.response.header("Access-Control-Expose-Headers", "Retry-After, X-Request-Id")
+        if (call.request.local.method == HttpMethod.Options) {
+            call.response.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+            call.response.header(
+                "Access-Control-Allow-Headers",
+                call.request.header("Access-Control-Request-Headers") ?: "Authorization, Content-Type, Accept, X-Integrity-Token",
+            )
+            call.response.header("Access-Control-Max-Age", "86400")
+            call.respond(HttpStatusCode.NoContent)
+        }
+    }
+}
+
 /**
  * OAuth·디스커버리 요청 추적(/health/mcp-trace 에 /mcp 요청과 함께 보인다). ChatGPT 등이 연결 과정 어디서 멈추는지 보려는 용도.
  * 비밀 값(code, code_verifier, client_secret, token, state, 비밀번호)은 남기지 않는다
@@ -160,6 +191,7 @@ fun Application.installOps(config: AppConfig) {
         filter { call -> !call.request.local.uri.startsWith("/health") }
     }
     install(McpCors)
+    if (config.webAllowedOrigins.isNotEmpty()) install(WebCors) { origins = config.webAllowedOrigins }
     if (config.mcpTraceEnabled) install(OAuthTrace)
     install(BodyLimit) { maxBytes = config.maxBodyBytes }
 }

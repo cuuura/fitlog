@@ -1,0 +1,103 @@
+name: web
+
+# 웹 앱(Flutter web)을 GitHub Actions 에서 빌드한다(Render 는 빌드하지 않는다: 느리고 무료 빌드 분이 아깝다).
+#  (a) 결과물을 고아 브랜치 web-dist 에 커밋 1개로 강제 푸시 -> Render 정적 사이트(fitlog-web)가 이 브랜치를 서빙
+#  (b) nginx 이미지 ghcr.io/<owner>/fitlog-web (latest, 짧은 SHA) -> Portainer 스택의 web 서비스
+# 따라 하기: server/docs/web-hosting.md
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+# 배포 브랜치·이미지를 동시에 덮어쓰지 않도록 한 번에 하나씩
+concurrency:
+  group: web
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_OWNER: ${{ github.repository_owner }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    env:
+      # 저장소 Variables(Settings > Secrets and variables > Actions > Variables).
+      # 웹 전용 WEB_API_BASE_URL 이 없으면 앱과 같은 API_BASE_URL, 그것도 없으면 Render 무료 테스트 서버.
+      # Portainer 이미지는 컨테이너 환경 변수 API_BASE_URL 로 시작할 때 바꿀 수 있다
+      API_BASE_URL: ${{ vars.WEB_API_BASE_URL || vars.API_BASE_URL || 'https://fitlog-server-3wnw.onrender.com' }}
+      GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: flutter build web
+        working-directory: app
+        run: |
+          flutter build web --release \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
+
+      # (a) web-dist 고아 브랜치: 이전 기록을 남기지 않고 매번 커밋 1개로 덮어쓴다
+      - name: Publish to web-dist
+        run: |
+          set -eu
+          out="$RUNNER_TEMP/web-dist"
+          rm -rf "$out"
+          cp -r app/build/web "$out"
+          touch "$out/.nojekyll"
+          cd "$out"
+          git init -q -b web-dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "web build from ${GITHUB_REF_NAME}@${GITHUB_SHA}" -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" web-dist
+
+      # (b) nginx 이미지: 빌드 컨텍스트 app/deploy/web 에 결과물을 web/ 로 복사해 넣는다
+      - name: Prepare image context
+        run: |
+          rm -rf app/deploy/web/web
+          cp -r app/build/web app/deploy/web/web
+
+      - name: Lowercase image name
+        run: echo "IMAGE=${REGISTRY}/${IMAGE_OWNER,,}/fitlog-web" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: app/deploy/web
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

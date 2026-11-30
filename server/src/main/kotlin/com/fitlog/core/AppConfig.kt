@@ -22,6 +22,15 @@ internal fun normalizeBaseUrl(raw: String): String {
     return if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://").containsMatchIn(t)) t else "https://$t"
 }
 
+/**
+ * WEB_ALLOWED_ORIGINS(쉼표 구분) 해석. 스킴이 없으면 https://<호스트>, 끝 슬래시 제거, 소문자.
+ * 비어 있거나 null 이면 빈 목록(기능 꺼짐)
+ */
+internal fun parseWebOrigins(raw: String?): List<String> =
+    raw?.split(',')?.map { it.trim().trimEnd('/').lowercase() }?.filter { it.isNotEmpty() }
+        ?.map { if (Regex("^[a-z][a-z0-9+.-]*://").containsMatchIn(it)) it else "https://$it" }
+        ?.distinct() ?: emptyList()
+
 data class DbConfig(val url: String, val user: String, val password: String, val maxPool: Int = 10)
 
 data class JwtConfig(
@@ -75,6 +84,8 @@ data class AppConfig(
     val selfPingUrl: String? = null,
     /** 자기 호출 간격(초). 최소 60 */
     val selfPingIntervalSec: Long = 600,
+    /** 웹 앱(Flutter web)이 브라우저에서 /v1 하위 경로를 호출할 수 있게 허용할 Origin 목록(scheme://host[:port], 소문자). 비어 있으면 기능 꺼짐 */
+    val webAllowedOrigins: List<String> = emptyList(),
 ) {
     /** /mcp 요청 추적 기록을 쌓고 /health/mcp-trace 로 보여줄지 */
     val mcpTraceEnabled: Boolean get() = mcpTrace ?: passwordLogin.enabled
@@ -123,6 +134,7 @@ data class AppConfig(
             selfPingUrl = if (env.v("SELF_PING_ENABLED") == "false") null
             else (env.v("SELF_PING_URL") ?: env.v("RENDER_EXTERNAL_URL"))?.let(::normalizeBaseUrl),
             selfPingIntervalSec = (env.v("SELF_PING_INTERVAL_SEC")?.toLong() ?: 600L).coerceAtLeast(60L),
+            webAllowedOrigins = parseWebOrigins(env.v("WEB_ALLOWED_ORIGINS")),
         ).also { require(it.jwt.secret.length >= 32) { "JWT_SECRET must be at least 32 characters" } }
     }
 }

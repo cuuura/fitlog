@@ -21,6 +21,10 @@ flutter run --dart-define=API_BASE_URL=https://fitlog-server-xxxx.onrender.com
 
 `main` 에 푸시하면 Render 가 자동으로 재배포한다(`autoDeploy`). Render 는 서버를 직접 컴파일하지 않고 GitHub Actions 가 올린 이미지(ghcr.io/cuuura/fitlog-server:latest)를 받는다(server/Dockerfile). 푸시 직후 자동 배포는 이전 이미지를 받으므로, Render Settings > Deploy Hook 주소를 저장소 시크릿 `RENDER_DEPLOY_HOOK_URL` 로 넣어 두면 이미지 빌드 뒤 최신으로 다시 배포된다.
 
+## 웹 앱
+
+같은 Flutter 코드를 웹으로도 빌드해 Render 정적 사이트(`fitlog-web`)로 올릴 수 있다. 따라 하기: [web-hosting.md](web-hosting.md)
+
 ## 무료 플랜 제약
 
 - 15분간 요청이 없으면 서비스가 잠들고, 다음 첫 요청에 약 1분 걸린다. 앱 첫 요청이 시간 초과되면 브라우저로 `/health/ready` 를 먼저 열어 깨운다.

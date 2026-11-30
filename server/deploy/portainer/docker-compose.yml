@@ -63,10 +63,22 @@ services:
       RATE_LIMIT_MCP_PER_MIN: ${RATE_LIMIT_MCP_PER_MIN:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       MAX_BODY_BYTES: ${MAX_BODY_BYTES:-}
+      WEB_ALLOWED_ORIGINS: ${WEB_ALLOWED_ORIGINS:-}
     ports:
       # 호스트 BIND_ADDR:SERVER_PORT → 컨테이너 PORT
       - "${BIND_ADDR:-0.0.0.0}:${SERVER_PORT:-8080}:${PORT:-8080}"
     stop_grace_period: 40s
+
+  # 웹 앱(Flutter web, nginx 정적 서빙). 이미지는 GitHub Actions web.yml 이 만든다. 서버 CORS 허용은 WEB_ALLOWED_ORIGINS
+  web:
+    image: ${FITLOG_WEB_IMAGE:-ghcr.io/cuuura/fitlog-web}:${FITLOG_IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      # 브라우저가 호출할 서버 주소(env.js 로 주입). 비우면 빌드 때 값을 그대로 쓴다
+      API_BASE_URL: ${WEB_API_BASE_URL:-}
+    ports:
+      - "${WEB_BIND_ADDR:-0.0.0.0}:${WEB_PORT:-8081}:80"
 
   backup:
     image: ${FITLOG_BACKUP_IMAGE:-ghcr.io/cuuura/fitlog-backup}:${FITLOG_IMAGE_TAG:-latest}
