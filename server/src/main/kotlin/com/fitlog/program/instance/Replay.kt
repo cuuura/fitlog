@@ -78,13 +78,15 @@ internal fun Transaction.loadInstanceRow(userId: UUID, id: UUID): ResultRow? =
 
 /** 엔진 설정: 사용자 e1RM 식 + 정의에 나오는 종목 중 BARBELL 종목 id */
 internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition): EngineSettings {
-    val formula = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.singleOrNull()
-        ?.get(UserSettingsTable.e1rmFormula)?.let { runCatching { E1rmFormula.valueOf(it) }.getOrNull() } ?: E1rmFormula.EPLEY
+    val row = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.singleOrNull()
+    val formula = row?.get(UserSettingsTable.e1rmFormula)?.let { runCatching { E1rmFormula.valueOf(it) }.getOrNull() } ?: E1rmFormula.EPLEY
+    val lbIds = row?.get(UserSettingsTable.exerciseUnits)?.let { com.fitlog.account.parseExerciseUnits(it) }.orEmpty()
+        .filterValues { it == "LB" }.keys
     val ids = def.lifts.values.mapNotNull { it.exercise.id }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toSet()
     val barbells = if (ids.isEmpty()) emptySet() else Exercises.selectAll()
         .where { (Exercises.id inList ids) and (Exercises.type eq "BARBELL") }
         .map { it[Exercises.id].toString() }.toSet()
-    return EngineSettings(formula, barbells)
+    return EngineSettings(formula, barbells, lbIds)
 }
 
 internal class SessionEv(val planSeq: Int, val date: LocalDate, val event: ProgramEvent.Completed)

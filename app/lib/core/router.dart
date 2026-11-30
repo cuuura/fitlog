@@ -17,6 +17,8 @@ import '../features/csv_import/csv_import_page.dart';
 import '../features/importing/import_page.dart';
 import '../features/history/history_page.dart';
 import '../features/history/session_edit_page.dart';
+import '../features/first_setup/first_setup_host.dart';
+import '../features/first_setup/first_setup_page.dart';
 import '../features/me/big3_page.dart';
 import '../features/me/me_page.dart';
 import '../features/shell/app_shell.dart';
@@ -67,11 +69,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
+      GoRoute(path: Routes.firstSetup, builder: (_, _) => const FirstSetupPage()),
       GoRoute(path: Routes.session, builder: (_, _) => const ActiveSessionPage()),
       GoRoute(path: Routes.pickExercise, builder: (_, _) => const ExercisePickerPage()),
       // 하단 내비가 보이는 화면들. 하위 화면은 속한 탭 아래에 둔다.
       StatefulShellRoute.indexedStack(
-        builder: (_, _, shell) => AppShell(navigationShell: shell),
+        builder: (_, _, shell) => FirstSetupHost(child: AppShell(navigationShell: shell)),
         branches: [
           StatefulShellBranch(routes: [
             GoRoute(path: Routes.home, builder: (_, _) => const HomePage()),

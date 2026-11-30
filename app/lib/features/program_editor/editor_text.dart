@@ -1,4 +1,6 @@
 // 프로그램 편집기 화면 문구(한국어). 공통 버튼(저장·취소·추가·삭제)은 앱 공용 문구를 쓴다.
+import '../../core/api/dto.dart';
+import '../../core/units.dart';
 import 'program_definition.dart';
 
 abstract final class ET {
@@ -12,7 +14,6 @@ abstract final class ET {
   static const basicInfo = '기본 정보';
   static const name = '이름';
   static const description = '설명';
-  static const rounding = '무게 단위(반올림)';
   static const barKg = '빈 봉 무게';
   static const tmPercent = '1RM 대비 TM 비율';
   static const cycleWeeks = '사이클 주 수';
@@ -57,7 +58,7 @@ abstract final class ET {
   static const repsMaxHelp = '범위로 할 때만 적어요(예: 8~12)';
   static const loadType = '무게';
   static const loadValuePercent = '비율';
-  static const loadValueKg = '무게(kg)';
+  static String loadValueKg(WeightUnit u) => '무게(${Units.unitName(u)})';
   static const amrap = 'AMRAP(최대 반복)';
   static const warmup = '워밍업';
   static const drop = '드롭 세트';
@@ -67,7 +68,7 @@ abstract final class ET {
   static const rulesHelp = '종목 키마다 정해요. 없으면 무게를 직접 올려요.';
   static const noLifts = '종목을 추가하면 여기에 나와요';
   static const ruleType = '규칙 종류';
-  static const incrementKg = '올리는 무게(kg)';
+  static String incrementKg(WeightUnit u) => '올리는 무게(${Units.unitName(u)})';
   static const failuresBeforeDeload = '몇 번 실패하면 낮출지';
   static const deloadPercent = '낮출 비율';
   static const stages = '단계';
@@ -78,7 +79,7 @@ abstract final class ET {
   static const table = '횟수별 증량 표';
   static const minReps = '최소 횟수';
   static const maxReps = '최대 횟수';
-  static const amountKg = '올릴 kg';
+  static String amountKg(WeightUnit u) => '올릴 ${Units.unitName(u)}';
   static const applyAt = '반영 시점';
   static const target = '바꿀 값';
   static const success = '성공했을 때';
@@ -146,15 +147,23 @@ abstract final class ET {
     'RANGE_TOP': '모든 세트가 최대 횟수 이상',
     'AMRAP_REPS': 'AMRAP 횟수로 표에서 찾기',
   };
-  static const successMethodNames = {'ADD_KG': 'kg 더하기', 'ADD_PERCENT': '% 더하기', 'E1RM': '추정 1RM의 비율'};
+  static Map<String, String> successMethodNames(WeightUnit u) => {
+    'ADD_KG': '${Units.unitName(u)} 더하기',
+    'ADD_PERCENT': '% 더하기',
+    'E1RM': '추정 1RM의 비율',
+  };
   static const failureWhenNames = {'ANY_SET': '한 세트라도 목표 미달', 'AMRAP_BELOW': 'AMRAP이 목표 미달'};
-  static const failureMethodNames = {'MULTIPLY': '곱하기(낮추기)', 'SUBTRACT_KG': 'kg 빼기', 'NONE': '그대로 두기'};
+  static Map<String, String> failureMethodNames(WeightUnit u) => {
+    'MULTIPLY': '곱하기(낮추기)',
+    'SUBTRACT_KG': '${Units.unitName(u)} 빼기',
+    'NONE': '그대로 두기',
+  };
 
-  static String ruleSummary(Json rule) {
+  static String ruleSummary(Json rule, WeightUnit unit) {
     final t = rule['type'];
-    String n(Object? v) => v is num ? (v == v.roundToDouble() ? '${v.toInt()}' : '$v') : '?';
+    String n(Object? v) => v is num ? Units.formatProgram(v.toDouble(), unit, withUnit: false) : '?';
     return switch (t) {
-      'LINEAR' || 'DOUBLE' || 'CYCLE' => '${ruleTypeNames[t]} · +${n(rule['incrementKg'])}kg',
+      'LINEAR' || 'DOUBLE' || 'CYCLE' => '${ruleTypeNames[t]} · +${n(rule['incrementKg'])}${Units.unitName(unit)}',
       'STAGES' => '${ruleTypeNames[t]} · 단계 ${(rule['stages'] as List?)?.length ?? 0}개',
       'AMRAP_TABLE' => '${ruleTypeNames[t]} · 표 ${(rule['table'] as List?)?.length ?? 0}줄',
       'CUSTOM' => ruleTypeNames['CUSTOM']!,

@@ -103,7 +103,7 @@ private fun Transaction.startNext(engine: ProgramCalculator, ctx: InstanceCtx, s
     val still = missingTmWorking().keys + missingE1rm()
     if (still.isNotEmpty()) return "시작 값을 채우지 못했어요: ${still.joinToString(", ")}"
     val initial = try {
-        engine.initialState(def, tm, working, e1rm)
+        engine.initialState(def, tm, working, e1rm, engineSettings(ctx.userId, def))
     } catch (e: IllegalArgumentException) {
         return "시작 값을 채우지 못했어요: ${e.message}"
     }

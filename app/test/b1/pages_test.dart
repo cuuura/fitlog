@@ -172,18 +172,18 @@ void main() {
       await tester.enterText(find.byKey(const Key('bodyInput')), '19');
       await tester.tap(find.byKey(const Key('bodyAdd')));
       await tester.pump();
-      expect(find.textContaining('20~400 kg'), findsOneWidget);
+      expect(find.textContaining('20~300 kg'), findsOneWidget);
       expect(await repo.watchMeasurements().first, isEmpty);
     });
 
-    testWidgets('lb 설정이면 lb로 입력받아 kg로 저장하고 lb로 표시', (tester) async {
+    testWidgets('체중은 운동별 lb 설정과 옛 전역 lb 값이 있어도 항상 kg', (tester) async {
       final repo = await pumpBody(tester, unit: WeightUnit.LB);
-      await tester.enterText(find.byKey(const Key('bodyInput')), '154');
+      await tester.enterText(find.byKey(const Key('bodyInput')), '70');
       await tester.tap(find.byKey(const Key('bodyAdd')));
       await tester.pump();
       await tester.pump();
-      expect(find.text('154 lb'), findsOneWidget);
-      expect((await repo.watchMeasurements().first).single.weightKg, closeTo(69.85, 0.01));
+      expect(find.text('70 kg'), findsOneWidget);
+      expect((await repo.watchMeasurements().first).single.weightKg, 70);
     });
 
     Future<void> seed(WidgetTester tester, MemoryBodyRepository repo, [BodyMeasurement? m]) async {
@@ -247,7 +247,7 @@ void main() {
       await tester.enterText(find.byKey(const Key('body-edit-weight')), '19');
       await tester.tap(find.byKey(const Key('body-edit-save')));
       await tester.pump();
-      expect(find.textContaining('20~400 kg'), findsOneWidget, reason: '범위 밖이면 시트 유지');
+      expect(find.textContaining('20~300 kg'), findsOneWidget, reason: '범위 밖이면 시트 유지');
 
       await tester.enterText(find.byKey(const Key('body-edit-weight')), '81.5');
       await tester.tap(find.byKey(const Key('body-edit-save')));
@@ -371,6 +371,22 @@ void main() {
       await tester.tap(find.byKey(const Key('keepScreenOn')));
       await tester.pump();
       expect(tester.widget<Switch>(sw).value, isFalse);
+    });
+
+    testWidgets('전역 kg/lb 토글은 없다(운동별 단위로 대체)', (tester) async {
+      await tester.pumpWidget(
+        app(
+          const SettingsPage(),
+          overrides: [
+            authControllerProvider.overrideWith(() => FixedAuth(AuthStatus.signedOut)),
+            settingsProvider.overrideWith(() => FixedSettings(const Settings())),
+            tokenStoreProvider.overrideWithValue(MemoryTokenStore()),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('unitToggle')), findsNothing);
+      expect(find.text('무게 단위'), findsNothing);
     });
 
     testWidgets('미동기화 변경이 있으면 로그아웃 전에 경고하고, 취소하면 유지', (tester) async {

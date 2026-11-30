@@ -159,6 +159,7 @@ internal fun Transaction.listSummaries(userId: UUID, before: Instant?, limit: In
             if (w != null && r != null) volume.merge(sid, w.multiply(BigDecimal(r)), BigDecimal::add)
         }
 
+    val kcal = com.fitlog.stats.sessionCalories(userId, ids)
     return sessions.map {
         val sid = it[WorkoutSessions.id]
         SessionSummary(
@@ -171,6 +172,8 @@ internal fun Transaction.listSummaries(userId: UUID, before: Instant?, limit: In
             totalVolumeKg = (volume[sid] ?: BigDecimal.ZERO).setScale(2, java.math.RoundingMode.HALF_UP).toDouble(),
             source = it[WorkoutSessions.sourceCol],
             importBatchId = it[WorkoutSessions.importBatchId],
+            caloriesKcal = kcal[sid],
+            caloriesEstimated = kcal[sid]?.let { true },
         )
     }
 }

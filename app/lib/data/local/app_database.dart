@@ -149,13 +149,41 @@ class ScheduledWorkouts extends Table {
 class BodyMeasurements extends Table {
   TextColumn get id => text()();
   DateTimeColumn get measuredAt => dateTime()();
-  RealColumn get weightKg => real()();
+
+  /// v6: 체중도 비울 수 있다(체지방률·골격근량만 잰 날). 셋 중 하나 이상은 앱이 보장한다.
+  RealColumn get weightKg => real().nullable()();
   TextColumn get source => text().withDefault(const Constant('MANUAL'))();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
   // v3
   TextColumn get importBatchId => text().nullable()();
+
+  // v6
+  RealColumn get bodyFatPct => real().nullable()();
+  RealColumn get skeletalMuscleKg => real().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// v6: 1RM 측정(실측 TESTED·환산 CALCULATED). 동기화 대상(entity 'one_rm_measurement', body-strength.md §2).
+@DataClassName('OneRmRow')
+@TableIndex(name: 'idx_one_rm_exercise', columns: {#exerciseId, #measuredAt})
+class OneRmMeasurements extends Table {
+  TextColumn get id => text()();
+  TextColumn get exerciseId => text()();
+  RealColumn get weightKg => real()();
+  DateTimeColumn get measuredAt => dateTime()();
+
+  /// TESTED | CALCULATED
+  TextColumn get method => text().withDefault(const Constant('TESTED'))();
+  IntColumn get reps => integer().nullable()();
+  RealColumn get sourceWeightKg => real().nullable()();
+  TextColumn get note => text().nullable()();
+  TextColumn get importBatchId => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -193,13 +221,23 @@ class SyncState extends Table {
 }
 
 @DriftDatabase(
-  tables: [Exercises, Sessions, SessionExercises, WorkoutSets, BodyMeasurements, ScheduledWorkouts, Outbox, SyncState],
+  tables: [
+    Exercises,
+    Sessions,
+    SessionExercises,
+    WorkoutSets,
+    BodyMeasurements,
+    OneRmMeasurements,
+    ScheduledWorkouts,
+    Outbox,
+    SyncState,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -235,6 +273,14 @@ class AppDatabase extends _$AppDatabase {
       if (from < 5) {
         await m.addColumn(sessionExercises, sessionExercises.supersetGroup);
         await m.addColumn(workoutSets, workoutSets.setType);
+      }
+      if (from < 6) {
+        // 체중을 NULL 허용으로 바꾸려면 테이블을 다시 만들어야 한다(행은 그대로 옮겨진다).
+        await m.alterTable(
+          TableMigration(bodyMeasurements, newColumns: [bodyMeasurements.bodyFatPct, bodyMeasurements.skeletalMuscleKg]),
+        );
+        await m.createTable(oneRmMeasurements);
+        await m.createIndex(idxOneRmExercise);
       }
     },
   );

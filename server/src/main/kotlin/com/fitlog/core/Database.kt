@@ -36,7 +36,9 @@ object Database {
     fun init(cfg: DbConfig) {
         if (ds != null) return
         val pool = HikariDataSource(hikariConfig(cfg))
-        Flyway.configure().dataSource(pool).locations("classpath:db/migration").load().migrate()
+        Flyway.configure().dataSource(pool).locations("classpath:db/migration")
+            // 스레드마다 번호를 먼저 잡아 두므로(V8·V9 예약, V10 먼저 반영) 늦게 들어온 낮은 번호도 적용한다
+            .outOfOrder(true).load().migrate()
         ExposedDb.connect(pool)
         ds = pool
     }

@@ -69,11 +69,23 @@ void main() {
   });
 
   testWidgets('lb 설정이면 lb로 표시', (tester) async {
-    final h = B3Harness(settings: const Settings(weightUnit: WeightUnit.LB));
+    final h = B3Harness(settings: const Settings(exerciseUnits: {'ex-squat': WeightUnit.LB}));
     h.records.recordsByExercise['ex-squat'] = ExerciseRecords(exerciseId: 'ex-squat', formula: 'EPLEY', bestWeight: pt(100, 5));
     await h.pump(tester, route);
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('220.5 lb'), findsOneWidget);
+  });
+
+  testWidgets('앱바의 kg|lb 토글로 이 운동만 단위를 바꾼다', (tester) async {
+    final h = B3Harness();
+    h.records.recordsByExercise['ex-squat'] = ExerciseRecords(exerciseId: 'ex-squat', formula: 'EPLEY', bestWeight: pt(100, 5));
+    await h.pump(tester, route);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('100 kg'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byKey(const Key('exercise-unit-toggle')), matching: find.byKey(const Key('unit-lb'))));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('220.5 lb'), findsOneWidget);
+    expect(find.byKey(const Key('exercise-unit-toggle')), findsOneWidget);
   });
 
   testWidgets('기록이 없으면 "기록 없음"', (tester) async {
@@ -155,7 +167,7 @@ void main() {
   });
 
   testWidgets('lb로 입력한 1RM은 kg로 저장', (tester) async {
-    final h = B3Harness(settings: const Settings(weightUnit: WeightUnit.LB));
+    final h = B3Harness(settings: const Settings(exerciseUnits: {'ex-squat': WeightUnit.LB}));
     await h.pump(tester, route);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byKey(const Key('records-add-onerm')));

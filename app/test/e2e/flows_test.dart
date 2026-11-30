@@ -178,7 +178,7 @@ void main() {
     await settle(t);
     await t.tap(find.byKey(const Key('me-settings')));
     await settle(t);
-    expect(find.byKey(const Key('unitToggle')), findsOneWidget);
+    expect(find.byKey(const Key('keepScreenOn')), findsOneWidget);
     expect(find.byKey(const Key('crashReport')), findsNothing);
   });
 }

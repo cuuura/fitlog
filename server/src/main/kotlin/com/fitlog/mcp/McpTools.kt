@@ -207,7 +207,8 @@ private fun normalize(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
 private val idS = S.str("UUID", format = "uuid")
 private val exerciseOut = S.obj(
     "id" to idS, "nameKo" to S.str(), "nameEn" to S.str(), "type" to S.str(enum = EXERCISE_TYPES.toList()),
-    "primaryMuscle" to S.str(), "secondaryMuscles" to S.arr(S.str()), "builtIn" to S.bool("기본 제공 종목 여부"),
+    "primaryMuscle" to S.str(), "secondaryMuscles" to S.arr(S.str()), "equipment" to S.arr(S.str(), "필요한 기구 코드(빈 배열=제한 없음)"),
+    "builtIn" to S.bool("기본 제공 종목 여부"),
     required = listOf("id", "nameKo", "type", "primaryMuscle", "builtIn"),
 )
 private val programSummaryOut = S.obj(
@@ -268,7 +269,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
         description = "내 단위 설정, 시간대(최근 세션 기준), 최신 체중, 1RM 추정식을 조회합니다. / Get my unit settings, timezone (from latest session), latest body weight and 1RM formula.",
         write = false, input = S.obj(),
         output = S.obj(
-            "weightUnit" to S.str("앱 표시 단위. MCP 값은 항상 kg"), "timezone" to S.str("IANA 시간대"),
+            "weightUnit" to S.str("호환용 전역 단위(더 이상 계산에 쓰지 않음). 종목별 단위는 exerciseUnits"), "exerciseUnits" to S.obj(desc = "종목별 표시 단위(exerciseId → KG 또는 LB), 없는 종목은 KG. MCP 값은 항상 kg. LB 종목은 lb 로 바꿔 보여 줄 것(1lb=0.45359237kg), 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣을 것"), "timezone" to S.str("IANA 시간대"),
             "e1rmFormula" to S.str(), "defaultRestSec" to S.int(), "heightCm" to S.num(), "sex" to S.str(), "birthYear" to S.int(),
             "latestBodyWeight" to S.obj("measuredAt" to S.str(format = "date-time"), "weightKg" to S.num()),
             required = listOf("weightUnit", "timezone", "e1rmFormula"),
@@ -282,6 +283,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
                     .orderBy(BodyMeasurements.measuredAt to SortOrder.DESC).limit(1).firstOrNull()
                 buildJsonObject {
                     put("weightUnit", s.weightUnit ?: "KG")
+                    put("exerciseUnits", buildJsonObject { s.exerciseUnits.orEmpty().forEach { (k, v) -> put(k, v) } })
                     put("timezone", tz)
                     put("e1rmFormula", s.e1rmFormula ?: "EPLEY")
                     s.defaultRestSec?.let { put("defaultRestSec", it) }

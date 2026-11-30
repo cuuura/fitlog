@@ -72,6 +72,9 @@ class RemoteProgramRepository implements ProgramRepository {
   @override
   Future<Map<String, List<int>>> putDayOrder(String instanceId, String dayKey, List<int> order) =>
       _notify(instanceId, api.putDayOrder(instanceId, dayKey, order));
+  @override
+  Future<TmSuggestions> tmSuggestions(String exerciseId, {double? oneRmKg}) =>
+      api.getTmSuggestions(exerciseId, oneRmKg: oneRmKg);
 }
 
 class RemoteRecordsRepository implements RecordsRepository {

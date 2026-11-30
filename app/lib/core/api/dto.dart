@@ -51,7 +51,8 @@ enum WeightUnit { KG, LB }
 /// 1RM 추정식 (v0.2 engine.md §9).
 enum E1rmFormula { EPLEY, BRZYCKI, LOMBARDI }
 
-enum Sex { MALE, FEMALE, OTHER }
+/// 서버가 보낸 옛 값 OTHER는 모르는 값으로 보고 '선택 안 함'(null)이 된다.
+enum Sex { MALE, FEMALE }
 
 enum UserRole { MEMBER, TRAINER }
 
@@ -63,7 +64,17 @@ enum SessionSource { APP, AI_JSON, AI_MCP, IMPORT }
 /// v0.3: AI_JSON·AI_MCP·IMPORT 추가(가져오기로 만든 체중).
 enum MeasurementSource { MANUAL, HEALTH_CONNECT, HEALTHKIT, OCR, AI_JSON, AI_MCP, IMPORT }
 
-enum SyncEntity { exercise, workout_session, session_exercise, workout_set, body_measurement, scheduled_workout }
+enum SyncEntity {
+  exercise,
+  workout_session,
+  session_exercise,
+  workout_set,
+  body_measurement,
+  scheduled_workout,
+
+  /// v1.0 신체·근력 수치(body-strength.md §2): 1RM 측정(실측·환산).
+  one_rm_measurement,
+}
 
 enum ChangeOp { UPSERT, DELETE }
 
@@ -157,6 +168,9 @@ class Settings {
   final int? birthYear;
   final E1rmFormula e1rmFormula;
 
+  /// 운동별 표시 단위(exerciseId → 단위). 없으면 KG. 저장·전송 값은 항상 kg.
+  final Map<String, WeightUnit> exerciseUnits;
+
   /// 서버 기본값(V1__init.sql user_settings)과 같다.
   const Settings({
     this.weightUnit = WeightUnit.KG,
@@ -167,6 +181,7 @@ class Settings {
     this.sex,
     this.birthYear,
     this.e1rmFormula = E1rmFormula.EPLEY,
+    this.exerciseUnits = const {},
   });
 
   factory Settings.fromJson(Map<String, Object?> j) => Settings(
@@ -175,9 +190,13 @@ class Settings {
     keepScreenOn: j['keepScreenOn'] as bool? ?? true,
     rpeInputEnabled: j['rpeInputEnabled'] as bool? ?? true,
     heightCm: _num(j['heightCm']),
-    sex: j['sex'] == null ? null : _enumByName(Sex.values, j['sex']),
+    sex: Sex.values.where((e) => e.name == j['sex']).firstOrNull,
     birthYear: j['birthYear'] as int?,
     e1rmFormula: j['e1rmFormula'] == null ? E1rmFormula.EPLEY : _enumByName(E1rmFormula.values, j['e1rmFormula']),
+    exerciseUnits: {
+      for (final e in ((j['exerciseUnits'] as Map?) ?? const {}).entries)
+        if (e.value != null) e.key as String: _enumByName(WeightUnit.values, e.value),
+    },
   );
 
   /// v0.2: PUT은 JSON merge-patch. heightCm·sex·birthYear는 null을 명시해서 보내야 서버에서 비워진다.
@@ -190,7 +209,13 @@ class Settings {
     'sex': sex?.name,
     'birthYear': birthYear,
     'e1rmFormula': e1rmFormula.name,
+    'exerciseUnits': {for (final e in exerciseUnits.entries) e.key: e.value.name},
   };
+
+  /// PUT 본문. 전역 weightUnit(무시됨)·exerciseUnits(전용 merge-patch로만 보냄)는 뺀다.
+  Map<String, Object?> toPutJson() => toJson()
+    ..remove('weightUnit')
+    ..remove('exerciseUnits');
 
   Settings copyWith({
     WeightUnit? weightUnit,
@@ -201,6 +226,7 @@ class Settings {
     Sex? Function()? sex,
     int? Function()? birthYear,
     E1rmFormula? e1rmFormula,
+    Map<String, WeightUnit>? exerciseUnits,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
     defaultRestSec: defaultRestSec ?? this.defaultRestSec,
@@ -210,6 +236,7 @@ class Settings {
     sex: sex != null ? sex() : this.sex,
     birthYear: birthYear != null ? birthYear() : this.birthYear,
     e1rmFormula: e1rmFormula ?? this.e1rmFormula,
+    exerciseUnits: exerciseUnits ?? this.exerciseUnits,
   );
 }
 
@@ -790,7 +817,11 @@ class ScheduledWorkout {
 class BodyMeasurement {
   final String id;
   final DateTime measuredAt;
-  final double weightKg;
+
+  /// v1.0(body-strength.md): 체중·체지방률·골격근량 중 하나 이상이 있다(셋 다 선택).
+  final double? weightKg;
+  final double? bodyFatPct;
+  final double? skeletalMuscleKg;
   final MeasurementSource source;
 
   /// v0.3 readOnly.
@@ -798,7 +829,9 @@ class BodyMeasurement {
   const BodyMeasurement({
     required this.id,
     required this.measuredAt,
-    required this.weightKg,
+    this.weightKg,
+    this.bodyFatPct,
+    this.skeletalMuscleKg,
     this.source = MeasurementSource.MANUAL,
     this.importBatchId,
   });
@@ -806,16 +839,33 @@ class BodyMeasurement {
   factory BodyMeasurement.fromJson(Map<String, Object?> j) => BodyMeasurement(
     id: j['id'] as String,
     measuredAt: _dt(j['measuredAt'])!,
-    weightKg: _num(j['weightKg'])!,
+    weightKg: _num(j['weightKg']),
+    bodyFatPct: _num(j['bodyFatPct']),
+    skeletalMuscleKg: _num(j['skeletalMuscleKg']),
     source: j['source'] == null ? MeasurementSource.MANUAL : _enumByName(MeasurementSource.values, j['source']),
     importBatchId: j['importBatchId'] as String?,
   );
+
+  /// 값이 있는 필드만 보낸다(옛 서버·옛 앱과도 weightKg 하나만으로 그대로 동작).
   Map<String, Object?> toJson() => {
     'id': id,
     'measuredAt': _iso(measuredAt),
-    'weightKg': weightKg,
+    'weightKg': ?weightKg,
+    'bodyFatPct': ?bodyFatPct,
+    'skeletalMuscleKg': ?skeletalMuscleKg,
     'source': source.name,
   };
+
+  BodyMeasurement copyWith({double? weightKg, double? bodyFatPct, double? skeletalMuscleKg, DateTime? measuredAt}) =>
+      BodyMeasurement(
+        id: id,
+        measuredAt: measuredAt ?? this.measuredAt,
+        weightKg: weightKg ?? this.weightKg,
+        bodyFatPct: bodyFatPct ?? this.bodyFatPct,
+        skeletalMuscleKg: skeletalMuscleKg ?? this.skeletalMuscleKg,
+        source: source,
+        importBatchId: importBatchId,
+      );
 }
 
 // ---------- sync ----------
@@ -877,7 +927,11 @@ class PullResult {
   final bool hasMore;
   const PullResult({required this.changes, required this.nextSince, required this.hasMore});
   factory PullResult.fromJson(Map<String, Object?> j) => PullResult(
-    changes: [for (final c in (j['changes'] as List)) Change.fromJson((c as Map).cast())],
+    // 이 앱 버전이 모르는 entity(서버가 먼저 새 종류를 추가한 경우)는 건너뛴다. 한 줄 때문에 동기화 전체가 멈추지 않게.
+    changes: [
+      for (final c in (j['changes'] as List))
+        if (SyncEntity.values.any((e) => e.name == (c as Map)['entity'])) Change.fromJson((c as Map).cast()),
+    ],
     nextSince: j['nextSince'] as int,
     hasMore: j['hasMore'] as bool,
   );

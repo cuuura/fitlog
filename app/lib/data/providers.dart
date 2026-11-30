@@ -22,7 +22,7 @@ final programRepositoryProvider = Provider<ProgramRepository>(
   (ref) => RemoteProgramRepository(ref.watch(apiClientProvider)),
 );
 final recordsRepositoryProvider = Provider<RecordsRepository>(
-  (ref) => RemoteRecordsRepository(ref.watch(apiClientProvider)),
+  (ref) => ref.watch(driftRecordsRepositoryProvider),
 );
 final planCacheProvider = Provider<PlanCache>((ref) => ref.watch(planCacheImplProvider));
 

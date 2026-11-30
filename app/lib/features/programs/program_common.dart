@@ -126,20 +126,11 @@ DateTime firstWorkoutDate(Map<String, Object?> def, DateTime start, SkipPolicy p
   return (name: '${first['name'] ?? first['key'] ?? ''}', lifts: lifts);
 }
 
-/// 무게 ± 한 번의 크기(kg). 정의의 roundingKg, 없으면 2.5.
-double programStepKg(Map<String, Object?> def) {
-  final v = def['roundingKg'];
-  return v is num && v > 0 ? v.toDouble() : 2.5;
-}
-
 /// Epley 추정 1RM. 횟수가 1~12가 아니거나 무게가 0 이하면 null.
 double? epleyOneRm(double weightKg, int reps) {
   if (weightKg <= 0 || reps < 1 || reps > 12) return null;
   return reps == 1 ? weightKg : weightKg * (1 + reps / 30);
 }
-
-/// [step] 배수로 반올림.
-double roundToStep(double kg, double step) => Units.roundKg((kg / step).round() * step);
 
 /// lifts[key].exercise → {id} 이면 id, {name} 이면 null.
 String? liftExerciseId(Map<String, Object?> def, String key) {
@@ -183,6 +174,7 @@ class LiftRef {
   const LiftRef(this.exercise, this.fallback);
   final Exercise? exercise;
   final String fallback;
+  String? get exerciseId => exercise?.id;
   String name(BuildContext context) => exercise == null ? fallback : exerciseDisplayName(context, exercise!);
 }
 
@@ -265,10 +257,24 @@ class RuleEntry {
 }
 
 /// 정의에서 읽을 수 있는 규칙만 만든다. 정의에 없는 규칙(예: 디로드 −%)은 넣지 않는다.
-List<RuleEntry> programRuleEntries(AppLocalizations l, Map<String, Object?> def, WeightUnit unit) {
-  String kg(num v) => Units.format(v.toDouble(), unit);
-  String signed(num v) => v == 0 ? l.progRuleHold : '+${Units.format(v.toDouble(), unit, withUnit: false)}';
+///
+/// [unitOfLift]가 있으면 규칙을 가진 종목(progression 키)의 단위로 보인다. 같은 규칙 종류가 여러 종목에 있고 단위가
+/// 다르면 kg로 보인다. 없으면 모두 [unit].
+List<RuleEntry> programRuleEntries(
+  AppLocalizations l,
+  Map<String, Object?> def,
+  WeightUnit unit, {
+  WeightUnit Function(String liftKey)? unitOfLift,
+}) {
   final prog = programProgressions(def);
+  final typeUnits = <String, Set<WeightUnit>>{};
+  for (final e in prog.entries) {
+    final t = e.value['type'] as String?;
+    if (t != null) (typeUnits[t] ??= {}).add(unitOfLift == null ? unit : unitOfLift(e.key));
+  }
+  var curUnit = unit;
+  String kg(num v) => Units.formatProgram(v.toDouble(), curUnit);
+  String signed(num v) => v == 0 ? l.progRuleHold : '+${Units.formatProgram(v.toDouble(), curUnit, withUnit: false)}';
   final out = <RuleEntry>[];
   final seen = <String>{};
   var failStreak = 0;
@@ -279,6 +285,8 @@ List<RuleEntry> programRuleEntries(AppLocalizations l, Map<String, Object?> def,
     if (r['failuresBeforeDeload'] is num) failStreak = (r['failuresBeforeDeload'] as num).toInt();
     deloadPct ??= r['deloadPercent'] as num?;
     if (type == null || !seen.add(type)) continue;
+    final us = typeUnits[type] ?? {unit};
+    curUnit = us.length == 1 ? us.first : WeightUnit.KG;
     switch (type) {
       case 'AMRAP_TABLE':
         final rows = <(String, String)>[];
@@ -308,8 +316,6 @@ List<RuleEntry> programRuleEntries(AppLocalizations l, Map<String, Object?> def,
   if (deloadPct != null) {
     out.add(RuleEntry(Icons.trending_down, l.progRuleDeload, l.progRuleDeloadPct((deloadPct * 100).round())));
   }
-  final rounding = def['roundingKg'] as num?;
-  if (rounding != null) out.add(RuleEntry(Icons.straighten, l.progRuleRound, l.progRuleRoundKg(kg(rounding))));
   out.add(
     RuleEntry(Icons.skip_next, l.progRuleSkip, '${l.progSkipShiftSeg} / ${l.progSkipFixedSeg} · ${l.progRuleSkipHint}'),
   );

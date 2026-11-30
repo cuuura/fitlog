@@ -38,7 +38,7 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
                     ExercisePayload(
                         it[Exercises.id], it[Exercises.nameKo], it[Exercises.nameEn], it[Exercises.type],
                         it[Exercises.primaryMuscle], it[Exercises.secondaryMuscles],
-                        it[Exercises.sourceCol], it[Exercises.importBatchId],
+                        it[Exercises.sourceCol], it[Exercises.importBatchId], it[Exercises.equipment],
                     ),
                 ),
                 it[Exercises.updatedAt], it[Exercises.serverSeq],

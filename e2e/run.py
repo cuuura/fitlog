@@ -42,7 +42,7 @@ EXPECTED_READ_TOOLS = [
     "get_profile", "search_exercises", "list_programs", "get_program", "validate_program",
     "list_program_instances", "get_plan", "list_sessions", "get_session", "get_exercise_records",
     "get_exercise_progress", "get_training_summary", "get_body_measurements", "list_deletion_requests",
-    "list_scheduled_workouts", "get_program_analysis", "get_strength_summary",
+    "list_scheduled_workouts", "get_program_analysis", "get_strength_summary", "recommend_accessories",
     "search", "fetch",  # OpenAI(ChatGPT) 커넥터 호환 읽기 도구
 ]
 EXPECTED_WRITE_TOOLS = [
@@ -304,7 +304,7 @@ def server_consent_version():
 def server_tool_names():
     d = os.path.join(ROOT, "server", "src", "main", "kotlin", "com", "fitlog", "mcp")
     names = []
-    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt"):
+    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt"):
         p = os.path.join(d, f)
         if not os.path.exists(p):
             return None
@@ -939,6 +939,14 @@ def c_app_flow(R):
         expect_status(api(R, "GET", "/v1/me/settings", t), 200, "settings")
         s = api(R, "PUT", "/v1/me/settings", t, {"weightUnit": "KG", "defaultRestSec": 120})
         expect_status(s, 200, "settings 저장")
+        expect(s.json().get("exerciseUnits") == {}, f"settings 응답에 exerciseUnits(빈 객체)가 없음: {s.text[:200]}")
+        eu = "00000000-0000-4000-8000-000000000001"
+        s2 = api(R, "PUT", "/v1/me/settings", t, {"exerciseUnits": {eu: "LB"}})
+        expect_status(s2, 200, "종목별 단위 저장")
+        expect(s2.json().get("exerciseUnits") == {eu: "LB"}, f"exerciseUnits 병합 결과가 다름: {s2.text[:200]}")
+        s3 = api(R, "PUT", "/v1/me/settings", t, {"exerciseUnits": {eu: None}})
+        expect(s3.json().get("exerciseUnits") == {}, f"exerciseUnits null 삭제가 안 됨: {s3.text[:200]}")
+        expect_status(api(R, "PUT", "/v1/me/settings", t, {"exerciseUnits": {eu: "STONE"}}), 400, "잘못된 종목 단위")
         b = api(R, "GET", "/v1/body/measurements", t)
         expect_status(b, 200, "체중 목록")
         expect(any(m["id"] == R.need("body_id") for m in b.json()), "sync 로 올린 체중이 /v1/body/measurements 에 없음")
@@ -1274,6 +1282,7 @@ def build_call_cases(R, cc):
     cases["log_one_rm"] = lambda: {"exerciseName": "스쿼트", "reps": 5, "sourceWeightKg": 100,
                                    "measuredAt": (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     cases["get_strength_summary"] = lambda: {}
+    cases["recommend_accessories"] = lambda: {"instanceId": cc.instance_id, "limit": 5}
     cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS"}
     cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
@@ -1298,7 +1307,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "import_bundle", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "import_bundle", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1356,6 +1365,11 @@ def mcp_tools(R):
             if name == "get_strength_summary":
                 sm = sc.get("summary") or {}
                 expect(len(sm.get("lifts") or []) == 3, f"get_strength_summary lifts 3개 기대: {json.dumps(sc, ensure_ascii=False)[:300]}")
+            if name == "recommend_accessories":
+                expect(isinstance(sc.get("items"), list) and sc.get("count") == len(sc["items"]),
+                       f"recommend_accessories items/count 기대: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                expect(all(k in it for it in sc["items"] for k in ("exerciseId", "nameKo", "muscle", "reason", "deficitSets")),
+                       f"recommend_accessories 항목 필드 누락: {json.dumps(sc, ensure_ascii=False)[:300]}")
             if name == "schedule_workout":
                 expect(sc.get("status") == "SAVED", f"schedule_workout status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:400]}")
                 sw = sc.get("scheduledWorkouts") or []
@@ -1415,7 +1429,8 @@ def mcp_tools(R):
     def readonly():
         d = R.need("mcp_d")
         sid, _ = mcp_init(R, d["access"])
-        tool_ok(R, d["access"], sid, "get_profile", {})
+        prof = tool_ok(R, d["access"], sid, "get_profile", {})
+        expect(isinstance(prof.get("exerciseUnits"), dict), f"get_profile 에 exerciseUnits 객체가 없음: {prof}")
         r, j = mcp_call_tool(R, d["access"], sid, "log_body_weight", {"measuredAt": now_iso(-5), "weightKg": 80})
         expect(r.status == 200 and j["result"]["isError"] is True, f"읽기 전용 연결이 쓰기 도구를 실행함: {r.text[:300]}")
     R.run("mcp.readonly_connection_cannot_write", readonly)

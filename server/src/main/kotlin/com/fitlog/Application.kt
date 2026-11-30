@@ -26,6 +26,8 @@ import com.fitlog.ops.opsRoutes
 import com.fitlog.security.Bucket
 import com.fitlog.security.installRateLimits
 import com.fitlog.security.withRateLimit
+import com.fitlog.location.locationRoutes
+import com.fitlog.recommend.recommendRoutes
 import com.fitlog.stats.statsRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
@@ -95,6 +97,9 @@ fun Application.module(config: AppConfig) {
                     aiConnectionRoutes(config)
                     // v1.0
                     statsRoutes(config)
+                    // v1.1
+                    locationRoutes(config)
+                    recommendRoutes(config)
                 }
             }
         }

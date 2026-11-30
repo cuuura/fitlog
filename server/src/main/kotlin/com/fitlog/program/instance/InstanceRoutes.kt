@@ -251,7 +251,7 @@ private fun Transaction.prepareStart(
     }
     engine.requiredE1rm(def).forEach { key -> if (key !in e1rm) validation("e1rm.$key is required", "e1rm.$key") }
     val initial = try {
-        engine.initialState(def, tm, working, e1rm)
+        engine.initialState(def, tm, working, e1rm, engineSettings(uid, def))
     } catch (e: IllegalArgumentException) {
         validation(e.message ?: "invalid initial values", "tm")
     }
