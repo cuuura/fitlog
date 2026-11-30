@@ -5,6 +5,7 @@ import 'ai_dto.dart';
 import 'analysis_dto.dart';
 import 'csv_import_dto.dart';
 import 'dto.dart';
+import 'muscle_fatigue_dto.dart';
 import 'program_dto.dart';
 import 'stats_dto.dart';
 
@@ -504,6 +505,10 @@ class ApiClient {
     () async => WeeklyVolume.fromJson(
       _map(await dio.get('/v1/stats/weekly-volume', queryParameters: {'weeks': weeks, 'tz': ?tz})),
     ),
+  );
+  /// v1.5 부위별 피로도(웹 이번 주 화면의 "겹침" 경고용). 기존 서버 엔드포인트를 읽기만 한다.
+  Future<MuscleFatigueResult> getMuscleFatigue({String? tz}) => _call(
+    () async => MuscleFatigueResult.fromJson(_map(await dio.get('/v1/analysis/muscle-fatigue', queryParameters: {'tz': ?tz}))),
   );
   Future<PeriodSummary> getSummary(SummaryPeriod period, DateTime date, {String? tz}) => _call(
     () async => PeriodSummary.fromJson(
