@@ -23,6 +23,8 @@ const _v5 = [
     id TEXT NOT NULL PRIMARY KEY, name_ko TEXT NOT NULL, name_en TEXT, type TEXT NOT NULL, primary_muscle TEXT NOT NULL,
     secondary_muscles TEXT NOT NULL DEFAULT '', built_in INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
     deleted_at TEXT, source TEXT, import_batch_id TEXT)''',
+  // v8 마이그레이션(workout_sets.target_rpe)이 붙을 표. 이 시험은 열 하나도 안 본다.
+  'CREATE TABLE workout_sets (id TEXT NOT NULL PRIMARY KEY)',
   'PRAGMA user_version = 5',
 ];
 
@@ -87,10 +89,10 @@ void main() {
       expect(o.reps, isNull);
     });
 
-    test('새 설치도 최신 스키마(7)', () async {
+    test('새 설치도 최신 스키마(8)', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 7);
+      expect(db.schemaVersion, 8);
       expect(await db.select(db.oneRmMeasurements).get(), isEmpty);
     });
   });
