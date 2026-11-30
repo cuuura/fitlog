@@ -60,3 +60,4 @@
 - 새 웹 반영: web.yml 이 web-dist 를 올린 뒤 `RENDER_DEPLOY_HOOK_URL` 시크릿이 있으면 Render 를 다시 배포한다. 없으면 다음 서버 배포 때 반영
 - 서버가 잠들어 있으면 웹 첫 화면도 콜드스타트(약 1분)만큼 늦다
 - 위의 정적 사이트 방식(fitlog-web)과 nginx 이미지는 개인 서버(Portainer) 이관 때 그대로 쓸 수 있다. Portainer 에서도 서버 컨테이너에 WEB_STATIC_DIR 를 주는 방식으로 합칠 수 있다
+- 주의: `RENDER_DEPLOY_HOOK_URL` 시크릿이 없으면, 서버 코드나 웹을 바꾼 푸시 직후 Render 는 이전 이미지·이전 web-dist 로 배포된다. 이미지(server-image)와 web-dist(web) 워크플로가 끝난 뒤 커밋을 하나 더 푸시하면 최신으로 배포된다
