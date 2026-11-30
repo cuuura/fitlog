@@ -1,7 +1,22 @@
+import 'platform/runtime_env.dart';
+
 /// 빌드 시 `--dart-define`으로 넣는 설정.
 /// 예: flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080 --dart-define=GOOGLE_SERVER_CLIENT_ID=xxx.apps.googleusercontent.com
 abstract final class AppConfig {
-  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:8080');
+  static const _apiBaseUrlDefine = String.fromEnvironment('API_BASE_URL', defaultValue: 'http://10.0.2.2:8080');
+
+  /// 웹은 실행 시점의 `window.FITLOG_API_BASE_URL`(env.js)이 비어 있지 않으면 그것을, 아니면 dart-define 값을 쓴다.
+  static String get apiBaseUrl => resolveApiBaseUrl(readRuntimeApiBaseUrl(), _apiBaseUrlDefine);
+
+  /// 런타임 값(JS)이 공백 아닌 문자열이면 그 값(끝의 `/` 제거), 아니면 [defined].
+  static String resolveApiBaseUrl(String? runtime, String defined) {
+    final r = runtime?.trim() ?? '';
+    if (r.isEmpty) return defined;
+    return r.endsWith('/') ? r.substring(0, r.length - 1) : r;
+  }
+
+  /// 웹 Google 로그인용 웹 클라이언트 ID. 비어 있으면 웹에서 Google 로그인을 숨긴다.
+  static const googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
 
   /// Google Sign-In이 서버용 ID 토큰을 받기 위한 웹 클라이언트 ID.
   static const googleServerClientId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');

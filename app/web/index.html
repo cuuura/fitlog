@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -17,8 +17,9 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="헬스 프로그램 계획과 분석">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -35,13 +36,14 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="fitlog">
+  <meta name="apple-mobile-web-app-title" content="핏로그">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>fitlog</title>
+  <title>핏로그</title>
+  <meta name="theme-color" content="#2E7D5B">
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
@@ -53,6 +55,8 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <!-- 실행 시점 설정(API 주소). 배포 이미지가 시작할 때 이 파일을 덮어쓴다. -->
+  <script src="env.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

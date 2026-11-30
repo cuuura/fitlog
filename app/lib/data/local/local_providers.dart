@@ -12,7 +12,13 @@ import 'app_database.dart';
 import 'drift_repositories.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase(driftDatabase(name: 'fitlog'));
+  // 웹은 web/sqlite3.wasm, web/drift_worker.js를 쓴다(web/README.md 참고). 모바일은 옵션을 무시한다.
+  final db = AppDatabase(
+    driftDatabase(
+      name: 'fitlog',
+      web: DriftWebOptions(sqlite3Wasm: Uri.parse('sqlite3.wasm'), driftWorker: Uri.parse('drift_worker.js')),
+    ),
+  );
   ref.onDispose(db.close);
   return db;
 });
