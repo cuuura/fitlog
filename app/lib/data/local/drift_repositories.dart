@@ -339,8 +339,11 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
           );
       await _enqSession(await _sessionRow(id));
       if (plan != null) {
+        var pos = 0;
         for (var ei = 0; ei < plan.exercises.length; ei++) {
           final pe = plan.exercises[ei];
+          final peId = pe.exerciseId;
+          if (peId == null) continue; // 아직 안 고른 슬롯은 세션에 넣지 않는다(고른 뒤 다음 회차부터)
           final seId = newId();
           await db
               .into(db.sessionExercises)
@@ -348,8 +351,8 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
                 SessionExercisesCompanion.insert(
                   id: seId,
                   sessionId: id,
-                  exerciseId: pe.exerciseId,
-                  position: ei,
+                  exerciseId: peId,
+                  position: pos++,
                   updatedAt: at,
                   liftKey: Value(pe.key),
                   accessory: Value(pe.accessory),
@@ -364,7 +367,8 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
               position: si,
               isWarmup: ps.isWarmup,
               weightKg: ps.targetWeightKg,
-              reps: ps.targetReps,
+              // 시간 세트·총 반복 세트는 횟수를 미리 채우지 않는다(사용자가 기록한다).
+              reps: ps.isTimed || ps.totalReps != null ? null : ps.targetReps,
               plannedSetKey: ps.plannedSetKey,
               targetReps: ps.targetReps,
               targetWeightKg: ps.targetWeightKg,
@@ -373,6 +377,10 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
               targetRestSec: ps.restSec,
               setType: ps.isDrop ? SetType.DROP : SetType.NORMAL,
               targetRpe: ps.targetRpe,
+              targetDurationSec: ps.targetDurationSec,
+              targetDurationMaxSec: ps.targetDurationMaxSec,
+              totalRepsMin: ps.totalReps?.min,
+              totalRepsMax: ps.totalReps?.max,
             );
             await db.into(db.workoutSets).insert(setCompanion(set, sessionExerciseId: seId, updatedAt: at));
             await _enqSet(await (db.select(db.workoutSets)..where((t) => t.id.equals(set.id))).getSingle());

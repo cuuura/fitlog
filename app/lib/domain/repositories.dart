@@ -171,7 +171,11 @@ abstract interface class ProgramRepository {
   Future<PlannedWorkout?> deloadToday(String instanceId, int planSeq, {required bool accept});
 
   /// v1.2 종목 교체(PRG-7, 앞으로 계속): lifts[liftKey].exercise만 바꾼다. 온라인 필요.
-  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId);
+  /// 슬롯이면 [working]으로 시작 무게를 정할 수 있다. 진행 중 세션이 있으면 서버가 409.
+  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId, {double? working});
+
+  /// v1.2 3차 슬롯 후보(최근 한 것 먼저, 장소 필터는 서버). 온라인 필요.
+  Future<List<SlotCandidate>> slotCandidates(String instanceId, String liftKey, {String? locationId});
 
   /// v1.2 운동 순서 기억: dayKey 하루의 정의 인덱스 순열을 저장한다. 응답은 인스턴스의 dayOrder 전체.
   Future<Map<String, List<int>>> putDayOrder(String instanceId, String dayKey, List<int> order);

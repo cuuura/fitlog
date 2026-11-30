@@ -100,6 +100,9 @@ class PlanLabel {
 
 final planLabelsProvider = Provider<Map<String, PlanLabel>>((ref) => {});
 
+/// 세션 id → lift 키 → 시작 때의 사다리 단계(세션 화면 '2/3단계'와 요약 '다음엔 …'용, 앱을 껐다 켜면 비어 있다).
+final planLaddersProvider = Provider<Map<String, Map<String, PlannedLadder>>>((ref) => {});
+
 /// 세션 시작 때의 프로그램 본운동 순서(정의 인덱스). 순서 기억(8.2)이 끝낼 때 비교한다. 앱을 다시 켜면 사라진다.
 final planOrdersProvider = Provider<Map<String, List<int>>>((ref) => {});
 
@@ -154,7 +157,7 @@ enum SetCheck { ok, needsReps, needsWeight, needsDuration }
 
 SetCheck checkComplete(ExerciseType type, WorkoutSet s) {
   // v1.1 유산소는 시간, 시간 세트(맨몸 플랭크 등: 시간이 있고 횟수가 없음)도 시간이 있으면 된다.
-  final timeOnly = type == ExerciseType.BODYWEIGHT && s.durationSec != null && s.reps == null;
+  final timeOnly = s.isTimedTarget || (type == ExerciseType.BODYWEIGHT && s.durationSec != null && s.reps == null);
   if (type == ExerciseType.CARDIO || timeOnly) {
     return (s.durationSec ?? 0) > 0 ? SetCheck.ok : SetCheck.needsDuration;
   }
@@ -191,9 +194,13 @@ class SessionController {
         session.planSeq == plan.planSeq) {
       _ref.read(planOrdersProvider)[session.id] = [
         for (final e in plan.exercises)
-          if (!e.accessory && !e.key.startsWith('acc:'))
+          if (!e.accessory && !e.key.startsWith('acc:') && e.exerciseId != null)
             ?_planDefIndex(e),
       ];
+      _ref.read(planLaddersProvider)[session.id] = {
+        for (final e in plan.exercises)
+          if (e.ladder != null) e.key: e.ladder!,
+      };
       _ref.read(planLabelsProvider)[session.id] = PlanLabel(
         programName: programName ?? '',
         dayName: plan.dayName,
@@ -408,6 +415,8 @@ class SessionController {
       durationSec: base?.durationSec,
       distanceM: base?.distanceM,
       bandLevel: base?.bandLevel,
+      // 시간 세트 종목에서 더하는 세트도 시간 세트로 보인다(판정 대상은 아님: plannedSetKey 없음).
+      targetDurationSec: base?.targetDurationSec,
     );
     return await _ref.read(sessionRepositoryProvider).addSet(se.id, draft);
   }
@@ -493,6 +502,10 @@ Future<void> restoreSetAt(
       targetRestSec: old.targetRestSec,
       setType: old.setType,
       targetRpe: old.targetRpe,
+      targetDurationSec: old.targetDurationSec,
+      targetDurationMaxSec: old.targetDurationMaxSec,
+      totalRepsMin: old.totalRepsMin,
+      totalRepsMax: old.totalRepsMax,
     ),
   );
   final session = await repo.watchSession(sessionId).first;

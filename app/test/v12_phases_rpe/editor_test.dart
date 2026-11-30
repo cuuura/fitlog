@@ -11,6 +11,7 @@ import 'package:fitlog/features/program_editor/editor_common.dart';
 import 'package:fitlog/features/program_editor/program_editor_page.dart';
 import 'package:fitlog/features/session/session_controller.dart' show deviceTimezoneProvider;
 import 'package:fitlog/l10n/gen/app_localizations.dart';
+import 'package:fitlog/l10n/gen/app_localizations_ko.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -121,9 +122,9 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 
 void main() {
   test('세트 요약: RPE·RIR 하중', () {
-    expect(setSummary({'count': 1, 'reps': 5, 'load': {'type': 'RPE', 'rpe': 8, 'of': 'squat'}}, WeightUnit.KG), '1×5 · RPE 8');
-    expect(setSummary({'count': 3, 'reps': 5, 'load': {'type': 'RPE', 'rir': 3}}, WeightUnit.KG), '3×5 · RIR 3');
-    expect(setSummary({'count': 1, 'reps': 5, 'load': {'type': 'RPE', 'rpe': 7.5}}, WeightUnit.KG), '1×5 · RPE 7.5');
+    expect(setSummary(AppLocalizationsKo(), {'count': 1, 'reps': 5, 'load': {'type': 'RPE', 'rpe': 8, 'of': 'squat'}}, WeightUnit.KG), '1×5 · RPE 8');
+    expect(setSummary(AppLocalizationsKo(), {'count': 3, 'reps': 5, 'load': {'type': 'RPE', 'rir': 3}}, WeightUnit.KG), '3×5 · RIR 3');
+    expect(setSummary(AppLocalizationsKo(), {'count': 1, 'reps': 5, 'load': {'type': 'RPE', 'rpe': 7.5}}, WeightUnit.KG), '1×5 · RPE 7.5');
   });
 
   testWidgets('RPE 하중: 종류를 고르면 rpe 기본 8, 값을 바꾸고 RIR로 바꿔 저장하면 정의에 그대로 들어간다', (tester) async {

@@ -242,7 +242,7 @@ void main() {
     expect(await db.select(db.sessions).get(), isEmpty);
   });
 
-  test('스키마 버전 9', () => expect(db.schemaVersion, 9));
+  test('스키마 버전 10', () => expect(db.schemaVersion, 10));
 
   // ---- v0.2 골격 ----
 

@@ -77,7 +77,17 @@ String setLongLabel(AppLocalizations l, SessionExercise se, WorkoutSet s) {
 }
 
 /// 계획 열: "77.5×8", AMRAP "97.5×1+", 자유 세트 "—".
-String planCellText(WorkoutSet s, WeightUnit unit) {
+String planCellText(WorkoutSet s, WeightUnit unit, [AppLocalizations? l]) {
+  final d = s.targetDurationSec;
+  if (d != null) {
+    final m = s.targetDurationMaxSec;
+    if (l == null) return m != null && m > d ? '$d~${m}s' : '${d}s';
+    return m != null && m > d ? l.setTimedTargetRange(d, m) : l.setTimedTarget(d);
+  }
+  if (s.totalRepsMin != null) {
+    final max = s.totalRepsMax;
+    return _repsRange(s.totalRepsMin!, max);
+  }
   final reps = s.targetReps;
   if (reps == null) return '—';
   final r = s.isAmrap ? '$reps+' : _repsRange(reps, s.targetRepsMax);

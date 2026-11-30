@@ -3,6 +3,8 @@
 //  - CARDIO: 시간(분:초) + 거리(km, 선택). 무게·횟수 칸 없음. 휴식 타이머는 기본 끔.
 //  - 맨몸 시간 세트(플랭크 등): 시간만.
 // 볼륨·e1RM 계산에서는 제외된다(무게×횟수가 없으므로 0).
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -253,6 +255,80 @@ class _DistanceFieldState extends State<DistanceField> {
         errorText: _bad ? l.cardioDistanceInvalid : null,
         border: const OutlineInputBorder(),
       ),
+    );
+  }
+}
+
+/// v1.2 3차 시간 세트: 시작/정지 타이머. 정지하면 흐른 초를 [onStopped]로 돌려준다(직접 입력은 [DurationField]).
+/// [targetSec]가 있으면 목표 초를 같이 보인다.
+class TimedSetTimer extends StatefulWidget {
+  const TimedSetTimer({super.key, required this.setId, required this.seconds, required this.onStopped, this.targetSec});
+  final String setId;
+
+  /// 이미 기록된 초(없으면 null).
+  final int? seconds;
+  final int? targetSec;
+  final ValueChanged<int> onStopped;
+
+  @override
+  State<TimedSetTimer> createState() => _TimedSetTimerState();
+}
+
+class _TimedSetTimerState extends State<TimedSetTimer> {
+  Timer? _ticker;
+  int _elapsed = 0;
+
+  bool get _running => _ticker != null;
+
+  void _start() {
+    setState(() => _elapsed = 0);
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _elapsed++);
+    });
+    setState(() {});
+  }
+
+  void _stop() {
+    _ticker?.cancel();
+    _ticker = null;
+    final sec = _elapsed;
+    setState(() {});
+    if (sec > 0) widget.onStopped(sec);
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final shown = _running ? _elapsed : (widget.seconds ?? 0);
+    final reached = widget.targetSec != null && shown >= widget.targetSec!;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            formatDuration(shown),
+            key: Key('timed-elapsed-${widget.setId}'),
+            style: theme.textTheme.displaySmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: reached ? theme.colorScheme.primary : null,
+            ),
+          ),
+        ),
+        FilledButton.icon(
+          key: Key(_running ? 'timed-stop-${widget.setId}' : 'timed-start-${widget.setId}'),
+          style: FilledButton.styleFrom(minimumSize: const Size(96, 48)),
+          onPressed: _running ? _stop : _start,
+          icon: Icon(_running ? Icons.stop : Icons.play_arrow),
+          label: Text(_running ? l.timedStop : l.timedStart),
+        ),
+      ],
     );
   }
 }

@@ -14,6 +14,7 @@ import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'program_common.dart';
 import 'programs_providers.dart';
+import 'slot_ui.dart';
 
 String startDateText(AppLocalizations l, DateTime d) =>
     l.programStartDateLabel(d.month, d.day, weekdayLabel(l, programWeekdayCodes[d.weekday - 1]));
@@ -165,8 +166,12 @@ class FirstWorkoutBanner extends StatelessWidget {
     required this.weekdays,
     required this.preview,
     required this.unitOf,
+    this.slotChoices,
   });
   final StartView view;
+
+  /// 맞추기 화면에서 고른 슬롯 종목(lift 키 → 종목). 미리 계산 줄 이름에 쓴다.
+  final ValueListenable<Map<String, LiftRef>>? slotChoices;
   final ValueListenable<DateTime> startDate;
   final ValueListenable<SkipPolicy> policy;
   final ValueListenable<Map<String, String>> weekdays;
@@ -181,7 +186,7 @@ class FirstWorkoutBanner extends StatelessWidget {
     final c = AppColors.of(context);
     final theme = Theme.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([startDate, policy, weekdays, preview]),
+      listenable: Listenable.merge([startDate, policy, weekdays, preview, ?slotChoices]),
       builder: (context, _) {
         final def = definitionWithWeekdays(def0, weekdays.value);
         final first = programFirstDay(def)!;
@@ -223,11 +228,20 @@ class FirstWorkoutBanner extends StatelessWidget {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(child: Text(view.lifts[e.key]?.name(context) ?? e.key, style: theme.textTheme.bodyMedium)),
+                                Expanded(
+                                  child: Text(
+                                    plannedTitle(
+                                      l,
+                                      e,
+                                      slotChoices?.value[e.key]?.name(context) ?? view.lifts[e.key]?.name(context),
+                                    ),
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    summarizePlannedSets(e.sets, unitOf(e.exerciseId)),
+                                    summarizePlannedSets(e.sets, unitOf(e.exerciseId), l),
                                     key: Key('start-preview-${e.key}'),
                                     textAlign: TextAlign.end,
                                     style: AppNum.table(context),
@@ -1213,8 +1227,16 @@ class AccessoriesSection extends StatelessWidget {
     required this.unitOf,
     required this.onAdd,
     required this.onRemove,
+    this.slotChoices,
+    this.onPickSlot,
+    this.onClearSlot,
   });
   final StartView view;
+
+  /// v1.2 3차: 정의의 선택형 슬롯과 지금 고른 종목. 슬롯이 없으면 줄이 안 나온다.
+  final ValueListenable<Map<String, LiftRef>>? slotChoices;
+  final void Function(SlotDef slot)? onPickSlot;
+  final void Function(SlotDef slot)? onClearSlot;
   final ValueListenable<List<StartAccessory>> items;
   final ValueNotifier<bool> expanded;
   final UnitOfExercise unitOf;
@@ -1227,17 +1249,69 @@ class AccessoriesSection extends StatelessWidget {
     final c = AppColors.of(context);
     final theme = Theme.of(context);
     final days = programDays(view.program.definition);
-    return ValueListenableBuilder<List<StartAccessory>>(
-      valueListenable: items,
-      builder: (context, list, _) => StartCard(
+    final slots = programSlots(view.program.definition);
+    final choices = slotChoices;
+    return ListenableBuilder(
+      listenable: Listenable.merge([items, ?choices]),
+      builder: (context, _) {
+        final list = items.value;
+        final chosen = choices?.value ?? const <String, LiftRef>{};
+        return StartCard(
         key: const Key('start-accessories'),
         title: l.programStartAccTitle,
         chip: StartChip(l.programStartAccChip, StartChipTone.neutral),
         expanded: expanded,
-        summary: Text(list.isEmpty ? l.programStartAccSummaryNone : l.programStartAccSummary(list.length)),
+        summary: Text(
+          slots.isNotEmpty
+              ? l.startSlotsSummary(slots.length, slots.where((s) => chosen.containsKey(s.key)).length)
+              : (list.isEmpty ? l.programStartAccSummaryNone : l.programStartAccSummary(list.length)),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (slots.isNotEmpty) ...[
+              Text(l.startSlotsTitle, style: theme.textTheme.titleSmall),
+              Text(l.startSlotsHelp, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+              for (final s in slots)
+                Padding(
+                  key: Key('start-slot-${s.key}'),
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.dayName.isEmpty ? s.label : '${s.dayName} · ${s.label}',
+                              style: theme.textTheme.bodyMedium,
+                            ),
+                            Text(
+                              chosen[s.key]?.name(context) ?? l.slotLater,
+                              key: Key('start-slot-value-${s.key}'),
+                              style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (chosen.containsKey(s.key))
+                        TextButton(
+                          key: Key('start-slot-clear-${s.key}'),
+                          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                          onPressed: () => onClearSlot?.call(s),
+                          child: Text(l.slotLater),
+                        ),
+                      TextButton(
+                        key: Key('start-slot-pick-${s.key}'),
+                        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                        onPressed: () => onPickSlot?.call(s),
+                        child: Text(chosen.containsKey(s.key) ? l.slotChange : l.slotPickShort),
+                      ),
+                    ],
+                  ),
+                ),
+              const Divider(height: 24),
+            ],
             Text(l.programStartAccHelp, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
             for (final d in days) ...[
               const SizedBox(height: 8),
@@ -1284,7 +1358,8 @@ class AccessoriesSection extends StatelessWidget {
             ],
           ],
         ),
-      ),
+        );
+      },
     );
   }
 }

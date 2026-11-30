@@ -84,8 +84,12 @@ class RemoteProgramRepository implements ProgramRepository {
   Future<PlannedWorkout?> deloadToday(String instanceId, int planSeq, {required bool accept}) =>
       api.postDeloadToday(instanceId, planSeq, accept);
   @override
-  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId) =>
-      _notify(instanceId, api.swapLift(instanceId, liftKey, exerciseId));
+  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId, {double? working}) =>
+      _notify(instanceId, api.swapLift(instanceId, liftKey, exerciseId, working: working));
+
+  @override
+  Future<List<SlotCandidate>> slotCandidates(String instanceId, String liftKey, {String? locationId}) =>
+      api.getSlotCandidates(instanceId, liftKey, locationId: locationId);
   @override
   Future<Map<String, List<int>>> putDayOrder(String instanceId, String dayKey, List<int> order) =>
       _notify(instanceId, api.putDayOrder(instanceId, dayKey, order));

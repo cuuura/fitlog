@@ -9,8 +9,11 @@ import '../../core/api/program_dto.dart' show InstanceStatus;
 import '../../data/providers.dart';
 import '../../domain/repositories.dart';
 import '../../features/scheduled/scheduled_logic.dart' show scheduledViews;
+import '../../features/rest_timer/rest_timer_notifier.dart';
 import '../auth/auth_controller.dart';
 import '../clock.dart';
+import '../router.dart';
+import 'notification_tap.dart';
 import 'reminder_logic.dart';
 import 'reminder_scheduler.dart';
 import 'reminder_settings.dart';
@@ -165,6 +168,15 @@ class _ReminderLifecycleState extends ConsumerState<ReminderLifecycle> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _trigger();
     });
+    // 운동 알림을 누르면 항상 홈(오늘 탭): 떠 있을 때·콜드 스타트 모두.
+    final tap = ref.read(restTimerNotifierProvider);
+    if (tap is NotificationTapSource) {
+      unawaited(
+        (tap as NotificationTapSource)
+            .listen((payload) => routeNotificationTap(ref.read(routerProvider), payload))
+            .catchError((_) {}),
+      );
+    }
   }
 
   @override

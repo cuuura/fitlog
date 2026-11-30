@@ -26,7 +26,7 @@ import 'day_editor_page.dart';
 import 'editor_common.dart';
 import 'editor_fields.dart';
 import 'editor_sheets.dart';
-import 'editor_text.dart';
+import 'editor_labels.dart';
 import 'period_editor.dart';
 import 'program_definition.dart';
 
@@ -93,9 +93,11 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           def = ProgramDef(p.definition.cast<String, dynamic>());
           def.json.remove('family');
           def.json.remove('variantLabel');
+          if (!mounted) return;
+          final l = AppLocalizations.of(context);
           final base = '${def.json['name'] ?? p.name}';
-          final room = 80 - ET.copySuffix.length;
-          def.json['name'] = '${base.length > room ? base.substring(0, room) : base}${ET.copySuffix}';
+          final room = 80 - l.edCopySuffix.length;
+          def.json['name'] = '${base.length > room ? base.substring(0, room) : base}${l.edCopySuffix}';
         case EditorMode.instance:
           final inst = await repo.getInstance(widget.instanceId!);
           final raw = inst.definition ?? (await repo.getProgram(inst.programId)).definition;
@@ -137,7 +139,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           setState(() {
             _saving = false;
             _errors = EditorErrors(e.details.isEmpty ? [(path: '', message: e.message)] : e.details);
-            _saveError = ET.fixErrors;
+            _saveError = l.edFixErrors;
           });
           return;
         }
@@ -179,18 +181,19 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _saveError = errorMessage(l, e, fallback: ET.saveFailed);
+        _saveError = errorMessage(l, e, fallback: l.edSaveFailed);
       });
     }
   }
 
   /// 진행 중인 인스턴스에도 적용할지 묻고 적용한다. 실패한 것은 메시지로 알린다.
   Future<void> _applyToInstances(List<String> ids, Map<String, Object?> def) async {
+    final l = AppLocalizations.of(context);
     final ok = await confirmAction(
       context,
-      title: ET.applyConfirmTitle(ids.length),
-      body: ET.applyConfirmBody,
-      action: ET.applyConfirm,
+      title: l.edApplyConfirmTitle(ids.length),
+      body: l.edApplyConfirmBody,
+      action: l.edApplyConfirm,
     );
     if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -202,11 +205,12 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
     }
     ref.invalidate(instanceViewProvider);
     ref.invalidate(instanceListProvider);
-    messenger.showSnackBar(SnackBar(content: Text(failures.isEmpty ? ET.applyDone : '${ET.applyPartial}\n${failures.toSet().join('\n')}')));
+    messenger.showSnackBar(SnackBar(content: Text(failures.isEmpty ? l.edApplyDone : '${l.edApplyPartial}\n${failures.toSet().join('\n')}')));
   }
 
   /// 인스턴스 정의 교체. 빠진 시작 무게가 있으면 값을 물어 다시 보낸다. 성공이면 null, 실패면 보여 줄 문구.
   Future<String?> _replaceWithPrompt(String instanceId, Map<String, Object?> def) async {
+    final l = AppLocalizations.of(context);
     final repo = ref.read(programRepositoryProvider);
     try {
       await repo.replaceInstanceDefinition(instanceId, def);
@@ -226,9 +230,9 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
             send: (tm, working) => repo.replaceInstanceDefinition(instanceId, def, tm: tm, working: working),
           ),
         );
-        return done == true ? null : ET.missingTitle;
+        return done == true ? null : l.edMissingTitle;
       }
-      return e.message.isEmpty ? ET.saveFailed : e.message;
+      return e.message.isEmpty ? l.edSaveFailed : e.message;
     }
   }
 
@@ -243,13 +247,14 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   }
 
   void _removeDay(int i) {
+    final l = AppLocalizations.of(context);
     final def = _def!;
     final removed = def.days.removeAt(i);
     _changed();
     showUndoSnack(
       ScaffoldMessenger.of(context),
-      AppLocalizations.of(context),
-      message: ET.dayDeleted,
+      l,
+      message: l.edDayDeleted,
       onUndo: () async {
         def.days.insert(i.clamp(0, def.days.length), removed);
         if (mounted) _changed();
@@ -293,10 +298,10 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final title = switch (_mode) {
-      EditorMode.create => ET.titleNew,
-      EditorMode.edit => ET.titleEdit,
-      EditorMode.copy => ET.titleCopy,
-      EditorMode.instance => ET.titleInstance,
+      EditorMode.create => l.edTitleNew,
+      EditorMode.edit => l.edTitleEdit,
+      EditorMode.copy => l.edTitleCopy,
+      EditorMode.instance => l.edTitleInstance,
     };
     final def = _def;
     return UnsavedGuard(
@@ -326,6 +331,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   }
 
   Widget _body(BuildContext context, ProgramDef def) {
+    final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = AppColors.of(context);
     final liftKeys = [
@@ -348,7 +354,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
         if (_mode == EditorMode.instance)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(ET.instanceNote, key: const Key('editor-instance-note'), style: TextStyle(color: c.fg2)),
+            child: Text(l.edInstanceNote, key: const Key('editor-instance-note'), style: TextStyle(color: c.fg2)),
           ),
         if (topErrors.isNotEmpty)
           Card(
@@ -362,13 +368,13 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
               ),
             ),
           ),
-        Text(ET.basicInfo, style: theme.textTheme.titleMedium),
+        Text(l.edBasicInfo, style: theme.textTheme.titleMedium),
         const SizedBox(height: 12),
         MapTextField(
           key: const Key('editor-name'),
           map: def.json,
           field: 'name',
-          label: ET.name,
+          label: l.edName,
           maxLength: 80,
           errorText: _err('/name'),
           onChanged: _changed,
@@ -377,7 +383,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           key: const Key('editor-description'),
           map: def.json,
           field: 'description',
-          label: ET.description,
+          label: l.edDescription,
           maxLength: 2000,
           maxLines: null,
           errorText: _err('/description'),
@@ -393,7 +399,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                 key: const Key('editor-barKg'),
                 map: def.json,
                 field: 'barKg',
-                label: ET.barKg,
+                label: l.edBarKg,
                 programKg: true,
                 suffix: Units.unitName(unit),
                 errorText: _err('/barKg'),
@@ -406,7 +412,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                 key: const Key('editor-tmPercent'),
                 map: def.json,
                 field: 'tmPercent',
-                label: ET.tmPercent,
+                label: l.edTmPercent,
                 scale: 100,
                 suffix: '%',
                 errorText: _err('/tmPercent'),
@@ -420,8 +426,8 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           key: const Key('editor-cycleWeeks'),
           map: def.json,
           field: 'cycleWeeks',
-          label: ET.cycleWeeks,
-          helper: ET.cycleWeeksHelp,
+          label: l.edCycleWeeks,
+          helper: l.edCycleWeeksHelp,
           integer: true,
           errorText: _err('/cycleWeeks'),
           onChanged: _changed,
@@ -435,7 +441,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           onEndError: _errors.under('/onEnd').isEmpty ? _err('/phases') : _errors.under('/onEnd').join('\n'),
         ),
         const SizedBox(height: 24),
-        Text(ET.days, style: theme.textTheme.titleMedium),
+        Text(l.edDays, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
         ReorderableListView(
           key: const Key('editor-days'),
@@ -458,15 +464,15 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
             key: const Key('editor-add-day'),
             onPressed: def.days.length >= 14 ? null : _addDay,
             icon: const Icon(Icons.add),
-            label: const Text(ET.addDay),
+            label: Text(l.edAddDay),
           ),
         ),
         const SizedBox(height: 16),
-        Text(ET.rules, style: theme.textTheme.titleMedium),
+        Text(l.edRules, style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
-        Text(ET.rulesHelp, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+        Text(l.edRulesHelp, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
         const SizedBox(height: 8),
-        if (liftKeys.isEmpty) Text(ET.noLifts, style: TextStyle(color: c.fg2)),
+        if (liftKeys.isEmpty) Text(l.edNoLifts, style: TextStyle(color: c.fg2)),
         for (final k in liftKeys) _ruleTile(context, def, k),
         const SizedBox(height: 24),
       ],
@@ -474,6 +480,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   }
 
   Widget _dayCard(BuildContext context, ProgramDef def, int i) {
+    final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final theme = Theme.of(context);
     final day = def.day(i);
@@ -506,7 +513,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                     children: [
                       Text('${day['name'] ?? ''}', style: theme.textTheme.titleSmall),
                       Text(
-                        [if (wd != null) ET.weekdayName(wd), ET.dayLine(def.exercises(i).length)].join(' · '),
+                        [if (wd != null) editorWeekdayName(l, wd), l.edDayLine(def.exercises(i).length)].join(' · '),
                         style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
                       ),
                       if (errs.isNotEmpty) Text(errs.join('\n'), style: theme.textTheme.bodySmall?.copyWith(color: c.fail)),
@@ -519,7 +526,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                 items: [
                   RowMenuItem(
                     value: 'delete',
-                    label: ET.dayDelete,
+                    label: l.edDayDelete,
                     destructive: true,
                     enabled: def.days.length > 1,
                     key: Key('day-delete-$i'),
@@ -535,6 +542,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   }
 
   Widget _ruleTile(BuildContext context, ProgramDef def, String key) {
+    final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final rule = def.progression[key];
     final errs = _errors.under('/progression/$key');
@@ -545,7 +553,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rule is Map ? ET.ruleSummary(rule.cast<String, dynamic>(), liftUnitOf(context, def, key)) : ET.ruleTypeNames['NONE']!),
+          Text(rule is Map ? ruleSummary(l, rule.cast<String, dynamic>(), liftUnitOf(context, def, key)) : ruleTypeNames(l)['NONE']!),
           if (errs.isNotEmpty) Text(errs.join('\n'), style: TextStyle(color: c.fail)),
         ],
       ),
@@ -583,7 +591,7 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return FormSheet<bool>(
-      title: ET.missingTitle,
+      title: l.edMissingTitle,
       submitLabel: l.commonSave,
       failureMessage: (e) => e is ApiException && e.message.isNotEmpty ? e.message : l.commonError,
       onSubmit: () async {
@@ -610,7 +618,7 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
         return true;
       },
       children: [
-        const Text(ET.missingBody),
+        Text(l.edMissingBody),
         for (final p in widget.paths)
           WeightStepField(
             fieldKey: Key('missing-$p'),
@@ -621,8 +629,8 @@ class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
             decoration: InputDecoration(
               isDense: true,
               labelText: '${widget.labelOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))} · '
-                  '${p.startsWith('/tm/') ? ET.missingTm : ET.missingWorking}',
-              errorText: _invalid && double.tryParse(_c[p]!.text.trim().replaceAll(',', '.')) == null ? ET.missingInvalid : null,
+                  '${p.startsWith('/tm/') ? l.edMissingTm : l.edMissingWorking}',
+              errorText: _invalid && double.tryParse(_c[p]!.text.trim().replaceAll(',', '.')) == null ? l.edMissingInvalid : null,
               border: const OutlineInputBorder(),
             ),
           ),

@@ -334,6 +334,9 @@ class StartInstance {
   /// v1.2 2차: 기간(주, 1~104)과 끝 동작. null이면 보내지 않는다(기본값 통과).
   final int? durationWeeks;
   final OnEnd? onEnd;
+
+  /// v1.2 3차: 슬롯 lift 키 → 고른 종목 id. 비면 보내지 않는다.
+  final Map<String, String> slotChoices;
   const StartInstance({
     required this.id,
     required this.programId,
@@ -346,6 +349,7 @@ class StartInstance {
     this.e1rm = const {},
     this.durationWeeks,
     this.onEnd,
+    this.slotChoices = const {},
   });
 
   Map<String, Object?> toJson() => {
@@ -360,6 +364,7 @@ class StartInstance {
     if (e1rm.isNotEmpty) 'e1rm': e1rm,
     'durationWeeks': ?durationWeeks,
     if (onEnd != null) 'onEnd': onEnd!.toJson(),
+    if (slotChoices.isNotEmpty) 'slotChoices': slotChoices,
   };
 }
 
@@ -375,6 +380,7 @@ class StartPreviewRequest {
   final Map<String, double> e1rm;
   final int? durationWeeks;
   final OnEnd? onEnd;
+  final Map<String, String> slotChoices;
   const StartPreviewRequest({
     required this.startDate,
     required this.tz,
@@ -386,6 +392,7 @@ class StartPreviewRequest {
     this.e1rm = const {},
     this.durationWeeks,
     this.onEnd,
+    this.slotChoices = const {},
   });
 
   Map<String, Object?> toJson() => {
@@ -399,7 +406,31 @@ class StartPreviewRequest {
     if (e1rm.isNotEmpty) 'e1rm': e1rm,
     'durationWeeks': ?durationWeeks,
     if (onEnd != null) 'onEnd': onEnd!.toJson(),
+    if (slotChoices.isNotEmpty) 'slotChoices': slotChoices,
   };
+}
+
+/// 슬롯 후보(GET slot-candidates). 알 수 없는 type 은 문자열 그대로 둔다.
+class SlotCandidate {
+  final String exerciseId;
+  final String nameKo;
+  final String? primaryMuscle;
+  final String? type;
+  final bool recent;
+  const SlotCandidate({
+    required this.exerciseId,
+    required this.nameKo,
+    this.primaryMuscle,
+    this.type,
+    this.recent = false,
+  });
+  factory SlotCandidate.fromJson(Map<String, Object?> j) => SlotCandidate(
+    exerciseId: j['exerciseId'] as String,
+    nameKo: j['nameKo'] as String? ?? '',
+    primaryMuscle: j['primaryMuscle'] as String?,
+    type: j['type'] as String?,
+    recent: j['recent'] as bool? ?? false,
+  );
 }
 
 /// 미리 계산 응답. 저장하지 않는다.
@@ -608,6 +639,15 @@ class PlannedSet {
   /// v1.1: 범위 상한(없으면 null).
   final int? targetRepsMax;
 
+  /// v1.2 3차: 시간 세트면 목표 초(targetReps 는 0). 없으면 null.
+  final int? targetDurationSec;
+
+  /// 시간 세트 DOUBLE 범위 상한(초).
+  final int? targetDurationMaxSec;
+
+  /// 총 반복 세트(PRG-20): 그날 합계 목표. 있으면 세트는 하나로 오고 사용자가 세트를 더한다.
+  final TotalReps? totalReps;
+
   /// v1.1: 세트 휴식(초). 없으면 null(앱 기본 휴식).
   final int? restSec;
 
@@ -623,12 +663,16 @@ class PlannedSet {
     required this.isAmrap,
     required this.isWarmup,
     this.targetRepsMax,
+    this.targetDurationSec,
+    this.targetDurationMaxSec,
+    this.totalReps,
     this.restSec,
     this.setType,
     this.targetRpe,
   });
 
   bool get isDrop => setType == 'DROP';
+  bool get isTimed => targetDurationSec != null;
 
   factory PlannedSet.fromJson(Map<String, Object?> j) => PlannedSet(
     plannedSetKey: j['plannedSetKey'] as String,
@@ -637,6 +681,9 @@ class PlannedSet {
     isAmrap: j['isAmrap'] as bool? ?? false,
     isWarmup: j['isWarmup'] as bool? ?? false,
     targetRepsMax: j['targetRepsMax'] as int?,
+    targetDurationSec: (j['targetDurationSec'] as num?)?.toInt(),
+    targetDurationMaxSec: (j['targetDurationMaxSec'] as num?)?.toInt(),
+    totalReps: j['totalReps'] is Map ? TotalReps.fromJson((j['totalReps'] as Map).cast()) : null,
     restSec: j['restSec'] as int?,
     setType: j['setType'] as String?,
     targetRpe: _num(j['targetRpe']),
@@ -645,6 +692,9 @@ class PlannedSet {
     'plannedSetKey': plannedSetKey,
     'targetReps': targetReps,
     'targetRepsMax': ?targetRepsMax,
+    'targetDurationSec': ?targetDurationSec,
+    'targetDurationMaxSec': ?targetDurationMaxSec,
+    if (totalReps != null) 'totalReps': totalReps!.toJson(),
     'targetWeightKg': ?targetWeightKg,
     'isAmrap': isAmrap,
     'isWarmup': isWarmup,
@@ -654,33 +704,88 @@ class PlannedSet {
   };
 }
 
+/// 총 반복 목표(min~max).
+class TotalReps {
+  final int min;
+  final int? max;
+  const TotalReps({required this.min, this.max});
+  factory TotalReps.fromJson(Map<String, Object?> j) =>
+      TotalReps(min: (j['min'] as num?)?.toInt() ?? 0, max: (j['max'] as num?)?.toInt());
+  Map<String, Object?> toJson() => {'min': min, 'max': ?max};
+}
+
+/// 선택형 슬롯 정의(PRG-20).
+class PlannedSlot {
+  final String label;
+  final List<String> muscles;
+  final List<String> type;
+  const PlannedSlot({required this.label, this.muscles = const [], this.type = const []});
+  factory PlannedSlot.fromJson(Map<String, Object?> j) => PlannedSlot(
+    label: j['label'] as String? ?? '',
+    muscles: [for (final m in (j['muscles'] as List? ?? const [])) m.toString()],
+    type: [for (final m in (j['type'] as List? ?? const [])) m.toString()],
+  );
+  Map<String, Object?> toJson() => {
+    'label': label,
+    'muscles': muscles,
+    if (type.isNotEmpty) 'type': type,
+  };
+}
+
+/// 맨몸 사다리 단계(PRG-21).
+class PlannedLadder {
+  final int index; // 0-based
+  final int count;
+  const PlannedLadder({required this.index, required this.count});
+  factory PlannedLadder.fromJson(Map<String, Object?> j) =>
+      PlannedLadder(index: (j['index'] as num?)?.toInt() ?? 0, count: (j['count'] as num?)?.toInt() ?? 1);
+  Map<String, Object?> toJson() => {'index': index, 'count': count};
+}
+
 class PlannedExercise {
   /// lifts 키. 인스턴스 보조운동은 `acc:<accessoryId>`.
   final String key;
-  final String exerciseId;
+
+  /// 아직 안 고른 슬롯이면 null(서버가 생략).
+  final String? exerciseId;
   final bool accessory;
   final List<PlannedSet> sets;
 
   /// v1.2: 슈퍼세트 묶음(같은 날 같은 값끼리). 없으면 null.
   final String? superset;
+
+  /// v1.2 3차: 슬롯 lift(고른 뒤에도 나옴).
+  final PlannedSlot? slot;
+
+  /// v1.2 3차: 사다리 lift.
+  final PlannedLadder? ladder;
   const PlannedExercise({
     required this.key,
-    required this.exerciseId,
+    this.exerciseId,
     required this.accessory,
     required this.sets,
     this.superset,
+    this.slot,
+    this.ladder,
   });
+
+  /// 슬롯인데 아직 종목을 안 골랐다.
+  bool get unchosen => exerciseId == null;
 
   factory PlannedExercise.fromJson(Map<String, Object?> j) => PlannedExercise(
     key: j['key'] as String,
-    exerciseId: j['exerciseId'] as String,
+    exerciseId: j['exerciseId'] as String?,
     accessory: j['accessory'] as bool? ?? false,
     sets: [for (final s in (j['sets'] as List? ?? const [])) PlannedSet.fromJson((s as Map).cast())],
     superset: j['superset'] as String?,
+    slot: j['slot'] is Map ? PlannedSlot.fromJson((j['slot'] as Map).cast()) : null,
+    ladder: j['ladder'] is Map ? PlannedLadder.fromJson((j['ladder'] as Map).cast()) : null,
   );
   Map<String, Object?> toJson() => {
     'key': key,
-    'exerciseId': exerciseId,
+    'exerciseId': ?exerciseId,
+    if (slot != null) 'slot': slot!.toJson(),
+    if (ladder != null) 'ladder': ladder!.toJson(),
     'accessory': accessory,
     'superset': ?superset,
     'sets': [for (final s in sets) s.toJson()],
@@ -734,11 +839,7 @@ class PlannedWorkout {
     scheduledDate: _date(j['scheduledDate']),
     confirmed: j['confirmed'] as bool? ?? false,
     estimatedMinutes: j['estimatedMinutes'] is num ? (j['estimatedMinutes'] as num).toInt() : null,
-    // v1.2 3차: 아직 고르지 않은 선택형 슬롯은 exerciseId 가 없다. 슬롯 고르기 화면이 생기기 전까지는 건너뛴다.
-    exercises: [
-      for (final e in (j['exercises'] as List? ?? const []))
-        if (e is Map && e['exerciseId'] is String) PlannedExercise.fromJson(e.cast()),
-    ],
+    exercises: [for (final e in (j['exercises'] as List? ?? const [])) PlannedExercise.fromJson((e as Map).cast())],
     phaseKey: j['phaseKey'] as String?,
     phaseName: j['phaseName'] as String?,
   );

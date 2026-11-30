@@ -240,9 +240,10 @@ class MemorySessionRepository implements SessionRepository {
             ),
         if (plan != null)
           for (var ei = 0; ei < plan.exercises.length; ei++)
+            if (plan.exercises[ei].exerciseId != null)
             SessionExercise(
               id: newId(),
-              exerciseId: plan.exercises[ei].exerciseId,
+              exerciseId: plan.exercises[ei].exerciseId!,
               position: ei,
               liftKey: plan.exercises[ei].key,
               accessory: plan.exercises[ei].accessory,
@@ -254,7 +255,9 @@ class MemorySessionRepository implements SessionRepository {
                     position: si,
                     isWarmup: plan.exercises[ei].sets[si].isWarmup,
                     weightKg: plan.exercises[ei].sets[si].targetWeightKg,
-                    reps: plan.exercises[ei].sets[si].targetReps,
+                    reps: plan.exercises[ei].sets[si].isTimed || plan.exercises[ei].sets[si].totalReps != null
+                        ? null
+                        : plan.exercises[ei].sets[si].targetReps,
                     plannedSetKey: plan.exercises[ei].sets[si].plannedSetKey,
                     targetReps: plan.exercises[ei].sets[si].targetReps,
                     targetWeightKg: plan.exercises[ei].sets[si].targetWeightKg,
@@ -263,6 +266,10 @@ class MemorySessionRepository implements SessionRepository {
                     targetRestSec: plan.exercises[ei].sets[si].restSec,
                     setType: plan.exercises[ei].sets[si].isDrop ? SetType.DROP : SetType.NORMAL,
                     targetRpe: plan.exercises[ei].sets[si].targetRpe,
+                    targetDurationSec: plan.exercises[ei].sets[si].targetDurationSec,
+                    targetDurationMaxSec: plan.exercises[ei].sets[si].targetDurationMaxSec,
+                    totalRepsMin: plan.exercises[ei].sets[si].totalReps?.min,
+                    totalRepsMax: plan.exercises[ei].sets[si].totalReps?.max,
                   ),
               ],
             ),
@@ -745,11 +752,25 @@ class MemoryProgramRepository implements ProgramRepository {
   Object? dayOrderError;
 
   @override
-  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId) async {
+  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId, {double? working}) async {
     if (swapError != null) throw swapError!;
     swapCalls.add((instanceId: instanceId, liftKey: liftKey, exerciseId: exerciseId));
+    swapWorking.add(working);
     _changed(instanceId);
     return instances[instanceId]!;
+  }
+
+  /// 테스트용: 슬롯 후보(liftKey별)와 호출 기록.
+  final Map<String, List<SlotCandidate>> slotCandidateLists = {};
+  final List<({String instanceId, String liftKey, String? locationId})> slotCandidateCalls = [];
+  final List<double?> swapWorking = [];
+  Object? slotCandidatesError;
+
+  @override
+  Future<List<SlotCandidate>> slotCandidates(String instanceId, String liftKey, {String? locationId}) async {
+    slotCandidateCalls.add((instanceId: instanceId, liftKey: liftKey, locationId: locationId));
+    if (slotCandidatesError != null) throw slotCandidatesError!;
+    return slotCandidateLists[liftKey] ?? const [];
   }
 
   @override

@@ -25,6 +25,7 @@ import '../session/start_program_flow.dart';
 import '../program_editor/program_editor.dart';
 import 'finished_section.dart' show finishedPeriodText, finishedResultText;
 import 'program_common.dart';
+import 'slot_ui.dart';
 import 'program_phase.dart';
 import 'programs_providers.dart';
 
@@ -254,11 +255,35 @@ class _Body extends ConsumerWidget {
 
   /// 종목 키 행 ⋮ '종목 바꾸기': 종목을 고르면 프로그램의 그 종목을 바꾼다(PRG-7, 온라인).
   Future<void> _swapLift(BuildContext context, WidgetRef ref, String liftKey) async {
+    final slot = _slotOf(liftKey);
+    if (slot != null) {
+      final r = await chooseSlot(context, ref, instanceId: inst.id, liftKey: liftKey, label: slot.label);
+      if (r == SlotResult.chosen) await refresh();
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final l = AppLocalizations.of(context);
     final exerciseId = await context.push<String>(Routes.pickExercise);
     if (exerciseId == null || !context.mounted) return;
-    await run(() async {
+    try {
       await ref.read(programRepositoryProvider).swapLift(inst.id, liftKey, exerciseId);
-    });
+      await refresh();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(slotErrorMessage(l, e))));
+    }
+  }
+
+  /// 슬롯 lift면 그 슬롯(라벨). 정의(인스턴스 사본 우선)나 계획에 슬롯이 있으면 슬롯이다.
+  SlotDef? _slotOf(String liftKey) {
+    for (final s in programSlots(inst.definition ?? view.program.definition)) {
+      if (s.key == liftKey) return s;
+    }
+    for (final w in view.plan) {
+      for (final e in w.exercises) {
+        if (e.key == liftKey && e.slot != null) return SlotDef(key: liftKey, label: e.slot!.label, dayName: '');
+      }
+    }
+    return null;
   }
 
   List<Map<String, Object?>> get _days => programDays(view.program.definition);
@@ -531,11 +556,26 @@ class _Body extends ConsumerWidget {
                     style: theme.textTheme.titleSmall,
                   ),
                   for (final e in w.exercises)
-                    Text(
-                      '${view.exerciseNames[e.exerciseId]?.name(context) ?? e.exerciseId}'
-                      '${e.accessory ? ' (${l.instanceAccessories})' : ''}  ${_planSummary(e, unitOf(e.exerciseId))}',
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    if (e.exerciseId == null)
+                      Row(
+                        key: Key('plan-unchosen-${w.planSeq}-${e.key}'),
+                        children: [
+                          Expanded(child: Text(l.slotUnchosenHint(plannedTitle(l, e, null)), style: theme.textTheme.bodySmall)),
+                          if (inst.status == InstanceStatus.ACTIVE)
+                            TextButton(
+                              key: Key('plan-choose-${w.planSeq}-${e.key}'),
+                              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                              onPressed: () => _swapLift(context, ref, e.key),
+                              child: Text(l.slotChoose),
+                            ),
+                        ],
+                      )
+                    else
+                      Text(
+                        '${plannedTitle(l, e, view.exerciseNames[e.exerciseId]?.name(context))}'
+                        '${e.accessory ? ' (${l.instanceAccessories})' : ''}  ${_planSummary(l, e, unitOf(e.exerciseId))}',
+                        style: theme.textTheme.bodySmall,
+                      ),
                 ],
               ),
             ),
@@ -620,7 +660,9 @@ class _Body extends ConsumerWidget {
                     items: [
                       RowMenuItem(
                         value: 'swap',
-                        label: l.instanceSwapLift,
+                        label: _slotOf(k) == null
+                            ? l.instanceSwapLift
+                            : (view.lifts[k]?.exerciseId == null ? l.slotChoose : l.slotChange),
                         key: ValueKey('swap-lift-$k'),
                       ),
                     ],
@@ -726,12 +768,14 @@ class _Body extends ConsumerWidget {
   }
 
   /// "100 kg 5×5" / "60 kg ×8, ×6". 무게가 같고 횟수가 같으면 묶는다.
-  String _planSummary(PlannedExercise e, WeightUnit unit) {
+  String _planSummary(AppLocalizations l, PlannedExercise e, WeightUnit unit) {
     final sets = [
       for (final s in e.sets)
         if (!s.isWarmup) s,
     ];
     if (sets.isEmpty) return '';
+    // 시간 세트·총 반복은 횟수 표기 대신 목표 문구로.
+    if (sets.any((s) => s.isTimed || s.totalReps != null)) return summarizePlannedSets(sets, unit, l);
     final w0 = sets.first.targetWeightKg;
     final r0 = sets.first.targetReps;
     final m0 = sets.first.targetRepsMax;

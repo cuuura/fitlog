@@ -25,6 +25,7 @@ import '../session/session_controller.dart';
 import '../session/session_format.dart';
 import '../programs/program_add_sheet.dart';
 import '../programs/program_phase.dart' show instanceProgressText;
+import '../programs/slot_ui.dart';
 import '../session/start_program_flow.dart';
 import '../sync_status/sync_status_indicator.dart';
 
@@ -315,7 +316,11 @@ class _PlanCard extends ConsumerWidget {
 
   String _name(BuildContext context, PlannedExercise e) {
     final ex = exerciseNames[e.exerciseId];
-    return ex == null ? e.key : exerciseDisplayName(context, ex);
+    return plannedTitle(
+      AppLocalizations.of(context),
+      e,
+      ex == null ? null : exerciseDisplayName(context, ex),
+    );
   }
 
   @override
@@ -502,6 +507,30 @@ class _PlanCard extends ConsumerWidget {
                     style: text.bodySmall?.copyWith(color: c.fg2),
                   ),
               ],
+            ],
+            if (next != null && next.exercises.any((e) => e.exerciseId == null && e.slot != null)) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final e in next.exercises)
+                    if (e.exerciseId == null && e.slot != null)
+                      ActionChip(
+                        key: Key('plan-choose-$id-${e.key}'),
+                        avatar: const Icon(Icons.add, size: 18),
+                        label: Text('${e.slot!.label} · ${l.slotChoose}'),
+                        onPressed: () async {
+                          await chooseSlot(
+                            context,
+                            ref,
+                            instanceId: id,
+                            liftKey: e.key,
+                            label: e.slot!.label,
+                          );
+                        },
+                      ),
+                ],
+              ),
             ],
             const SizedBox(height: 12),
             if (late)

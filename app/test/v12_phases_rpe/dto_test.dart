@@ -93,7 +93,7 @@ void main() {
     expect(back.exercises.single.sets[0].targetRpe, 8);
   });
 
-  test('계획: 아직 고르지 않은 선택형 슬롯(exerciseId 없음)은 건너뛴다', () {
+  test('계획: 아직 고르지 않은 선택형 슬롯(exerciseId 없음)은 unchosen 으로 읽는다', () {
     final w = PlannedWorkout.fromJson({
       'planSeq': 1,
       'dayIndex': 0,
@@ -106,7 +106,8 @@ void main() {
         {'key': 'acc', 'accessory': true, 'slot': {'optional': true}, 'sets': [{'plannedSetKey': 'A.1.0', 'targetReps': 10}]},
       ],
     });
-    expect(w.exercises.map((e) => e.key), ['pull']);
+    expect(w.exercises.map((e) => e.key), ['pull', 'acc']);
+    expect(w.exercises.map((e) => e.unchosen), [false, true]);
   });
 
   test('ProgramSummary: totalWeeks·phaseCount', () {

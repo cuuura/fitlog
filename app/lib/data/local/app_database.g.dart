@@ -2580,6 +2580,49 @@ class $WorkoutSetsTable extends WorkoutSets
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _targetDurationSecMeta = const VerificationMeta(
+    'targetDurationSec',
+  );
+  @override
+  late final GeneratedColumn<int> targetDurationSec = GeneratedColumn<int>(
+    'target_duration_sec',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetDurationMaxSecMeta =
+      const VerificationMeta('targetDurationMaxSec');
+  @override
+  late final GeneratedColumn<int> targetDurationMaxSec = GeneratedColumn<int>(
+    'target_duration_max_sec',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalRepsMinMeta = const VerificationMeta(
+    'totalRepsMin',
+  );
+  @override
+  late final GeneratedColumn<int> totalRepsMin = GeneratedColumn<int>(
+    'total_reps_min',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalRepsMaxMeta = const VerificationMeta(
+    'totalRepsMax',
+  );
+  @override
+  late final GeneratedColumn<int> totalRepsMax = GeneratedColumn<int>(
+    'total_reps_max',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2608,6 +2651,10 @@ class $WorkoutSetsTable extends WorkoutSets
     targetRestSec,
     setType,
     targetRpe,
+    targetDurationSec,
+    targetDurationMaxSec,
+    totalRepsMin,
+    totalRepsMax,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2806,6 +2853,42 @@ class $WorkoutSetsTable extends WorkoutSets
         targetRpe.isAcceptableOrUnknown(data['target_rpe']!, _targetRpeMeta),
       );
     }
+    if (data.containsKey('target_duration_sec')) {
+      context.handle(
+        _targetDurationSecMeta,
+        targetDurationSec.isAcceptableOrUnknown(
+          data['target_duration_sec']!,
+          _targetDurationSecMeta,
+        ),
+      );
+    }
+    if (data.containsKey('target_duration_max_sec')) {
+      context.handle(
+        _targetDurationMaxSecMeta,
+        targetDurationMaxSec.isAcceptableOrUnknown(
+          data['target_duration_max_sec']!,
+          _targetDurationMaxSecMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_reps_min')) {
+      context.handle(
+        _totalRepsMinMeta,
+        totalRepsMin.isAcceptableOrUnknown(
+          data['total_reps_min']!,
+          _totalRepsMinMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_reps_max')) {
+      context.handle(
+        _totalRepsMaxMeta,
+        totalRepsMax.isAcceptableOrUnknown(
+          data['total_reps_max']!,
+          _totalRepsMaxMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2919,6 +3002,22 @@ class $WorkoutSetsTable extends WorkoutSets
         DriftSqlType.double,
         data['${effectivePrefix}target_rpe'],
       ),
+      targetDurationSec: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_duration_sec'],
+      ),
+      targetDurationMaxSec: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}target_duration_max_sec'],
+      ),
+      totalRepsMin: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_reps_min'],
+      ),
+      totalRepsMax: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}total_reps_max'],
+      ),
     );
   }
 
@@ -2955,6 +3054,10 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
   final int? targetRestSec;
   final String setType;
   final double? targetRpe;
+  final int? targetDurationSec;
+  final int? targetDurationMaxSec;
+  final int? totalRepsMin;
+  final int? totalRepsMax;
   const WorkoutSetRow({
     required this.id,
     required this.sessionExerciseId,
@@ -2982,6 +3085,10 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
     this.targetRestSec,
     required this.setType,
     this.targetRpe,
+    this.targetDurationSec,
+    this.targetDurationMaxSec,
+    this.totalRepsMin,
+    this.totalRepsMax,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3050,6 +3157,18 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
     if (!nullToAbsent || targetRpe != null) {
       map['target_rpe'] = Variable<double>(targetRpe);
     }
+    if (!nullToAbsent || targetDurationSec != null) {
+      map['target_duration_sec'] = Variable<int>(targetDurationSec);
+    }
+    if (!nullToAbsent || targetDurationMaxSec != null) {
+      map['target_duration_max_sec'] = Variable<int>(targetDurationMaxSec);
+    }
+    if (!nullToAbsent || totalRepsMin != null) {
+      map['total_reps_min'] = Variable<int>(totalRepsMin);
+    }
+    if (!nullToAbsent || totalRepsMax != null) {
+      map['total_reps_max'] = Variable<int>(totalRepsMax);
+    }
     return map;
   }
 
@@ -3111,6 +3230,18 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
       targetRpe: targetRpe == null && nullToAbsent
           ? const Value.absent()
           : Value(targetRpe),
+      targetDurationSec: targetDurationSec == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetDurationSec),
+      targetDurationMaxSec: targetDurationMaxSec == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetDurationMaxSec),
+      totalRepsMin: totalRepsMin == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalRepsMin),
+      totalRepsMax: totalRepsMax == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalRepsMax),
     );
   }
 
@@ -3146,6 +3277,12 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
       targetRestSec: serializer.fromJson<int?>(json['targetRestSec']),
       setType: serializer.fromJson<String>(json['setType']),
       targetRpe: serializer.fromJson<double?>(json['targetRpe']),
+      targetDurationSec: serializer.fromJson<int?>(json['targetDurationSec']),
+      targetDurationMaxSec: serializer.fromJson<int?>(
+        json['targetDurationMaxSec'],
+      ),
+      totalRepsMin: serializer.fromJson<int?>(json['totalRepsMin']),
+      totalRepsMax: serializer.fromJson<int?>(json['totalRepsMax']),
     );
   }
   @override
@@ -3178,6 +3315,10 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
       'targetRestSec': serializer.toJson<int?>(targetRestSec),
       'setType': serializer.toJson<String>(setType),
       'targetRpe': serializer.toJson<double?>(targetRpe),
+      'targetDurationSec': serializer.toJson<int?>(targetDurationSec),
+      'targetDurationMaxSec': serializer.toJson<int?>(targetDurationMaxSec),
+      'totalRepsMin': serializer.toJson<int?>(totalRepsMin),
+      'totalRepsMax': serializer.toJson<int?>(totalRepsMax),
     };
   }
 
@@ -3208,6 +3349,10 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
     Value<int?> targetRestSec = const Value.absent(),
     String? setType,
     Value<double?> targetRpe = const Value.absent(),
+    Value<int?> targetDurationSec = const Value.absent(),
+    Value<int?> targetDurationMaxSec = const Value.absent(),
+    Value<int?> totalRepsMin = const Value.absent(),
+    Value<int?> totalRepsMax = const Value.absent(),
   }) => WorkoutSetRow(
     id: id ?? this.id,
     sessionExerciseId: sessionExerciseId ?? this.sessionExerciseId,
@@ -3245,6 +3390,14 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
         : this.targetRestSec,
     setType: setType ?? this.setType,
     targetRpe: targetRpe.present ? targetRpe.value : this.targetRpe,
+    targetDurationSec: targetDurationSec.present
+        ? targetDurationSec.value
+        : this.targetDurationSec,
+    targetDurationMaxSec: targetDurationMaxSec.present
+        ? targetDurationMaxSec.value
+        : this.targetDurationMaxSec,
+    totalRepsMin: totalRepsMin.present ? totalRepsMin.value : this.totalRepsMin,
+    totalRepsMax: totalRepsMax.present ? totalRepsMax.value : this.totalRepsMax,
   );
   WorkoutSetRow copyWithCompanion(WorkoutSetsCompanion data) {
     return WorkoutSetRow(
@@ -3292,6 +3445,18 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
           : this.targetRestSec,
       setType: data.setType.present ? data.setType.value : this.setType,
       targetRpe: data.targetRpe.present ? data.targetRpe.value : this.targetRpe,
+      targetDurationSec: data.targetDurationSec.present
+          ? data.targetDurationSec.value
+          : this.targetDurationSec,
+      targetDurationMaxSec: data.targetDurationMaxSec.present
+          ? data.targetDurationMaxSec.value
+          : this.targetDurationMaxSec,
+      totalRepsMin: data.totalRepsMin.present
+          ? data.totalRepsMin.value
+          : this.totalRepsMin,
+      totalRepsMax: data.totalRepsMax.present
+          ? data.totalRepsMax.value
+          : this.totalRepsMax,
     );
   }
 
@@ -3323,7 +3488,11 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
           ..write('targetRir: $targetRir, ')
           ..write('targetRestSec: $targetRestSec, ')
           ..write('setType: $setType, ')
-          ..write('targetRpe: $targetRpe')
+          ..write('targetRpe: $targetRpe, ')
+          ..write('targetDurationSec: $targetDurationSec, ')
+          ..write('targetDurationMaxSec: $targetDurationMaxSec, ')
+          ..write('totalRepsMin: $totalRepsMin, ')
+          ..write('totalRepsMax: $totalRepsMax')
           ..write(')'))
         .toString();
   }
@@ -3356,6 +3525,10 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
     targetRestSec,
     setType,
     targetRpe,
+    targetDurationSec,
+    targetDurationMaxSec,
+    totalRepsMin,
+    totalRepsMax,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -3386,7 +3559,11 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
           other.targetRir == this.targetRir &&
           other.targetRestSec == this.targetRestSec &&
           other.setType == this.setType &&
-          other.targetRpe == this.targetRpe);
+          other.targetRpe == this.targetRpe &&
+          other.targetDurationSec == this.targetDurationSec &&
+          other.targetDurationMaxSec == this.targetDurationMaxSec &&
+          other.totalRepsMin == this.totalRepsMin &&
+          other.totalRepsMax == this.totalRepsMax);
 }
 
 class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
@@ -3416,6 +3593,10 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
   final Value<int?> targetRestSec;
   final Value<String> setType;
   final Value<double?> targetRpe;
+  final Value<int?> targetDurationSec;
+  final Value<int?> targetDurationMaxSec;
+  final Value<int?> totalRepsMin;
+  final Value<int?> totalRepsMax;
   final Value<int> rowid;
   const WorkoutSetsCompanion({
     this.id = const Value.absent(),
@@ -3444,6 +3625,10 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     this.targetRestSec = const Value.absent(),
     this.setType = const Value.absent(),
     this.targetRpe = const Value.absent(),
+    this.targetDurationSec = const Value.absent(),
+    this.targetDurationMaxSec = const Value.absent(),
+    this.totalRepsMin = const Value.absent(),
+    this.totalRepsMax = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   WorkoutSetsCompanion.insert({
@@ -3473,6 +3658,10 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     this.targetRestSec = const Value.absent(),
     this.setType = const Value.absent(),
     this.targetRpe = const Value.absent(),
+    this.targetDurationSec = const Value.absent(),
+    this.targetDurationMaxSec = const Value.absent(),
+    this.totalRepsMin = const Value.absent(),
+    this.totalRepsMax = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        sessionExerciseId = Value(sessionExerciseId),
@@ -3505,6 +3694,10 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     Expression<int>? targetRestSec,
     Expression<String>? setType,
     Expression<double>? targetRpe,
+    Expression<int>? targetDurationSec,
+    Expression<int>? targetDurationMaxSec,
+    Expression<int>? totalRepsMin,
+    Expression<int>? totalRepsMax,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3534,6 +3727,11 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
       if (targetRestSec != null) 'target_rest_sec': targetRestSec,
       if (setType != null) 'set_type': setType,
       if (targetRpe != null) 'target_rpe': targetRpe,
+      if (targetDurationSec != null) 'target_duration_sec': targetDurationSec,
+      if (targetDurationMaxSec != null)
+        'target_duration_max_sec': targetDurationMaxSec,
+      if (totalRepsMin != null) 'total_reps_min': totalRepsMin,
+      if (totalRepsMax != null) 'total_reps_max': totalRepsMax,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3565,6 +3763,10 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     Value<int?>? targetRestSec,
     Value<String>? setType,
     Value<double?>? targetRpe,
+    Value<int?>? targetDurationSec,
+    Value<int?>? targetDurationMaxSec,
+    Value<int?>? totalRepsMin,
+    Value<int?>? totalRepsMax,
     Value<int>? rowid,
   }) {
     return WorkoutSetsCompanion(
@@ -3594,6 +3796,10 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
       targetRestSec: targetRestSec ?? this.targetRestSec,
       setType: setType ?? this.setType,
       targetRpe: targetRpe ?? this.targetRpe,
+      targetDurationSec: targetDurationSec ?? this.targetDurationSec,
+      targetDurationMaxSec: targetDurationMaxSec ?? this.targetDurationMaxSec,
+      totalRepsMin: totalRepsMin ?? this.totalRepsMin,
+      totalRepsMax: totalRepsMax ?? this.totalRepsMax,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3679,6 +3885,20 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     if (targetRpe.present) {
       map['target_rpe'] = Variable<double>(targetRpe.value);
     }
+    if (targetDurationSec.present) {
+      map['target_duration_sec'] = Variable<int>(targetDurationSec.value);
+    }
+    if (targetDurationMaxSec.present) {
+      map['target_duration_max_sec'] = Variable<int>(
+        targetDurationMaxSec.value,
+      );
+    }
+    if (totalRepsMin.present) {
+      map['total_reps_min'] = Variable<int>(totalRepsMin.value);
+    }
+    if (totalRepsMax.present) {
+      map['total_reps_max'] = Variable<int>(totalRepsMax.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3714,6 +3934,10 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
           ..write('targetRestSec: $targetRestSec, ')
           ..write('setType: $setType, ')
           ..write('targetRpe: $targetRpe, ')
+          ..write('targetDurationSec: $targetDurationSec, ')
+          ..write('targetDurationMaxSec: $targetDurationMaxSec, ')
+          ..write('totalRepsMin: $totalRepsMin, ')
+          ..write('totalRepsMax: $totalRepsMax, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7558,6 +7782,10 @@ typedef $$WorkoutSetsTableCreateCompanionBuilder =
       Value<int?> targetRestSec,
       Value<String> setType,
       Value<double?> targetRpe,
+      Value<int?> targetDurationSec,
+      Value<int?> targetDurationMaxSec,
+      Value<int?> totalRepsMin,
+      Value<int?> totalRepsMax,
       Value<int> rowid,
     });
 typedef $$WorkoutSetsTableUpdateCompanionBuilder =
@@ -7588,6 +7816,10 @@ typedef $$WorkoutSetsTableUpdateCompanionBuilder =
       Value<int?> targetRestSec,
       Value<String> setType,
       Value<double?> targetRpe,
+      Value<int?> targetDurationSec,
+      Value<int?> targetDurationMaxSec,
+      Value<int?> totalRepsMin,
+      Value<int?> totalRepsMax,
       Value<int> rowid,
     });
 
@@ -7727,6 +7959,26 @@ class $$WorkoutSetsTableFilterComposer
 
   ColumnFilters<double> get targetRpe => $composableBuilder(
     column: $table.targetRpe,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetDurationSec => $composableBuilder(
+    column: $table.targetDurationSec,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get targetDurationMaxSec => $composableBuilder(
+    column: $table.targetDurationMaxSec,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalRepsMin => $composableBuilder(
+    column: $table.totalRepsMin,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get totalRepsMax => $composableBuilder(
+    column: $table.totalRepsMax,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7869,6 +8121,26 @@ class $$WorkoutSetsTableOrderingComposer
     column: $table.targetRpe,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get targetDurationSec => $composableBuilder(
+    column: $table.targetDurationSec,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get targetDurationMaxSec => $composableBuilder(
+    column: $table.targetDurationMaxSec,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalRepsMin => $composableBuilder(
+    column: $table.totalRepsMin,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get totalRepsMax => $composableBuilder(
+    column: $table.totalRepsMax,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$WorkoutSetsTableAnnotationComposer
@@ -7975,6 +8247,26 @@ class $$WorkoutSetsTableAnnotationComposer
 
   GeneratedColumn<double> get targetRpe =>
       $composableBuilder(column: $table.targetRpe, builder: (column) => column);
+
+  GeneratedColumn<int> get targetDurationSec => $composableBuilder(
+    column: $table.targetDurationSec,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get targetDurationMaxSec => $composableBuilder(
+    column: $table.targetDurationMaxSec,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalRepsMin => $composableBuilder(
+    column: $table.totalRepsMin,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get totalRepsMax => $composableBuilder(
+    column: $table.totalRepsMax,
+    builder: (column) => column,
+  );
 }
 
 class $$WorkoutSetsTableTableManager
@@ -8034,6 +8326,10 @@ class $$WorkoutSetsTableTableManager
                 Value<int?> targetRestSec = const Value.absent(),
                 Value<String> setType = const Value.absent(),
                 Value<double?> targetRpe = const Value.absent(),
+                Value<int?> targetDurationSec = const Value.absent(),
+                Value<int?> targetDurationMaxSec = const Value.absent(),
+                Value<int?> totalRepsMin = const Value.absent(),
+                Value<int?> totalRepsMax = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion(
                 id: id,
@@ -8062,6 +8358,10 @@ class $$WorkoutSetsTableTableManager
                 targetRestSec: targetRestSec,
                 setType: setType,
                 targetRpe: targetRpe,
+                targetDurationSec: targetDurationSec,
+                targetDurationMaxSec: targetDurationMaxSec,
+                totalRepsMin: totalRepsMin,
+                totalRepsMax: totalRepsMax,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8092,6 +8392,10 @@ class $$WorkoutSetsTableTableManager
                 Value<int?> targetRestSec = const Value.absent(),
                 Value<String> setType = const Value.absent(),
                 Value<double?> targetRpe = const Value.absent(),
+                Value<int?> targetDurationSec = const Value.absent(),
+                Value<int?> targetDurationMaxSec = const Value.absent(),
+                Value<int?> totalRepsMin = const Value.absent(),
+                Value<int?> totalRepsMax = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion.insert(
                 id: id,
@@ -8120,6 +8424,10 @@ class $$WorkoutSetsTableTableManager
                 targetRestSec: targetRestSec,
                 setType: setType,
                 targetRpe: targetRpe,
+                targetDurationSec: targetDurationSec,
+                targetDurationMaxSec: targetDurationMaxSec,
+                totalRepsMin: totalRepsMin,
+                totalRepsMax: totalRepsMax,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

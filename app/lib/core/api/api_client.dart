@@ -329,15 +329,28 @@ class ApiClient {
     () async =>
         Instance.fromJson(_map(await dio.post('/v1/program-instances/$instanceId/skip', data: {'planSeq': planSeq}))),
   );
-  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId) => _call(
+  Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId, {double? working}) => _call(
     () async => Instance.fromJson(
       _map(
         await dio.post(
           '/v1/program-instances/$instanceId/swap',
-          data: {'liftKey': liftKey, 'exerciseId': exerciseId},
+          data: {'liftKey': liftKey, 'exerciseId': exerciseId, 'working': ?working},
         ),
       ),
     ),
+  );
+
+  /// v1.2 3차: 슬롯 후보(장소 필터·최근 한 것 먼저는 서버가 한다).
+  Future<List<SlotCandidate>> getSlotCandidates(String instanceId, String liftKey, {String? locationId}) => _call(
+    () async {
+      final r = _map(
+        await dio.get(
+          '/v1/program-instances/$instanceId/slot-candidates',
+          queryParameters: {'liftKey': liftKey, 'locationId': ?locationId},
+        ),
+      );
+      return [for (final j in (r['items'] as List? ?? const [])) SlotCandidate.fromJson((j as Map).cast())];
+    },
   );
   Future<Map<String, List<int>>> putDayOrder(String instanceId, String dayKey, List<int> order) => _call(() async {
     final r = _map(

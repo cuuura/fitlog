@@ -78,13 +78,15 @@ class _SetRowState extends ConsumerState<SetRow> {
 
   WeightUnit get _unit => ref.read(exerciseUnitProvider(widget.sessionExercise.exerciseId));
   bool get _isBodyweight => widget.type == ExerciseType.BODYWEIGHT;
-  SetKind get _kind => setKindOf(
-    widget.type,
-    timed:
-        _timed ??
-        (setHasDurationOnly(widget.set) ||
-            (looksTimedBodyweight(widget.exerciseName) && widget.set.reps == null && widget.set.addedWeightKg == null)),
-  );
+  SetKind get _kind => widget.set.isTimedTarget
+      ? SetKind.timeOnly // v1.2 3차: 시간 목표가 있는 세트는 어떤 종목이든 시간 입력
+      : setKindOf(
+          widget.type,
+          timed:
+              _timed ??
+              (setHasDurationOnly(widget.set) ||
+                  (looksTimedBodyweight(widget.exerciseName) && widget.set.reps == null && widget.set.addedWeightKg == null)),
+        );
 
   @override
   void initState() {
@@ -458,7 +460,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                   Expanded(
                     flex: 3,
                     child: cell(
-                      planCellText(s, unit),
+                      planCellText(s, unit, l),
                       key: Key('plan-${s.id}'),
                       style: cellStyle?.copyWith(
                         color: scheme.onSurfaceVariant,
@@ -526,7 +528,11 @@ class _SetRowState extends ConsumerState<SetRow> {
         widget.session.programInstanceId == null;
     final String? targetLine = scheduledSession
         ? scheduledTargetText(l, s, exUnit)
-        : (s.targetReps != null
+        : (s.isTimedTarget
+              ? l.sessionTargetTimed(planCellText(s, exUnit, l))
+              : s.isTotalReps
+              ? l.planTotalReps(planCellText(s, exUnit, l))
+              : s.targetReps != null
               ? _targetText(l, s, exUnit)
               : null);
     final weightLabel = type == ExerciseType.DUMBBELL
@@ -830,6 +836,13 @@ class _SetRowState extends ConsumerState<SetRow> {
         ];
       case SetKind.timeOnly:
         return [
+          TimedSetTimer(
+            setId: s.id,
+            seconds: s.durationSec,
+            targetSec: s.targetDurationSec,
+            onStopped: (sec) => ctrl.updateSet(s.copyWith(durationSec: () => sec)),
+          ),
+          const SizedBox(height: 8),
           DurationField(
             fieldKey: Key('duration-${s.id}'),
             seconds: s.durationSec,

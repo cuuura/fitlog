@@ -472,6 +472,10 @@ class _ExerciseCard extends ConsumerWidget {
         )
         .firstOrNull;
     final progress = exerciseProgress(se);
+    final ladder = se.liftKey == null
+        ? null
+        : ref.watch(planLaddersProvider)[session.id]?[se.liftKey];
+    final totalReps = totalRepsProgress(se);
     final pastText = pastSe == null
         ? ''
         : formatPastSets(pastSe.sets, type, unit);
@@ -515,7 +519,16 @@ class _ExerciseCard extends ConsumerWidget {
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      name,
+                                      ladder == null
+                                          ? name
+                                          : l.ladderName(
+                                              name,
+                                              l.ladderStage(
+                                                ladder.index + 1,
+                                                ladder.count,
+                                              ),
+                                            ),
+                                      key: Key('exercise-title-${se.id}'),
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleMedium,
@@ -687,8 +700,26 @@ class _ExerciseCard extends ConsumerWidget {
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   )
-                else
+                else ...[
+                  if (totalReps != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                      child: Text(
+                        totalReps.remaining > 0
+                            ? l.sessionTotalRemaining(
+                                totalReps.remaining,
+                                totalReps.targetText,
+                              )
+                            : l.sessionTotalReached(
+                                totalReps.sum,
+                                totalReps.targetText,
+                              ),
+                        key: Key('total-remaining-${se.id}'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
                   SetTableHeader(type: type, exerciseId: se.exerciseId),
+                ],
                 ReorderableListView.builder(
                   key: Key('sets-${se.id}'),
                   shrinkWrap: true,
