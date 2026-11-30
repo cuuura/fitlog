@@ -49,3 +49,9 @@
 5. 옮긴 뒤 Render 의 `fitlog-web` 은 지워도 된다(Blueprint 에서 서비스를 삭제).
 
 `web` 이미지의 정적 파일은 진입 파일(`index.html`, `env.js`, `flutter_bootstrap.js`, `flutter_service_worker.js`, `version.json`, `manifest.json`)에 `no-cache`, 해시가 붙은 파일에는 장기 캐시를 준다. SPA 라 없는 경로는 `index.html` 로 돌려준다(`app/deploy/web/nginx.conf`).
+
+## 자동 설정 (render-web 워크플로)
+
+저장소 시크릿 `RENDER_API_KEY`(Render > Account Settings > API Keys)를 넣고 Actions 의 **render-web** 워크플로를 실행하면,
+fitlog-web 정적 사이트를 만들거나 설정을 맞추고, 서버 `WEB_ALLOWED_ORIGINS` 를 웹 주소로 바꾼 뒤 서버를 재배포하고, 웹 응답과 CORS 까지 확인한다.
+여러 번 실행해도 안전하다.
