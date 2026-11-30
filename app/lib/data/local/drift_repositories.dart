@@ -364,6 +364,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
               targetRepsMax: ps.targetRepsMax,
               targetRestSec: ps.restSec,
               setType: ps.isDrop ? SetType.DROP : SetType.NORMAL,
+              targetRpe: ps.targetRpe,
             );
             await db.into(db.workoutSets).insert(setCompanion(set, sessionExerciseId: seId, updatedAt: at));
             await _enqSet(await (db.select(db.workoutSets)..where((t) => t.id.equals(set.id))).getSingle());

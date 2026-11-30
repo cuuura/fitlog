@@ -44,7 +44,65 @@ enum InstanceStatus { ACTIVE, PAUSED, FINISHED }
 
 enum SkipPolicy { SHIFT, FIXED_DATE }
 
-enum SuggestNeeds { TM, WORKING }
+enum SuggestNeeds { TM, WORKING, E1RM }
+
+/// v1.2 2차: 끝 동작. 모르는 값은 null(무시).
+enum OnEndType { REPEAT, FINISH, NEXT_PROGRAM }
+
+OnEndType? _onEndTypeOrNull(Object? v) => OnEndType.values.where((e) => e.name == v).firstOrNull;
+
+/// 끝 동작(정의 onEnd·시작 요청 onEnd 공용). NEXT_PROGRAM만 programId·carryTm을 쓴다.
+class OnEnd {
+  final OnEndType type;
+  final String? programId;
+  final bool carryTm;
+  const OnEnd(this.type, {this.programId, this.carryTm = true});
+
+  /// 객체가 아니거나 모르는 type이면 null.
+  static OnEnd? tryParse(Object? v) {
+    if (v is! Map) return null;
+    final t = _onEndTypeOrNull(v['type']);
+    if (t == null) return null;
+    return OnEnd(t, programId: v['programId'] as String?, carryTm: v['carryTm'] as bool? ?? true);
+  }
+
+  Map<String, Object?> toJson() => {
+    'type': type.name,
+    if (type == OnEndType.NEXT_PROGRAM) ...{'programId': ?programId, if (!carryTm) 'carryTm': false},
+  };
+}
+
+/// v1.2 2차: 인스턴스의 현재 단계. week는 단계 안 주.
+class InstancePhase {
+  final int index;
+  final String key;
+  final String name;
+  final int week;
+  final int weeks;
+  final int count;
+  const InstancePhase({
+    required this.index,
+    required this.key,
+    required this.name,
+    required this.week,
+    required this.weeks,
+    required this.count,
+  });
+
+  static InstancePhase? tryParse(Object? v) {
+    if (v is! Map) return null;
+    final name = v['name'];
+    if (name is! String || v['week'] is! num || v['weeks'] is! num) return null;
+    return InstancePhase(
+      index: (v['index'] as num?)?.toInt() ?? 0,
+      key: v['key'] as String? ?? '',
+      name: name,
+      week: (v['week'] as num).toInt(),
+      weeks: (v['weeks'] as num).toInt(),
+      count: (v['count'] as num?)?.toInt() ?? 1,
+    );
+  }
+}
 
 /// v1.0(body-strength.md §3): MEASURED(실측)·CALCULATED(환산)·ESTIMATED(기록 자동 추정)·INFERRED(3대에서 유추).
 enum OneRmSource { MEASURED, CALCULATED, ESTIMATED, INFERRED }
@@ -80,6 +138,10 @@ class ProgramSummary {
 
   /// v1.1: 회당 시간 어림. 없으면 null.
   final SessionMinutes? sessionMinutes;
+
+  /// v1.2 2차: 정의만으로 정해지는 전체 주 수와 단계 수. 없으면 null.
+  final int? totalWeeks;
+  final int? phaseCount;
   const ProgramSummary({
     required this.id,
     this.templateKey,
@@ -96,6 +158,8 @@ class ProgramSummary {
     this.aka = const [],
     this.rules,
     this.sessionMinutes,
+    this.totalWeeks,
+    this.phaseCount,
   });
 
   factory ProgramSummary.fromJson(Map<String, Object?> j) => ProgramSummary(
@@ -114,6 +178,8 @@ class ProgramSummary {
     aka: j['aka'] is List ? [for (final e in j['aka'] as List) if (e is String) e] : const [],
     rules: ProgramRules.tryParse(j['rules']),
     sessionMinutes: SessionMinutes.tryParse(j['sessionMinutes']),
+    totalWeeks: j['totalWeeks'] is num ? (j['totalWeeks'] as num).toInt() : null,
+    phaseCount: j['phaseCount'] is num ? (j['phaseCount'] as num).toInt() : null,
   );
 }
 
@@ -155,6 +221,8 @@ class Program extends ProgramSummary {
     super.aka,
     super.rules,
     super.sessionMinutes,
+    super.totalWeeks,
+    super.phaseCount,
     required this.definition,
     this.activeInstanceIds = const [],
   });
@@ -177,6 +245,8 @@ class Program extends ProgramSummary {
       aka: s.aka,
       rules: s.rules,
       sessionMinutes: s.sessionMinutes,
+      totalWeeks: s.totalWeeks,
+      phaseCount: s.phaseCount,
       definition: (j['definition'] as Map).cast<String, Object?>(),
       activeInstanceIds: j['activeInstanceIds'] is List
           ? [for (final e in j['activeInstanceIds'] as List) if (e is String) e]
@@ -226,6 +296,10 @@ class SuggestItem {
   /// 비워도 시작할 수 있는 종목(첫 운동에서 정하기·자동 계산).
   bool get canSkip => optional || isDerived;
 
+  /// 모르는 needs 값(앞으로 추가될 수 있음)이면 null. 목록은 이걸로 읽어 그 줄만 건너뛴다.
+  static SuggestItem? tryParse(Map<String, Object?> j) =>
+      SuggestNeeds.values.any((e) => e.name == j['needs']) ? SuggestItem.fromJson(j) : null;
+
   factory SuggestItem.fromJson(Map<String, Object?> j) => SuggestItem(
     key: j['key'] as String,
     exerciseId: j['exerciseId'] as String,
@@ -253,6 +327,13 @@ class StartInstance {
 
   /// v1.1: 날 키 → 요일(MON~SUN). 바꾼 날만 담는다. 비면 보내지 않는다.
   final Map<String, String> weekdays;
+
+  /// v1.2 2차: RPE 하중의 기준 1RM(키 → kg). 비면 보내지 않는다.
+  final Map<String, double> e1rm;
+
+  /// v1.2 2차: 기간(주, 1~104)과 끝 동작. null이면 보내지 않는다(기본값 통과).
+  final int? durationWeeks;
+  final OnEnd? onEnd;
   const StartInstance({
     required this.id,
     required this.programId,
@@ -262,6 +343,9 @@ class StartInstance {
     this.tm = const {},
     this.working = const {},
     this.weekdays = const {},
+    this.e1rm = const {},
+    this.durationWeeks,
+    this.onEnd,
   });
 
   Map<String, Object?> toJson() => {
@@ -273,6 +357,9 @@ class StartInstance {
     if (tm.isNotEmpty) 'tm': tm,
     if (working.isNotEmpty) 'working': working,
     if (weekdays.isNotEmpty) 'weekdays': weekdays,
+    if (e1rm.isNotEmpty) 'e1rm': e1rm,
+    'durationWeeks': ?durationWeeks,
+    if (onEnd != null) 'onEnd': onEnd!.toJson(),
   };
 }
 
@@ -285,6 +372,9 @@ class StartPreviewRequest {
   final Map<String, double> working;
   final Map<String, String> weekdays;
   final int count;
+  final Map<String, double> e1rm;
+  final int? durationWeeks;
+  final OnEnd? onEnd;
   const StartPreviewRequest({
     required this.startDate,
     required this.tz,
@@ -293,6 +383,9 @@ class StartPreviewRequest {
     this.working = const {},
     this.weekdays = const {},
     this.count = 1,
+    this.e1rm = const {},
+    this.durationWeeks,
+    this.onEnd,
   });
 
   Map<String, Object?> toJson() => {
@@ -303,6 +396,9 @@ class StartPreviewRequest {
     'working': working,
     if (weekdays.isNotEmpty) 'weekdays': weekdays,
     'count': count,
+    if (e1rm.isNotEmpty) 'e1rm': e1rm,
+    'durationWeeks': ?durationWeeks,
+    if (onEnd != null) 'onEnd': onEnd!.toJson(),
   };
 }
 
@@ -313,6 +409,7 @@ class StartPreview {
   /// 실제로 시작될 값(자동 계산이 채운 값 포함).
   final Map<String, double> inputsTm;
   final Map<String, double> inputsWorking;
+  final Map<String, double> inputsE1rm;
 
   /// inputs 중 요청에 없어서 서버가 채운 키.
   final List<String> derived;
@@ -320,6 +417,7 @@ class StartPreview {
     this.workouts = const [],
     this.inputsTm = const {},
     this.inputsWorking = const {},
+    this.inputsE1rm = const {},
     this.derived = const [],
   });
 
@@ -335,6 +433,7 @@ class StartPreview {
       ],
       inputsTm: kg(inputs['tm']),
       inputsWorking: kg(inputs['working']),
+      inputsE1rm: kg(inputs['e1rm']),
       derived: [for (final d in (j['derived'] as List? ?? const [])) if (d is String) d],
     );
   }
@@ -345,6 +444,9 @@ class InstanceState {
   final Map<String, double> working;
   final Map<String, int> stage;
   final Map<String, int> failStreak;
+
+  /// v1.2 2차: RPE 하중의 기준 1RM. 없으면 빈 맵.
+  final Map<String, double> e1rm;
   final int? week;
   final int? cycle;
   final int? seq;
@@ -353,6 +455,7 @@ class InstanceState {
     this.working = const {},
     this.stage = const {},
     this.failStreak = const {},
+    this.e1rm = const {},
     this.week,
     this.cycle,
     this.seq,
@@ -363,6 +466,7 @@ class InstanceState {
     working: _kgMap(j['working']),
     stage: _intMap(j['stage']),
     failStreak: _intMap(j['failStreak']),
+    e1rm: _kgMap(j['e1rm']),
     week: j['week'] as int?,
     cycle: j['cycle'] as int?,
     seq: j['seq'] as int?,
@@ -372,6 +476,7 @@ class InstanceState {
     'working': working,
     'stage': stage,
     'failStreak': failStreak,
+    if (e1rm.isNotEmpty) 'e1rm': e1rm,
     'week': ?week,
     'cycle': ?cycle,
     'seq': ?seq,
@@ -392,6 +497,17 @@ class Instance {
   final Map<String, Object?>? definition;
   /// v1.2: 날(dayKey)별 기억한 운동 순서(정의 인덱스 순열). 없으면 빈 맵.
   final Map<String, List<int>> dayOrder;
+
+  /// v1.2 2차: 현재 단계(phases가 없으면 null), 지난 주 수 합계, 전체 주(끝이 없으면 null).
+  final InstancePhase? phase;
+  final int weeksDone;
+  final int? totalWeeks;
+  final DateTime? finishedAt;
+
+  /// NEXT_PROGRAM으로 이어진 앞·뒤 인스턴스와 이어가지 못한 사유(서버 문구).
+  final String? previousInstanceId;
+  final String? nextInstanceId;
+  final String? nextError;
   const Instance({
     required this.id,
     required this.programId,
@@ -403,6 +519,13 @@ class Instance {
     this.next,
     this.definition,
     this.dayOrder = const {},
+    this.phase,
+    this.weeksDone = 0,
+    this.totalWeeks,
+    this.finishedAt,
+    this.previousInstanceId,
+    this.nextInstanceId,
+    this.nextError,
   });
 
   factory Instance.fromJson(Map<String, Object?> j) => Instance(
@@ -419,6 +542,13 @@ class Instance {
       for (final e in ((j['dayOrder'] as Map?) ?? const {}).entries)
         e.key as String: [for (final i in (e.value as List)) (i as num).toInt()],
     },
+    phase: InstancePhase.tryParse(j['phase']),
+    weeksDone: (j['weeksDone'] as num?)?.toInt() ?? 0,
+    totalWeeks: (j['totalWeeks'] as num?)?.toInt(),
+    finishedAt: _dt(j['finishedAt']),
+    previousInstanceId: j['previousInstanceId'] as String?,
+    nextInstanceId: j['nextInstanceId'] as String?,
+    nextError: j['nextError'] as String?,
   );
   Map<String, Object?> toJson() => {
     'id': id,
@@ -430,6 +560,21 @@ class Instance {
     'state': state.toJson(),
     if (next != null) 'next': next!.toJson(),
     if (dayOrder.isNotEmpty) 'dayOrder': dayOrder,
+    if (phase != null)
+      'phase': {
+        'index': phase!.index,
+        'key': phase!.key,
+        'name': phase!.name,
+        'week': phase!.week,
+        'weeks': phase!.weeks,
+        'count': phase!.count,
+      },
+    if (weeksDone != 0) 'weeksDone': weeksDone,
+    'totalWeeks': ?totalWeeks,
+    if (finishedAt != null) 'finishedAt': finishedAt!.toUtc().toIso8601String(),
+    'previousInstanceId': ?previousInstanceId,
+    'nextInstanceId': ?nextInstanceId,
+    'nextError': ?nextError,
   };
 }
 
@@ -439,12 +584,14 @@ class InstancePatch {
   final SkipPolicy? skipPolicy;
   final Map<String, double>? adjustTm;
   final Map<String, double>? adjustWorking;
-  const InstancePatch({this.status, this.skipPolicy, this.adjustTm, this.adjustWorking});
+  final Map<String, double>? adjustE1rm;
+  const InstancePatch({this.status, this.skipPolicy, this.adjustTm, this.adjustWorking, this.adjustE1rm});
 
   Map<String, Object?> toJson() => {
     if (status != null) 'status': status!.name,
     if (skipPolicy != null) 'skipPolicy': skipPolicy!.name,
-    if (adjustTm != null || adjustWorking != null) 'adjust': {'tm': ?adjustTm, 'working': ?adjustWorking},
+    if (adjustTm != null || adjustWorking != null || adjustE1rm != null)
+      'adjust': {'tm': ?adjustTm, 'working': ?adjustWorking, 'e1rm': ?adjustE1rm},
   };
 }
 
@@ -466,6 +613,9 @@ class PlannedSet {
 
   /// v1.2: "DROP"이면 드롭 세트(없으면 null = 일반).
   final String? setType;
+
+  /// v1.2 2차: RPE 하중이면 목표 RPE(없으면 null).
+  final double? targetRpe;
   const PlannedSet({
     required this.plannedSetKey,
     required this.targetReps,
@@ -475,6 +625,7 @@ class PlannedSet {
     this.targetRepsMax,
     this.restSec,
     this.setType,
+    this.targetRpe,
   });
 
   bool get isDrop => setType == 'DROP';
@@ -488,6 +639,7 @@ class PlannedSet {
     targetRepsMax: j['targetRepsMax'] as int?,
     restSec: j['restSec'] as int?,
     setType: j['setType'] as String?,
+    targetRpe: _num(j['targetRpe']),
   );
   Map<String, Object?> toJson() => {
     'plannedSetKey': plannedSetKey,
@@ -498,6 +650,7 @@ class PlannedSet {
     'isWarmup': isWarmup,
     'restSec': ?restSec,
     'setType': ?setType,
+    'targetRpe': ?targetRpe,
   };
 }
 
@@ -550,6 +703,10 @@ class PlannedWorkout {
   /// v1.1: 회차 시간 어림(분). 없으면 null.
   final int? estimatedMinutes;
   final List<PlannedExercise> exercises;
+
+  /// v1.2 2차: phases가 있는 정의의 단계 키·이름.
+  final String? phaseKey;
+  final String? phaseName;
   const PlannedWorkout({
     required this.instanceId,
     required this.planSeq,
@@ -562,6 +719,8 @@ class PlannedWorkout {
     this.confirmed = false,
     this.estimatedMinutes,
     required this.exercises,
+    this.phaseKey,
+    this.phaseName,
   });
 
   factory PlannedWorkout.fromJson(Map<String, Object?> j) => PlannedWorkout(
@@ -576,6 +735,8 @@ class PlannedWorkout {
     confirmed: j['confirmed'] as bool? ?? false,
     estimatedMinutes: j['estimatedMinutes'] is num ? (j['estimatedMinutes'] as num).toInt() : null,
     exercises: [for (final e in (j['exercises'] as List? ?? const [])) PlannedExercise.fromJson((e as Map).cast())],
+    phaseKey: j['phaseKey'] as String?,
+    phaseName: j['phaseName'] as String?,
   );
   Map<String, Object?> toJson() => {
     'instanceId': instanceId,
@@ -589,6 +750,8 @@ class PlannedWorkout {
     'confirmed': confirmed,
     'estimatedMinutes': ?estimatedMinutes,
     'exercises': [for (final e in exercises) e.toJson()],
+    'phaseKey': ?phaseKey,
+    'phaseName': ?phaseName,
   };
 
   /// 오프라인에서 캐시를 다 썼을 때: 같은 무게·횟수로 planSeq만 바꾼 사본.
@@ -604,6 +767,8 @@ class PlannedWorkout {
     confirmed: false,
     estimatedMinutes: estimatedMinutes,
     exercises: exercises,
+    phaseKey: phaseKey,
+    phaseName: phaseName,
   );
 }
 

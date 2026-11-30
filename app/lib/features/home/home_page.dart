@@ -24,6 +24,7 @@ import '../session/plan_logic.dart';
 import '../session/session_controller.dart';
 import '../session/session_format.dart';
 import '../programs/program_add_sheet.dart';
+import '../programs/program_phase.dart' show instanceProgressText;
 import '../session/start_program_flow.dart';
 import '../sync_status/sync_status_indicator.dart';
 
@@ -374,6 +375,8 @@ class _PlanCard extends ConsumerWidget {
                               : l.homePlanSubToday(next.week, next.dayName),
                           style: text.bodySmall?.copyWith(color: c.fg2),
                         ),
+                      if (instanceProgressText(l, plan.instance) case final t?)
+                        Text(t, key: Key('plan-progress-$id'), style: text.bodySmall?.copyWith(color: c.fg2)),
                     ],
                   ),
                 ),

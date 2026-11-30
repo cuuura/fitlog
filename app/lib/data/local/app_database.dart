@@ -120,6 +120,9 @@ class WorkoutSets extends Table {
   // v5: 세트 종류 NORMAL | DROP | FAILURE
   TextColumn get setType => text().withDefault(const Constant('NORMAL'))();
 
+  // v8: 프로그램 계획의 목표 RPE(RPE 하중 세트). 기기 안에서만 쓰고 서버로 보내지 않는다.
+  RealColumn get targetRpe => real().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -240,7 +243,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -287,6 +290,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 7) {
         await m.addColumn(exercises, exercises.equipment);
+      }
+      if (from < 8) {
+        await m.addColumn(workoutSets, workoutSets.targetRpe);
       }
     },
   );

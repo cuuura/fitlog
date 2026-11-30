@@ -22,8 +22,10 @@ import '../../l10n/gen/app_localizations.dart';
 import '../session/session_controller.dart' show deviceTimezoneProvider;
 import 'instance_detail_page.dart' show AccessorySheet;
 import 'program_common.dart';
+import 'program_phase.dart';
 import 'programs_providers.dart';
 import 'start_cards.dart';
+import 'start_period_card.dart';
 
 class ProgramStartPage extends ConsumerWidget {
   const ProgramStartPage({super.key, required this.programId});
@@ -74,6 +76,14 @@ class _StartFormState extends ConsumerState<_StartForm> {
   final _derivedOpen = ValueNotifier(false);
   final _accOpen = ValueNotifier(false);
   final _accessories = ValueNotifier<List<StartAccessory>>(const []);
+  final _periodOpen = ValueNotifier(false);
+  final _rpeOpen = ValueNotifier(true);
+
+  /// 기간·단계 카드: 지금 고른 값. 처음엔 정의 값이고, 원래 값과 같으면 요청에 싣지 않는다(기본값 통과).
+  late final ValueNotifier<int?> _weeks;
+  late final ValueNotifier<OnEnd> _onEnd;
+  late final int? _origWeeks;
+  late final OnEnd _origOnEnd;
 
   /// 날 키 → 현재 요일(정의 값에서 시작, 칩으로 바꾼다).
   late final ValueNotifier<Map<String, String>> _weekdays;
@@ -99,6 +109,11 @@ class _StartFormState extends ConsumerState<_StartForm> {
     final now = ref.read(clockProvider)().toLocal();
     _today = DateTime(now.year, now.month, now.day);
     _startDate = ValueNotifier(_today);
+    final def = widget.view.program.definition;
+    _origWeeks = programDurationWeeks(def);
+    _origOnEnd = programDefaultOnEnd(def);
+    _weeks = ValueNotifier(_origWeeks);
+    _onEnd = ValueNotifier(_origOnEnd);
     _origWeekdays = programDayWeekdays(widget.view.program.definition);
     _weekdays = ValueNotifier({..._origWeekdays});
     _overlaps = ValueNotifier(computeOverlaps(widget.view));
@@ -118,7 +133,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
         definitionWithWeekdays(widget.view.program.definition, _weekdays.value),
       );
     });
-    _inputs = Listenable.merge([..._ctrls.values, _startDate, _policy, _weekdays]);
+    _inputs = Listenable.merge([..._ctrls.values, _startDate, _policy, _weekdays, _weeks, _onEnd]);
     _inputs.addListener(_onInput);
     _onInput();
   }
@@ -138,15 +153,34 @@ class _StartFormState extends ConsumerState<_StartForm> {
       if (_origWeekdays[e.key] != e.value) e.key: e.value,
   };
 
-  ({Map<String, double> tm, Map<String, double> working}) _inputValues() {
+  ({Map<String, double> tm, Map<String, double> working, Map<String, double> e1rm}) _inputValues() {
     final tm = <String, double>{};
     final working = <String, double>{};
+    final e1rm = <String, double>{};
     for (final s in widget.view.suggestions) {
       final v = _sendKg(s);
       if (v == null) continue; // 빈칸·고치지 않은 자동 계산 칸은 요청에서 뺀다
-      (s.needs == SuggestNeeds.TM ? tm : working)[s.key] = v;
+      switch (s.needs) {
+        case SuggestNeeds.TM:
+          tm[s.key] = v;
+        case SuggestNeeds.WORKING:
+          working[s.key] = v;
+        case SuggestNeeds.E1RM:
+          e1rm[s.key] = v;
+      }
     }
-    return (tm: tm, working: working);
+    return (tm: tm, working: working, e1rm: e1rm);
+  }
+
+  bool get _hasPhases => programPhases(widget.view.program.definition).isNotEmpty;
+
+  /// 기간: 단계가 있는 정의엔 보내지 않고, 정의 값에서 안 바꿨으면 보내지 않는다.
+  int? _sendWeeks() => _hasPhases || _weeks.value == _origWeeks ? null : _weeks.value;
+
+  /// 끝 동작: 끝이 없으면(계속 진행) 보내지 않고, 정의 기본에서 안 바꿨으면 보내지 않는다.
+  OnEnd? _sendOnEnd() {
+    if (!_hasPhases && _weeks.value == null) return null;
+    return sameOnEnd(_onEnd.value, _origOnEnd) ? null : _onEnd.value;
   }
 
   void _onInput() {
@@ -179,6 +213,9 @@ class _StartFormState extends ConsumerState<_StartForm> {
               tm: v.tm,
               working: v.working,
               weekdays: _changedWeekdays(),
+              e1rm: v.e1rm,
+              durationWeeks: _sendWeeks(),
+              onEnd: _sendOnEnd(),
             ),
           );
       if (!mounted || seq != _seq) return;
@@ -197,7 +234,11 @@ class _StartFormState extends ConsumerState<_StartForm> {
     try {
       for (final s in widget.view.suggestions) {
         if (!s.isDerived || _edited(s) || _focus[_id(s)]!.hasFocus) continue;
-        final kg = (s.needs == SuggestNeeds.TM ? r.inputsTm : r.inputsWorking)[s.key];
+        final kg = switch (s.needs) {
+          SuggestNeeds.TM => r.inputsTm,
+          SuggestNeeds.WORKING => r.inputsWorking,
+          SuggestNeeds.E1RM => r.inputsE1rm,
+        }[s.key];
         if (kg == null) continue;
         final text = Units.format(kg, _unitOf(s.exerciseId), withUnit: false);
         _ctrls[_id(s)]!.text = text;
@@ -258,7 +299,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
     for (final f in _focus.values) {
       f.dispose();
     }
-    for (final n in [_startDate, _policy, _pauseOthers, _busy, _submitted, _error, _details, _weightsOpen, _optionalOpen, _scheduleOpen, _derivedOpen, _accOpen, _accessories, _weekdays, _overlaps, _preview]) {
+    for (final n in [_startDate, _policy, _pauseOthers, _busy, _submitted, _error, _details, _weightsOpen, _optionalOpen, _scheduleOpen, _derivedOpen, _accOpen, _accessories, _weekdays, _overlaps, _preview, _periodOpen, _rpeOpen, _weeks, _onEnd]) {
       n.dispose();
     }
     super.dispose();
@@ -283,7 +324,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
 
   /// 빠진 칸이 있는 첫 칸: 카드를 펼치고, 그 칸으로 스크롤하고, 입력창에 초점을 준다.
   void _revealField(SuggestItem s) {
-    _weightsOpen.value = true;
+    (s.needs == SuggestNeeds.E1RM ? _rpeOpen : _weightsOpen).value = true;
     if (s.optional) _optionalOpen.value = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _rowKeys[_id(s)]?.currentContext;
@@ -307,6 +348,13 @@ class _StartFormState extends ConsumerState<_StartForm> {
       _revealField(missing.first);
       return;
     }
+    if (_onEnd.value.type == OnEndType.NEXT_PROGRAM &&
+        _onEnd.value.programId == null &&
+        (_hasPhases || _weeks.value != null)) {
+      _error.value = l.periodNextRequired;
+      _periodOpen.value = true;
+      return;
+    }
     final v = _inputValues();
     _busy.value = true;
     final repo = ref.read(programRepositoryProvider);
@@ -323,6 +371,9 @@ class _StartFormState extends ConsumerState<_StartForm> {
           tm: v.tm,
           working: v.working,
           weekdays: _changedWeekdays(),
+          e1rm: v.e1rm,
+          durationWeeks: _sendWeeks(),
+          onEnd: _sendOnEnd(),
         ),
       );
       // 보조 종목은 시작이 성공한 뒤에 저장한다. 실패해도 시작은 그대로 두고 알린다.
@@ -426,10 +477,10 @@ class _StartFormState extends ConsumerState<_StartForm> {
                   unitOf: unitOf,
                 ),
                 OverlapNotice(overlaps: _overlaps, pauseOthers: _pauseOthers),
-                if (view.suggestions.isNotEmpty) ...[
+                if (view.suggestions.any((s) => s.needs != SuggestNeeds.E1RM)) ...[
                   const SizedBox(height: 12),
                   WeightsSection(
-                    items: view.suggestions,
+                    items: [for (final s in view.suggestions) if (s.needs != SuggestNeeds.E1RM) s],
                     nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,
                     controllers: _ctrls,
                     focusNodes: _focus,
@@ -443,6 +494,34 @@ class _StartFormState extends ConsumerState<_StartForm> {
                     details: _details,
                   ),
                 ],
+                if (view.suggestions.any((s) => s.needs == SuggestNeeds.E1RM)) ...[
+                  const SizedBox(height: 12),
+                  WeightsSection(
+                    rpe: true,
+                    items: [for (final s in view.suggestions) if (s.needs == SuggestNeeds.E1RM) s],
+                    nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,
+                    controllers: _ctrls,
+                    focusNodes: _focus,
+                    rowKeys: _rowKeys,
+                    unitOf: (s) => unitOf(s.exerciseId),
+                    expanded: _rpeOpen,
+                    optionalExpanded: _optionalOpen,
+                    derivedExpanded: _derivedOpen,
+                    nameOfKey: (k) => view.lifts[k]?.name(context) ?? k,
+                    submitted: _submitted,
+                    details: _details,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                PeriodSection(
+                  phases: programPhases(view.program.definition),
+                  lockedWeeks: _origWeeks != null,
+                  weeks: _weeks,
+                  onEnd: _onEnd,
+                  expanded: _periodOpen,
+                  programId: view.program.id,
+                  submitted: _submitted,
+                ),
                 const SizedBox(height: 12),
                 ScheduleSection(
                   view: view,

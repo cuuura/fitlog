@@ -9,7 +9,7 @@ T deepCopy<T>(T v) => jsonDecode(jsonEncode(v)) as T;
 
 const kWeekdays = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 const kRuleTypes = ['NONE', 'LINEAR', 'DOUBLE', 'STAGES', 'AMRAP_TABLE', 'CYCLE', 'CUSTOM'];
-const kLoadTypes = ['PERCENT_TM', 'WORKING', 'FIXED', 'BODYWEIGHT', 'NONE'];
+const kLoadTypes = ['PERCENT_TM', 'WORKING', 'FIXED', 'BODYWEIGHT', 'RPE', 'NONE'];
 
 final _liftKeyRe = RegExp(r'^[a-z][a-z0-9_]{0,31}$');
 bool isValidLiftKey(String k) => _liftKeyRe.hasMatch(k);

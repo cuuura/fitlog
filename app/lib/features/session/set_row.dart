@@ -344,6 +344,17 @@ class _SetRowState extends ConsumerState<SetRow> {
     );
   }
 
+  /// 목표 옆 'RPE 8' 칩(v1.2 RPE 하중).
+  Widget _targetRpeChip(AppLocalizations l, ColorScheme scheme, WorkoutSet s) => Container(
+    key: Key('target-rpe-${s.id}'),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(color: scheme.secondaryContainer, borderRadius: BorderRadius.circular(999)),
+    child: Text(
+      l.sessionTargetRpeChip(_numText(s.targetRpe!)),
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSecondaryContainer),
+    ),
+  );
+
   static const _rpeValues = <double>[7, 7.5, 8, 8.5, 9, 9.5, 10];
   static const _rirValues = <int>[0, 1, 2, 3, 4, 5];
 
@@ -687,6 +698,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                             key: Key('target-${s.id}'),
                             style: theme.textTheme.titleSmall,
                           ),
+                          if (s.targetRpe != null) _targetRpeChip(l, scheme, s),
                           if (s.isAmrap)
                             Text(
                               l.sessionCurAmrapHint,
@@ -711,7 +723,8 @@ class _SetRowState extends ConsumerState<SetRow> {
                       ),
                     const SizedBox(height: 8),
                     ..._inputFields(l, addedField: addedField, weightField: weightField, repsField: repsField),
-                    if (_kind == SetKind.weightReps && settings.rpeInputEnabled) _rpeSection(l, scheme),
+                    // RPE 하중 세트(목표 RPE가 있는 세트)는 설정과 상관없이 RPE 입력을 기본으로 펼친다(값은 선택).
+                    if (_kind == SetKind.weightReps && (settings.rpeInputEnabled || s.targetRpe != null)) _rpeSection(l, scheme),
                     const SizedBox(height: 6),
                     if (_kind != SetKind.cardio)
                     Row(

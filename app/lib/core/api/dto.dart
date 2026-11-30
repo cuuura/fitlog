@@ -373,6 +373,9 @@ class WorkoutSet {
   /// v1.2: 세트 종류(NORMAL 기본). isWarmup과 별개.
   final SetType setType;
 
+  /// v1.2 2차: 프로그램 계획의 목표 RPE(RPE 하중 세트). 로컬 전용이라 toJson에는 싣지 않는다.
+  final double? targetRpe;
+
   const WorkoutSet({
     required this.id,
     required this.position,
@@ -396,6 +399,7 @@ class WorkoutSet {
     this.targetRir,
     this.targetRestSec,
     this.setType = SetType.NORMAL,
+    this.targetRpe,
   });
 
   bool get isPlanned => plannedSetKey != null;
@@ -491,6 +495,7 @@ class WorkoutSet {
     targetRir: targetRir,
     targetRestSec: targetRestSec,
     setType: setType ?? this.setType,
+    targetRpe: targetRpe,
   );
 }
 

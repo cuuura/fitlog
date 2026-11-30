@@ -19,6 +19,22 @@ abstract final class ET {
   static const cycleWeeks = '사이클 주 수';
   static const cycleWeeksHelp = '비우면 주 단위로 반복하지 않아요';
 
+  static const period = '기간';
+  static const periodContinue = '계속';
+  static const periodWeeks = 'N주';
+  static const durationWeeks = '전체 주 수';
+  static const durationWeeksHelp = '1~104주. 끝나면 아래 동작을 해요';
+  static const onEndTitle = '끝나면';
+  static const onEndRepeat = '다시 처음부터';
+  static const onEndFinish = '끝내기';
+  static const onEndNext = '다른 프로그램으로';
+  static const onEndNextUnset = '이어갈 프로그램을 골라 주세요';
+  static const onEndPick = '고르기';
+  static const onEndCarry = 'TM 이어받기';
+  static const phasesTitle = '단계';
+  static const phasesReadOnly = '단계는 여기서 고칠 수 없어요(JSON·AI로 고쳐요). 저장하면 그대로 유지돼요.';
+  static String phaseLine(int n, String name, int weeks) => '$n. $name · $weeks주';
+
   static const days = '운동 날';
   static const addDay = '날 추가';
   static const dayName = '날 이름';
@@ -58,6 +74,10 @@ abstract final class ET {
   static const repsMaxHelp = '범위로 할 때만 적어요(예: 8~12)';
   static const loadType = '무게';
   static const loadValuePercent = '비율';
+  static const rpeMode = '기준';
+  static const rpeLabel = 'RPE(6~10)';
+  static const rirLabel = 'RIR(0~4)';
+  static const rpeHelp = '기준 1RM으로 무게를 계산해요. RPE 8 = 2회 더 할 수 있는 무게';
   static String loadValueKg(WeightUnit u) => '무게(${Units.unitName(u)})';
   static const amrap = 'AMRAP(최대 반복)';
   static const warmup = '워밍업';
@@ -126,6 +146,7 @@ abstract final class ET {
     'WORKING': '작업 무게',
     'FIXED': '정해진 무게',
     'BODYWEIGHT': '맨몸',
+    'RPE': 'RPE(힘든 정도)',
     'NONE': '직접 정함',
   };
 

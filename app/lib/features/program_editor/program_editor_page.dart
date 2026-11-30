@@ -27,11 +27,12 @@ import 'editor_common.dart';
 import 'editor_fields.dart';
 import 'editor_sheets.dart';
 import 'editor_text.dart';
+import 'period_editor.dart';
 import 'program_definition.dart';
 
 enum EditorMode { create, edit, copy, instance }
 
-const _basicPaths = ['/name', '/description', '/barKg', '/tmPercent', '/cycleWeeks'];
+const _basicPaths = ['/name', '/description', '/barKg', '/tmPercent', '/cycleWeeks', '/durationWeeks', '/onEnd', '/phases'];
 
 class ProgramEditorPage extends ConsumerStatefulWidget {
   const ProgramEditorPage({super.key, this.programId, this.copyFromProgramId, this.instanceId});
@@ -424,6 +425,14 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           integer: true,
           errorText: _err('/cycleWeeks'),
           onChanged: _changed,
+        ),
+        const SizedBox(height: 24),
+        EditorPeriod(
+          def: def,
+          programId: widget.programId,
+          onChanged: _changed,
+          durationError: _err('/durationWeeks'),
+          onEndError: _errors.under('/onEnd').isEmpty ? _err('/phases') : _errors.under('/onEnd').join('\n'),
         ),
         const SizedBox(height: 24),
         Text(ET.days, style: theme.textTheme.titleMedium),

@@ -18,6 +18,17 @@ final instanceListProvider = FutureProvider.autoDispose<List<Instance>>((ref) as
   ];
 });
 
+/// v1.2 2차: 끝난(FINISHED) 인스턴스. 끝난 시각이 늦은 것부터.
+final finishedInstanceListProvider = FutureProvider.autoDispose<List<Instance>>((ref) async {
+  final all = await ref.watch(programRepositoryProvider).listInstances();
+  final done = [
+    for (final i in all)
+      if (i.status == InstanceStatus.FINISHED) i,
+  ];
+  done.sort((a, b) => (b.finishedAt ?? b.startDate).compareTo(a.finishedAt ?? a.startDate));
+  return done;
+});
+
 class ProgramView {
   const ProgramView(this.program, this.lifts);
   final Program program;

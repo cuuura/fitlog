@@ -2401,6 +2401,17 @@ class $WorkoutSetsTable extends WorkoutSets
     requiredDuringInsert: false,
     defaultValue: const Constant('NORMAL'),
   );
+  static const VerificationMeta _targetRpeMeta = const VerificationMeta(
+    'targetRpe',
+  );
+  @override
+  late final GeneratedColumn<double> targetRpe = GeneratedColumn<double>(
+    'target_rpe',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2428,6 +2439,7 @@ class $WorkoutSetsTable extends WorkoutSets
     targetRir,
     targetRestSec,
     setType,
+    targetRpe,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2620,6 +2632,12 @@ class $WorkoutSetsTable extends WorkoutSets
         setType.isAcceptableOrUnknown(data['set_type']!, _setTypeMeta),
       );
     }
+    if (data.containsKey('target_rpe')) {
+      context.handle(
+        _targetRpeMeta,
+        targetRpe.isAcceptableOrUnknown(data['target_rpe']!, _targetRpeMeta),
+      );
+    }
     return context;
   }
 
@@ -2729,6 +2747,10 @@ class $WorkoutSetsTable extends WorkoutSets
         DriftSqlType.string,
         data['${effectivePrefix}set_type'],
       )!,
+      targetRpe: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}target_rpe'],
+      ),
     );
   }
 
@@ -2764,6 +2786,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
   final int? targetRir;
   final int? targetRestSec;
   final String setType;
+  final double? targetRpe;
   const WorkoutSetRow({
     required this.id,
     required this.sessionExerciseId,
@@ -2790,6 +2813,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
     this.targetRir,
     this.targetRestSec,
     required this.setType,
+    this.targetRpe,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2855,6 +2879,9 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
       map['target_rest_sec'] = Variable<int>(targetRestSec);
     }
     map['set_type'] = Variable<String>(setType);
+    if (!nullToAbsent || targetRpe != null) {
+      map['target_rpe'] = Variable<double>(targetRpe);
+    }
     return map;
   }
 
@@ -2913,6 +2940,9 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
           ? const Value.absent()
           : Value(targetRestSec),
       setType: Value(setType),
+      targetRpe: targetRpe == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetRpe),
     );
   }
 
@@ -2947,6 +2977,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
       targetRir: serializer.fromJson<int?>(json['targetRir']),
       targetRestSec: serializer.fromJson<int?>(json['targetRestSec']),
       setType: serializer.fromJson<String>(json['setType']),
+      targetRpe: serializer.fromJson<double?>(json['targetRpe']),
     );
   }
   @override
@@ -2978,6 +3009,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
       'targetRir': serializer.toJson<int?>(targetRir),
       'targetRestSec': serializer.toJson<int?>(targetRestSec),
       'setType': serializer.toJson<String>(setType),
+      'targetRpe': serializer.toJson<double?>(targetRpe),
     };
   }
 
@@ -3007,6 +3039,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
     Value<int?> targetRir = const Value.absent(),
     Value<int?> targetRestSec = const Value.absent(),
     String? setType,
+    Value<double?> targetRpe = const Value.absent(),
   }) => WorkoutSetRow(
     id: id ?? this.id,
     sessionExerciseId: sessionExerciseId ?? this.sessionExerciseId,
@@ -3043,6 +3076,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
         ? targetRestSec.value
         : this.targetRestSec,
     setType: setType ?? this.setType,
+    targetRpe: targetRpe.present ? targetRpe.value : this.targetRpe,
   );
   WorkoutSetRow copyWithCompanion(WorkoutSetsCompanion data) {
     return WorkoutSetRow(
@@ -3089,6 +3123,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
           ? data.targetRestSec.value
           : this.targetRestSec,
       setType: data.setType.present ? data.setType.value : this.setType,
+      targetRpe: data.targetRpe.present ? data.targetRpe.value : this.targetRpe,
     );
   }
 
@@ -3119,7 +3154,8 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
           ..write('targetRepsMax: $targetRepsMax, ')
           ..write('targetRir: $targetRir, ')
           ..write('targetRestSec: $targetRestSec, ')
-          ..write('setType: $setType')
+          ..write('setType: $setType, ')
+          ..write('targetRpe: $targetRpe')
           ..write(')'))
         .toString();
   }
@@ -3151,6 +3187,7 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
     targetRir,
     targetRestSec,
     setType,
+    targetRpe,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -3180,7 +3217,8 @@ class WorkoutSetRow extends DataClass implements Insertable<WorkoutSetRow> {
           other.targetRepsMax == this.targetRepsMax &&
           other.targetRir == this.targetRir &&
           other.targetRestSec == this.targetRestSec &&
-          other.setType == this.setType);
+          other.setType == this.setType &&
+          other.targetRpe == this.targetRpe);
 }
 
 class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
@@ -3209,6 +3247,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
   final Value<int?> targetRir;
   final Value<int?> targetRestSec;
   final Value<String> setType;
+  final Value<double?> targetRpe;
   final Value<int> rowid;
   const WorkoutSetsCompanion({
     this.id = const Value.absent(),
@@ -3236,6 +3275,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     this.targetRir = const Value.absent(),
     this.targetRestSec = const Value.absent(),
     this.setType = const Value.absent(),
+    this.targetRpe = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   WorkoutSetsCompanion.insert({
@@ -3264,6 +3304,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     this.targetRir = const Value.absent(),
     this.targetRestSec = const Value.absent(),
     this.setType = const Value.absent(),
+    this.targetRpe = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        sessionExerciseId = Value(sessionExerciseId),
@@ -3295,6 +3336,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     Expression<int>? targetRir,
     Expression<int>? targetRestSec,
     Expression<String>? setType,
+    Expression<double>? targetRpe,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3323,6 +3365,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
       if (targetRir != null) 'target_rir': targetRir,
       if (targetRestSec != null) 'target_rest_sec': targetRestSec,
       if (setType != null) 'set_type': setType,
+      if (targetRpe != null) 'target_rpe': targetRpe,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3353,6 +3396,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     Value<int?>? targetRir,
     Value<int?>? targetRestSec,
     Value<String>? setType,
+    Value<double?>? targetRpe,
     Value<int>? rowid,
   }) {
     return WorkoutSetsCompanion(
@@ -3381,6 +3425,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
       targetRir: targetRir ?? this.targetRir,
       targetRestSec: targetRestSec ?? this.targetRestSec,
       setType: setType ?? this.setType,
+      targetRpe: targetRpe ?? this.targetRpe,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3463,6 +3508,9 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
     if (setType.present) {
       map['set_type'] = Variable<String>(setType.value);
     }
+    if (targetRpe.present) {
+      map['target_rpe'] = Variable<double>(targetRpe.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3497,6 +3545,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSetRow> {
           ..write('targetRir: $targetRir, ')
           ..write('targetRestSec: $targetRestSec, ')
           ..write('setType: $setType, ')
+          ..write('targetRpe: $targetRpe, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7277,6 +7326,7 @@ typedef $$WorkoutSetsTableCreateCompanionBuilder =
       Value<int?> targetRir,
       Value<int?> targetRestSec,
       Value<String> setType,
+      Value<double?> targetRpe,
       Value<int> rowid,
     });
 typedef $$WorkoutSetsTableUpdateCompanionBuilder =
@@ -7306,6 +7356,7 @@ typedef $$WorkoutSetsTableUpdateCompanionBuilder =
       Value<int?> targetRir,
       Value<int?> targetRestSec,
       Value<String> setType,
+      Value<double?> targetRpe,
       Value<int> rowid,
     });
 
@@ -7440,6 +7491,11 @@ class $$WorkoutSetsTableFilterComposer
 
   ColumnFilters<String> get setType => $composableBuilder(
     column: $table.setType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get targetRpe => $composableBuilder(
+    column: $table.targetRpe,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7577,6 +7633,11 @@ class $$WorkoutSetsTableOrderingComposer
     column: $table.setType,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get targetRpe => $composableBuilder(
+    column: $table.targetRpe,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$WorkoutSetsTableAnnotationComposer
@@ -7680,6 +7741,9 @@ class $$WorkoutSetsTableAnnotationComposer
 
   GeneratedColumn<String> get setType =>
       $composableBuilder(column: $table.setType, builder: (column) => column);
+
+  GeneratedColumn<double> get targetRpe =>
+      $composableBuilder(column: $table.targetRpe, builder: (column) => column);
 }
 
 class $$WorkoutSetsTableTableManager
@@ -7738,6 +7802,7 @@ class $$WorkoutSetsTableTableManager
                 Value<int?> targetRir = const Value.absent(),
                 Value<int?> targetRestSec = const Value.absent(),
                 Value<String> setType = const Value.absent(),
+                Value<double?> targetRpe = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion(
                 id: id,
@@ -7765,6 +7830,7 @@ class $$WorkoutSetsTableTableManager
                 targetRir: targetRir,
                 targetRestSec: targetRestSec,
                 setType: setType,
+                targetRpe: targetRpe,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7794,6 +7860,7 @@ class $$WorkoutSetsTableTableManager
                 Value<int?> targetRir = const Value.absent(),
                 Value<int?> targetRestSec = const Value.absent(),
                 Value<String> setType = const Value.absent(),
+                Value<double?> targetRpe = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion.insert(
                 id: id,
@@ -7821,6 +7888,7 @@ class $$WorkoutSetsTableTableManager
                 targetRir: targetRir,
                 targetRestSec: targetRestSec,
                 setType: setType,
+                targetRpe: targetRpe,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
