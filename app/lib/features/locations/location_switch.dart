@@ -54,21 +54,3 @@ Future<void> _pick(BuildContext context, WidgetRef ref, List<GymLocation> all, G
     messenger.showSnackBar(SnackBar(content: Text(l.settingsSaveFailed)));
   }
 }
-
-class LocationSwitchButton extends ConsumerWidget {
-  const LocationSwitchButton({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(locationsProvider).value ?? const <GymLocation>[];
-    if (all.isEmpty) return const SizedBox.shrink();
-    final current = ref.watch(currentLocationProvider);
-    final l = AppLocalizations.of(context);
-    return IconButton(
-      key: const Key('session-location'),
-      tooltip: current == null ? l.locSwitchTitle : l.locSwitchCurrent(current.name),
-      icon: const Icon(Icons.place_outlined),
-      onPressed: () => _pick(context, ref, all, current),
-    );
-  }
-}
