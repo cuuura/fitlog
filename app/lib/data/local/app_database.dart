@@ -128,6 +128,12 @@ class WorkoutSets extends Table {
   // v8: 프로그램 계획의 목표 RPE(RPE 하중 세트). 기기 안에서만 쓰고 서버로 보내지 않는다.
   RealColumn get targetRpe => real().nullable()();
 
+  // v10: 시간 세트 목표(초, DOUBLE이면 상한)와 총 반복 목표(최소·최대). 기기 안에서만 쓴다.
+  IntColumn get targetDurationSec => integer().nullable()();
+  IntColumn get targetDurationMaxSec => integer().nullable()();
+  IntColumn get totalRepsMin => integer().nullable()();
+  IntColumn get totalRepsMax => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -248,7 +254,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -303,6 +309,12 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 9) {
         await m.addColumn(workoutSets, workoutSets.targetRpe);
+      }
+      if (from < 10) {
+        await m.addColumn(workoutSets, workoutSets.targetDurationSec);
+        await m.addColumn(workoutSets, workoutSets.targetDurationMaxSec);
+        await m.addColumn(workoutSets, workoutSets.totalRepsMin);
+        await m.addColumn(workoutSets, workoutSets.totalRepsMax);
       }
     },
   );

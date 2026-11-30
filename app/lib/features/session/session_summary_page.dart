@@ -21,6 +21,7 @@ import '../programs/program_common.dart' show loadLiftRefs, LiftRef;
 import '../progress/session_comparison_page.dart' show sessionComparisonProvider;
 import '../stats/session_calories.dart';
 import '../sync_status/sync_status_indicator.dart';
+import '../programs/slot_ui.dart' show plannedTitle;
 import 'plan_logic.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
@@ -69,15 +70,17 @@ class SessionSummaryPage extends ConsumerWidget {
         if (exerciseVerdict(session, se) != ExerciseVerdict.failure) continue;
         final failed = [
           for (final s in se.sets)
-            if (isJudged(session, se, s) && (!s.isCompleted || (s.reps ?? 0) < s.targetReps!)) s,
+            if (isJudged(session, se, s) && (!s.isCompleted || !metTarget(s))) s,
         ];
         if (failed.isEmpty) continue;
-        failed.sort((a, b) => ((a.reps ?? 0) - a.targetReps!).compareTo((b.reps ?? 0) - b.targetReps!));
+        int actual(WorkoutSet s) => s.isTimedTarget ? (s.durationSec ?? 0) : (s.reps ?? 0);
+        int goal(WorkoutSet s) => s.isTimedTarget ? s.targetDurationSec! : s.targetReps!;
+        failed.sort((a, b) => (actual(a) - goal(a)).compareTo(actual(b) - goal(b)));
         misses.add((
           name: nameOf(se.exerciseId),
           sets: failed.length,
-          reps: failed.first.reps ?? 0,
-          target: failed.first.targetReps!,
+          reps: actual(failed.first),
+          target: goal(failed.first),
         ));
       }
       final cmp = ref.watch(sessionComparisonProvider(sessionId)).value;
@@ -332,6 +335,12 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
 
   String _liftName(Map<String, LiftRef> lifts, String key) => lifts[key]?.name(context) ?? key;
 
+  bool _ladderUp(PlannedExercise e) {
+    final now = e.ladder;
+    final before = ref.read(planLaddersProvider)[widget.session.id]?[e.key];
+    return now != null && before != null && now.index > before.index;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -385,11 +394,28 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
             for (final e in plan.exercises.where((e) => !e.accessory))
               Text(
                 planExerciseLine(
-                  names[e.exerciseId] == null ? e.key : exerciseDisplayName(context, names[e.exerciseId]!),
+                  plannedTitle(
+                    l,
+                    e,
+                    names[e.exerciseId] == null ? null : exerciseDisplayName(context, names[e.exerciseId]!),
+                  ),
                   e,
                   ref.watch(exerciseUnitProvider(e.exerciseId)),
                 ),
               ),
+            // 다음 계획의 사다리 단계가 이번 세션 시작 때보다 올랐으면 한 줄로 알린다(비교할 값이 없으면 생략).
+            for (final e in plan.exercises)
+              if (_ladderUp(e) && e.exerciseId != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    l.summaryLadderNext(
+                      names[e.exerciseId] == null ? e.key : exerciseDisplayName(context, names[e.exerciseId]!),
+                    ),
+                    key: Key('summary-ladder-next-${e.key}'),
+                    style: text.titleSmall?.copyWith(color: colors.accent),
+                  ),
+                ),
             if (_tm.isNotEmpty) ...[
               const Divider(height: 24),
               for (final r in _tm)

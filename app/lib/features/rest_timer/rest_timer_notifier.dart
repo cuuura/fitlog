@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../core/reminders/notification_tap.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 enum RestTimerAction { add30, skip }
@@ -40,7 +41,7 @@ abstract interface class RestTimerNotifier {
 }
 
 /// flutter_local_notifications 구현. Android 전용(다른 플랫폼에서는 아무것도 하지 않는다).
-class LocalRestTimerNotifier implements RestTimerNotifier {
+class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource {
   static const _runningId = 7001;
   static const _doneId = 7002;
   static const _warnId = 7003;
@@ -49,6 +50,8 @@ class LocalRestTimerNotifier implements RestTimerNotifier {
 
   final FlutterLocalNotificationsPlugin _plugin;
   void Function(RestTimerAction)? _handler;
+  void Function(String? payload)? _tapHandler;
+  bool _launchHandled = false;
   Future<void>? _initFuture;
 
   LocalRestTimerNotifier({FlutterLocalNotificationsPlugin? plugin}) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
@@ -76,10 +79,24 @@ class LocalRestTimerNotifier implements RestTimerNotifier {
               _handler?.call(RestTimerAction.add30);
             case _actionSkip:
               _handler?.call(RestTimerAction.skip);
+            default:
+              // 알림 본문을 눌렀다(액션 버튼이 아니다): payload를 알려 준다(운동 알림 → 홈).
+              _tapHandler?.call(r.payload);
           }
         },
       )
       .then((_) {});
+
+  @override
+  Future<void> listen(void Function(String? payload) handler) async {
+    _tapHandler = handler;
+    if (!_supported) return;
+    await _init();
+    if (_launchHandled) return;
+    _launchHandled = true;
+    final d = await _plugin.getNotificationAppLaunchDetails();
+    if (d != null && d.didNotificationLaunchApp) handler(d.notificationResponse?.payload);
+  }
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();

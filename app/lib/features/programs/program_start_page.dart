@@ -24,6 +24,7 @@ import 'instance_detail_page.dart' show AccessorySheet;
 import 'program_common.dart';
 import 'program_phase.dart';
 import 'programs_providers.dart';
+import 'slot_ui.dart';
 import 'start_cards.dart';
 import 'start_period_card.dart';
 
@@ -79,6 +80,9 @@ class _StartFormState extends ConsumerState<_StartForm> {
   final _periodOpen = ValueNotifier(false);
   final _rpeOpen = ValueNotifier(true);
 
+  /// v1.2 3차: 슬롯 lift 키 → 고른 종목(안 고르면 없음 = 나중에).
+  final _slotChoices = ValueNotifier<Map<String, LiftRef>>({});
+
   /// 기간·단계 카드: 지금 고른 값. 처음엔 정의 값이고, 원래 값과 같으면 요청에 싣지 않는다(기본값 통과).
   late final ValueNotifier<int?> _weeks;
   late final ValueNotifier<OnEnd> _onEnd;
@@ -133,7 +137,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
         definitionWithWeekdays(widget.view.program.definition, _weekdays.value),
       );
     });
-    _inputs = Listenable.merge([..._ctrls.values, _startDate, _policy, _weekdays, _weeks, _onEnd]);
+    _inputs = Listenable.merge([..._ctrls.values, _startDate, _policy, _weekdays, _weeks, _onEnd, _slotChoices]);
     _inputs.addListener(_onInput);
     _onInput();
   }
@@ -216,6 +220,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
               e1rm: v.e1rm,
               durationWeeks: _sendWeeks(),
               onEnd: _sendOnEnd(),
+              slotChoices: _sendSlotChoices(),
             ),
           );
       if (!mounted || seq != _seq) return;
@@ -247,6 +252,27 @@ class _StartFormState extends ConsumerState<_StartForm> {
     } finally {
       _applying = false;
     }
+  }
+
+  Map<String, String> _sendSlotChoices() => {
+    for (final e in _slotChoices.value.entries)
+      if (e.value.exerciseId != null) e.key: e.value.exerciseId!,
+  };
+
+  /// 슬롯 줄 '고르기': 아직 인스턴스가 없어 후보 API를 쓸 수 없으므로 종목 고르기 화면을 쓴다(서버가 시작 때 주동근을 검사한다).
+  Future<void> _pickSlot(SlotDef slot) async {
+    final id = await context.push<String>(Routes.pickExercise);
+    if (id == null || !mounted) return;
+    final ex = await ref.read(exerciseRepositoryProvider).byId(id);
+    if (!mounted) return;
+    _slotChoices.value = {..._slotChoices.value, slot.key: LiftRef(ex, id)};
+  }
+
+  void _clearSlot(SlotDef slot) {
+    _slotChoices.value = {
+      for (final e in _slotChoices.value.entries)
+        if (e.key != slot.key) e.key: e.value,
+    };
   }
 
   Future<void> _addAccessory(String dayKey) async {
@@ -299,7 +325,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
     for (final f in _focus.values) {
       f.dispose();
     }
-    for (final n in [_startDate, _policy, _pauseOthers, _busy, _submitted, _error, _details, _weightsOpen, _optionalOpen, _scheduleOpen, _derivedOpen, _accOpen, _accessories, _weekdays, _overlaps, _preview, _periodOpen, _rpeOpen, _weeks, _onEnd]) {
+    for (final n in [_startDate, _policy, _pauseOthers, _busy, _submitted, _error, _details, _weightsOpen, _optionalOpen, _scheduleOpen, _derivedOpen, _accOpen, _accessories, _weekdays, _overlaps, _preview, _periodOpen, _rpeOpen, _weeks, _onEnd, _slotChoices]) {
       n.dispose();
     }
     super.dispose();
@@ -374,6 +400,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
           e1rm: v.e1rm,
           durationWeeks: _sendWeeks(),
           onEnd: _sendOnEnd(),
+          slotChoices: _sendSlotChoices(),
         ),
       );
       // 보조 종목은 시작이 성공한 뒤에 저장한다. 실패해도 시작은 그대로 두고 알린다.
@@ -475,6 +502,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
                   weekdays: _weekdays,
                   preview: _preview,
                   unitOf: unitOf,
+                  slotChoices: _slotChoices,
                 ),
                 OverlapNotice(overlaps: _overlaps, pauseOthers: _pauseOthers),
                 if (view.suggestions.any((s) => s.needs != SuggestNeeds.E1RM)) ...[
@@ -543,6 +571,9 @@ class _StartFormState extends ConsumerState<_StartForm> {
                     unitOf: unitOf,
                     onAdd: _addAccessory,
                     onRemove: _removeAccessory,
+                    slotChoices: _slotChoices,
+                    onPickSlot: _pickSlot,
+                    onClearSlot: _clearSlot,
                   ),
                 ],
               ],

@@ -57,6 +57,10 @@ WorkoutSet setOf(WorkoutSetRow r) => WorkoutSet(
   targetRestSec: r.targetRestSec,
   setType: SetType.values.asNameMap()[r.setType] ?? SetType.NORMAL,
   targetRpe: r.targetRpe,
+  targetDurationSec: r.targetDurationSec,
+  targetDurationMaxSec: r.targetDurationMaxSec,
+  totalRepsMin: r.totalRepsMin,
+  totalRepsMax: r.totalRepsMax,
 );
 
 SessionExercise sessionExerciseOf(SessionExerciseRow r, List<WorkoutSet> sets) => SessionExercise(
@@ -226,6 +230,10 @@ WorkoutSetsCompanion setCompanion(WorkoutSet w, {required String sessionExercise
       targetRestSec: Value(w.targetRestSec),
       // 서버는 이 값을 모른다: 동기화로 받은 세트(null)가 로컬 값을 지우지 않게 빈 값은 건드리지 않는다.
       targetRpe: w.targetRpe == null ? const Value.absent() : Value(w.targetRpe),
+      targetDurationSec: w.targetDurationSec == null ? const Value.absent() : Value(w.targetDurationSec),
+      targetDurationMaxSec: w.targetDurationMaxSec == null ? const Value.absent() : Value(w.targetDurationMaxSec),
+      totalRepsMin: w.totalRepsMin == null ? const Value.absent() : Value(w.totalRepsMin),
+      totalRepsMax: w.totalRepsMax == null ? const Value.absent() : Value(w.totalRepsMax),
       setType: Value(w.setType.name),
     );
 

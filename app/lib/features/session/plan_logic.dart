@@ -9,13 +9,35 @@ import 'session_format.dart';
 bool isJudged(Session session, SessionExercise se, WorkoutSet s) =>
     session.programInstanceId != null &&
     s.targetReps != null &&
+    !s.isTotalReps && // 총 반복 세트는 합계로 판정한다(totalRepsProgress)
     !s.isWarmup &&
     s.setType != SetType.DROP && // 드롭 세트는 판정 제외(워밍업과 같음)
     !se.accessory;
 
 /// 완료한 세트가 목표 횟수에 못 미치면 실패(무게는 보지 않는다, PRG-5).
 bool isSetFailed(Session session, SessionExercise se, WorkoutSet s) =>
-    isJudged(session, se, s) && s.isCompleted && (s.reps ?? 0) < s.targetReps!;
+    isJudged(session, se, s) && s.isCompleted && !metTarget(s);
+
+/// 목표를 채웠나: 시간 세트는 기록 초 ≥ 목표 초, 그 밖에는 횟수 ≥ 목표 횟수.
+bool metTarget(WorkoutSet s) => s.isTimedTarget
+    ? (s.durationSec ?? 0) >= s.targetDurationSec!
+    : (s.reps ?? 0) >= (s.targetReps ?? 0);
+
+/// 총 반복 목표 진행: 완료한 본 세트(계획 밖 추가 세트 포함, 워밍업·드롭 제외)의 횟수 합.
+/// 총 반복 세트가 없는 종목이면 null.
+({int sum, int remaining, int min, int? max, String targetText})? totalRepsProgress(SessionExercise se) {
+  final plan = se.sets.where((w) => w.isTotalReps).firstOrNull;
+  if (plan == null) return null;
+  var sum = 0;
+  for (final w in se.sets) {
+    if (w.isWarmup || w.setType == SetType.DROP || !w.isCompleted) continue;
+    sum += w.reps ?? 0;
+  }
+  final min = plan.totalRepsMin!;
+  final max = plan.totalRepsMax;
+  final text = max != null && max > min ? '$min~$max' : '$min';
+  return (sum: sum, remaining: min - sum, min: min, max: max, targetText: text);
+}
 
 /// 기록 무게가 계획 무게와 다르다(PRG-5 "계획과 다름").
 bool differsFromPlan(WorkoutSet s) =>
@@ -27,14 +49,14 @@ enum ExerciseVerdict { success, failure }
 
 /// 종목 판정(요약용): 판정 대상 세트가 하나도 없으면 null. 미완료 세트는 실패로 본다.
 ExerciseVerdict? exerciseVerdict(Session session, SessionExercise se) {
+  final total = session.programInstanceId != null && !se.accessory ? totalRepsProgress(se) : null;
+  if (total != null) return total.sum >= total.min ? ExerciseVerdict.success : ExerciseVerdict.failure;
   final judged = [
     for (final s in se.sets)
       if (isJudged(session, se, s)) s,
   ];
   if (judged.isEmpty) return null;
-  final ok = judged.every(
-    (s) => s.isCompleted && (s.reps ?? 0) >= s.targetReps!,
-  );
+  final ok = judged.every((s) => s.isCompleted && metTarget(s));
   return ok ? ExerciseVerdict.success : ExerciseVerdict.failure;
 }
 

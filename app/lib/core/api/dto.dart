@@ -385,6 +385,12 @@ class WorkoutSet {
   /// v1.2 2차: 프로그램 계획의 목표 RPE(RPE 하중 세트). 로컬 전용이라 toJson에는 싣지 않는다.
   final double? targetRpe;
 
+  /// v1.2 3차: 시간 세트 목표(초)·DOUBLE 상한, 총 반복 목표(최소·최대). 로컬 전용이라 toJson에는 싣지 않는다.
+  final int? targetDurationSec;
+  final int? targetDurationMaxSec;
+  final int? totalRepsMin;
+  final int? totalRepsMax;
+
   const WorkoutSet({
     required this.id,
     required this.position,
@@ -409,9 +415,15 @@ class WorkoutSet {
     this.targetRestSec,
     this.setType = SetType.NORMAL,
     this.targetRpe,
+    this.targetDurationSec,
+    this.targetDurationMaxSec,
+    this.totalRepsMin,
+    this.totalRepsMax,
   });
 
   bool get isPlanned => plannedSetKey != null;
+  bool get isTimedTarget => targetDurationSec != null;
+  bool get isTotalReps => totalRepsMin != null;
 
   bool get isCompleted => completedAt != null;
 
@@ -506,6 +518,10 @@ class WorkoutSet {
     targetRestSec: targetRestSec,
     setType: setType ?? this.setType,
     targetRpe: targetRpe,
+    targetDurationSec: targetDurationSec,
+    targetDurationMaxSec: targetDurationMaxSec,
+    totalRepsMin: totalRepsMin,
+    totalRepsMax: totalRepsMax,
   );
 }
 

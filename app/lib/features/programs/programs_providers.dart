@@ -108,10 +108,10 @@ final instanceViewProvider = FutureProvider.autoDispose.family<InstanceView, Str
   final program = await repo.getProgram(inst.programId);
   final plan = await repo.plan(id, count: 3);
   final acc = await repo.accessories(id);
-  final lifts = await loadLiftRefs(exRepo, program.definition);
+  final lifts = await loadLiftRefs(exRepo, inst.definition ?? program.definition);
   final ids = <String>{
     for (final a in acc) a.exerciseId,
-    for (final w in plan) for (final e in w.exercises) e.exerciseId,
+    for (final w in plan) for (final e in w.exercises) ?e.exerciseId,
   };
   final names = <String, LiftRef>{};
   for (final eid in ids) {

@@ -73,8 +73,24 @@ String? sessionMinutesText(AppLocalizations l, SessionMinutes? m) {
   return m.min == m.max ? l.progSessionMinutesOne(m.min) : l.progSessionMinutesRange(m.min, m.max);
 }
 
+/// 계획 세트의 목표 문구: 횟수('8-12', 'AMRAP 5+'), 시간 세트('45초', DOUBLE '30~45초'), 총 반복('총 50~100회').
+String plannedSetTarget(PlannedSet s, [AppLocalizations? l]) {
+  final d = s.targetDurationSec;
+  if (d != null) {
+    final m = s.targetDurationMaxSec;
+    if (l == null) return m != null && m > d ? '$d-${m}s' : '${d}s';
+    return m != null && m > d ? l.setTimedTargetRange(d, m) : l.setTimedTarget(d);
+  }
+  final t = s.totalReps;
+  if (t != null) {
+    final text = t.max != null && t.max! > t.min ? '${t.min}~${t.max}' : '${t.min}';
+    return l == null ? text : l.planTotalReps(text);
+  }
+  return '${s.targetReps}${s.targetRepsMax != null ? '-${s.targetRepsMax}' : ''}${s.isAmrap ? '+' : ''}';
+}
+
 /// 계획 세트 요약: 같은 횟수·무게 연속 세트는 묶어 "3×5 @ 100 kg". 워밍업은 뺀다.
-String summarizePlannedSets(List<PlannedSet> sets, WeightUnit unit) {
+String summarizePlannedSets(List<PlannedSet> sets, WeightUnit unit, [AppLocalizations? l]) {
   final parts = <String>[];
   String? lastKey;
   var count = 0;
@@ -85,7 +101,7 @@ String summarizePlannedSets(List<PlannedSet> sets, WeightUnit unit) {
 
   for (final s in sets) {
     if (s.isWarmup) continue;
-    final reps = '${s.targetReps}${s.targetRepsMax != null ? '-${s.targetRepsMax}' : ''}${s.isAmrap ? '+' : ''}';
+    final reps = plannedSetTarget(s, l);
     final w = s.targetWeightKg;
     final text = w == null ? reps : '$reps @ ${Units.format(w, unit)}';
     if (text == lastKey) {
@@ -184,7 +200,8 @@ Future<Map<String, LiftRef>> loadLiftRefs(ExerciseRepository repo, Map<String, O
   for (final key in lifts) {
     final id = liftExerciseId(def, key);
     final e = id == null ? null : await repo.byId(id);
-    out[key] = LiftRef(e, liftExerciseName(def, key) ?? key);
+    final slotLabel = (((def['lifts'] as Map?)?[key] as Map?)?['slot'] as Map?)?['label'] as String?;
+    out[key] = LiftRef(e, liftExerciseName(def, key) ?? slotLabel ?? key);
   }
   return out;
 }

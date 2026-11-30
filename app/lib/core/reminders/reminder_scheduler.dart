@@ -1,6 +1,6 @@
 // B3(v1.2) 운동 알림 예약 구현(flutter_local_notifications). 서비스는 인터페이스만 안다.
 // 휴식 타이머와 같은 플러그인·권한 처리 방식을 쓰되 채널 id('workout_reminder')와 알림 id 범위(7100~)는 따로 쓴다.
-// 알림을 누르면 앱이 열린다(콜드 스타트는 홈에서 시작). 플러그인 initialize는 휴식 타이머가 소유한 응답 콜백을 덮지 않으려고 여기서 하지 않는다.
+// 알림을 누르면 항상 홈(오늘 탭)으로 열린다(notification_tap.dart). 플러그인 initialize는 휴식 타이머가 소유한 응답 콜백을 덮지 않으려고 여기서 하지 않는다.
 import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +10,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../features/rest_timer/rest_timer_notifier.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'notification_tap.dart';
 import 'reminder_logic.dart';
 
 abstract interface class ReminderScheduler {
@@ -28,7 +29,7 @@ class LocalReminderScheduler implements ReminderScheduler {
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const channelId = 'workout_reminder';
-  static const payload = 'reminder';
+  static const payload = reminderNotificationPayload;
 
   final FlutterLocalNotificationsPlugin _plugin;
   final RestTimerNotifier? _permissions;
