@@ -21,6 +21,8 @@ const _v7 = [
     import_batch_id TEXT, scheduled_workout_id TEXT)''',
   "INSERT INTO sessions (id, started_at, tz, updated_at, program_instance_id, plan_seq) "
       "VALUES ('s1', '2026-11-20T01:00:00.000Z', 'Asia/Seoul', '2026-11-20T01:00:00.000Z', 'inst-1', 3)",
+  // v9 마이그레이션(workout_sets.target_rpe)이 붙을 표. 이 시험은 열 하나도 안 본다.
+  'CREATE TABLE workout_sets (id TEXT NOT NULL PRIMARY KEY)',
   'PRAGMA user_version = 7',
 ];
 
