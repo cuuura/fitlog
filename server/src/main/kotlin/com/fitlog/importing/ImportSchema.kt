@@ -61,6 +61,7 @@ internal class PSessionEx(
 internal class PSession(
     val ptr: String, val id: UUID?, val startedAt: Instant, val endedAt: Instant?, val tz: String?, val note: String?,
     val instanceId: UUID?, val planSeq: Int?, val exercises: List<PSessionEx>, val scheduledWorkoutId: UUID? = null,
+    val readiness: com.fitlog.session.Readiness? = null,
 )
 
 internal class PSchedItem(val ptr: String, val ref: PExRef, val note: String?, val restSec: Int?, val sets: List<ScheduledSet>)
@@ -379,7 +380,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
     fun session(el: JsonElement, path: String): PSession? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "startedAt", "endedAt", "tz", "note", "program", "exercises", "scheduledWorkoutId"), setOf("startedAt", "exercises"))
+        keys(o, path, setOf("id", "startedAt", "endedAt", "tz", "note", "program", "exercises", "scheduledWorkoutId", "readiness"), setOf("startedAt", "exercises"))
         val id = uuid(o, "id", path)
         val started = dateTime(o, "startedAt", path)
         val ended = dateTime(o, "endedAt", path)
@@ -397,9 +398,20 @@ private class Run(val errors: MutableList<ErrorDetail>) {
             }
         }
         val scheduledId = uuid(o, "scheduledWorkoutId", path)
+        var readiness: com.fitlog.session.Readiness? = null
+        o["readiness"]?.let { r ->
+            val rp = "$path/readiness"
+            obj(r, rp)?.let { ro ->
+                keys(ro, rp, setOf("sleep", "energy", "soreness"), setOf("sleep", "energy", "soreness"))
+                val a = int(ro, "sleep", rp, min = 1, max = 5)
+                val b = int(ro, "energy", rp, min = 1, max = 5)
+                val c = int(ro, "soreness", rp, min = 1, max = 5)
+                if (a != null && b != null && c != null) readiness = com.fitlog.session.Readiness(a, b, c)
+            }
+        }
         val exs = arr(o, "exercises", path, 1, 30)?.mapIndexedNotNull { i, e -> sessionEx(e, "$path/exercises/$i") }.orEmpty()
         if (errors.size > before || started == null) return null
-        return PSession(path, id, started, ended, tz, note, instanceId, planSeq, exs, scheduledId)
+        return PSession(path, id, started, ended, tz, note, instanceId, planSeq, exs, scheduledId, readiness)
     }
 
     private fun sessionEx(el: JsonElement, path: String): PSessionEx? {

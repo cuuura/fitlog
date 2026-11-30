@@ -56,6 +56,8 @@ internal data class SessionPayload(
     val source: String? = null,
     /** pull 전용(readOnly): 가져오기 묶음 id */
     val importBatchId: UUID? = null,
+    /** v1.1 FTG-2: 운동 전 컨디션(없으면 생략) */
+    val readiness: com.fitlog.session.Readiness? = null,
 )
 
 @Serializable

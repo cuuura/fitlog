@@ -77,6 +77,7 @@ internal fun Transaction.putSession(userId: UUID, id: UUID, body: Session, engin
     }
 
     checkProgramLink(userId, id, body.programInstanceId, body.planSeq)
+    checkReadiness(body.readiness)
     body.scheduledWorkoutId?.let {
         if (!scheduledExists(userId, it)) validation("unknown scheduled workout", "scheduledWorkoutId")
         if (scheduledLinkTaken(id, it)) {
@@ -91,7 +92,7 @@ internal fun Transaction.putSession(userId: UUID, id: UUID, body: Session, engin
     val now = Times.now()
     upsertSessionRow(
         userId, id, body.startedAt, body.endedAt, body.tz, body.note, now,
-        body.programInstanceId, body.planSeq, body.planDayKey, body.scheduledWorkoutId,
+        body.programInstanceId, body.planSeq, body.planDayKey, body.scheduledWorkoutId, body.readiness,
     )
     body.exercises.forEach { ex ->
         upsertSessionExerciseRow(ex.id, id, ex.exerciseId, ex.position, ex.note, now, ex.liftKey, ex.accessory, ex.supersetGroup)

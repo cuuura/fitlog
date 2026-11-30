@@ -256,7 +256,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
         }
         val body = Session(
             id = ws.id, startedAt = ws.startedAt, endedAt = ws.endedAt, tz = ws.tz, note = ws.note, exercises = exs,
-            programInstanceId = ws.link?.id, planSeq = if (ws.link != null) ws.planSeq else null, planDayKey = day?.dayKey,
+            programInstanceId = ws.link?.id, planSeq = if (ws.link != null) ws.planSeq else null, planDayKey = day?.dayKey, readiness = ws.readiness,
         )
         putSession(uid, ws.id, body, ProgramEngine)
         WorkoutSessions.update({ WorkoutSessions.id eq ws.id }) {

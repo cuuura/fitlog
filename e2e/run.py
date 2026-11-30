@@ -42,7 +42,7 @@ EXPECTED_READ_TOOLS = [
     "get_profile", "search_exercises", "list_programs", "get_program", "validate_program",
     "list_program_instances", "get_plan", "list_sessions", "get_session", "get_exercise_records",
     "get_exercise_progress", "get_training_summary", "get_body_measurements", "list_deletion_requests",
-    "list_scheduled_workouts", "get_program_analysis", "get_strength_summary", "recommend_accessories",
+    "list_scheduled_workouts", "get_program_analysis", "get_strength_summary", "recommend_accessories", "get_fatigue",
     "search", "fetch",  # OpenAI(ChatGPT) 커넥터 호환 읽기 도구
 ]
 EXPECTED_WRITE_TOOLS = [
@@ -1283,6 +1283,7 @@ def build_call_cases(R, cc):
                                    "measuredAt": (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     cases["get_strength_summary"] = lambda: {}
     cases["recommend_accessories"] = lambda: {"instanceId": cc.instance_id, "limit": 5}
+    cases["get_fatigue"] = lambda: {"instanceId": cc.instance_id}
     cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS"}
     cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
@@ -1307,7 +1308,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "import_bundle", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1370,6 +1371,10 @@ def mcp_tools(R):
                        f"recommend_accessories items/count 기대: {json.dumps(sc, ensure_ascii=False)[:300]}")
                 expect(all(k in it for it in sc["items"] for k in ("exerciseId", "nameKo", "muscle", "reason", "deficitSets")),
                        f"recommend_accessories 항목 필드 누락: {json.dumps(sc, ensure_ascii=False)[:300]}")
+            if name == "get_fatigue":
+                expect(set(sc) >= {"score", "level", "recommendDeload", "deloadPercent", "reasons", "suppressed"}
+                       and isinstance(sc["reasons"], list) and sc["level"] in ("LOW", "MODERATE", "HIGH"),
+                       f"get_fatigue 응답 필드 기대: {json.dumps(sc, ensure_ascii=False)[:300]}")
             if name == "schedule_workout":
                 expect(sc.get("status") == "SAVED", f"schedule_workout status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:400]}")
                 sw = sc.get("scheduledWorkouts") or []

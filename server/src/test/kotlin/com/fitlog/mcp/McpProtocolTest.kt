@@ -39,7 +39,7 @@ class McpProtocolTest {
         "get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "list_program_instances",
         "get_plan", "list_sessions", "get_session", "get_exercise_records", "get_exercise_progress", "get_training_summary", "get_body_measurements",
         "list_deletion_requests", "list_scheduled_workouts", "search", "fetch", "get_program_analysis",
-        "get_strength_summary", "recommend_accessories",
+        "get_strength_summary", "recommend_accessories", "get_fatigue",
     )
     private val writeTools = listOf(
         "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "create_exercise",

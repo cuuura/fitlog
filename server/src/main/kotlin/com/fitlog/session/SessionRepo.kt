@@ -60,6 +60,14 @@ internal fun ResultRow.toWorkoutSet() = WorkoutSet(
     targetRestSec = this[WorkoutSets.targetRestSec],
 )
 
+/** 세 칸이 모두 있을 때만 컨디션으로 본다 */
+internal fun readinessOf(s: org.jetbrains.exposed.sql.ResultRow): Readiness? {
+    val a = s[WorkoutSessions.readinessSleep] ?: return null
+    val b = s[WorkoutSessions.readinessEnergy] ?: return null
+    val c = s[WorkoutSessions.readinessSoreness] ?: return null
+    return Readiness(a.toInt(), b.toInt(), c.toInt())
+}
+
 /** 삭제되지 않은 내 세션 전체(종목·세트 포함). 없으면 null */
 internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
     val s = WorkoutSessions.selectAll()
@@ -102,6 +110,7 @@ internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
         scheduledWorkoutId = s[WorkoutSessions.scheduledWorkoutId],
         caloriesKcal = kcal,
         caloriesEstimated = kcal?.let { true },
+        readiness = readinessOf(s),
     )
 }
 
@@ -110,9 +119,12 @@ internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
 internal fun Transaction.upsertSessionRow(
     userId: UUID, id: UUID, startedAt: Instant, endedAt: Instant?, tz: String, note: String?, at: Instant,
     programInstanceId: UUID? = null, planSeq: Int? = null, planDayKey: String? = null,
-    scheduledWorkoutId: UUID? = null,
+    scheduledWorkoutId: UUID? = null, readiness: Readiness? = null,
 ) {
     fun fill(b: UpdateBuilder<*>) {
+        b[WorkoutSessions.readinessSleep] = readiness?.sleep?.toShort()
+        b[WorkoutSessions.readinessEnergy] = readiness?.energy?.toShort()
+        b[WorkoutSessions.readinessSoreness] = readiness?.soreness?.toShort()
         b[WorkoutSessions.startedAt] = startedAt
         b[WorkoutSessions.endedAt] = endedAt
         b[WorkoutSessions.tz] = tz

@@ -74,6 +74,8 @@ object UserSettingsTable : Table("user_settings") {
     val currentLocationId = uuid("current_location_id").nullable()
     /** 종목별 표시 단위 {"<exerciseId>":"KG"|"LB"}. 없는 종목은 KG */
     val exerciseUnits = jsonbText("exercise_units").default("{}")
+    /** V12 (FTG-2): 운동 전 컨디션 묻기 */
+    val readinessCheckEnabled = bool("readiness_check_enabled").default(false)
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }
@@ -120,6 +122,10 @@ object WorkoutSessions : Table("workout_session") {
     val importBatchId = uuid("import_batch_id").nullable()
     /** V6 (LOG-13) */
     val scheduledWorkoutId = uuid("scheduled_workout_id").nullable()
+    /** V12 (FTG-2): 운동 전 컨디션 1~5 */
+    val readinessSleep = short("readiness_sleep").nullable()
+    val readinessEnergy = short("readiness_energy").nullable()
+    val readinessSoreness = short("readiness_soreness").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -243,6 +249,18 @@ object ProgramSkips : Table("program_skip") {
     val dayIndex = integer("day_index")
     val skippedOn = date("skipped_on")
     val auto = bool("auto")
+    val createdAt = timestamp("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** V12 (FTG-3): 디로드 결정. (instance_id, plan_seq) 유니크 */
+object DeloadDecisions : Table("deload_decision") {
+    val id = uuid("id")
+    val userId = uuid("user_id")
+    val instanceId = uuid("instance_id")
+    val planSeq = integer("plan_seq")
+    val accepted = bool("accepted")
+    val percent = decimal("percent", 4, 3)
     val createdAt = timestamp("created_at")
     override val primaryKey = PrimaryKey(id)
 }

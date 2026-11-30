@@ -38,6 +38,8 @@ data class Settings(
     val exerciseUnits: Map<String, String>? = null,
     /** v1.1 EXR-3: 현재 운동 장소(gym_location.id). 비우면 null */
     val currentLocationId: String? = null,
+    /** v1.1 FTG-2: 운동 시작 전 컨디션 묻기(기본 false). 조회 응답에는 항상 들어간다 */
+    val readinessCheckEnabled: Boolean? = null,
 )
 
 /** 설정 행이 없으면 기본값으로 만든다 (auth 패키지도 가입 시 사용) */
@@ -66,6 +68,7 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         e1rmFormula = r[UserSettingsTable.e1rmFormula],
         currentLocationId = r[UserSettingsTable.currentLocationId]?.toString(),
         exerciseUnits = parseExerciseUnits(r[UserSettingsTable.exerciseUnits]),
+        readinessCheckEnabled = r[UserSettingsTable.readinessCheckEnabled],
     )
 }
 
@@ -93,12 +96,14 @@ internal class SettingsPatch(
     val currentLocationId: Patch<UUID> = Patch.absent(),
     /** 키별 병합: 값이 null 이면 그 키 삭제(기본 KG) */
     val exerciseUnits: Map<String, String?>? = null,
+    val readinessCheckEnabled: Boolean? = null,
 ) {
     /** 값 범위 검증용(비움은 제외) */
     fun asSettings() = Settings(
         weightUnit, defaultRestSec, keepScreenOn, rpeInputEnabled, heightCm.value, sex.value, birthYear.value, e1rmFormula,
         exerciseUnits = exerciseUnits?.filterValues { it != null }?.mapValues { it.value!! },
         currentLocationId = currentLocationId.value?.toString(),
+        readinessCheckEnabled = readinessCheckEnabled,
     )
 }
 
@@ -133,6 +138,7 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
         heightCm = nullable("heightCm") { e, f -> e.asDouble(f) },
         sex = nullable("sex") { e, f -> e.asString(f) },
         birthYear = nullable("birthYear") { e, f -> e.asInt(f) },
+        readinessCheckEnabled = required("readinessCheckEnabled") { e, f -> e.asBool(f) },
         currentLocationId = nullable("currentLocationId") { e, f -> Ids.parse(e.asString(f), f) },
         exerciseUnits = o["exerciseUnits"]?.let { e ->
             val obj = e as? JsonObject ?: validation("exerciseUnits must be an object", "exerciseUnits")
@@ -160,6 +166,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         if (s.heightCm.present) it[heightCm] = s.heightCm.value?.let { v -> BigDecimal.valueOf(v).setScale(1, RoundingMode.HALF_UP) }
         if (s.sex.present) it[sex] = s.sex.value
         if (s.birthYear.present) it[birthYear] = s.birthYear.value
+        s.readinessCheckEnabled?.let { v -> it[readinessCheckEnabled] = v }
         if (s.currentLocationId.present) it[currentLocationId] = s.currentLocationId.value
         if (merged != null) it[exerciseUnits] = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), merged)
         it[updatedAt] = Times.now()

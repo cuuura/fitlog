@@ -47,6 +47,7 @@ internal class WSession(
     var link: InstInfo?, val planSeq: Int?, val exercises: List<WSessionEx>, val label: String, val replace: Boolean,
     /** 이 세션이 수행한 예정 운동(최종 확정된 id). 분석 마지막에 정한다 */
     var scheduledId: UUID? = null,
+    val readiness: com.fitlog.session.Readiness? = null,
 )
 
 internal class WScheduled(val id: UUID, val workout: ScheduledWorkout, val label: String, val replace: Boolean)
