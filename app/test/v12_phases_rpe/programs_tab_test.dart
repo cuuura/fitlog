@@ -27,6 +27,7 @@ Instance _inst(
   int weeksDone = 0,
   String? nextId,
   String? nextError,
+  InstanceResult? result,
 }) => Instance(
   id: id,
   programId: 'p-$id',
@@ -41,6 +42,7 @@ Instance _inst(
   finishedAt: status == InstanceStatus.FINISHED ? DateTime.utc(2026, 11, 25, 3) : null,
   nextInstanceId: nextId,
   nextError: nextError,
+  result: result,
 );
 
 Future<MemoryProgramRepository> _pump(WidgetTester tester, List<Instance> list, {List<Program> programs = const []}) async {
@@ -148,6 +150,36 @@ void main() {
     expect(find.byKey(const Key('finished-error-f2')), findsOneWidget);
     expect(find.textContaining('대상 프로그램을 찾지 못했어요'), findsOneWidget);
     expect(find.byKey(const Key('finished-error-f1')), findsNothing);
+  });
+
+  testWidgets('끝난 프로그램: 서버 result 가 있으면 종목별 시작 → 끝 값과 완료 회차를 보인다', (tester) async {
+    await _pump(
+      tester,
+      [
+        _inst(
+          'f1',
+          '끝난 하나',
+          status: InstanceStatus.FINISHED,
+          totalWeeks: 12,
+          weeksDone: 12,
+          result: const InstanceResult(
+            sessionsDone: 22,
+            lifts: [LiftResult(key: 'squat', kind: 'TM', startKg: 80, endKg: 100)],
+          ),
+        ),
+      ],
+      programs: [_prog('x')],
+    );
+    await tester.tap(find.descendant(of: find.byKey(const Key('programs-segments')), matching: find.textContaining('내 프로그램')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('finished-toggle')));
+    await tester.tap(find.byKey(const Key('finished-toggle')));
+    await tester.pumpAndSettle();
+    final result = tester.widget<Text>(find.byKey(const Key('finished-result-f1'))).data!;
+    expect(result, 'squat TM 80 → 100kg (+20)');
+    final period = tester.widget<Text>(find.byKey(const Key('finished-period-f1'))).data!;
+    expect(period, contains('완료 22회'));
+    expect(period, isNot(contains('24회')));
   });
 
   testWidgets('끝난 프로그램이 없으면 구역이 없다', (tester) async {

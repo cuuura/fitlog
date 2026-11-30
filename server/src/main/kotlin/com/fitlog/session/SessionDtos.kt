@@ -36,6 +36,12 @@ data class WorkoutSet(
     val targetRepsMax: Int? = null,
     val targetRir: Int? = null,
     val targetRestSec: Int? = null,
+    // v1.2 W1: 목표 RPE·시간 세트 목표(초)·총 반복 목표(모두 선택)
+    val targetRpe: Double? = null,
+    val targetDurationSec: Int? = null,
+    val targetDurationMaxSec: Int? = null,
+    val totalRepsMin: Int? = null,
+    val totalRepsMax: Int? = null,
 )
 
 @Serializable

@@ -114,7 +114,12 @@
         "rpe": { "type": "number", "minimum": 1, "maximum": 10, "multipleOf": 0.5 },
         "rir": { "type": "integer", "minimum": 0, "maximum": 10 },
         "restSec": { "type": "integer", "minimum": 0 },
-        "note": { "type": "string" }
+        "note": { "type": "string" },
+        "targetRpe": { "type": "number", "minimum": 1, "maximum": 10, "multipleOf": 0.5, "description": "내보내기 왕복용 목표 RPE. 가져올 때는 무시(v1.2)" },
+        "targetDurationSec": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "내보내기 왕복용. 가져올 때는 무시" },
+        "targetDurationMaxSec": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "내보내기 왕복용. 가져올 때는 무시" },
+        "totalRepsMin": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "내보내기 왕복용 총 반복 목표. 가져올 때는 무시" },
+        "totalRepsMax": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "내보내기 왕복용. 가져올 때는 무시" }
       }
     },
     "session": {

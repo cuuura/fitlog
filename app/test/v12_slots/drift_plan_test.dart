@@ -64,9 +64,11 @@ void main() {
     expect(timed.isTimedTarget, isTrue);
     expect(total.isTotalReps, isTrue);
 
-    // 서버로 가는 payload 에는 로컬 전용 목표가 없다
-    expect(timed.toJson().containsKey('targetDurationSec'), isFalse);
-    expect(total.toJson().containsKey('totalRepsMin'), isFalse);
+    // v1.2 W1: 서버로 가는 payload 에 시간·총 반복 목표가 실린다
+    expect(timed.toJson()['targetDurationSec'], 30);
+    expect(timed.toJson()['targetDurationMaxSec'], 45);
+    expect(total.toJson()['totalRepsMin'], 50);
+    expect(total.toJson()['totalRepsMax'], 100);
 
     // 기록(durationSec)을 쓰면 목표는 그대로 남는다
     await sessions.updateSet(timed.copyWith(durationSec: () => 48));

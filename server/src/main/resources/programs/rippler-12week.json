@@ -1,11 +1,17 @@
 {
   "schemaVersion": 1,
   "name": "12주 물결 3티어",
-  "description": "주 4일(벤치·스쿼트·오버헤드 프레스·데드리프트) 12주로, T1은 주마다 세트·반복·퍼센트(80~95%)가 바뀌는 물결이고 T2는 중강도 보조 메인, T3는 가벼운 보조를 10~12회 범위로 한다. T1·T2의 TM에는 해당 종목의 현재 1RM 추정치를 넣고, 12주가 끝나면 TM이 오르며 + 세트 목표에 못 미친 종목은 대신 5% 내려간다. 원래 T3는 주차 합계 반복 수로 무게를 정하지만 반복 범위 더블 프로그레션으로 근사했고, 11주는 T1만 하는 마무리 주이며 12주의 95% 단일 세트는 1RM 테스트의 근사다(테스트 뒤 TM 조정은 직접).",
+  "description": "주 4일(벤치·스쿼트·오버헤드 프레스·데드리프트) 12주로, T1은 주마다 세트·반복·퍼센트(80~95%)가 바뀌는 물결이고 T2는 중강도 보조 메인, T3는 가벼운 보조를 그날 총 반복 목표(블록마다 50~60 → 40~48 → 30~36 → 20~24회)로 세트 수 상관없이 채운다. T1·T2의 TM에는 해당 종목의 현재 1RM 추정치를 넣고, 12주가 끝나면 TM이 오르며 + 세트 목표에 못 미친 종목은 대신 5% 내려간다. 원래 T3는 주차 합계 반복 수로 무게를 정하는데 여기서는 총 반복 목표를 모두 채우면 무게를 올리는 방식으로 근사했고, 11주는 T1만 하는 마무리 주이며 12주의 95% 단일 세트는 1RM 테스트의 근사다(테스트 뒤 TM 조정은 직접).",
   "category": "POWERBUILDING",
   "level": "ADVANCED",
-  "aka": ["GZCL The Rippler"],
-  "rules": { "progress": "12주를 끝내면 기준 무게가 올라요. 보조는 모든 세트가 반복 상한이면 올려요.", "failure": "12주 목표를 못 채운 종목은 기준 무게를 5% 낮추고 다음 12주를 시작해요.", "deload": "11주는 T1만 하는 마무리 주예요. 12주가 끝나면 기준 무게를 다시 정해요." },
+  "aka": [
+    "GZCL The Rippler"
+  ],
+  "rules": {
+    "progress": "12주를 끝내면 기준 무게가 올라요. 보조는 총 반복 목표를 다 채우면 올려요.",
+    "failure": "12주 목표를 못 채운 종목은 기준 무게를 5% 낮추고 다음 12주를 시작해요.",
+    "deload": "11주는 T1만 하는 마무리 주예요. 12주가 끝나면 기준 무게를 다시 정해요."
+  },
   "tmPercent": 1.0,
   "roundingKg": 2.5,
   "cycleWeeks": 12,
@@ -19,7 +25,10 @@
       "exercise": {
         "id": "019b76da-4000-7000-8000-000000000004"
       },
-      "derive": { "from": "bench", "ratio": 0.8 }
+      "derive": {
+        "from": "bench",
+        "ratio": 0.8
+      }
     },
     "squat": {
       "exercise": {
@@ -30,7 +39,10 @@
       "exercise": {
         "id": "019b76da-4000-7000-8000-000000000002"
       },
-      "derive": { "from": "squat", "ratio": 0.8 }
+      "derive": {
+        "from": "squat",
+        "ratio": 0.8
+      }
     },
     "ohp": {
       "exercise": {
@@ -51,7 +63,10 @@
       "exercise": {
         "id": "019b76da-4000-7000-8000-000000000007"
       },
-      "derive": { "from": "deadlift", "ratio": 0.7 }
+      "derive": {
+        "from": "deadlift",
+        "ratio": 0.7
+      }
     },
     "pulldown": {
       "exercise": {
@@ -467,43 +482,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },
@@ -519,43 +656,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },
@@ -846,43 +1105,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },
@@ -898,43 +1279,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },
@@ -1225,43 +1728,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },
@@ -1277,43 +1902,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },
@@ -1604,43 +2351,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },
@@ -1656,43 +2525,165 @@
           "restSec": 75,
           "sets": [
             {
-              "count": 5,
-              "reps": 10,
-              "repsMax": 12,
+              "totalReps": {
+                "min": 50,
+                "max": 60
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 40,
+                "max": 48
+              },
               "load": {
                 "type": "WORKING"
               },
               "weekly": [
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
                 },
                 {
-                  "count": 5
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 4
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 30,
+                "max": 36
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
                 },
                 {
-                  "count": 3
+                  "skip": true
                 },
                 {
-                  "count": 2
+                  "skip": true
                 },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                }
+              ]
+            },
+            {
+              "totalReps": {
+                "min": 20,
+                "max": 24
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {
+                  "skip": true
+                },
+                {},
                 {
                   "skip": true
                 },

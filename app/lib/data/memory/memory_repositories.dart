@@ -7,6 +7,7 @@ import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
 import '../../core/ids.dart';
+import '../../core/pr_calc.dart';
 import '../../domain/repositories.dart';
 
 class _Bus<T> {
@@ -170,6 +171,28 @@ class MemorySessionRepository implements SessionRepository {
       ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
     return list.map(summarize).toList();
   }).cast<List<SessionSummary>>();
+
+  @override
+  Stream<Map<String, int>> watchPrCounts(E1rmFormula formula) => _bus.watch(() {
+    final sets = <PrSet>[];
+    for (final s in _sessions.values) {
+      for (final e in s.exercises) {
+        for (final w in e.sets) {
+          final p = PrSet.from(
+            sessionId: s.id,
+            startedAt: s.startedAt,
+            exerciseId: e.exerciseId,
+            isWarmup: w.isWarmup,
+            completedAt: w.completedAt,
+            weightKg: w.weightKg,
+            reps: w.reps,
+          );
+          if (p != null) sets.add(p);
+        }
+      }
+    }
+    return prCountsBySession(sets, formula);
+  }).cast<Map<String, int>>();
 
   /// SessionSummary 계산 규칙(openapi): setCount·totalVolumeKg는 워밍업 제외, 완료 여부와 무관하게 값이 있는 세트.
   static SessionSummary summarize(Session s) {

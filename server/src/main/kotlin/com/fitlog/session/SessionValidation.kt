@@ -54,6 +54,19 @@ internal fun checkSet(s: WorkoutSet, type: String?, path: String): WorkoutSet {
     s.targetRepsMax?.let { if (it < 0) bad("targetRepsMax", "targetRepsMax must be >= 0") }
     s.targetRir?.let { if (it < 0 || it > 10) bad("targetRir", "targetRir must be between 0 and 10") }
     s.targetRestSec?.let { if (it < 0 || it > 3600) bad("targetRestSec", "targetRestSec must be between 0 and 3600") }
+    s.targetRpe?.let {
+        if (!it.isFinite() || it < 1 || it > 10 || (it * 2) % 1.0 != 0.0) bad("targetRpe", "targetRpe must be between 1 and 10 in 0.5 steps")
+    }
+    s.targetDurationSec?.let { if (it < 1 || it > 3600) bad("targetDurationSec", "targetDurationSec must be between 1 and 3600") }
+    s.targetDurationMaxSec?.let {
+        if (it < 1 || it > 3600) bad("targetDurationMaxSec", "targetDurationMaxSec must be between 1 and 3600")
+        if (s.targetDurationSec != null && it < s.targetDurationSec) bad("targetDurationMaxSec", "targetDurationMaxSec must be at least targetDurationSec")
+    }
+    s.totalRepsMin?.let { if (it < 1 || it > 1000) bad("totalRepsMin", "totalRepsMin must be between 1 and 1000") }
+    s.totalRepsMax?.let {
+        if (it < 1 || it > 1000) bad("totalRepsMax", "totalRepsMax must be between 1 and 1000")
+        if (s.totalRepsMin != null && it < s.totalRepsMin) bad("totalRepsMax", "totalRepsMax must be at least totalRepsMin")
+    }
     s.targetWeightKg?.let { if (!it.isFinite() || it < 0 || it > 9999.99) bad("targetWeightKg", "targetWeightKg must be between 0 and 9999.99") }
     if (s.completedAt != null && type != null) {
         val required: List<Pair<String, Any?>> = when (type) {

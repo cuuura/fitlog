@@ -20,6 +20,7 @@ import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.ProgramState
 import com.fitlog.engine.SkipPolicy
+import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
@@ -29,6 +30,7 @@ import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.or
+import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
 import java.math.BigDecimal
@@ -121,6 +123,7 @@ private fun Transaction.startNext(engine: ProgramCalculator, ctx: InstanceCtx, s
         it[startDate] = start
         it[ProgramInstances.tz] = tz
         it[initialState] = stateText
+        it[startState] = stateText
         it[ProgramInstances.state] = stateText
         it[stateSeq] = initial.seq
         it[previousInstanceId] = ctx.id
@@ -171,4 +174,25 @@ internal fun Transaction.suggestStartValues(uid: UUID, def: ProgramDefinition, n
         out[key to need] = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(pct)).setScale(2, RoundingMode.HALF_UP).toDouble()
     }
     return out
+}
+
+/**
+ * 끝난 인스턴스의 결과(contracts/v1.2/sync-targets.md 3절): 종목별 시작 값 -> 끝 값, 완료 회차 수.
+ * 시작 값은 start_state(V14, 정의 교체와 무관), 없으면 initial_state. 키 순서는 정의의 lifts 순서.
+ */
+internal fun Transaction.finishedResult(ctx: InstanceCtx, end: ProgramState, row: ResultRow): InstanceResult {
+    val start: ProgramState = (row[ProgramInstances.startState] ?: row[ProgramInstances.initialState])
+        .let { runCatching { AppJson.decodeFromString<ProgramState>(it) }.getOrNull() } ?: ctx.initial
+    val lifts = ArrayList<LiftResult>()
+    for ((key, lift) in ctx.definition.lifts) {
+        val exId = lift.ladder?.getOrNull(end.ladderIndex[key] ?: 0) ?: lift.exercise.id
+        end.tm[key]?.let { lifts += LiftResult(key, exId, "TM", start.tm[key], it) }
+        end.e1rm[key]?.let { lifts += LiftResult(key, exId, "E1RM", start.e1rm[key], it) }
+        if (key !in end.tm) end.working[key]?.let { lifts += LiftResult(key, exId, "WORKING", start.working[key], it) }
+    }
+    val done = WorkoutSessions.select(WorkoutSessions.planSeq).where {
+        (WorkoutSessions.programInstanceId eq ctx.id) and WorkoutSessions.endedAt.isNotNull() and
+            WorkoutSessions.deletedAt.isNull() and WorkoutSessions.planSeq.isNotNull()
+    }.withDistinct().count().toInt()
+    return InstanceResult(done, lifts)
 }

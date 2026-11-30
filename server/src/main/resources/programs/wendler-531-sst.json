@@ -1,0 +1,774 @@
+{
+  "schemaVersion": 1,
+  "name": "4주 웨이브 + 고르는 보조",
+  "description": "4주 사이클(5 / 3 / 1 / 디로드)의 본운동 뒤에 밀기·당기기·다리/코어 보조를 직접 골라 종목마다 그날 총 50~100회를 채운다. 보조 종목은 시작할 때나 나중에 고르고, 세트 수는 상관없이 합계만 채우면 된다. 사이클이 끝나면 TM이 상체 +2.5kg, 하체 +5kg 오르고 마지막 AMRAP 세트가 목표에 못 미치면 TM을 낮춘다. 디로드 주에는 보조를 뺀다. 원래는 날마다 보조를 따로 고르지만 여기서는 세 슬롯을 4일이 같이 쓴다.",
+  "category": "POWERBUILDING",
+  "level": "INTERMEDIATE",
+  "family": "wendler-531",
+  "variantLabel": "SST",
+  "aka": [
+    "5/3/1 SST",
+    "5/3/1 Simplest Strength Template"
+  ],
+  "rules": {
+    "progress": "사이클이 끝나면 기준 무게가 상체 2.5kg, 하체 5kg 올라요. 보조는 총 반복 목표를 다 채우면 무게를 올려요.",
+    "failure": "3주차 마지막 세트가 목표보다 적으면 기준 무게를 낮춰요.",
+    "deload": "4주차는 가볍게 쉬어가는 디로드 주예요."
+  },
+  "tmPercent": 0.9,
+  "roundingKg": 2.5,
+  "cycleWeeks": 4,
+  "lifts": {
+    "squat": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000001"
+      }
+    },
+    "bench": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000003"
+      }
+    },
+    "deadlift": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000006"
+      }
+    },
+    "ohp": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000009"
+      }
+    },
+    "push": {
+      "slot": {
+        "label": "밀기",
+        "muscles": [
+          "CHEST",
+          "SHOULDERS",
+          "TRICEPS"
+        ]
+      }
+    },
+    "pull": {
+      "slot": {
+        "label": "당기기",
+        "muscles": [
+          "BACK",
+          "LATS",
+          "BICEPS",
+          "REAR_DELTS"
+        ]
+      }
+    },
+    "legcore": {
+      "slot": {
+        "label": "다리·코어",
+        "muscles": [
+          "QUADS",
+          "HAMSTRINGS",
+          "GLUTES",
+          "ABS",
+          "OBLIQUES"
+        ]
+      }
+    }
+  },
+  "progression": {
+    "squat": {
+      "type": "CYCLE",
+      "incrementKg": 5
+    },
+    "deadlift": {
+      "type": "CYCLE",
+      "incrementKg": 5
+    },
+    "bench": {
+      "type": "CYCLE",
+      "incrementKg": 2.5
+    },
+    "ohp": {
+      "type": "CYCLE",
+      "incrementKg": 2.5
+    },
+    "push": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "pull": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "legcore": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    }
+  },
+  "days": [
+    {
+      "key": "D1",
+      "name": "스쿼트 + 보조 고르기",
+      "weekday": "MON",
+      "exercises": [
+        {
+          "lift": "squat",
+          "amrapSet": 2,
+          "sets": [
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.65
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.65
+                },
+                {
+                  "reps": 3,
+                  "value": 0.7
+                },
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 5,
+                  "value": 0.4
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.75
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 3,
+                  "value": 0.8
+                },
+                {
+                  "reps": 3,
+                  "value": 0.85
+                },
+                {
+                  "reps": 5,
+                  "value": 0.5
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "amrap": true,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.85
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "amrap": true,
+                  "value": 0.85
+                },
+                {
+                  "reps": 3,
+                  "amrap": true,
+                  "value": 0.9
+                },
+                {
+                  "reps": 1,
+                  "amrap": true,
+                  "value": 0.95
+                },
+                {
+                  "reps": 5,
+                  "amrap": false,
+                  "value": 0.6
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "push",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "pull",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "legcore",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "D2",
+      "name": "벤치프레스 + 보조 고르기",
+      "weekday": "TUE",
+      "exercises": [
+        {
+          "lift": "bench",
+          "amrapSet": 2,
+          "sets": [
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.65
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.65
+                },
+                {
+                  "reps": 3,
+                  "value": 0.7
+                },
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 5,
+                  "value": 0.4
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.75
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 3,
+                  "value": 0.8
+                },
+                {
+                  "reps": 3,
+                  "value": 0.85
+                },
+                {
+                  "reps": 5,
+                  "value": 0.5
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "amrap": true,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.85
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "amrap": true,
+                  "value": 0.85
+                },
+                {
+                  "reps": 3,
+                  "amrap": true,
+                  "value": 0.9
+                },
+                {
+                  "reps": 1,
+                  "amrap": true,
+                  "value": 0.95
+                },
+                {
+                  "reps": 5,
+                  "amrap": false,
+                  "value": 0.6
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "push",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "pull",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "legcore",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "D3",
+      "name": "데드리프트 + 보조 고르기",
+      "weekday": "THU",
+      "exercises": [
+        {
+          "lift": "deadlift",
+          "amrapSet": 2,
+          "sets": [
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.65
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.65
+                },
+                {
+                  "reps": 3,
+                  "value": 0.7
+                },
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 5,
+                  "value": 0.4
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.75
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 3,
+                  "value": 0.8
+                },
+                {
+                  "reps": 3,
+                  "value": 0.85
+                },
+                {
+                  "reps": 5,
+                  "value": 0.5
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "amrap": true,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.85
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "amrap": true,
+                  "value": 0.85
+                },
+                {
+                  "reps": 3,
+                  "amrap": true,
+                  "value": 0.9
+                },
+                {
+                  "reps": 1,
+                  "amrap": true,
+                  "value": 0.95
+                },
+                {
+                  "reps": 5,
+                  "amrap": false,
+                  "value": 0.6
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "push",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "pull",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "legcore",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "D4",
+      "name": "OHP + 보조 고르기",
+      "weekday": "FRI",
+      "exercises": [
+        {
+          "lift": "ohp",
+          "amrapSet": 2,
+          "sets": [
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.65
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.65
+                },
+                {
+                  "reps": 3,
+                  "value": 0.7
+                },
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 5,
+                  "value": 0.4
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.75
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "value": 0.75
+                },
+                {
+                  "reps": 3,
+                  "value": 0.8
+                },
+                {
+                  "reps": 3,
+                  "value": 0.85
+                },
+                {
+                  "reps": 5,
+                  "value": 0.5
+                }
+              ]
+            },
+            {
+              "reps": 5,
+              "amrap": true,
+              "load": {
+                "type": "PERCENT_TM",
+                "value": 0.85
+              },
+              "weekly": [
+                {
+                  "reps": 5,
+                  "amrap": true,
+                  "value": 0.85
+                },
+                {
+                  "reps": 3,
+                  "amrap": true,
+                  "value": 0.9
+                },
+                {
+                  "reps": 1,
+                  "amrap": true,
+                  "value": 0.95
+                },
+                {
+                  "reps": 5,
+                  "amrap": false,
+                  "value": 0.6
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "push",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "pull",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "legcore",
+          "accessory": true,
+          "restSec": 60,
+          "sets": [
+            {
+              "totalReps": {
+                "min": 50,
+                "max": 100
+              },
+              "load": {
+                "type": "WORKING"
+              },
+              "weekly": [
+                {},
+                {},
+                {},
+                {
+                  "skip": true
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

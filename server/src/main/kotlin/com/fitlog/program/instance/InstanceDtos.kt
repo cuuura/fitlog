@@ -139,7 +139,17 @@ data class Instance(
     /** 이 인스턴스 뒤로 NEXT_PROGRAM 으로 만들어진 인스턴스 */
     val nextInstanceId: UUID? = null,
     val nextError: String? = null,
+    /** v1.2 W1: 끝난(FINISHED) 인스턴스만. 종목별 시작 값 → 끝 값과 완료 회차 수 */
+    val result: InstanceResult? = null,
 )
+
+/** contracts/v1.2/sync-targets.md 3절 */
+@Serializable
+data class InstanceResult(val sessionsDone: Int, val lifts: List<LiftResult> = emptyList())
+
+/** kind: TM | WORKING | E1RM. startKg 는 시작 상태에 그 키가 없으면 생략 */
+@Serializable
+data class LiftResult(val key: String, val exerciseId: String? = null, val kind: String, val startKg: Double? = null, val endKg: Double)
 
 /** PUT /program-instances/{id}/definition */
 @Serializable

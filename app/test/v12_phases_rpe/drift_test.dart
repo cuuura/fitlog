@@ -1,5 +1,5 @@
-// v1.2 2차: 목표 RPE(workout_sets.target_rpe)는 기기에만 저장한다. 시작 때 계획에서 복사되고,
-// 서버에서 받은(목표 RPE를 모르는) 세트가 덮어써도 지워지지 않으며, 동기화 payload에는 실리지 않는다.
+// v1.2 2차: 목표 RPE(workout_sets.target_rpe)는 시작 때 계획에서 복사되고, 서버에서 받은(목표 RPE를 모르는
+// 구버전 서버) 세트가 덮어써도 지워지지 않는다. v1.2 W1부터 동기화 payload에도 실린다.
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:fitlog/core/api/dto.dart';
@@ -73,9 +73,16 @@ void main() {
     expect(after[0].reps, 5);
     expect(after[0].targetRpe, 8);
 
-    // 동기화로 나가는 payload에는 실리지 않는다.
-    expect(after[0].toJson().containsKey('targetRpe'), isFalse);
+    // v1.2 W1: 동기화로 나가는 payload에는 실린다(다른 기기에서도 'RPE 8' 칩이 나오게).
+    expect(after[0].toJson()['targetRpe'], 8);
     final outbox = await db.select(db.outbox).get();
-    expect(outbox.where((o) => (o.payload ?? '').contains('targetRpe')), isEmpty);
+    expect(outbox.where((o) => (o.payload ?? '').contains('"targetRpe":8')), isNotEmpty);
+
+    // 서버가 값을 돌려주면(다른 기기에서 받은 세트) 그 값을 쓴다.
+    final other = WorkoutSet.fromJson({...again[0].toJson(), 'targetRpe': 9});
+    await db.into(db.workoutSets).insertOnConflictUpdate(
+      setCompanion(other, sessionExerciseId: s.exercises.single.id, updatedAt: t(6)),
+    );
+    expect((await sessions.watchSession(s.id).first)!.exercises.single.sets[0].targetRpe, 9);
   });
 }

@@ -46,11 +46,12 @@ class WeekDayCell extends StatelessWidget {
     required this.worked,
     required this.planned,
     this.isSelected = false,
+    this.hasPr = false,
     this.onTap,
   });
   final String label;
   final DateTime day;
-  final bool isToday, isFuture, worked, planned, isSelected;
+  final bool isToday, isFuture, worked, planned, isSelected, hasPr;
   final VoidCallback? onTap;
 
   @override
@@ -64,7 +65,7 @@ class WeekDayCell extends StatelessWidget {
         : (isToday ? c.accentStrong : c.fg2);
     final cell = Semantics(
       label:
-          '${day.month}/${day.day}${worked ? ' ${l.calendarWorkedDay}' : ''}${planned ? ' ${l.calendarPlanned}' : ''}',
+          '${day.month}/${day.day}${worked ? ' ${l.calendarWorkedDay}' : ''}${hasPr ? ' ${l.gapW2PrDay}' : ''}${planned ? ' ${l.calendarPlanned}' : ''}',
       excludeSemantics: true,
       button: onTap != null,
       selected: isSelected,
@@ -106,14 +107,20 @@ class WeekDayCell extends StatelessWidget {
           SizedBox(
             height: 8,
             child: worked
-                ? Container(
-                    key: Key('week-dot-$key'),
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: c.accent,
-                      shape: BoxShape.circle,
-                    ),
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        key: Key('week-dot-$key'),
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      if (hasPr) PrDayStar(key: Key('week-pr-$key'), size: 9),
+                    ],
                   )
                 : planned
                 ? Container(
@@ -140,6 +147,19 @@ class WeekDayCell extends StatelessWidget {
   }
 }
 
+/// PR 난 날 표시: 호박색 별(색만이 아니라 모양으로도 구분).
+class PrDayStar extends StatelessWidget {
+  const PrDayStar({super.key, this.size = 9, this.faded = false});
+  final double size;
+  final bool faded;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Icon(Icons.star_rounded, size: size, color: faded ? c.pr.withValues(alpha: 0.4) : c.pr);
+  }
+}
+
 class MonthDayCell extends StatelessWidget {
   const MonthDayCell({
     super.key,
@@ -149,10 +169,11 @@ class MonthDayCell extends StatelessWidget {
     required this.isSelected,
     required this.worked,
     this.scheduled = false,
+    this.hasPr = false,
     required this.onTap,
   });
   final DateTime day;
-  final bool inMonth, isToday, isSelected, worked, scheduled;
+  final bool inMonth, isToday, isSelected, worked, scheduled, hasPr;
   final VoidCallback onTap;
 
   @override
@@ -163,7 +184,7 @@ class MonthDayCell extends StatelessWidget {
     final fade = !inMonth;
     return Semantics(
       label:
-          '${day.month}/${day.day}${worked ? ' ${l.calendarWorkedDay}' : ''}${scheduled ? ' ${l.calendarScheduledDay}' : ''}',
+          '${day.month}/${day.day}${worked ? ' ${l.calendarWorkedDay}' : ''}${hasPr ? ' ${l.gapW2PrDay}' : ''}${scheduled ? ' ${l.calendarScheduledDay}' : ''}',
       button: true,
       selected: isSelected,
       excludeSemantics: true,
@@ -210,16 +231,23 @@ class MonthDayCell extends StatelessWidget {
                 SizedBox(
                   height: 7,
                   child: worked
-                      ? Container(
-                          key: Key('cal-dot-$key'),
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: fade
-                                ? c.accent.withValues(alpha: 0.4)
-                                : c.accent,
-                            shape: BoxShape.circle,
-                          ),
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              key: Key('cal-dot-$key'),
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: fade
+                                    ? c.accent.withValues(alpha: 0.4)
+                                    : c.accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            if (hasPr)
+                              PrDayStar(key: Key('cal-pr-$key'), size: 9, faded: fade),
+                          ],
                         )
                       : scheduled
                       // 예정 운동만 있는 날: 채운 점(운동한 날)과 구별되는 윤곽 점.

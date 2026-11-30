@@ -9,6 +9,7 @@ import '../../core/api/api_client.dart';
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/ids.dart';
+import '../../core/pr_calc.dart';
 import '../../core/one_rm_calc.dart';
 import '../../domain/repositories.dart';
 import '../sync/sync_engine.dart';
@@ -250,6 +251,38 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
               ..orderBy([(t) => OrderingTerm.asc(t.startedAt)]))
             .get();
     return [for (final s in await _assemble(rows)) summarize(s)];
+  });
+
+  @override
+  Stream<Map<String, int>> watchPrCounts(E1rmFormula formula) => _changes.asyncMap((_) async {
+    final q = db.select(db.workoutSets).join([
+      innerJoin(db.sessionExercises, db.sessionExercises.id.equalsExp(db.workoutSets.sessionExerciseId)),
+      innerJoin(db.sessions, db.sessions.id.equalsExp(db.sessionExercises.sessionId)),
+    ])
+      ..where(
+        db.sessions.deletedAt.isNull() &
+            db.sessionExercises.deletedAt.isNull() &
+            db.workoutSets.deletedAt.isNull() &
+            db.workoutSets.isWarmup.equals(false) &
+            db.workoutSets.completedAt.isNotNull() &
+            db.workoutSets.weightKg.isBiggerThanValue(0) &
+            db.workoutSets.reps.isBiggerOrEqualValue(1),
+      );
+    final sets = <PrSet>[];
+    for (final r in await q.get()) {
+      final w = r.readTable(db.workoutSets);
+      final p = PrSet.from(
+        sessionId: r.readTable(db.sessions).id,
+        startedAt: r.readTable(db.sessions).startedAt,
+        exerciseId: r.readTable(db.sessionExercises).exerciseId,
+        isWarmup: w.isWarmup,
+        completedAt: w.completedAt,
+        weightKg: w.weightKg,
+        reps: w.reps,
+      );
+      if (p != null) sets.add(p);
+    }
+    return prCountsBySession(sets, formula);
   });
 
   /// SessionSummary 계산 규칙(openapi): setCount·totalVolumeKg는 워밍업 제외, 완료 여부와 무관하게 값이 있는 세트.
