@@ -8,8 +8,10 @@ import '../../core/api/program_dto.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../locations/locations_logic.dart';
 import '../source_badge/source_badge.dart';
 import 'program_common.dart';
+import 'program_filters.dart';
 import 'program_recommend.dart';
 import 'programs_providers.dart';
 
@@ -69,6 +71,8 @@ class _ProgramAddSheetState extends ConsumerState<ProgramAddSheet> {
   String? _type; // category 값. null이면 전체.
   int? _days; // 3 | 4 | 5(=5일 이상). null이면 전체.
   String? _level; // BEGINNER | INTERMEDIATE | ADVANCED. null이면 전체.
+  ProgramDuration? _duration; // null이면 전체.
+  bool _atLocation = false; // 지금 장소 기구로 가능한 것만
   final Map<String, String> _variant = {}; // 카드 키 → 고른 변형 id
   bool _builtIn = true; // 템플릿 | 내 프로그램
   String? _open; // 펼친 카드 id (한 번에 하나)
@@ -152,6 +156,7 @@ class _ProgramAddSheetState extends ConsumerState<ProgramAddSheet> {
                   _builtIn = s.first;
                   _type = null; // 구분마다 있는 타입이 달라 칩 선택은 비운다. 검색어·일수는 유지.
                   _level = null;
+                  _duration = null;
                   _open = null;
                 }),
               ),
@@ -206,17 +211,27 @@ class _ProgramAddSheetState extends ConsumerState<ProgramAddSheet> {
         (p.description ?? '').toLowerCase().contains(q) ||
         (p.templateKey ?? '').toLowerCase().contains(q) ||
         p.aka.any((a) => a.toLowerCase().contains(q));
+    // 장소가 없으면 토글을 숨기고 필터도 적용하지 않는다.
+    final location = ref.watch(currentLocationProvider);
+    final atLocationOnly = _atLocation && location != null;
     final filtered = [
       for (final p in shown)
         if ((selected == null || p.category == selected) &&
             _dayMatch(p) &&
             (_level == null || p.level == _level) &&
+            programDurationMatches(p, _duration) &&
+            (!atLocationOnly || programAvailableAt(p, location)) &&
             matches(p))
           p,
     ];
     final groups = _groupByFamily(filtered);
     final filtering =
-        q.isNotEmpty || selected != null || _days != null || _level != null;
+        q.isNotEmpty ||
+        selected != null ||
+        _days != null ||
+        _level != null ||
+        _duration != null ||
+        atLocationOnly;
     // 추천은 템플릿 구분에서 필터가 없을 때만. 읽기에 실패하거나 아직 읽는 중이면 숨긴다.
     final inputs = _builtIn && !filtering
         ? ref.watch(recommendInputsProvider).value
@@ -321,9 +336,35 @@ class _ProgramAddSheetState extends ConsumerState<ProgramAddSheet> {
                   _days == d,
                   () => setState(() => _days = _days == d ? null : d),
                 ),
+              // 기간 칩은 같은 줄 뒤에 잇는다(세로 칩 줄을 늘리지 않으려고). 다시 누르면 해제.
+              const SizedBox(key: Key('programs-duration-filter'), width: 8),
+              for (final d in ProgramDuration.values)
+                _chip(
+                  Key('programs-duration-${d.name}'),
+                  _durationLabel(l, d),
+                  _duration == d,
+                  () => setState(() => _duration = _duration == d ? null : d),
+                ),
             ],
           ),
         ),
+        if (location != null)
+          SingleChildScrollView(
+            key: const Key('programs-location-filter'),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                _chip(
+                  const Key('programs-filter-location'),
+                  l.gapW3AtLocationOnly(location.name),
+                  _atLocation,
+                  () => setState(() => _atLocation = !_atLocation),
+                  maxLabelWidth: MediaQuery.sizeOf(context).width - 96,
+                ),
+              ],
+            ),
+          ),
         if (_builtIn)
           SingleChildScrollView(
             key: const Key('programs-level-filter'),
@@ -400,6 +441,13 @@ class _ProgramAddSheetState extends ConsumerState<ProgramAddSheet> {
     );
   }
 
+  String _durationLabel(AppLocalizations l, ProgramDuration d) => switch (d) {
+    ProgramDuration.none => l.gapW3DurationNone,
+    ProgramDuration.upTo8 => l.gapW3DurationUpTo8,
+    ProgramDuration.from9To12 => l.gapW3Duration9To12,
+    ProgramDuration.over12 => l.gapW3DurationOver12,
+  };
+
   Widget _sectionTitle(BuildContext context, String s, {Key? key}) => Padding(
     key: key,
     padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
@@ -445,19 +493,34 @@ class _ProgramAddSheetState extends ConsumerState<ProgramAddSheet> {
     );
   }
 
-  Widget _chip(Key key, String label, bool selected, VoidCallback onTap) =>
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: FilterChip(
-            key: key,
-            label: Text(label),
-            selected: selected,
-            onSelected: (_) => onTap(),
-          ),
-        ),
-      );
+  /// [maxLabelWidth] 가 있으면 라벨을 한 줄로 줄여 화면보다 넓어지지 않게 한다(장소 이름처럼 긴 값).
+  Widget _chip(
+    Key key,
+    String label,
+    bool selected,
+    VoidCallback onTap, {
+    double? maxLabelWidth,
+  }) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: FilterChip(
+        key: key,
+        label: maxLabelWidth == null
+            ? Text(label)
+            : ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxLabelWidth),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+        selected: selected,
+        onSelected: (_) => onTap(),
+      ),
+    ),
+  );
 }
 
 class _PickCard extends ConsumerWidget {
@@ -558,7 +621,8 @@ class _PickCard extends ConsumerWidget {
                               key: Key('program-meta-${p.id}'),
                               style: text.bodySmall?.copyWith(color: c.fg2),
                             ),
-                            if (sessionMinutesText(l, p.sessionMinutes) case final m?)
+                            if (sessionMinutesText(l, p.sessionMinutes)
+                                case final m?)
                               Text(
                                 m,
                                 key: Key('program-session-minutes-${p.id}'),

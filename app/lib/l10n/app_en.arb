@@ -3317,5 +3317,11 @@
   "@gapW1FinishedLiftEndOnly": {"placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "to": {"type": "String"}}},
   "gapW2PrCount": "PR {n}",
   "@gapW2PrCount": {"placeholders": {"n": {"type": "int"}}},
-  "gapW2PrDay": "Personal record day"
+  "gapW2PrDay": "Personal record day",
+  "gapW3DurationNone": "No fixed length",
+  "gapW3DurationUpTo8": "Up to 8 wk",
+  "gapW3Duration9To12": "9-12 wk",
+  "gapW3DurationOver12": "Over 12 wk",
+  "gapW3AtLocationOnly": "Only what my gym can do ({name})",
+  "@gapW3AtLocationOnly": {"placeholders": {"name": {"type": "String"}}}
 }

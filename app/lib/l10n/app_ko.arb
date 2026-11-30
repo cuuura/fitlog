@@ -3403,5 +3403,11 @@
   "@gapW1FinishedLiftEndOnly": {"placeholders": {"name": {"type": "String"}, "kind": {"type": "String"}, "to": {"type": "String"}}},
   "gapW2PrCount": "PR {n}",
   "@gapW2PrCount": {"placeholders": {"n": {"type": "int"}}},
-  "gapW2PrDay": "PR 나온 날"
+  "gapW2PrDay": "PR 나온 날",
+  "gapW3DurationNone": "정해진 기간 없음",
+  "gapW3DurationUpTo8": "~8주",
+  "gapW3Duration9To12": "9~12주",
+  "gapW3DurationOver12": "12주 넘게",
+  "gapW3AtLocationOnly": "지금 장소 기구로 가능한 것만 ({name})",
+  "@gapW3AtLocationOnly": {"placeholders": {"name": {"type": "String"}}}
 }

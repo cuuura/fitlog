@@ -154,9 +154,10 @@ class FullbodyRipplerTest {
         for (w in 1..10) assertEquals(4, week(w)[0].exercises.size, "week $w")
         for (w in 11..12) assertTrue(week(w).all { it.exercises.size == 1 }, "week $w")
         assertEquals((1..10).map { listOf(5, 5, 5, 4, 4, 4, 3, 3, 3, 5)[it - 1] }, (1..10).map { week(it)[0].exercises[1].sets.size })
-        assertEquals(listOf(5, 5, 5, 4, 4, 4, 3, 3, 3, 2), (1..10).map { week(it)[0].exercises[2].sets.size })
+        // T3 는 총 반복 목표 세트 하나(블록마다 50~60 → 40~48 → 30~36 → 20~24, GapTemplatesTest 참고)
+        assertEquals(List(10) { 1 }, (1..10).map { week(it)[0].exercises[2].sets.size })
         val t3 = week(1)[0].exercises[2].sets
-        assertTrue(t3.all { it.targetReps == 10 && it.targetRepsMax == 12 && it.targetWeightKg == null && it.restSec == 75 })
+        assertTrue(t3.all { it.targetReps == 50 && it.totalReps!!.max == 60 && it.targetWeightKg == null && it.restSec == 75 })
         assertEquals(List(5) { 55.0 }, weights(week(1)[0], "bench_t2")) // 80 x 0.68 = 54.4 -> 2.5 단위 반올림
     }
 
@@ -187,9 +188,9 @@ class FullbodyRipplerTest {
         val s0 = rpStart()
         assertNull(s0.working["pulldown"])
         val day = E.plan(rp, s0, 1).single()
-        val ev = performed(day, repsFor = { ex, set, _ -> if (ex.key == "pulldown") 12 else set.targetReps },
+        val ev = performed(day, repsFor = { ex, set, _ -> if (ex.key == "pulldown") 60 else set.targetReps },
             weightFor = { ex, set, _ -> if (ex.key == "pulldown") 30.0 else set.targetWeightKg })
         val s1 = E.apply(rp, s0, ev)
-        assertEquals(32.5, s1.working["pulldown"]) // 상한 12 달성 -> +2.5
+        assertEquals(32.5, s1.working["pulldown"]) // 총 반복 상한 60 달성 -> +2.5
     }
 }

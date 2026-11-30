@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "name": "4-4-8 RPE 전신 3일",
+  "description": "주 3일 전신을 2주 단위로 돌린다. 첫 주는 4회, 둘째 주는 8회 세트로 번갈아 하고, 본운동은 목표 RPE 8 세트 3개 + RPE 9 마지막 세트 1개이며 무게는 시작 때 넣는 기준 1RM(e1RM)에 RPE 표를 곱해 정해진다. 세트를 기록할 때 RPE 를 적으면 그 세트로 기준 1RM 이 다시 계산돼 다음 무게가 따라온다. 벤치·오버헤드 프레스는 주 3번, 스쿼트는 주 2번(한 번은 RPE 7 가벼운 날), 데드리프트는 주 1번 2세트다. 로우·친업·풀다운은 8~12회 더블 프로그레션이며 시작 무게는 첫 운동에서 정한다. 원래는 주 단위 AMRAP 결과로 증량하고 RPE 9.5 에 가까우면 반복을 줄이라고 하는데, 여기서는 기록한 RPE 가 그 역할을 한다.",
+  "category": "POWERBUILDING",
+  "level": "INTERMEDIATE",
+  "aka": [
+    "Ivysaur 4-4-8",
+    "4-4-8"
+  ],
+  "rules": {
+    "progress": "탑 세트를 기록하면 기준 1RM 이 다시 계산돼 다음 무게가 자동으로 바뀌어요. 보조는 상한을 채우면 올려요.",
+    "failure": "너무 힘들었다면 RPE 를 높게 기록하세요. 기준 1RM 이 낮아져 다음 무게가 내려가요.",
+    "deload": "따로 없어요. 몇 주 정체되면 기준 1RM 을 직접 낮추거나 다른 프로그램으로 넘어가세요."
+  },
+  "roundingKg": 2.5,
+  "cycleWeeks": 2,
+  "lifts": {
+    "squat": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000001"
+      }
+    },
+    "bench": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000003"
+      }
+    },
+    "deadlift": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000006"
+      }
+    },
+    "ohp": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000009"
+      }
+    },
+    "row": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000000a"
+      },
+      "fromFirstSession": true
+    },
+    "chin": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-00000000003d"
+      }
+    },
+    "pulldown": {
+      "exercise": {
+        "id": "019b76da-4000-7000-8000-000000000028"
+      },
+      "fromFirstSession": true
+    }
+  },
+  "progression": {
+    "row": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "chin": {
+      "type": "DOUBLE",
+      "incrementKg": 0,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    },
+    "pulldown": {
+      "type": "DOUBLE",
+      "incrementKg": 2.5,
+      "failuresBeforeDeload": 3,
+      "deloadPercent": 0.1
+    }
+  },
+  "days": [
+    {
+      "key": "D1",
+      "name": "전신 1",
+      "weekday": "MON",
+      "exercises": [
+        {
+          "lift": "squat",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "squat"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            },
+            {
+              "count": 1,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 9,
+                "of": "squat"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "bench",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "bench"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            },
+            {
+              "count": 1,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 9,
+                "of": "bench"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "row",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "D2",
+      "name": "전신 2",
+      "weekday": "WED",
+      "exercises": [
+        {
+          "lift": "ohp",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "ohp"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            },
+            {
+              "count": 1,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 9,
+                "of": "ohp"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "deadlift",
+          "restSec": 180,
+          "sets": [
+            {
+              "count": 1,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 8,
+                "of": "deadlift"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            },
+            {
+              "count": 1,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 9,
+                "of": "deadlift"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "chin",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 6,
+              "repsMax": 10,
+              "load": {
+                "type": "BODYWEIGHT"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "D3",
+      "name": "전신 3",
+      "weekday": "FRI",
+      "exercises": [
+        {
+          "lift": "bench",
+          "restSec": 150,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 7,
+                "of": "bench"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "ohp",
+          "restSec": 150,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 7,
+                "of": "ohp"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "squat",
+          "restSec": 150,
+          "sets": [
+            {
+              "count": 2,
+              "reps": 4,
+              "load": {
+                "type": "RPE",
+                "rpe": 7,
+                "of": "squat"
+              },
+              "weekly": [
+                {
+                  "reps": 4
+                },
+                {
+                  "reps": 8
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "lift": "pulldown",
+          "accessory": true,
+          "restSec": 90,
+          "sets": [
+            {
+              "count": 3,
+              "reps": 8,
+              "repsMax": 12,
+              "load": {
+                "type": "WORKING"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

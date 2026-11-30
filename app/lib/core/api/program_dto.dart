@@ -142,6 +142,9 @@ class ProgramSummary {
   /// v1.2 2차: 정의만으로 정해지는 전체 주 수와 단계 수. 없으면 null.
   final int? totalWeeks;
   final int? phaseCount;
+
+  /// v1.2 4차: 필요한 기구 코드(슬롯 제외). 옛 서버는 보내지 않으므로 null = 모름(필터에서 가능으로 본다).
+  final List<String>? equipment;
   const ProgramSummary({
     required this.id,
     this.templateKey,
@@ -160,6 +163,7 @@ class ProgramSummary {
     this.sessionMinutes,
     this.totalWeeks,
     this.phaseCount,
+    this.equipment,
   });
 
   factory ProgramSummary.fromJson(Map<String, Object?> j) => ProgramSummary(
@@ -180,6 +184,7 @@ class ProgramSummary {
     sessionMinutes: SessionMinutes.tryParse(j['sessionMinutes']),
     totalWeeks: j['totalWeeks'] is num ? (j['totalWeeks'] as num).toInt() : null,
     phaseCount: j['phaseCount'] is num ? (j['phaseCount'] as num).toInt() : null,
+    equipment: j['equipment'] is List ? [for (final e in j['equipment'] as List) if (e is String) e] : null,
   );
 }
 
@@ -223,6 +228,7 @@ class Program extends ProgramSummary {
     super.sessionMinutes,
     super.totalWeeks,
     super.phaseCount,
+    super.equipment,
     required this.definition,
     this.activeInstanceIds = const [],
   });
@@ -247,6 +253,7 @@ class Program extends ProgramSummary {
       sessionMinutes: s.sessionMinutes,
       totalWeeks: s.totalWeeks,
       phaseCount: s.phaseCount,
+      equipment: s.equipment,
       definition: (j['definition'] as Map).cast<String, Object?>(),
       activeInstanceIds: j['activeInstanceIds'] is List
           ? [for (final e in j['activeInstanceIds'] as List) if (e is String) e]
