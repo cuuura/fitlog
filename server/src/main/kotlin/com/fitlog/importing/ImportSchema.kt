@@ -402,11 +402,11 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         o["readiness"]?.let { r ->
             val rp = "$path/readiness"
             obj(r, rp)?.let { ro ->
-                keys(ro, rp, setOf("sleep", "energy", "soreness"), setOf("sleep", "energy", "soreness"))
+                keys(ro, rp, setOf("sleep", "energy", "soreness"), emptySet())
                 val a = int(ro, "sleep", rp, min = 1, max = 5)
                 val b = int(ro, "energy", rp, min = 1, max = 5)
                 val c = int(ro, "soreness", rp, min = 1, max = 5)
-                if (a != null && b != null && c != null) readiness = com.fitlog.session.Readiness(a, b, c)
+                if (a != null || b != null || c != null) readiness = com.fitlog.session.Readiness(a, b, c)
             }
         }
         val exs = arr(o, "exercises", path, 1, 30)?.mapIndexedNotNull { i, e -> sessionEx(e, "$path/exercises/$i") }.orEmpty()

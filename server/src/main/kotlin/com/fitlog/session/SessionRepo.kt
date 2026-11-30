@@ -60,12 +60,13 @@ internal fun ResultRow.toWorkoutSet() = WorkoutSet(
     targetRestSec = this[WorkoutSets.targetRestSec],
 )
 
-/** 세 칸이 모두 있을 때만 컨디션으로 본다 */
+/** 세 칸 중 하나라도 있으면 컨디션(빈 칸은 null) */
 internal fun readinessOf(s: org.jetbrains.exposed.sql.ResultRow): Readiness? {
-    val a = s[WorkoutSessions.readinessSleep] ?: return null
-    val b = s[WorkoutSessions.readinessEnergy] ?: return null
-    val c = s[WorkoutSessions.readinessSoreness] ?: return null
-    return Readiness(a.toInt(), b.toInt(), c.toInt())
+    val a = s[WorkoutSessions.readinessSleep]?.toInt()
+    val b = s[WorkoutSessions.readinessEnergy]?.toInt()
+    val c = s[WorkoutSessions.readinessSoreness]?.toInt()
+    if (a == null && b == null && c == null) return null
+    return Readiness(a, b, c)
 }
 
 /** 삭제되지 않은 내 세션 전체(종목·세트 포함). 없으면 null */

@@ -80,7 +80,7 @@ data class Session(
 
 /** 운동 전 컨디션. 각 1~5, 5가 가장 좋음(soreness 는 5 = 근육통 없음) */
 @Serializable
-data class Readiness(val sleep: Int, val energy: Int, val soreness: Int)
+data class Readiness(val sleep: Int? = null, val energy: Int? = null, val soreness: Int? = null)
 
 @Serializable
 data class SessionSummary(

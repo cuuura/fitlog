@@ -125,9 +125,8 @@
         "scheduledWorkoutId": { "$ref": "#/$defs/uuid", "description": "이 세션이 수행한 예정 운동(묶음 안 또는 기존). 없는 id면 연결 없이 저장" },
         "readiness": {
           "type": "object",
-          "required": ["sleep", "energy", "soreness"],
           "additionalProperties": false,
-          "description": "운동 전 컨디션(v1.1). 각 1~5, 5가 가장 좋음(soreness 5 = 근육통 없음)",
+          "description": "운동 전 컨디션(v1.1). 각 1~5(빈 칸 생략 가능), 5가 가장 좋음(soreness 5 = 근육통 없음)",
           "properties": {
             "sleep": { "type": "integer", "minimum": 1, "maximum": 5 },
             "energy": { "type": "integer", "minimum": 1, "maximum": 5 },

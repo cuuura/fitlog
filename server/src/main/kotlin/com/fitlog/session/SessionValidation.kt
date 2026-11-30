@@ -18,7 +18,7 @@ internal val SET_TYPES = setOf("NORMAL", "DROP", "FAILURE")
 internal fun checkReadiness(r: Readiness?, field: String = "readiness") {
     if (r == null) return
     listOf("sleep" to r.sleep, "energy" to r.energy, "soreness" to r.soreness).forEach { (n, v) ->
-        if (v !in 1..5) validation("$n must be between 1 and 5", "$field.$n")
+        if (v != null && v !in 1..5) validation("$n must be between 1 and 5", "$field.$n")
     }
 }
 
