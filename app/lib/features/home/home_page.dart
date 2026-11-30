@@ -23,6 +23,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../session/plan_logic.dart';
 import '../session/session_controller.dart';
 import '../session/session_format.dart';
+import 'plan_card_info.dart';
 import '../programs/program_add_sheet.dart';
 import '../programs/program_phase.dart' show instanceProgressText;
 import '../programs/slot_ui.dart';
@@ -349,6 +350,17 @@ class _PlanCard extends ConsumerWidget {
     final more = exs.length - (main == null ? 0 : 1) - (aux == null ? 0 : 1);
     final mainW = main == null ? null : topWeight(main);
     final auxW = aux == null ? null : topWeight(aux);
+    final lastEnded = ref.watch(lastProgramEndedProvider(id)).value;
+    final infoParts = <String>[
+      if (lastEnded != null)
+        l.refCLast(switch (daysSince(lastEnded, today)) {
+          0 => l.refCWhenToday,
+          1 => l.refCWhenYesterday,
+          final n => l.refCWhenDays(n),
+        }),
+      if (topMuscles(exs, exerciseNames).map((m) => muscleLabel(l, m)).join(' · ') case final m when m.isNotEmpty) m,
+    ];
+    final infoLine = infoParts.isEmpty ? null : infoParts.join(' · ');
     final mainUnit = ref.watch(exerciseUnitProvider(main?.exerciseId));
     final auxUnit = ref.watch(exerciseUnitProvider(aux?.exerciseId));
     int workSets(PlannedExercise e) => e.sets.where((s) => !s.isWarmup).length;
@@ -382,6 +394,8 @@ class _PlanCard extends ConsumerWidget {
                         ),
                       if (instanceProgressText(l, plan.instance) case final t?)
                         Text(t, key: Key('plan-progress-$id'), style: text.bodySmall?.copyWith(color: c.fg2)),
+                      if (infoLine != null)
+                        Text(infoLine, key: Key('plan-info-$id'), style: text.bodySmall?.copyWith(color: c.fg2)),
                     ],
                   ),
                 ),

@@ -3288,5 +3288,11 @@
   "@refADeltaUp": {"placeholders": {"v": {"type": "String"}}},
   "refADeltaDown": "-{v} vs last time",
   "@refADeltaDown": {"placeholders": {"v": {"type": "String"}}},
-  "refADeltaSame": "Same as last time"
+  "refADeltaSame": "Same as last time",
+  "refCLast": "Last {when}",
+  "@refCLast": {"placeholders": {"when": {"type": "String"}}},
+  "refCWhenToday": "today",
+  "refCWhenYesterday": "yesterday",
+  "refCWhenDays": "{n} days ago",
+  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}}
 }

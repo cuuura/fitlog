@@ -80,6 +80,9 @@ abstract interface class SessionRepository {
 
   /// 같은 인스턴스·같은 dayKey로 끝난 가장 최근 세션(지난 같은 세션 비교용). 없으면 null.
   Future<Session?> lastSessionForDay(String instanceId, String dayKey, {String? excludeSessionId});
+
+  /// 이 인스턴스로 끝낸(삭제 안 된) 가장 최근 세션의 종료 시각(UTC). 없으면 null. 홈 프로그램 카드의 "마지막" 표시용.
+  Future<DateTime?> lastEndedAtForInstance(String instanceId);
   Future<void> removeExercise(String sessionExerciseId);
   Future<void> updateExerciseNote(String sessionExerciseId, String? note);
 

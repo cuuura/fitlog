@@ -3374,5 +3374,11 @@
   "@refADeltaUp": {"placeholders": {"v": {"type": "String"}}},
   "refADeltaDown": "지난번보다 -{v}",
   "@refADeltaDown": {"placeholders": {"v": {"type": "String"}}},
-  "refADeltaSame": "지난번과 같음"
+  "refADeltaSame": "지난번과 같음",
+  "refCLast": "마지막 {when}",
+  "@refCLast": {"placeholders": {"when": {"type": "String"}}},
+  "refCWhenToday": "오늘",
+  "refCWhenYesterday": "어제",
+  "refCWhenDays": "{n}일 전",
+  "@refCWhenDays": {"placeholders": {"n": {"type": "int"}}}
 }
