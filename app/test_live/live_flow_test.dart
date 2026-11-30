@@ -190,10 +190,11 @@ void main() {
       for (final t in templates) {
         expect(t.sessionMinutes, isNotNull, reason: t.name);
         final sg = await app.api.suggest(t.id);
-        final tm = <String, double>{}, working = <String, double>{};
+        final tm = <String, double>{}, working = <String, double>{}, e1rm = <String, double>{};
         for (final s in sg) {
           if (s.optional) continue;
-          (s.needs == SuggestNeeds.TM ? tm : working)[s.key] = s.suggestedKg ?? 100;
+          final target = switch (s.needs) { SuggestNeeds.TM => tm, SuggestNeeds.E1RM => e1rm, _ => working };
+          target[s.key] = s.suggestedKg ?? 100;
         }
         final detail = await app.api.getProgram(t.id);
         final days = [for (final d in (detail.definition['days'] as List)) (d as Map)['key'] as String];
@@ -201,13 +202,13 @@ void main() {
         final wd = {for (var i = 0; i < days.length && i < 7; i++) days[i]: codes[i]};
         final pv = await app.api.previewStart(
           t.id,
-          StartPreviewRequest(startDate: DateTime.now(), tz: 'Asia/Seoul', tm: tm, working: working, weekdays: days.length <= 7 ? wd : const {}),
+          StartPreviewRequest(startDate: DateTime.now(), tz: 'Asia/Seoul', tm: tm, working: working, e1rm: e1rm, weekdays: days.length <= 7 ? wd : const {}),
         );
         expect(pv.workouts, hasLength(1), reason: t.name);
         expect(pv.workouts.first.exercises, isNotEmpty, reason: t.name);
         expect(pv.workouts.first.estimatedMinutes, isNotNull, reason: t.name);
         // from 이 비울 수 있는 키라 비워 보냈으면 파생 키도 비운 채(첫 운동에서 정하기)
-        for (final d in sg.where((s) => s.derivedFrom != null && (tm.containsKey(s.derivedFrom) || working.containsKey(s.derivedFrom)))) {
+        for (final d in sg.where((s) => s.derivedFrom != null && (tm.containsKey(s.derivedFrom) || working.containsKey(s.derivedFrom) || e1rm.containsKey(s.derivedFrom)))) {
           expect(pv.derived, contains(d.key), reason: '${t.name} ${d.key}');
         }
       }
