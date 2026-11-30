@@ -248,3 +248,44 @@ class AccessoryRecommendation {
     relatedLift: j['relatedLift'] as String?,
   );
 }
+
+
+// ---------- 피로도·디로드 (FTG-1~3, §2) ----------
+
+class FatigueReason {
+  final String code;
+  final String text;
+  const FatigueReason({required this.code, required this.text});
+  factory FatigueReason.fromJson(Map<String, Object?> j) =>
+      FatigueReason(code: j['code'] as String? ?? '', text: j['text'] as String? ?? '');
+}
+
+/// GET /v1/program-instances/{id}/fatigue. 없는 키는 null·기본값으로 읽는다.
+class FatigueResult {
+  final int score;
+  final String? level;
+  final bool recommendDeload;
+  final double deloadPercent;
+  final List<FatigueReason> reasons;
+  final bool suppressed;
+  const FatigueResult({
+    this.score = 0,
+    this.level,
+    this.recommendDeload = false,
+    this.deloadPercent = 0.1,
+    this.reasons = const [],
+    this.suppressed = false,
+  });
+
+  factory FatigueResult.fromJson(Map<String, Object?> j) => FatigueResult(
+    score: (j['score'] as num?)?.toInt() ?? 0,
+    level: j['level'] as String?,
+    recommendDeload: j['recommendDeload'] as bool? ?? false,
+    deloadPercent: (j['deloadPercent'] as num?)?.toDouble() ?? 0.1,
+    reasons: [for (final r in (j['reasons'] as List? ?? const [])) FatigueReason.fromJson((r as Map).cast())],
+    suppressed: j['suppressed'] as bool? ?? false,
+  );
+
+  /// 배너를 보일지: 추천이고 최근 결정으로 억제되지 않았을 때만.
+  bool get showBanner => recommendDeload && !suppressed;
+}

@@ -10,6 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import '../b3/fake_server.dart';
 
 const _v4 = [
+  '''CREATE TABLE sessions (
+    id TEXT NOT NULL PRIMARY KEY, started_at TEXT NOT NULL, ended_at TEXT, tz TEXT NOT NULL, note TEXT, source TEXT,
+    updated_at TEXT NOT NULL, deleted_at TEXT, program_instance_id TEXT, plan_seq INTEGER, plan_day_key TEXT,
+    import_batch_id TEXT, scheduled_workout_id TEXT)''',
   '''CREATE TABLE session_exercises (
     id TEXT NOT NULL PRIMARY KEY, session_id TEXT NOT NULL, exercise_id TEXT NOT NULL, position INTEGER NOT NULL,
     note TEXT, updated_at TEXT NOT NULL, deleted_at TEXT, lift_key TEXT,

@@ -58,6 +58,11 @@ class Sessions extends Table {
   // v4: 예정 운동으로 시작한 세션(scheduled-workout.md §4)
   TextColumn get scheduledWorkoutId => text().nullable()();
 
+  // v8: 운동 전 컨디션(1~5, analysis.md §2 FTG-2)
+  IntColumn get readinessSleep => integer().nullable()();
+  IntColumn get readinessEnergy => integer().nullable()();
+  IntColumn get readinessSoreness => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -240,7 +245,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -287,6 +292,11 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 7) {
         await m.addColumn(exercises, exercises.equipment);
+      }
+      if (from < 8) {
+        await m.addColumn(sessions, sessions.readinessSleep);
+        await m.addColumn(sessions, sessions.readinessEnergy);
+        await m.addColumn(sessions, sessions.readinessSoreness);
       }
     },
   );

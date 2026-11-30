@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/dto.dart';
 import '../../core/routes.dart';
+import '../../core/settings/settings_controller.dart';
 import '../../core/ui/confirm.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'fatigue_banner.dart';
 import 'session_controller.dart';
 
 /// 새 세션을 시작해도 되는지 확인한다(프로그램 회차·예정 운동 시작이 같이 쓴다).
@@ -52,13 +57,24 @@ Future<void> startProgramFlow(
   final controller = ref.read(sessionControllerProvider);
   try {
     if (!await prepareToStartSession(context, ref)) return;
-    final s = await controller.startProgram(instanceId, programName: programName);
+    // v1.1 FTG-2: 켜 두었으면 시작 직전에 컨디션을 묻는다(그냥 닫으면 시작 취소, 건너뛰기는 값 없이 시작).
+    final askReadiness = ref.read(settingsProvider).readinessCheckEnabled;
+    Readiness? readiness;
+    if (askReadiness) {
+      if (!context.mounted) return;
+      final r = await showReadinessSheet(context);
+      if (r == null) return;
+      readiness = r.isEmpty ? null : r;
+    }
+    final s = await controller.startProgram(instanceId, programName: programName, readiness: readiness);
     if (s.programInstanceId != instanceId) {
       // 다른 세션이 그대로 돌아온 경우: 계획이 없는 화면으로 보내지 않는다.
       messenger.showSnackBar(SnackBar(content: Text(l.homeStartFinishFirst)));
       return;
     }
     router.push(Routes.session);
+    // 온라인이면 피로도를 물어 배너를 띄운다(기다리지 않는다, 실패하면 배너 없음).
+    if (askReadiness) unawaited(checkFatigue(ref, s, readiness));
   } catch (_) {
     messenger.showSnackBar(SnackBar(content: Text(l.homePlanStartError)));
   }

@@ -54,7 +54,9 @@ abstract interface class SessionRepository {
   /// programInstanceId는 null로 두며, items 순서대로 종목(note 복사)과 세트를 만든다. 세트는 isWarmup·targetWeightKg·
   /// targetReps·targetRepsMax·targetRir·targetRestSec(=item.restSec)을 복사하고, 기록 값은 프로그램 시작과 같이
   /// weightKg=targetWeightKg, reps=targetReps로 미리 채운다(미완료). 진행 중 세션이 있으면 그것을 돌려준다.
-  Future<Session> startSession({required String tz, PlannedWorkout? plan, ScheduledWorkout? scheduled});
+  ///
+  /// readiness(v1.1)가 있으면 세션에 운동 전 컨디션으로 저장한다.
+  Future<Session> startSession({required String tz, PlannedWorkout? plan, ScheduledWorkout? scheduled, Readiness? readiness});
   Future<void> endSession(String sessionId);
   Future<void> updateSessionNote(String sessionId, String? note);
 
@@ -161,6 +163,12 @@ abstract interface class ProgramRepository {
 
   /// v1.1 PRG-9 추천 보조운동(서버 계산). [locationId] 생략 시 서버가 설정의 현재 장소를 쓴다. 온라인 필요.
   Future<List<AccessoryRecommendation>> recommendAccessories(String instanceId, {String? locationId, int limit = 5});
+
+  /// v1.1 FTG-1 피로도(서버 계산, 온라인 전용). 컨디션은 선택.
+  Future<FatigueResult> fatigue(String instanceId, {int? sleep, int? energy, int? soreness});
+
+  /// v1.1 FTG-3 오늘 디로드 결정(온라인 전용). 수락이면 무게를 낮춘 계획, 거절이면 null.
+  Future<PlannedWorkout?> deloadToday(String instanceId, int planSeq, {required bool accept});
 
   /// v1.2 종목 교체(PRG-7, 앞으로 계속): lifts[liftKey].exercise만 바꾼다. 온라인 필요.
   Future<Instance> swapLift(String instanceId, String liftKey, String exerciseId);
