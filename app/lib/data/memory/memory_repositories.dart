@@ -202,7 +202,12 @@ class MemorySessionRepository implements SessionRepository {
   ).cast<List<ScheduledLink>>();
 
   @override
-  Future<Session> startSession({required String tz, PlannedWorkout? plan, ScheduledWorkout? scheduled}) async {
+  Future<Session> startSession({
+    required String tz,
+    PlannedWorkout? plan,
+    ScheduledWorkout? scheduled,
+    Readiness? readiness,
+  }) async {
     final a = _active();
     if (a != null) return a;
     final s = Session(
@@ -215,6 +220,7 @@ class MemorySessionRepository implements SessionRepository {
       planSeq: plan?.planSeq,
       planDayKey: plan?.dayKey,
       scheduledWorkoutId: plan == null ? scheduled?.id : null,
+      readiness: readiness == null || readiness.isEmpty ? null : readiness,
       exercises: [
         if (plan == null && scheduled != null)
           for (var ei = 0; ei < scheduled.items.length; ei++)
@@ -695,6 +701,28 @@ class MemoryProgramRepository implements ProgramRepository {
     recommendCalls.add((instanceId: instanceId, locationId: locationId));
     if (recommendFailure != null) throw recommendFailure!;
     return (recommendations[instanceId] ?? const []).take(limit).toList();
+  }
+
+  /// 테스트용 피로도 응답·호출 기록.
+  final Map<String, FatigueResult> fatigueResults = {};
+  Object? fatigueFailure;
+  final List<({String instanceId, int? sleep, int? energy, int? soreness})> fatigueCalls = [];
+  PlannedWorkout? deloadReply;
+  Object? deloadFailure;
+  final List<({String instanceId, int planSeq, bool accept})> deloadCalls = [];
+
+  @override
+  Future<FatigueResult> fatigue(String instanceId, {int? sleep, int? energy, int? soreness}) async {
+    fatigueCalls.add((instanceId: instanceId, sleep: sleep, energy: energy, soreness: soreness));
+    if (fatigueFailure != null) throw fatigueFailure!;
+    return fatigueResults[instanceId] ?? const FatigueResult();
+  }
+
+  @override
+  Future<PlannedWorkout?> deloadToday(String instanceId, int planSeq, {required bool accept}) async {
+    deloadCalls.add((instanceId: instanceId, planSeq: planSeq, accept: accept));
+    if (deloadFailure != null) throw deloadFailure!;
+    return accept ? deloadReply : null;
   }
 
   @override

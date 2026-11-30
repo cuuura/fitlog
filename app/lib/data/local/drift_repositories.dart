@@ -308,7 +308,12 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   // ---- 세션 ----
 
   @override
-  Future<Session> startSession({required String tz, PlannedWorkout? plan, ScheduledWorkout? scheduled}) async {
+  Future<Session> startSession({
+    required String tz,
+    PlannedWorkout? plan,
+    ScheduledWorkout? scheduled,
+    Readiness? readiness,
+  }) async {
     final session = await db.transaction(() async {
       final active = await _activeRow();
       if (active != null) return (await _assemble([active])).single;
@@ -327,6 +332,9 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
               planSeq: Value(plan?.planSeq),
               planDayKey: Value(plan?.dayKey),
               scheduledWorkoutId: Value(plan == null ? scheduled?.id : null),
+              readinessSleep: Value(readiness?.sleep),
+              readinessEnergy: Value(readiness?.energy),
+              readinessSoreness: Value(readiness?.soreness),
             ),
           );
       await _enqSession(await _sessionRow(id));

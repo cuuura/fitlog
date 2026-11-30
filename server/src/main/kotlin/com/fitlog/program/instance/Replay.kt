@@ -1,6 +1,7 @@
 package com.fitlog.program.instance
 
 import com.fitlog.core.AppJson
+import com.fitlog.core.DeloadDecisions
 import com.fitlog.core.Exercises
 import com.fitlog.core.Ids
 import com.fitlog.core.ProgramAdjustments
@@ -149,6 +150,10 @@ internal fun Transaction.loadReplayData(ctx: InstanceCtx): ReplayData {
         .orderBy(WorkoutSets.position to SortOrder.ASC, WorkoutSets.id to SortOrder.ASC).toList()
     val setsByEx = setRows.groupBy { it[WorkoutSets.sessionExerciseId] }
     val exBySession = exRows.groupBy { it[SessionExercises.sessionId] }
+    // 수락된 디로드 결정이 있는 회차의 완료 이벤트는 판정에서 뺀다(FTG-3)
+    val deloadSeqs = DeloadDecisions.selectAll()
+        .where { (DeloadDecisions.instanceId eq ctx.id) and (DeloadDecisions.accepted eq true) }
+        .mapTo(HashSet()) { it[DeloadDecisions.planSeq] }
     val sessions = chosen.map { s ->
         val exercises = exBySession[s[WorkoutSessions.id]].orEmpty().map { ex ->
             PerformedExercise(
@@ -164,7 +169,7 @@ internal fun Transaction.loadReplayData(ctx: InstanceCtx): ReplayData {
             )
         }
         val seq = s[WorkoutSessions.planSeq]!!
-        SessionEv(seq, s[WorkoutSessions.startedAt].atZone(zone).toLocalDate(), ProgramEvent.Completed(seq, exercises))
+        SessionEv(seq, s[WorkoutSessions.startedAt].atZone(zone).toLocalDate(), ProgramEvent.Completed(seq, exercises, deload = seq in deloadSeqs))
     }
     val skips = ProgramSkips.selectAll().where { (ProgramSkips.instanceId eq ctx.id) and (ProgramSkips.planSeq greater ctx.baseSeq) }.map {
         SkipEv(it[ProgramSkips.id], it[ProgramSkips.planSeq], it[ProgramSkips.dayIndex], it[ProgramSkips.skippedOn], it[ProgramSkips.auto])

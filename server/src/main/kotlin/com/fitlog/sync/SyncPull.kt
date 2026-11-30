@@ -53,7 +53,7 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
                         it[WorkoutSessions.startedAt], it[WorkoutSessions.endedAt], it[WorkoutSessions.tz], it[WorkoutSessions.note],
                         it[WorkoutSessions.programInstanceId], it[WorkoutSessions.planSeq], it[WorkoutSessions.planDayKey],
                         it[WorkoutSessions.scheduledWorkoutId],
-                        it[WorkoutSessions.sourceCol], it[WorkoutSessions.importBatchId],
+                        it[WorkoutSessions.sourceCol], it[WorkoutSessions.importBatchId], com.fitlog.session.readinessOf(it),
                     ),
                 ),
                 it[WorkoutSessions.updatedAt], it[WorkoutSessions.serverSeq],

@@ -174,12 +174,13 @@ private fun Transaction.applySession(userId: UUID, c: Change, at: Instant): Chan
         link = Triple(null, null, null)
     }
     // 예정 운동 연결: 없는 예정이면 PARENT_MISSING, 이미 다른 살아있는 세션이 연결돼 있으면 연결만 끊고 저장
+    com.fitlog.session.checkReadiness(p.readiness, "payload.readiness")
     var scheduledId = p.scheduledWorkoutId
     if (scheduledId != null) {
         if (!scheduledExists(userId, scheduledId)) parentMissing("scheduled workout not found")
         if (scheduledLinkTaken(c.id, scheduledId)) scheduledId = null
     }
-    upsertSessionRow(userId, c.id, p.startedAt, p.endedAt, p.tz, p.note, at, link.first, link.second, link.third, scheduledId)
+    upsertSessionRow(userId, c.id, p.startedAt, p.endedAt, p.tz, p.note, at, link.first, link.second, link.third, scheduledId, p.readiness)
     return applied(c)
 }
 

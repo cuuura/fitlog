@@ -15,6 +15,13 @@ private fun join(path: String, name: String) = if (path.isEmpty()) name else "$p
 
 internal val SET_TYPES = setOf("NORMAL", "DROP", "FAILURE")
 
+internal fun checkReadiness(r: Readiness?, field: String = "readiness") {
+    if (r == null) return
+    listOf("sleep" to r.sleep, "energy" to r.energy, "soreness" to r.soreness).forEach { (n, v) ->
+        if (v != null && v !in 1..5) validation("$n must be between 1 and 5", "$field.$n")
+    }
+}
+
 internal fun checkSupersetGroup(g: String?, field: String) {
     if (g != null && (g.isEmpty() || g.length > 8)) validation("supersetGroup must be 1 to 8 characters", field)
 }

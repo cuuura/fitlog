@@ -84,6 +84,11 @@ Session sessionOf(SessionRow r, List<SessionExercise> exercises) => Session(
   planDayKey: r.planDayKey,
   importBatchId: r.importBatchId,
   scheduledWorkoutId: r.scheduledWorkoutId,
+  readiness: Readiness.fromJson({
+    'sleep': r.readinessSleep,
+    'energy': r.readinessEnergy,
+    'soreness': r.readinessSoreness,
+  }),
 );
 
 List<ScheduledItem> parseScheduledItems(String json) {
@@ -174,6 +179,9 @@ SessionsCompanion sessionCompanion(Session s, {required DateTime updatedAt}) => 
   planDayKey: Value(s.planDayKey),
   importBatchId: Value(s.importBatchId),
   scheduledWorkoutId: Value(s.scheduledWorkoutId),
+  readinessSleep: Value(s.readiness?.sleep),
+  readinessEnergy: Value(s.readiness?.energy),
+  readinessSoreness: Value(s.readiness?.soreness),
 );
 
 ScheduledWorkoutsCompanion scheduledCompanion(ScheduledWorkout w, {required DateTime updatedAt}) =>

@@ -847,7 +847,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 }
                 val first = resolved.first().second.nameKo
                 val label = "${s.startedAt.atZone(ZoneId.of(tz)).toLocalDate()} $first" + if (resolved.size > 1) " 외 ${resolved.size - 1}" else ""
-                return WSession(sid, s.startedAt, endedAt, tz, s.note, null, s.planSeq, exs, label, false)
+                return WSession(sid, s.startedAt, endedAt, tz, s.note, null, s.planSeq, exs, label, false, readiness = s.readiness)
             }
 
             val firstWs = build("", eid(s.ptr, s.id))
@@ -870,7 +870,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 Out.NEW -> {}
             }
             val ws = (if (c.keepBoth) build("#2", c.id) else if (c.remapped) build("#remap", c.id) else firstWs).let {
-                WSession(c.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, c.inPlace)
+                WSession(c.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, c.inPlace, readiness = it.readiness)
             }
 
             // 지원 검사: 명시한 세트 id 가 다른 세션 것이면 거절
@@ -883,7 +883,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     .firstOrNull { it[SessionExercises.sessionId] != ws.id }
                 if (clash != null) {
                     ws2 = build("#remap", ws.id).let {
-                        WSession(ws.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, ws.replace)
+                        WSession(ws.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, ws.replace, readiness = it.readiness)
                     }
                 }
             }

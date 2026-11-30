@@ -173,6 +173,10 @@ class Settings {
 
   /// v1.1 현재 운동 장소(analysis.md §3). null이면 장소 없음.
   final String? currentLocationId;
+
+  /// v1.1 운동 전 컨디션 묻기(analysis.md §2 FTG-2). 기본 꺼짐.
+  final bool readinessCheckEnabled;
+
   /// 운동별 표시 단위(exerciseId → 단위). 없으면 KG. 저장·전송 값은 항상 kg.
   final Map<String, WeightUnit> exerciseUnits;
 
@@ -187,6 +191,7 @@ class Settings {
     this.birthYear,
     this.e1rmFormula = E1rmFormula.EPLEY,
     this.currentLocationId,
+    this.readinessCheckEnabled = false,
     this.exerciseUnits = const {},
   });
 
@@ -200,6 +205,7 @@ class Settings {
     birthYear: j['birthYear'] as int?,
     e1rmFormula: j['e1rmFormula'] == null ? E1rmFormula.EPLEY : _enumByName(E1rmFormula.values, j['e1rmFormula']),
     currentLocationId: j['currentLocationId'] as String?,
+    readinessCheckEnabled: j['readinessCheckEnabled'] as bool? ?? false,
     exerciseUnits: {
       for (final e in ((j['exerciseUnits'] as Map?) ?? const {}).entries)
         if (e.value != null) e.key as String: _enumByName(WeightUnit.values, e.value),
@@ -217,6 +223,7 @@ class Settings {
     'birthYear': birthYear,
     'e1rmFormula': e1rmFormula.name,
     'currentLocationId': currentLocationId,
+    'readinessCheckEnabled': readinessCheckEnabled,
     'exerciseUnits': {for (final e in exerciseUnits.entries) e.key: e.value.name},
   };
 
@@ -235,6 +242,7 @@ class Settings {
     int? Function()? birthYear,
     E1rmFormula? e1rmFormula,
     String? Function()? currentLocationId,
+    bool? readinessCheckEnabled,
     Map<String, WeightUnit>? exerciseUnits,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
@@ -246,6 +254,7 @@ class Settings {
     birthYear: birthYear != null ? birthYear() : this.birthYear,
     e1rmFormula: e1rmFormula ?? this.e1rmFormula,
     currentLocationId: currentLocationId != null ? currentLocationId() : this.currentLocationId,
+    readinessCheckEnabled: readinessCheckEnabled ?? this.readinessCheckEnabled,
     exerciseUnits: exerciseUnits ?? this.exerciseUnits,
   );
 }
@@ -472,6 +481,7 @@ class WorkoutSet {
     String? Function()? note,
     DateTime? Function()? completedAt,
     SetType? setType,
+    double? Function()? targetWeightKg,
   }) => WorkoutSet(
     id: id,
     position: position ?? this.position,
@@ -489,7 +499,7 @@ class WorkoutSet {
     completedAt: completedAt != null ? completedAt() : this.completedAt,
     plannedSetKey: plannedSetKey,
     targetReps: targetReps,
-    targetWeightKg: targetWeightKg,
+    targetWeightKg: targetWeightKg != null ? targetWeightKg() : this.targetWeightKg,
     isAmrap: isAmrap,
     targetRepsMax: targetRepsMax,
     targetRir: targetRir,
@@ -545,6 +555,31 @@ class SessionExercise {
   });
 }
 
+/// v1.1 운동 전 컨디션(analysis.md §2 FTG-2). 각 1~5(5가 가장 좋음, soreness 5 = 근육통 없음), 모두 선택.
+class Readiness {
+  final int? sleep;
+  final int? energy;
+  final int? soreness;
+  const Readiness({this.sleep, this.energy, this.soreness});
+
+  bool get isEmpty => sleep == null && energy == null && soreness == null;
+
+  /// 비어 있으면 null(세션에 아무것도 안 붙인다).
+  static Readiness? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final r = Readiness(sleep: (j['sleep'] as num?)?.toInt(), energy: (j['energy'] as num?)?.toInt(), soreness: (j['soreness'] as num?)?.toInt());
+    return r.isEmpty ? null : r;
+  }
+
+  Map<String, Object?> toJson() => _compact({'sleep': sleep, 'energy': energy, 'soreness': soreness});
+
+  @override
+  bool operator ==(Object other) =>
+      other is Readiness && other.sleep == sleep && other.energy == energy && other.soreness == soreness;
+  @override
+  int get hashCode => Object.hash(sleep, energy, soreness);
+}
+
 class Session {
   final String id;
   final DateTime startedAt;
@@ -569,6 +604,9 @@ class Session {
   /// v1.1 서버가 계산한 칼로리 추정(readOnly, analysis.md §1 LOG-6). 서버에서 읽은 세션에만 있고 null 가능.
   final int? caloriesKcal;
   final bool caloriesEstimated;
+
+  /// v1.1 운동 전 컨디션(없으면 null, 보낼 때 생략).
+  final Readiness? readiness;
   const Session({
     required this.id,
     required this.startedAt,
@@ -585,6 +623,7 @@ class Session {
     this.scheduledWorkoutId,
     this.caloriesKcal,
     this.caloriesEstimated = false,
+    this.readiness,
   });
 
   /// AI가 넣은 데이터(출처 배지 대상).
@@ -610,6 +649,7 @@ class Session {
     scheduledWorkoutId: j['scheduledWorkoutId'] as String?,
     caloriesKcal: (j['caloriesKcal'] as num?)?.toInt(),
     caloriesEstimated: j['caloriesEstimated'] as bool? ?? false,
+    readiness: Readiness.fromJson(j['readiness']),
   );
 
   /// source, updatedAt, importBatchId는 readOnly라 보내지 않는다.
@@ -623,6 +663,7 @@ class Session {
     'planSeq': planSeq,
     'planDayKey': planDayKey,
     'scheduledWorkoutId': scheduledWorkoutId,
+    'readiness': readiness == null || readiness!.isEmpty ? null : readiness!.toJson(),
     'exercises': [for (final e in exercises) e.toJson()],
   });
 }

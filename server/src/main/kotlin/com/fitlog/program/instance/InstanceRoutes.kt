@@ -550,6 +550,23 @@ fun Route.instanceRoutes(config: AppConfig) {
                 call.respond(plan)
             }
 
+            get("/fatigue") {
+                val uid = call.userId
+                val id = Ids.parse(call.parameters["id"])
+                val q = call.request.queryParameters
+                val readiness = parseReadinessQuery(q["sleep"], q["energy"], q["soreness"])
+                call.respond(dbQuery { computeFatigue(uid, id, readiness) })
+            }
+
+            post("/deload-today") {
+                val uid = call.userId
+                val id = Ids.parse(call.parameters["id"])
+                val body = call.receive<DeloadRequest>()
+                if (body.planSeq < 1) validation("planSeq must be >= 1", "planSeq")
+                val workout = dbQuery { deloadToday(config.engine, uid, id, body.planSeq, body.accept) }
+                if (workout == null) call.respond(HttpStatusCode.NoContent) else call.respond(DeloadResponse(workout))
+            }
+
             put("/definition") {
                 val uid = call.userId
                 val id = Ids.parse(call.parameters["id"])

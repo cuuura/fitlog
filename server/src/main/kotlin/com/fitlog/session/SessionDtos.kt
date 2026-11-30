@@ -74,7 +74,13 @@ data class Session(
     val caloriesKcal: Int? = null,
     /** readOnly: caloriesKcal 이 있으면 true(추정치 표시용) */
     val caloriesEstimated: Boolean? = null,
+    /** v1.1 FTG-2: 운동 전 컨디션(없으면 생략) */
+    val readiness: Readiness? = null,
 )
+
+/** 운동 전 컨디션. 각 1~5, 5가 가장 좋음(soreness 는 5 = 근육통 없음) */
+@Serializable
+data class Readiness(val sleep: Int? = null, val energy: Int? = null, val soreness: Int? = null)
 
 @Serializable
 data class SessionSummary(

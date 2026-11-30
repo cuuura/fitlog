@@ -201,6 +201,9 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                     put("tz", s[WorkoutSessions.tz])
                     s[WorkoutSessions.note]?.let { put("note", it) }
                     s[WorkoutSessions.scheduledWorkoutId]?.let { put("scheduledWorkoutId", it.toString()) }
+                    com.fitlog.session.readinessOf(s)?.let { r ->
+                        putJsonObject("readiness") { r.sleep?.let { put("sleep", it) }; r.energy?.let { put("energy", it) }; r.soreness?.let { put("soreness", it) } }
+                    }
                     val inst = s[WorkoutSessions.programInstanceId]
                     val planSeq = s[WorkoutSessions.planSeq]
                     if (inst != null && planSeq != null && inst in instanceIds && planSeq > (baseSeqByInstance[inst] ?: 0)) {

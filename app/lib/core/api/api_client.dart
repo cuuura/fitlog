@@ -511,6 +511,27 @@ class ApiClient {
       _call(() async => GymLocation.fromJson(_map(await dio.put('/v1/locations/${l.id}', data: l.toJson()))));
   Future<void> deleteLocation(String id) => _call(() async => dio.delete('/v1/locations/$id'));
 
+  /// v1.1 FTG-1. 컨디션은 선택. 온라인 전용.
+  Future<FatigueResult> getFatigue(String instanceId, {int? sleep, int? energy, int? soreness}) => _call(
+    () async => FatigueResult.fromJson(
+      _map(
+        await dio.get(
+          '/v1/program-instances/$instanceId/fatigue',
+          queryParameters: {'sleep': ?sleep, 'energy': ?energy, 'soreness': ?soreness},
+        ),
+      ),
+    ),
+  );
+
+  /// v1.1 FTG-3. 수락이면 무게를 낮춘 그 회차 계획, 거절이면(204) null.
+  Future<PlannedWorkout?> postDeloadToday(String instanceId, int planSeq, bool accept) => _call(() async {
+    final r = await dio.post('/v1/program-instances/$instanceId/deload-today', data: {'planSeq': planSeq, 'accept': accept});
+    final d = r.data;
+    if (r.statusCode == 204 || d is! Map) return null;
+    final w = d['workout'];
+    return w is Map ? PlannedWorkout.fromJson(w.cast()) : null;
+  });
+
   Future<List<AccessoryRecommendation>> getAccessoryRecommendations({
     required String instanceId,
     String? locationId,

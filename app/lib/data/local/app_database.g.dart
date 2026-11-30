@@ -861,6 +861,39 @@ class $SessionsTable extends Sessions
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _readinessSleepMeta = const VerificationMeta(
+    'readinessSleep',
+  );
+  @override
+  late final GeneratedColumn<int> readinessSleep = GeneratedColumn<int>(
+    'readiness_sleep',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _readinessEnergyMeta = const VerificationMeta(
+    'readinessEnergy',
+  );
+  @override
+  late final GeneratedColumn<int> readinessEnergy = GeneratedColumn<int>(
+    'readiness_energy',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _readinessSorenessMeta = const VerificationMeta(
+    'readinessSoreness',
+  );
+  @override
+  late final GeneratedColumn<int> readinessSoreness = GeneratedColumn<int>(
+    'readiness_soreness',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -876,6 +909,9 @@ class $SessionsTable extends Sessions
     planDayKey,
     importBatchId,
     scheduledWorkoutId,
+    readinessSleep,
+    readinessEnergy,
+    readinessSoreness,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -981,6 +1017,33 @@ class $SessionsTable extends Sessions
         ),
       );
     }
+    if (data.containsKey('readiness_sleep')) {
+      context.handle(
+        _readinessSleepMeta,
+        readinessSleep.isAcceptableOrUnknown(
+          data['readiness_sleep']!,
+          _readinessSleepMeta,
+        ),
+      );
+    }
+    if (data.containsKey('readiness_energy')) {
+      context.handle(
+        _readinessEnergyMeta,
+        readinessEnergy.isAcceptableOrUnknown(
+          data['readiness_energy']!,
+          _readinessEnergyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('readiness_soreness')) {
+      context.handle(
+        _readinessSorenessMeta,
+        readinessSoreness.isAcceptableOrUnknown(
+          data['readiness_soreness']!,
+          _readinessSorenessMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1042,6 +1105,18 @@ class $SessionsTable extends Sessions
         DriftSqlType.string,
         data['${effectivePrefix}scheduled_workout_id'],
       ),
+      readinessSleep: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}readiness_sleep'],
+      ),
+      readinessEnergy: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}readiness_energy'],
+      ),
+      readinessSoreness: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}readiness_soreness'],
+      ),
     );
   }
 
@@ -1065,6 +1140,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
   final String? planDayKey;
   final String? importBatchId;
   final String? scheduledWorkoutId;
+  final int? readinessSleep;
+  final int? readinessEnergy;
+  final int? readinessSoreness;
   const SessionRow({
     required this.id,
     required this.startedAt,
@@ -1079,6 +1157,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     this.planDayKey,
     this.importBatchId,
     this.scheduledWorkoutId,
+    this.readinessSleep,
+    this.readinessEnergy,
+    this.readinessSoreness,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1114,6 +1195,15 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     if (!nullToAbsent || scheduledWorkoutId != null) {
       map['scheduled_workout_id'] = Variable<String>(scheduledWorkoutId);
     }
+    if (!nullToAbsent || readinessSleep != null) {
+      map['readiness_sleep'] = Variable<int>(readinessSleep);
+    }
+    if (!nullToAbsent || readinessEnergy != null) {
+      map['readiness_energy'] = Variable<int>(readinessEnergy);
+    }
+    if (!nullToAbsent || readinessSoreness != null) {
+      map['readiness_soreness'] = Variable<int>(readinessSoreness);
+    }
     return map;
   }
 
@@ -1148,6 +1238,15 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       scheduledWorkoutId: scheduledWorkoutId == null && nullToAbsent
           ? const Value.absent()
           : Value(scheduledWorkoutId),
+      readinessSleep: readinessSleep == null && nullToAbsent
+          ? const Value.absent()
+          : Value(readinessSleep),
+      readinessEnergy: readinessEnergy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(readinessEnergy),
+      readinessSoreness: readinessSoreness == null && nullToAbsent
+          ? const Value.absent()
+          : Value(readinessSoreness),
     );
   }
 
@@ -1174,6 +1273,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       scheduledWorkoutId: serializer.fromJson<String?>(
         json['scheduledWorkoutId'],
       ),
+      readinessSleep: serializer.fromJson<int?>(json['readinessSleep']),
+      readinessEnergy: serializer.fromJson<int?>(json['readinessEnergy']),
+      readinessSoreness: serializer.fromJson<int?>(json['readinessSoreness']),
     );
   }
   @override
@@ -1193,6 +1295,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       'planDayKey': serializer.toJson<String?>(planDayKey),
       'importBatchId': serializer.toJson<String?>(importBatchId),
       'scheduledWorkoutId': serializer.toJson<String?>(scheduledWorkoutId),
+      'readinessSleep': serializer.toJson<int?>(readinessSleep),
+      'readinessEnergy': serializer.toJson<int?>(readinessEnergy),
+      'readinessSoreness': serializer.toJson<int?>(readinessSoreness),
     };
   }
 
@@ -1210,6 +1315,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     Value<String?> planDayKey = const Value.absent(),
     Value<String?> importBatchId = const Value.absent(),
     Value<String?> scheduledWorkoutId = const Value.absent(),
+    Value<int?> readinessSleep = const Value.absent(),
+    Value<int?> readinessEnergy = const Value.absent(),
+    Value<int?> readinessSoreness = const Value.absent(),
   }) => SessionRow(
     id: id ?? this.id,
     startedAt: startedAt ?? this.startedAt,
@@ -1230,6 +1338,15 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     scheduledWorkoutId: scheduledWorkoutId.present
         ? scheduledWorkoutId.value
         : this.scheduledWorkoutId,
+    readinessSleep: readinessSleep.present
+        ? readinessSleep.value
+        : this.readinessSleep,
+    readinessEnergy: readinessEnergy.present
+        ? readinessEnergy.value
+        : this.readinessEnergy,
+    readinessSoreness: readinessSoreness.present
+        ? readinessSoreness.value
+        : this.readinessSoreness,
   );
   SessionRow copyWithCompanion(SessionsCompanion data) {
     return SessionRow(
@@ -1254,6 +1371,15 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       scheduledWorkoutId: data.scheduledWorkoutId.present
           ? data.scheduledWorkoutId.value
           : this.scheduledWorkoutId,
+      readinessSleep: data.readinessSleep.present
+          ? data.readinessSleep.value
+          : this.readinessSleep,
+      readinessEnergy: data.readinessEnergy.present
+          ? data.readinessEnergy.value
+          : this.readinessEnergy,
+      readinessSoreness: data.readinessSoreness.present
+          ? data.readinessSoreness.value
+          : this.readinessSoreness,
     );
   }
 
@@ -1272,7 +1398,10 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
           ..write('planSeq: $planSeq, ')
           ..write('planDayKey: $planDayKey, ')
           ..write('importBatchId: $importBatchId, ')
-          ..write('scheduledWorkoutId: $scheduledWorkoutId')
+          ..write('scheduledWorkoutId: $scheduledWorkoutId, ')
+          ..write('readinessSleep: $readinessSleep, ')
+          ..write('readinessEnergy: $readinessEnergy, ')
+          ..write('readinessSoreness: $readinessSoreness')
           ..write(')'))
         .toString();
   }
@@ -1292,6 +1421,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     planDayKey,
     importBatchId,
     scheduledWorkoutId,
+    readinessSleep,
+    readinessEnergy,
+    readinessSoreness,
   );
   @override
   bool operator ==(Object other) =>
@@ -1309,7 +1441,10 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
           other.planSeq == this.planSeq &&
           other.planDayKey == this.planDayKey &&
           other.importBatchId == this.importBatchId &&
-          other.scheduledWorkoutId == this.scheduledWorkoutId);
+          other.scheduledWorkoutId == this.scheduledWorkoutId &&
+          other.readinessSleep == this.readinessSleep &&
+          other.readinessEnergy == this.readinessEnergy &&
+          other.readinessSoreness == this.readinessSoreness);
 }
 
 class SessionsCompanion extends UpdateCompanion<SessionRow> {
@@ -1326,6 +1461,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
   final Value<String?> planDayKey;
   final Value<String?> importBatchId;
   final Value<String?> scheduledWorkoutId;
+  final Value<int?> readinessSleep;
+  final Value<int?> readinessEnergy;
+  final Value<int?> readinessSoreness;
   final Value<int> rowid;
   const SessionsCompanion({
     this.id = const Value.absent(),
@@ -1341,6 +1479,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     this.planDayKey = const Value.absent(),
     this.importBatchId = const Value.absent(),
     this.scheduledWorkoutId = const Value.absent(),
+    this.readinessSleep = const Value.absent(),
+    this.readinessEnergy = const Value.absent(),
+    this.readinessSoreness = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SessionsCompanion.insert({
@@ -1357,6 +1498,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     this.planDayKey = const Value.absent(),
     this.importBatchId = const Value.absent(),
     this.scheduledWorkoutId = const Value.absent(),
+    this.readinessSleep = const Value.absent(),
+    this.readinessEnergy = const Value.absent(),
+    this.readinessSoreness = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        startedAt = Value(startedAt),
@@ -1376,6 +1520,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     Expression<String>? planDayKey,
     Expression<String>? importBatchId,
     Expression<String>? scheduledWorkoutId,
+    Expression<int>? readinessSleep,
+    Expression<int>? readinessEnergy,
+    Expression<int>? readinessSoreness,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1393,6 +1540,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
       if (importBatchId != null) 'import_batch_id': importBatchId,
       if (scheduledWorkoutId != null)
         'scheduled_workout_id': scheduledWorkoutId,
+      if (readinessSleep != null) 'readiness_sleep': readinessSleep,
+      if (readinessEnergy != null) 'readiness_energy': readinessEnergy,
+      if (readinessSoreness != null) 'readiness_soreness': readinessSoreness,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1411,6 +1561,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     Value<String?>? planDayKey,
     Value<String?>? importBatchId,
     Value<String?>? scheduledWorkoutId,
+    Value<int?>? readinessSleep,
+    Value<int?>? readinessEnergy,
+    Value<int?>? readinessSoreness,
     Value<int>? rowid,
   }) {
     return SessionsCompanion(
@@ -1427,6 +1580,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
       planDayKey: planDayKey ?? this.planDayKey,
       importBatchId: importBatchId ?? this.importBatchId,
       scheduledWorkoutId: scheduledWorkoutId ?? this.scheduledWorkoutId,
+      readinessSleep: readinessSleep ?? this.readinessSleep,
+      readinessEnergy: readinessEnergy ?? this.readinessEnergy,
+      readinessSoreness: readinessSoreness ?? this.readinessSoreness,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1473,6 +1629,15 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     if (scheduledWorkoutId.present) {
       map['scheduled_workout_id'] = Variable<String>(scheduledWorkoutId.value);
     }
+    if (readinessSleep.present) {
+      map['readiness_sleep'] = Variable<int>(readinessSleep.value);
+    }
+    if (readinessEnergy.present) {
+      map['readiness_energy'] = Variable<int>(readinessEnergy.value);
+    }
+    if (readinessSoreness.present) {
+      map['readiness_soreness'] = Variable<int>(readinessSoreness.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1495,6 +1660,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
           ..write('planDayKey: $planDayKey, ')
           ..write('importBatchId: $importBatchId, ')
           ..write('scheduledWorkoutId: $scheduledWorkoutId, ')
+          ..write('readinessSleep: $readinessSleep, ')
+          ..write('readinessEnergy: $readinessEnergy, ')
+          ..write('readinessSoreness: $readinessSoreness, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6629,6 +6797,9 @@ typedef $$SessionsTableCreateCompanionBuilder = SessionsCompanion Function({
   Value<String?> planDayKey,
   Value<String?> importBatchId,
   Value<String?> scheduledWorkoutId,
+  Value<int?> readinessSleep,
+  Value<int?> readinessEnergy,
+  Value<int?> readinessSoreness,
   Value<int> rowid,
 });
 typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
@@ -6645,6 +6816,9 @@ typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
   Value<String?> planDayKey,
   Value<String?> importBatchId,
   Value<String?> scheduledWorkoutId,
+  Value<int?> readinessSleep,
+  Value<int?> readinessEnergy,
+  Value<int?> readinessSoreness,
   Value<int> rowid,
 });
 
@@ -6719,6 +6893,21 @@ class $$SessionsTableFilterComposer
 
   ColumnFilters<String> get scheduledWorkoutId => $composableBuilder(
     column: $table.scheduledWorkoutId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get readinessSleep => $composableBuilder(
+    column: $table.readinessSleep,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get readinessEnergy => $composableBuilder(
+    column: $table.readinessEnergy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get readinessSoreness => $composableBuilder(
+    column: $table.readinessSoreness,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6796,6 +6985,21 @@ class $$SessionsTableOrderingComposer
     column: $table.scheduledWorkoutId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get readinessSleep => $composableBuilder(
+    column: $table.readinessSleep,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get readinessEnergy => $composableBuilder(
+    column: $table.readinessEnergy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get readinessSoreness => $composableBuilder(
+    column: $table.readinessSoreness,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SessionsTableAnnotationComposer
@@ -6853,6 +7057,21 @@ class $$SessionsTableAnnotationComposer
     column: $table.scheduledWorkoutId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get readinessSleep => $composableBuilder(
+    column: $table.readinessSleep,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get readinessEnergy => $composableBuilder(
+    column: $table.readinessEnergy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get readinessSoreness => $composableBuilder(
+    column: $table.readinessSoreness,
+    builder: (column) => column,
+  );
 }
 
 class $$SessionsTableTableManager
@@ -6899,6 +7118,9 @@ class $$SessionsTableTableManager
                 Value<String?> planDayKey = const Value.absent(),
                 Value<String?> importBatchId = const Value.absent(),
                 Value<String?> scheduledWorkoutId = const Value.absent(),
+                Value<int?> readinessSleep = const Value.absent(),
+                Value<int?> readinessEnergy = const Value.absent(),
+                Value<int?> readinessSoreness = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionsCompanion(
                 id: id,
@@ -6914,6 +7136,9 @@ class $$SessionsTableTableManager
                 planDayKey: planDayKey,
                 importBatchId: importBatchId,
                 scheduledWorkoutId: scheduledWorkoutId,
+                readinessSleep: readinessSleep,
+                readinessEnergy: readinessEnergy,
+                readinessSoreness: readinessSoreness,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6931,6 +7156,9 @@ class $$SessionsTableTableManager
                 Value<String?> planDayKey = const Value.absent(),
                 Value<String?> importBatchId = const Value.absent(),
                 Value<String?> scheduledWorkoutId = const Value.absent(),
+                Value<int?> readinessSleep = const Value.absent(),
+                Value<int?> readinessEnergy = const Value.absent(),
+                Value<int?> readinessSoreness = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionsCompanion.insert(
                 id: id,
@@ -6946,6 +7174,9 @@ class $$SessionsTableTableManager
                 planDayKey: planDayKey,
                 importBatchId: importBatchId,
                 scheduledWorkoutId: scheduledWorkoutId,
+                readinessSleep: readinessSleep,
+                readinessEnergy: readinessEnergy,
+                readinessSoreness: readinessSoreness,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
