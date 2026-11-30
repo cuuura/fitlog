@@ -1,6 +1,5 @@
 // v1.2 3차: 계획 → 로컬 세션(drift). 안 고른 슬롯은 빠지고, 시간·총 반복 목표는 기기에 저장된다(서버로는 안 간다).
 import 'package:drift/native.dart';
-import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/api/program_dto.dart';
 import 'package:fitlog/core/ids.dart';
 import 'package:fitlog/data/local/app_database.dart';

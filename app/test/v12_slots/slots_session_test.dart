@@ -297,7 +297,7 @@ void main() {
       await h.pump(t);
       await t.tap(find.byKey(const Key('plan-start-i1')));
       await _settle(t);
-      final s = await _active(h);
+      await _active(h);
       h.programs.plans['i1'] = [_plan(seq: 2, exercises: [push(1)])];
       await _endSession(t);
       expect(find.byKey(const Key('summary-next')), findsOneWidget);
