@@ -86,6 +86,8 @@ data class AppConfig(
     val selfPingIntervalSec: Long = 600,
     /** 웹 앱(Flutter web)이 브라우저에서 /v1 하위 경로를 호출할 수 있게 허용할 Origin 목록(scheme://host[:port], 소문자). 비어 있으면 기능 꺼짐 */
     val webAllowedOrigins: List<String> = emptyList(),
+    /** 웹 앱 빌드 결과물 폴더. 있으면 같은 서버가 / 에서 웹을 서빙한다(ops/WebStatic.kt). null 이면 끔 */
+    val webStaticDir: String? = null,
 ) {
     /** /mcp 요청 추적 기록을 쌓고 /health/mcp-trace 로 보여줄지 */
     val mcpTraceEnabled: Boolean get() = mcpTrace ?: passwordLogin.enabled
@@ -135,6 +137,7 @@ data class AppConfig(
             else (env.v("SELF_PING_URL") ?: env.v("RENDER_EXTERNAL_URL"))?.let(::normalizeBaseUrl),
             selfPingIntervalSec = (env.v("SELF_PING_INTERVAL_SEC")?.toLong() ?: 600L).coerceAtLeast(60L),
             webAllowedOrigins = parseWebOrigins(env.v("WEB_ALLOWED_ORIGINS")),
+            webStaticDir = env.v("WEB_STATIC_DIR"),
         ).also { require(it.jwt.secret.length >= 32) { "JWT_SECRET must be at least 32 characters" } }
     }
 }

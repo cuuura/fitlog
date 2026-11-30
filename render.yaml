@@ -26,42 +26,14 @@ services:
         sync: false
       - key: TRUST_PROXY
         value: "true"
-      # 웹 앱(fitlog-web) 주소. Blueprint fromService 의 host 는 내부 호스트명이라 공개 URL 이 아니고 정적 사이트에는 쓸 수 없어
-      # 직접 입력한다(예: https://fitlog-web.onrender.com). 비우면 웹 CORS 꺼짐. server/docs/web-hosting.md
+      # 웹을 다른 주소에서 띄울 때만 그 주소(쉼표 구분). 이 서버가 웹을 같이 서빙하면(server/Dockerfile) 같은 출처라 비워 둔다
       - key: WEB_ALLOWED_ORIGINS
         sync: false
       - key: JAVA_OPTS
         value: "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -XX:+ExitOnOutOfMemoryError"
 
-  # 웹 앱(Flutter web) 정적 사이트. Render 에서는 빌드하지 않는다: GitHub Actions(web.yml)가 빌드해
-  # 고아 브랜치 web-dist 에 올린 결과물을 그대로 서빙한다. server/docs/web-hosting.md
-  - type: web
-    name: fitlog-web
-    runtime: static
-    branch: web-dist
-    autoDeploy: true
-    buildCommand: echo prebuilt
-    staticPublishPath: .
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    headers:
-      - path: /index.html
-        name: Cache-Control
-        value: no-cache
-      - path: /env.js
-        name: Cache-Control
-        value: no-cache
-      - path: /flutter_bootstrap.js
-        name: Cache-Control
-        value: no-cache
-      - path: /flutter_service_worker.js
-        name: Cache-Control
-        value: no-cache
-      - path: /version.json
-        name: Cache-Control
-        value: no-cache
+  # 웹 앱(Flutter web)은 따로 정적 사이트를 두지 않고 fitlog-server 가 같이 서빙한다(2026-11-30 사용자 결정).
+  # server/Dockerfile 이 web-dist 브랜치를 받아 넣는다. server/docs/web-hosting.md
 
 databases:
   - name: fitlog-db

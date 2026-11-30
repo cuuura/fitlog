@@ -68,6 +68,19 @@ jobs:
           git commit -q -m "web build from ${GITHUB_REF_NAME}@${GITHUB_SHA}" -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" web-dist
 
+      # Render 테스트 서버는 이미지 빌드 때 web-dist 를 받아 웹도 함께 서빙한다(server/Dockerfile).
+      # main 푸시 직후 Render 자동 배포는 아직 이전 web-dist 를 받으므로, 새 web-dist 를 올린 지금 배포 훅으로 한 번 더 배포한다
+      - name: Render 재배포(배포 훅)
+        if: github.ref == 'refs/heads/main'
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_URL 시크릿이 없어 Render 재배포를 건너뜁니다(새 웹은 다음 서버 배포 때 반영)."
+          else
+            curl -fsS -X POST "$HOOK" > /dev/null && echo "Render 배포 요청함"
+          fi
+
       # (b) nginx 이미지: 빌드 컨텍스트 app/deploy/web 에 결과물을 web/ 로 복사해 넣는다
       - name: Prepare image context
         run: |
