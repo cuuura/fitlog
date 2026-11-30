@@ -48,7 +48,7 @@ jobs:
       - name: flutter build web
         working-directory: app
         run: |
-          flutter build web --release \
+          flutter build web --release --no-web-resources-cdn \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
             --dart-define=GOOGLE_WEB_CLIENT_ID="$GOOGLE_WEB_CLIENT_ID"
 
