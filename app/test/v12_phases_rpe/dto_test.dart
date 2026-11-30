@@ -93,6 +93,22 @@ void main() {
     expect(back.exercises.single.sets[0].targetRpe, 8);
   });
 
+  test('계획: 아직 고르지 않은 선택형 슬롯(exerciseId 없음)은 건너뛴다', () {
+    final w = PlannedWorkout.fromJson({
+      'planSeq': 1,
+      'dayIndex': 0,
+      'dayKey': 'A',
+      'dayName': 'A',
+      'week': 1,
+      'cycle': 1,
+      'exercises': [
+        {'key': 'pull', 'exerciseId': 'e', 'sets': [{'plannedSetKey': 'A.0.0', 'targetReps': 5}]},
+        {'key': 'acc', 'accessory': true, 'slot': {'optional': true}, 'sets': [{'plannedSetKey': 'A.1.0', 'targetReps': 10}]},
+      ],
+    });
+    expect(w.exercises.map((e) => e.key), ['pull']);
+  });
+
   test('ProgramSummary: totalWeeks·phaseCount', () {
     final p = ProgramSummary.fromJson({
       'id': 'a',

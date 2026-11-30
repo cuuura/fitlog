@@ -839,7 +839,11 @@ class PlannedWorkout {
     scheduledDate: _date(j['scheduledDate']),
     confirmed: j['confirmed'] as bool? ?? false,
     estimatedMinutes: j['estimatedMinutes'] is num ? (j['estimatedMinutes'] as num).toInt() : null,
-    exercises: [for (final e in (j['exercises'] as List? ?? const [])) PlannedExercise.fromJson((e as Map).cast())],
+    // v1.2 3차: 아직 고르지 않은 선택형 슬롯은 exerciseId 가 없다. 슬롯 고르기 화면이 생기기 전까지는 건너뛴다.
+    exercises: [
+      for (final e in (j['exercises'] as List? ?? const []))
+        if (e is Map && e['exerciseId'] is String) PlannedExercise.fromJson(e.cast()),
+    ],
     phaseKey: j['phaseKey'] as String?,
     phaseName: j['phaseName'] as String?,
   );
