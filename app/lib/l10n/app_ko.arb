@@ -3391,5 +3391,8 @@
   "refDCancelBody": "기록한 {n}세트가 지워져요.",
   "@refDCancelBody": {"placeholders": {"n": {"type": "int"}}},
   "refDCancelBodyEmpty": "이 운동은 기록이 모두 지워져요.",
-  "refDCancelAction": "운동 취소"
+  "refDCancelAction": "운동 취소",
+  "gapW2PrCount": "PR {n}",
+  "@gapW2PrCount": {"placeholders": {"n": {"type": "int"}}},
+  "gapW2PrDay": "PR 나온 날"
 }

@@ -16,6 +16,7 @@ import '../session/session_controller.dart'
 import '../session/session_detail_page.dart' show confirmDeleteSession;
 import '../session/session_format.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../records/pr_tag.dart';
 import '../source_badge/source_badge.dart';
 import '../sync_status/sync_status_indicator.dart';
 import '../calendar/calendar_providers.dart';
@@ -402,6 +403,7 @@ class _SessionTile extends ConsumerWidget {
         ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     final names =
         ref.watch(_instanceNamesProvider).value ?? const <String, String>{};
+    final prCount = ref.watch(sessionPrCountsProvider).value?[s.id] ?? 0;
 
     String? badge;
     if (full != null && full.isProgram) {
@@ -525,6 +527,11 @@ class _SessionTile extends ConsumerWidget {
                         unitText,
                         style: TextStyle(fontSize: 12, color: c.fg2),
                       ),
+                      if (prCount > 0)
+                        KeyedSubtree(
+                          key: Key('history-pr-${s.id}'),
+                          child: PrTag(count: prCount),
+                        ),
                     ],
                   ),
                 ),

@@ -3305,5 +3305,8 @@
   "refDCancelBody": "{n} logged sets will be deleted.",
   "@refDCancelBody": {"placeholders": {"n": {"type": "int"}}},
   "refDCancelBodyEmpty": "Everything in this workout will be deleted.",
-  "refDCancelAction": "Cancel workout"
+  "refDCancelAction": "Cancel workout",
+  "gapW2PrCount": "PR {n}",
+  "@gapW2PrCount": {"placeholders": {"n": {"type": "int"}}},
+  "gapW2PrDay": "Personal record day"
 }

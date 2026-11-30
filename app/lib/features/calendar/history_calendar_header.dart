@@ -7,6 +7,7 @@ import '../../core/clock.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../scheduled/scheduled_providers.dart';
+import '../records/pr_tag.dart';
 import 'calendar_cells.dart';
 import 'calendar_logic.dart';
 import 'calendar_providers.dart';
@@ -52,6 +53,8 @@ class HistoryCalendarHeader extends ConsumerWidget {
             .value ??
         const <DateTime, List<SessionSummary>>{};
     final planned = plannedDays(ref, days.first, days.last);
+    final prCounts = ref.watch(sessionPrCountsProvider).value ?? const <String, int>{};
+    bool prDay(DateTime d) => byDay[d]?.any((s) => (prCounts[s.id] ?? 0) > 0) ?? false;
     final sched = ref.watch(
       scheduledViewsProvider((from: dayKey(days.first), to: dayKey(days.last))),
     );
@@ -103,6 +106,7 @@ class HistoryCalendarHeader extends ConsumerWidget {
                           isToday: days[r * 7 + i] == today,
                           isSelected: days[r * 7 + i] == selected,
                           worked: byDay.containsKey(days[r * 7 + i]),
+                          hasPr: prDay(days[r * 7 + i]),
                           scheduled: schedDays.contains(
                             dayKey(days[r * 7 + i]),
                           ),
@@ -124,6 +128,7 @@ class HistoryCalendarHeader extends ConsumerWidget {
                     isToday: days[i] == today,
                     isFuture: days[i].isAfter(today),
                     worked: byDay.containsKey(days[i]),
+                    hasPr: prDay(days[i]),
                     planned:
                         planned.contains(days[i]) &&
                         !byDay.containsKey(days[i]),
