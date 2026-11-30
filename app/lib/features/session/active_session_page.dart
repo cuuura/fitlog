@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../locations/location_switch.dart';
+import '../history/session_edit_page.dart' show DateTimePicker, pickDateTimeDefault;
 import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/settings/settings_controller.dart';
@@ -25,13 +25,17 @@ import 'previous_match.dart';
 import 'session_controller.dart';
 import 'session_dock.dart';
 import 'session_format.dart';
+import 'session_settings_sheet.dart';
 import 'set_row.dart';
 import 'set_table.dart';
 import 'superset.dart';
 import 'swap_exercise_flow.dart';
 
 class ActiveSessionPage extends ConsumerStatefulWidget {
-  const ActiveSessionPage({super.key});
+  const ActiveSessionPage({super.key, this.pickDateTime = pickDateTimeDefault});
+
+  /// 운동 설정 시트의 시작 시각 선택기. 테스트에서 바꿔 끼운다.
+  final DateTimePicker pickDateTime;
 
   @override
   ConsumerState<ActiveSessionPage> createState() => _ActiveSessionPageState();
@@ -188,7 +192,6 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
               ? _Elapsed(startedAt: session.startedAt)
               : Text(l.sessionTitle),
           actions: [
-            const LocationSwitchButton(),
             if (!largeText) ...[
               Center(child: _Elapsed(startedAt: session.startedAt)),
               const SizedBox(width: 8),
@@ -205,6 +208,15 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
                       ),
                     )
                   : Text(l.sessionEnd),
+            ),
+            IconButton(
+              key: const Key('session-more'),
+              tooltip: l.commonMore,
+              icon: const Icon(Icons.more_vert),
+              onPressed: () => showSessionSettingsSheet(
+                context,
+                pickDateTime: widget.pickDateTime,
+              ),
             ),
           ],
         ),
