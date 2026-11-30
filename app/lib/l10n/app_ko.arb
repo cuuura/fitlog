@@ -3391,5 +3391,11 @@
   "refDCancelBody": "기록한 {n}세트가 지워져요.",
   "@refDCancelBody": {"placeholders": {"n": {"type": "int"}}},
   "refDCancelBodyEmpty": "이 운동은 기록이 모두 지워져요.",
-  "refDCancelAction": "운동 취소"
+  "refDCancelAction": "운동 취소",
+  "gapW3DurationNone": "정해진 기간 없음",
+  "gapW3DurationUpTo8": "~8주",
+  "gapW3Duration9To12": "9~12주",
+  "gapW3DurationOver12": "12주 넘게",
+  "gapW3AtLocationOnly": "지금 장소 기구로 가능한 것만 ({name})",
+  "@gapW3AtLocationOnly": {"placeholders": {"name": {"type": "String"}}}
 }

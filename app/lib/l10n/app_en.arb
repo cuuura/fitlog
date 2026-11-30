@@ -3305,5 +3305,11 @@
   "refDCancelBody": "{n} logged sets will be deleted.",
   "@refDCancelBody": {"placeholders": {"n": {"type": "int"}}},
   "refDCancelBodyEmpty": "Everything in this workout will be deleted.",
-  "refDCancelAction": "Cancel workout"
+  "refDCancelAction": "Cancel workout",
+  "gapW3DurationNone": "No fixed length",
+  "gapW3DurationUpTo8": "Up to 8 wk",
+  "gapW3Duration9To12": "9-12 wk",
+  "gapW3DurationOver12": "Over 12 wk",
+  "gapW3AtLocationOnly": "Only what my gym can do ({name})",
+  "@gapW3AtLocationOnly": {"placeholders": {"name": {"type": "String"}}}
 }

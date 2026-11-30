@@ -69,6 +69,8 @@ data class ProgramSummary(
     /** v1.2 2차: 정의만으로 정해지는 전체 주 수(phases 주 합계 또는 durationWeeks) */
     val totalWeeks: Int? = null,
     val phaseCount: Int? = null,
+    /** v1.2 4차: 필요한 기구 코드 합집합(슬롯 제외). 계산 못 하면 생략. contracts/v1.2/templates-filters.md 2절 */
+    val equipment: List<String>? = null,
 )
 
 /** openapi Program. 저장 전 미리보기(validate)에서는 id 가 없다 */
@@ -94,7 +96,7 @@ data class Program(
 
 private fun decode(text: String): ProgramDefinition = AppJson.decodeFromString(ProgramDefinition.serializer(), text)
 
-private fun summary(r: ResultRow): ProgramSummary {
+private fun summary(r: ResultRow, equipmentById: Map<String, List<String>>? = null): ProgramSummary {
     val def = decode(r[Programs.definition])
     return ProgramSummary(
         id = r[Programs.id], templateKey = r[Programs.templateKey], name = r[Programs.name],
@@ -103,6 +105,7 @@ private fun summary(r: ResultRow): ProgramSummary {
         dayCount = def.days.size, source = r[Programs.sourceCol], importBatchId = r[Programs.importBatchId],
         sessionMinutes = Durations.sessionMinutes(ProgramEngine, r[Programs.definition]),
         totalWeeks = def.phases?.sumOf { it.weeks } ?: def.durationWeeks, phaseCount = def.phases?.size,
+        equipment = equipmentById?.let { ProgramEquipment.of(def, it) },
     )
 }
 
@@ -178,8 +181,9 @@ fun Route.programRoutes(config: AppConfig) {
                 "MINE" -> Programs.ownerId eq uid
                 else -> Programs.ownerId.isNull() or (Programs.ownerId eq uid)
             }
-            Programs.selectAll().where { Programs.deletedAt.isNull() and visible }
-                .map(::summary)
+            val rows = Programs.selectAll().where { Programs.deletedAt.isNull() and visible }.toList()
+            val eq = ProgramEquipment.lookup(this, rows.map { decode(it[Programs.definition]) })
+            rows.map { summary(it, eq) }
         }
         // 템플릿은 고정 순서(id 순), 내 것은 뒤
         call.respond(list.sortedWith(compareBy({ !it.builtIn }, { it.id.toString() })))
