@@ -29,9 +29,9 @@ import java.math.RoundingMode
 import java.time.Instant
 import java.util.UUID
 
-/* v1.5 분석 6절: 목표 저장(V14 analysis_goal). 7절 예측의 입력 */
+/* v1.5 분석 6절: 목표 저장(V15 analysis_goal). 7절 예측의 입력 */
 
-/** V14 테이블. 이 패키지가 소유한다(공용 Tables.kt 는 건드리지 않음) */
+/** V15 테이블. 이 패키지가 소유한다(공용 Tables.kt 는 건드리지 않음) */
 internal object AnalysisGoalsTable : Table("analysis_goal") {
     val id = uuid("id")
     val userId = uuid("user_id")
