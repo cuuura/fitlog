@@ -107,7 +107,7 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
     final sets = def.sets(d, j);
     final base = sets.isEmpty ? ProgramDef.defaultSet() : deepCopy(sets.last as Json)
       ..remove('weekly');
-    final r = await showSetSheet(context, set: base, isNew: true);
+    final r = await showSetSheet(context, set: base, isNew: true, unit: liftUnitOf(context, def, def.exercise(d, j)['lift'] as String? ?? ''));
     if (r == null) return;
     sets.add(r);
     _changed();
@@ -115,7 +115,7 @@ class _DayEditorPageState extends ConsumerState<DayEditorPage> {
 
   Future<void> _editSet(int j, int k) async {
     final sets = def.sets(d, j);
-    final r = await showSetSheet(context, set: sets[k] as Json, isNew: false);
+    final r = await showSetSheet(context, set: sets[k] as Json, isNew: false, unit: liftUnitOf(context, def, def.exercise(d, j)['lift'] as String? ?? ''));
     if (r == null) return;
     sets[k] = r;
     _changed();
@@ -351,7 +351,7 @@ class _ExerciseCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(setSummary(s), key: Key('set-line-$index-$k')),
+                              Text(setSummary(s, liftUnitOf(context, def, key)), key: Key('set-line-$index-$k')),
                               if (ProgramDef.hasWeekly(s))
                                 Text(ET.weeklyKept, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
                               if (errs.isNotEmpty)

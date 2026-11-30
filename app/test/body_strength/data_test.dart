@@ -19,6 +19,10 @@ const _v5 = [
     source TEXT NOT NULL DEFAULT 'MANUAL', updated_at TEXT NOT NULL, deleted_at TEXT, import_batch_id TEXT)''',
   "INSERT INTO body_measurements (id, measured_at, weight_kg, source, updated_at) "
       "VALUES ('b1', '2026-11-20T01:00:00.000Z', 78.5, 'MANUAL', '2026-11-20T01:00:00.000Z')",
+  '''CREATE TABLE exercises (
+    id TEXT NOT NULL PRIMARY KEY, name_ko TEXT NOT NULL, name_en TEXT, type TEXT NOT NULL, primary_muscle TEXT NOT NULL,
+    secondary_muscles TEXT NOT NULL DEFAULT '', built_in INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+    deleted_at TEXT, source TEXT, import_batch_id TEXT)''',
   'PRAGMA user_version = 5',
 ];
 

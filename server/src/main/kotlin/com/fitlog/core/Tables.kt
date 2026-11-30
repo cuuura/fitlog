@@ -70,6 +70,10 @@ object UserSettingsTable : Table("user_settings") {
     val sex = text("sex").nullable()
     val birthYear = integer("birth_year").nullable()
     val e1rmFormula = text("e1rm_formula").default("EPLEY")
+    /** V11 (EXR-3): 현재 운동 장소. gym_location.id, 없으면 null */
+    val currentLocationId = uuid("current_location_id").nullable()
+    /** 종목별 표시 단위 {"<exerciseId>":"KG"|"LB"}. 없는 종목은 KG */
+    val exerciseUnits = jsonbText("exercise_units").default("{}")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }
@@ -93,6 +97,8 @@ object Exercises : Table("exercise") {
     /** V8: 3대에서 유추할 때의 기준 종목과 비율(둘 다 있거나 둘 다 없음) */
     val inferenceBaseExerciseId = uuid("inference_base_exercise_id").nullable()
     val inferenceRatio = decimal("inference_ratio", 4, 3).nullable()
+    /** V11 (EXR-3): 필요한 기구 코드. 빈 배열 = 제한 없음 */
+    val equipment = array<String>("equipment").default(emptyList())
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -390,5 +396,23 @@ object ScheduledWorkouts : Table("scheduled_workout") {
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
     val serverSeq = long("server_seq")
+    override val primaryKey = PrimaryKey(id)
+}
+
+// ---------------------------------------------------------------- v1.1 (V11__analysis_equipment.sql, contracts/v1.1/analysis.md)
+object GymLocations : Table("gym_location") {
+    val id = uuid("id")
+    val userId = uuid("user_id")
+    val name = text("name")
+    val isDefault = bool("is_default")
+    val barKg = decimal("bar_kg", 5, 2)
+    /** [{"kg":20,"pairs":2}]. jsonb */
+    val plates = jsonbText("plates")
+    /** [2,4,6]. jsonb */
+    val dumbbells = jsonbText("dumbbells")
+    val equipment = array<String>("equipment")
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+    val deletedAt = timestamp("deleted_at").nullable()
     override val primaryKey = PrimaryKey(id)
 }

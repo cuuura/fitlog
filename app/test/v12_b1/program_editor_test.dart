@@ -31,6 +31,8 @@ Map<String, Object?> _def() => {
   'schemaVersion': 1,
   'name': '내 루틴',
   'family': 'fam',
+  'roundingKg': 5,
+  'barKg': 20,
   'variantLabel': '주 3일',
   'lifts': {
     'squat': {
@@ -117,7 +119,12 @@ Instance _inst(String id) => Instance(
   state: const InstanceState(),
 );
 
-Future<_Repo> _pump(WidgetTester tester, String initial, {int instances = 0}) async {
+Future<_Repo> _pump(
+  WidgetTester tester,
+  String initial, {
+  int instances = 0,
+  WeightUnit unit = WeightUnit.KG,
+}) async {
   tester.view.physicalSize = const Size(800, 1800);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -151,7 +158,7 @@ Future<_Repo> _pump(WidgetTester tester, String initial, {int instances = 0}) as
     ProviderScope(
       overrides: [
         authControllerProvider.overrideWith(() => FixedAuthStatus(AuthStatus.signedIn)),
-        settingsProvider.overrideWith(() => FixedSettings(const Settings())),
+        settingsProvider.overrideWith(() => FixedSettings(Settings(exerciseUnits: unit == WeightUnit.LB ? {'ex-squat': WeightUnit.LB, 'ex-bench': WeightUnit.LB} : const {}))),
         programRepositoryProvider.overrideWithValue(repo),
         exerciseRepositoryProvider.overrideWithValue(
           MemoryExerciseRepository(seed: [_ex('ex-squat', '스쿼트'), _ex('ex-bench', '벤치프레스')]),
@@ -242,6 +249,44 @@ void main() {
       expect(k3, 'bench_press_2');
       expect(ProgramDef.liftKeyBase('스쿼트'), 'lift');
       expect(isValidLiftKey(ProgramDef.liftKeyBase('1RM test')), isTrue);
+    });
+  });
+
+  group('무게 단위', () {
+    testWidgets('최소 단위(반올림) 칸이 없고, 새 정의에 roundingKg를 쓰지 않는다', (tester) async {
+      final repo = await _pump(tester, Routes.programEditorFor());
+      expect(find.text('무게 단위(반올림)'), findsNothing);
+      await tester.enterText(find.byKey(const Key('editor-name')), '루틴');
+      await _save(tester);
+      expect(repo.created.single.containsKey('roundingKg'), isFalse);
+    });
+
+    testWidgets('기존 roundingKg는 고쳐도 그대로 남는다', (tester) async {
+      final repo = await _pump(tester, Routes.programEditorFor(programId: 'p-mine'));
+      expect(find.text('무게 단위(반올림)'), findsNothing);
+      await tester.enterText(find.byKey(const Key('editor-name')), '이름 바꿈');
+      await _save(tester);
+      expect(repo.updated.single['roundingKg'], 5);
+    });
+
+    testWidgets('LB: 증량이 lb로 보이고 입력은 kg로 저장된다', (tester) async {
+      final repo = await _pump(tester, Routes.programEditorFor(programId: 'p-mine'), unit: WeightUnit.LB);
+      expect(find.byKey(const Key('editor-barKg')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('rule-squat')));
+      expect(find.textContaining('+10lb'), findsOneWidget); // 5kg -> 10lb
+
+      await tester.tap(find.byKey(const Key('rule-squat')));
+      await tester.pumpAndSettle();
+      expect(find.text('올리는 무게(lb)'), findsOneWidget);
+      final field = find.byKey(const Key('rule-incrementKg'));
+      expect(tester.widget<TextField>(find.descendant(of: field, matching: find.byType(TextField))).controller!.text, '10');
+      await tester.enterText(field, '5');
+      await tester.tap(find.byKey(const Key('sheet-submit')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('+5lb'), findsOneWidget);
+      await _save(tester);
+      final inc = ((repo.updated.single['progression'] as Map)['squat'] as Map)['incrementKg'] as num;
+      expect(inc, 2.27);
     });
   });
 

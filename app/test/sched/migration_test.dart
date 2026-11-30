@@ -28,6 +28,10 @@ const _v3 = [
       "VALUES ('s1', '2026-11-20T01:00:00.000Z', 'Asia/Seoul', '2026-11-20T01:00:00.000Z', 'inst-1', 3)",
   "INSERT INTO workout_sets (id, session_exercise_id, position, weight_kg, reps, updated_at, target_reps, target_weight_kg) "
       "VALUES ('w1', 'se1', 0, 100, 5, '2026-11-20T01:00:00.000Z', 5, 100)",
+  '''CREATE TABLE exercises (
+    id TEXT NOT NULL PRIMARY KEY, name_ko TEXT NOT NULL, name_en TEXT, type TEXT NOT NULL, primary_muscle TEXT NOT NULL,
+    secondary_muscles TEXT NOT NULL DEFAULT '', built_in INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+    deleted_at TEXT, source TEXT, import_batch_id TEXT)''',
   'PRAGMA user_version = 3',
 ];
 
@@ -89,7 +93,7 @@ void main() {
   test('새 설치(onCreate)도 최신 버전', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 6);
+    expect(db.schemaVersion, 7);
     expect(await db.select(db.scheduledWorkouts).get(), isEmpty);
     expect(await db.getLastServerSeq(), 0);
   });

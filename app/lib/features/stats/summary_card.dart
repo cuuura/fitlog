@@ -19,7 +19,7 @@ class SummaryCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final unit = ref.watch(exerciseUnitProvider(null));
     final key = (period: SummaryPeriod.WEEK, date: ref.watch(todayKeyProvider));
     final async = ref.watch(periodSummaryProvider(key));
 

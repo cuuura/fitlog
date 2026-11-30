@@ -29,7 +29,8 @@ data class ProgramDefinition(
     val rules: ProgramRules? = null,
     val tmPercent: Double = 0.9,
     val workingPercent: Double = 0.8,
-    val roundingKg: Double = 2.5,
+    /** 없으면(null) 엔진이 진행 규칙에서 유효 반올림 단위를 정한다(WeightUnits.effectiveStepKg) */
+    val roundingKg: Double? = null,
     val barKg: Double = 20.0,
     val cycleWeeks: Int? = null,
     val lifts: Map<String, Lift>,
@@ -232,6 +233,8 @@ data class EngineSettings(
     val e1rmFormula: E1rmFormula = E1rmFormula.EPLEY,
     /** 바벨 종목 id(type=BARBELL). 계획 무게가 barKg 미만이면 barKg 로 올린다. API 계층이 DB 에서 채운다 */
     val barbellExerciseIds: Set<String> = emptySet(),
+    /** 표시 단위가 LB 인 종목 id(user_settings.exercise_units). 이 종목의 무게 계산은 lb 원판 기준(값은 계속 kg) */
+    val lbExerciseIds: Set<String> = emptySet(),
 )
 
 /** 실제로 수행한 세트. plannedSetKey 로 계획과 잇는다(없으면 계획 밖 추가 세트) */

@@ -1,19 +1,22 @@
 // 프로그램 편집기 본 화면(PRG-2). 기본 정보·날 목록·증량 규칙을 고치고 서버 검증 뒤 저장한다.
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/api/dto.dart' show WeightUnit;
 
 import '../../core/api/api_client.dart';
 import '../../core/ids.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
+import '../../core/units.dart';
 import '../../core/ui/bottom_action_bar.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/ui/unsaved_guard.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -28,7 +31,7 @@ import 'program_definition.dart';
 
 enum EditorMode { create, edit, copy, instance }
 
-const _basicPaths = ['/name', '/description', '/roundingKg', '/barKg', '/tmPercent', '/cycleWeeks'];
+const _basicPaths = ['/name', '/description', '/barKg', '/tmPercent', '/cycleWeeks'];
 
 class ProgramEditorPage extends ConsumerStatefulWidget {
   const ProgramEditorPage({super.key, this.programId, this.copyFromProgramId, this.instanceId});
@@ -218,6 +221,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           builder: (_) => _MissingInputsSheet(
             paths: missing,
             labelOf: (key) => _names.labelFor(_def!, key),
+            unitOf: (key) => liftUnitOf(context, _def!, key),
             send: (tm, working) => repo.replaceInstanceDefinition(instanceId, def, tm: tm, working: working),
           ),
         );
@@ -273,6 +277,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       context,
       title: _names.labelFor(def, key),
       rule: def.progression[key] as Json?,
+      unit: liftUnitOf(context, def, key),
     );
     if (r == null) return;
     if (r['type'] == 'NONE') {
@@ -335,7 +340,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       for (final e in unclaimed) e.message,
       ..._errors.at('/days'),
     ];
-    final roundings = {for (final v in ['0.5', '1', '1.25', '2.5', '5']) v: '$v kg'};
+    const unit = WeightUnit.KG; // 프로그램 전체 값(바 무게 등)은 kg
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -378,12 +383,6 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           onChanged: _changed,
         ),
         const SizedBox(height: 8),
-        _RoundingField(
-          map: def.json,
-          options: roundings,
-          errorText: _err('/roundingKg'),
-          onChanged: _changed,
-        ),
         const SizedBox(height: 12),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,7 +393,8 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                 map: def.json,
                 field: 'barKg',
                 label: ET.barKg,
-                suffix: 'kg',
+                programKg: true,
+                suffix: Units.unitName(unit),
                 errorText: _err('/barKg'),
                 onChanged: _changed,
               ),
@@ -536,7 +536,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(rule is Map ? ET.ruleSummary(rule.cast<String, dynamic>()) : ET.ruleTypeNames['NONE']!),
+          Text(rule is Map ? ET.ruleSummary(rule.cast<String, dynamic>(), liftUnitOf(context, def, key)) : ET.ruleTypeNames['NONE']!),
           if (errs.isNotEmpty) Text(errs.join('\n'), style: TextStyle(color: c.fail)),
         ],
       ),
@@ -546,52 +546,26 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   }
 }
 
-/// 반올림 단위 고르기(0.5 / 1 / 1.25 / 2.5 / 5).
-class _RoundingField extends StatelessWidget {
-  const _RoundingField({required this.map, required this.options, this.errorText, required this.onChanged});
-  final Json map;
-  final Map<String, String> options;
-  final String? errorText;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final v = map['roundingKg'];
-    final cur = v is num ? fmtNum(v) : '2.5';
-    return DropdownButtonFormField<String>(
-      key: Key('editor-rounding-$cur'),
-      initialValue: options.containsKey(cur) ? cur : null,
-      isExpanded: true,
-      decoration: InputDecoration(
-        isDense: true,
-        labelText: ET.rounding,
-        errorText: errorText,
-        border: const OutlineInputBorder(),
-      ),
-      items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-      onChanged: (s) {
-        if (s == null) return;
-        map['roundingKg'] = double.parse(s);
-        onChanged();
-      },
-    );
-  }
-}
-
 /// 진행 중 프로그램에 적용할 때 빠진 시작 무게를 받는 시트. 보내기까지 이 안에서 한다.
-class _MissingInputsSheet extends StatefulWidget {
-  const _MissingInputsSheet({required this.paths, required this.labelOf, required this.send});
+class _MissingInputsSheet extends ConsumerStatefulWidget {
+  const _MissingInputsSheet({required this.paths, required this.labelOf, required this.unitOf, required this.send});
   final List<String> paths;
   final String Function(String key) labelOf;
+  final WeightUnit Function(String key) unitOf;
   final Future<void> Function(Map<String, double> tm, Map<String, double> working) send;
 
   @override
-  State<_MissingInputsSheet> createState() => _MissingInputsSheetState();
+  ConsumerState<_MissingInputsSheet> createState() => _MissingInputsSheetState();
 }
 
-class _MissingInputsSheetState extends State<_MissingInputsSheet> {
+class _MissingInputsSheetState extends ConsumerState<_MissingInputsSheet> {
   late final Map<String, TextEditingController> _c = {for (final p in widget.paths) p: TextEditingController()};
   bool _invalid = false;
+
+  WeightUnit? get _commonUnit {
+    final us = {for (final p in widget.paths) widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))};
+    return us.length == 1 ? us.first : (us.isEmpty ? WeightUnit.KG : null);
+  }
 
   @override
   void dispose() {
@@ -619,9 +593,9 @@ class _MissingInputsSheetState extends State<_MissingInputsSheet> {
             continue;
           }
           if (e.key.startsWith('/tm/')) {
-            tm[e.key.substring(4)] = v;
+            tm[e.key.substring(4)] = Units.fromDisplay(v, widget.unitOf(e.key.substring(4)));
           } else {
-            working[e.key.substring(9)] = v;
+            working[e.key.substring(9)] = Units.fromDisplay(v, widget.unitOf(e.key.substring(9)));
           }
         }
         if (bad) {
@@ -633,12 +607,17 @@ class _MissingInputsSheetState extends State<_MissingInputsSheet> {
       },
       children: [
         const Text(ET.missingBody),
+        WeightStepSelector(unit: _commonUnit),
         for (final p in widget.paths)
-          TextField(
-            key: Key('missing-$p'),
-            controller: _c[p],
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+          WeightStepField(
+            fieldKey: Key('missing-$p'),
+            minusKey: Key('missing-minus-$p'),
+            plusKey: Key('missing-plus-$p'),
+            controller: _c[p]!,
+            unit: widget.unitOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9)),
+            showSelector: false,
+            textAlign: TextAlign.start,
+            compact: true,
             decoration: InputDecoration(
               isDense: true,
               labelText: '${widget.labelOf(p.startsWith('/tm/') ? p.substring(4) : p.substring(9))} · '

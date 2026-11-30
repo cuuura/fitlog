@@ -173,6 +173,8 @@ class Settings {
 
   /// v1.1 현재 운동 장소(analysis.md §3). null이면 장소 없음.
   final String? currentLocationId;
+  /// 운동별 표시 단위(exerciseId → 단위). 없으면 KG. 저장·전송 값은 항상 kg.
+  final Map<String, WeightUnit> exerciseUnits;
 
   /// 서버 기본값(V1__init.sql user_settings)과 같다.
   const Settings({
@@ -185,6 +187,7 @@ class Settings {
     this.birthYear,
     this.e1rmFormula = E1rmFormula.EPLEY,
     this.currentLocationId,
+    this.exerciseUnits = const {},
   });
 
   factory Settings.fromJson(Map<String, Object?> j) => Settings(
@@ -197,6 +200,10 @@ class Settings {
     birthYear: j['birthYear'] as int?,
     e1rmFormula: j['e1rmFormula'] == null ? E1rmFormula.EPLEY : _enumByName(E1rmFormula.values, j['e1rmFormula']),
     currentLocationId: j['currentLocationId'] as String?,
+    exerciseUnits: {
+      for (final e in ((j['exerciseUnits'] as Map?) ?? const {}).entries)
+        if (e.value != null) e.key as String: _enumByName(WeightUnit.values, e.value),
+    },
   );
 
   /// v0.2: PUT은 JSON merge-patch. heightCm·sex·birthYear는 null을 명시해서 보내야 서버에서 비워진다.
@@ -210,7 +217,13 @@ class Settings {
     'birthYear': birthYear,
     'e1rmFormula': e1rmFormula.name,
     'currentLocationId': currentLocationId,
+    'exerciseUnits': {for (final e in exerciseUnits.entries) e.key: e.value.name},
   };
+
+  /// PUT 본문. 전역 weightUnit(무시됨)·exerciseUnits(전용 merge-patch로만 보냄)는 뺀다.
+  Map<String, Object?> toPutJson() => toJson()
+    ..remove('weightUnit')
+    ..remove('exerciseUnits');
 
   Settings copyWith({
     WeightUnit? weightUnit,
@@ -222,6 +235,7 @@ class Settings {
     int? Function()? birthYear,
     E1rmFormula? e1rmFormula,
     String? Function()? currentLocationId,
+    Map<String, WeightUnit>? exerciseUnits,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
     defaultRestSec: defaultRestSec ?? this.defaultRestSec,
@@ -232,6 +246,7 @@ class Settings {
     birthYear: birthYear != null ? birthYear() : this.birthYear,
     e1rmFormula: e1rmFormula ?? this.e1rmFormula,
     currentLocationId: currentLocationId != null ? currentLocationId() : this.currentLocationId,
+    exerciseUnits: exerciseUnits ?? this.exerciseUnits,
   );
 }
 
@@ -937,7 +952,11 @@ class PullResult {
   final bool hasMore;
   const PullResult({required this.changes, required this.nextSince, required this.hasMore});
   factory PullResult.fromJson(Map<String, Object?> j) => PullResult(
-    changes: [for (final c in (j['changes'] as List)) Change.fromJson((c as Map).cast())],
+    // 이 앱 버전이 모르는 entity(서버가 먼저 새 종류를 추가한 경우)는 건너뛴다. 한 줄 때문에 동기화 전체가 멈추지 않게.
+    changes: [
+      for (final c in (j['changes'] as List))
+        if (SyncEntity.values.any((e) => e.name == (c as Map)['entity'])) Change.fromJson((c as Map).cast()),
+    ],
     nextSince: j['nextSince'] as int,
     hasMore: j['hasMore'] as bool,
   );

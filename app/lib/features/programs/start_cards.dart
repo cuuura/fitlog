@@ -2,12 +2,14 @@
 // 입력 중에는 칸 하나(와 그 칸을 보는 요약)만 다시 그린다: 값은 TextEditingController·ValueNotifier로만 흐른다.
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/theme.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'program_common.dart';
@@ -149,6 +151,9 @@ class StartPreviewState {
   final bool loading;
 }
 
+/// 운동 id → 그 운동의 표시 단위(없으면 kg).
+typedef UnitOfExercise = WeightUnit Function(String? exerciseId);
+
 /// 맨 위 "첫 운동 · 날짜 · 그날 종목". 미리 계산이 있으면 세트×횟수@무게와 예상 시간을 보이고,
 /// 없으면(칸이 비었거나 실패·오프라인) 날짜·종목과 "무게를 채우면 세트가 보여요". 앱은 무게를 계산하지 않는다.
 class FirstWorkoutBanner extends StatelessWidget {
@@ -159,14 +164,14 @@ class FirstWorkoutBanner extends StatelessWidget {
     required this.policy,
     required this.weekdays,
     required this.preview,
-    required this.unit,
+    required this.unitOf,
   });
   final StartView view;
   final ValueListenable<DateTime> startDate;
   final ValueListenable<SkipPolicy> policy;
   final ValueListenable<Map<String, String>> weekdays;
   final ValueListenable<StartPreviewState> preview;
-  final WeightUnit unit;
+  final UnitOfExercise unitOf;
 
   @override
   Widget build(BuildContext context) {
@@ -222,7 +227,7 @@ class FirstWorkoutBanner extends StatelessWidget {
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    summarizePlannedSets(e.sets, unit),
+                                    summarizePlannedSets(e.sets, unitOf(e.exerciseId)),
                                     key: Key('start-preview-${e.key}'),
                                     textAlign: TextAlign.end,
                                     style: AppNum.table(context),
@@ -358,8 +363,7 @@ class WeightsSection extends StatelessWidget {
     required this.controllers,
     required this.focusNodes,
     required this.rowKeys,
-    required this.unit,
-    required this.stepKg,
+    required this.unitOf,
     required this.expanded,
     required this.optionalExpanded,
     required this.derivedExpanded,
@@ -377,8 +381,9 @@ class WeightsSection extends StatelessWidget {
   final Map<String, TextEditingController> controllers;
   final Map<String, FocusNode> focusNodes;
   final Map<String, GlobalKey> rowKeys;
-  final WeightUnit unit;
-  final double stepKg;
+
+  /// 칸(종목)별 표시 단위. 종목마다 kg·lb가 다를 수 있다.
+  final WeightUnit Function(SuggestItem) unitOf;
   final ValueNotifier<bool> expanded;
   final ValueNotifier<bool> optionalExpanded;
   final ValueListenable<bool> submitted;
@@ -391,22 +396,28 @@ class WeightsSection extends StatelessWidget {
 
   double? _kg(SuggestItem s) {
     final v = parseNumber(controllers[_itemId(s)]!.text);
-    return v == null || v <= 0 ? null : Units.fromDisplay(v, unit);
+    return v == null || v <= 0 ? null : Units.fromDisplay(v, unitOf(s));
   }
 
   void _setKg(SuggestItem s, double kg) =>
-      controllers[_itemId(s)]!.text = Units.format(kg, unit, withUnit: false);
+      controllers[_itemId(s)]!.text = Units.format(kg, unitOf(s), withUnit: false);
 
-  double _light(double sug) => roundToStep(sug * 0.9, stepKg);
+  double _light(SuggestItem s, double sug) => Units.roundPlate(sug * 0.9, unitOf(s));
+
+  /// 모든 칸이 같은 단위면 그 단위, 섞여 있으면 null.
+  WeightUnit? get _commonUnit {
+    final us = {for (final s in items) unitOf(s)};
+    return us.length == 1 ? us.first : null;
+  }
 
   int? _selectedPreset() {
     final withSug = [for (final s in items) if (s.suggestedKg != null) s];
     if (withSug.isEmpty) return null;
-    bool all(double Function(double) f) => withSug.every((s) {
+    bool all(double Function(SuggestItem, double) f) => withSug.every((s) {
       final v = _kg(s);
-      return v != null && (v - f(s.suggestedKg!)).abs() < 0.011;
+      return v != null && (v - f(s, s.suggestedKg!)).abs() < 0.011;
     });
-    if (all((x) => x)) return 0;
+    if (all((s, x) => x)) return 0;
     if (all(_light)) return 1;
     return null;
   }
@@ -414,7 +425,7 @@ class WeightsSection extends StatelessWidget {
   void _applyPreset(int p) {
     for (final s in items) {
       final sug = s.suggestedKg;
-      if (sug != null) _setKg(s, p == 0 ? sug : _light(sug));
+      if (sug != null) _setKg(s, p == 0 ? sug : _light(s, sug));
     }
   }
 
@@ -445,8 +456,7 @@ class WeightsSection extends StatelessWidget {
       name: nameOf(s),
       controller: controllers[_itemId(s)]!,
       focus: focusNodes[_itemId(s)]!,
-      unit: unit,
-      stepKg: stepKg,
+      unit: unitOf(s),
       submitted: submitted,
       details: details,
       basis: s.isDerived
@@ -466,8 +476,13 @@ class WeightsSection extends StatelessWidget {
             final missing = [for (final s in req) if (_kg(s) == null) nameOf(s)];
             return Text(l.programStartWeightsMissing(missing.join(', ')));
           }
-          final text = filled.map((s) => '${nameOf(s)} ${Units.format(_kg(s)!, unit, withUnit: false)}').join(' · ');
-          return Text('$text ${unit == WeightUnit.KG ? 'kg' : 'lb'}');
+          final common = _commonUnit;
+          if (common == null) {
+            // 단위가 섞이면 종목마다 단위를 붙인다.
+            return Text(filled.map((s) => '${nameOf(s)} ${Units.format(_kg(s)!, unitOf(s))}').join(' · '));
+          }
+          final text = filled.map((s) => '${nameOf(s)} ${Units.format(_kg(s)!, common, withUnit: false)}').join(' · ');
+          return Text('$text ${common == WeightUnit.KG ? 'kg' : 'lb'}');
         },
       ),
       chip: req.isEmpty
@@ -508,6 +523,10 @@ class WeightsSection extends StatelessWidget {
                 );
               },
             ),
+            const SizedBox(height: 10),
+          ],
+          if (items.isNotEmpty) ...[
+            WeightStepSelector(unit: _commonUnit),
             const SizedBox(height: 10),
           ],
           for (final s in req) ...[row(s), const SizedBox(height: 10)],
@@ -588,7 +607,7 @@ class WeightsSection extends StatelessWidget {
 }
 
 /// 종목 하나의 무게 칸. 이 칸 안의 변화만 이 위젯에서 다시 그린다.
-class WeightRow extends StatefulWidget {
+class WeightRow extends ConsumerStatefulWidget {
   const WeightRow({
     super.key,
     required this.item,
@@ -596,7 +615,6 @@ class WeightRow extends StatefulWidget {
     required this.controller,
     required this.focus,
     required this.unit,
-    required this.stepKg,
     required this.submitted,
     required this.details,
     this.basis,
@@ -609,15 +627,14 @@ class WeightRow extends StatefulWidget {
   final TextEditingController controller;
   final FocusNode focus;
   final WeightUnit unit;
-  final double stepKg;
   final ValueListenable<bool> submitted;
   final ValueListenable<List<StartDetail>> details;
 
   @override
-  State<WeightRow> createState() => _WeightRowState();
+  ConsumerState<WeightRow> createState() => _WeightRowState();
 }
 
-class _WeightRowState extends State<WeightRow> {
+class _WeightRowState extends ConsumerState<WeightRow> {
   final _calcW = TextEditingController();
   final _calcR = TextEditingController();
   bool _calcOpen = false;
@@ -639,10 +656,12 @@ class _WeightRowState extends State<WeightRow> {
 
   void _set(double kg) => widget.controller.text = Units.format(kg, widget.unit, withUnit: false);
 
-  void _step(int dir) {
+  /// [delta]는 표시 단위 변화량. 0 이하가 되면 그대로 둔다(무게는 0보다 커야 한다).
+  void _step(double delta) {
     final cur = _kg();
-    if (cur == null && dir < 0) return;
-    final next = roundToStep((cur ?? 0) + dir * widget.stepKg, widget.stepKg);
+    if (cur == null && delta < 0) return;
+    final shown = Units.toDisplay(cur ?? 0, widget.unit) + delta;
+    final next = Units.fromDisplay((shown * 100).roundToDouble() / 100, widget.unit);
     if (next <= 0) return;
     _set(next > 500 ? 500 : next);
   }
@@ -655,7 +674,7 @@ class _WeightRowState extends State<WeightRow> {
       setState(() => _calcBad = true);
       return;
     }
-    _set(roundToStep(rm * (s.needs == SuggestNeeds.TM ? 0.9 : 0.7), widget.stepKg));
+    _set(Units.roundPlate(rm * (s.needs == SuggestNeeds.TM ? 0.9 : 0.7), widget.unit));
     setState(() {
       _calcOpen = false;
       _calcBad = false;
@@ -691,18 +710,11 @@ class _WeightRowState extends State<WeightRow> {
     final theme = Theme.of(context);
     final c = AppColors.of(context);
     final unitText = widget.unit == WeightUnit.KG ? 'kg' : 'lb';
-    final stepText = Units.format(widget.stepKg, widget.unit);
+    final step = ref.watch(weightStepProvider);
+    final stepText = '${step == step.roundToDouble() ? step.toInt() : step} $unitText';
     final kind = _sourceKind(s);
     final id = _itemId(s);
     final isTm = s.needs == SuggestNeeds.TM;
-
-    Widget stepButton(bool up) => IconButton(
-      key: Key('start-${up ? 'up' : 'down'}-$id'),
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      tooltip: up ? l.programStartStepUp(widget.name, stepText) : l.programStartStepDown(widget.name, stepText),
-      icon: Icon(up ? Icons.add : Icons.remove),
-      onPressed: () => _step(up ? 1 : -1),
-    );
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -749,42 +761,38 @@ class _WeightRowState extends State<WeightRow> {
             },
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              stepButton(false),
-              Expanded(
-                child: ListenableBuilder(
-                  listenable: Listenable.merge([widget.controller, widget.submitted, widget.details]),
-                  builder: (context, _) {
-                    final errors = [
-                      for (final d in widget.details.value)
-                        if (d.path.endsWith('/${s.key}')) d.message,
-                    ];
-                    final required = widget.submitted.value && !s.canSkip && _kg() == null;
-                    return TextField(
-                      key: ValueKey('start-$id'),
-                      controller: widget.controller,
-                      focusNode: widget.focus,
-                      textAlign: TextAlign.center,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-                      style: AppNum.medium(context),
-                      decoration: InputDecoration(
-                        labelText: isTm ? l.progStartTmField : l.progStartWorkingField,
-                        suffixText: unitText,
-                        errorText: errors.isNotEmpty ? errors.join('\n') : (required ? l.programStartRequired : null),
-                        errorMaxLines: 3,
-                        helperText: s.optional && !s.isDerived ? l.progStartOptionalHint : null,
-                        hintText: s.isDerived ? l.programStartDerivedPending : null,
-                        helperMaxLines: 2,
-                        border: const OutlineInputBorder(),
-                      ),
-                    );
-                  },
+          ListenableBuilder(
+            listenable: Listenable.merge([widget.controller, widget.submitted, widget.details]),
+            builder: (context, _) {
+              final errors = [
+                for (final d in widget.details.value)
+                  if (d.path.endsWith('/${s.key}')) d.message,
+              ];
+              final required = widget.submitted.value && !s.canSkip && _kg() == null;
+              return WeightStepField(
+                fieldKey: ValueKey('start-$id'),
+                minusKey: Key('start-down-$id'),
+                plusKey: Key('start-up-$id'),
+                controller: widget.controller,
+                unit: widget.unit,
+                focusNode: widget.focus,
+                showSelector: false,
+                onStep: _step,
+                minusTooltip: l.programStartStepDown(widget.name, stepText),
+                plusTooltip: l.programStartStepUp(widget.name, stepText),
+                style: AppNum.medium(context),
+                decoration: InputDecoration(
+                  labelText: isTm ? l.progStartTmField : l.progStartWorkingField,
+                  suffixText: unitText,
+                  errorText: errors.isNotEmpty ? errors.join('\n') : (required ? l.programStartRequired : null),
+                  errorMaxLines: 3,
+                  helperText: s.optional && !s.isDerived ? l.progStartOptionalHint : null,
+                  hintText: s.isDerived ? l.programStartDerivedPending : null,
+                  helperMaxLines: 2,
+                  border: const OutlineInputBorder(),
                 ),
-              ),
-              stepButton(true),
-            ],
+              );
+            },
           ),
           if (s.suggestedKg == null && !s.isDerived) ...[
             Align(
@@ -1195,14 +1203,14 @@ class AccessoriesSection extends StatelessWidget {
     required this.view,
     required this.items,
     required this.expanded,
-    required this.unit,
+    required this.unitOf,
     required this.onAdd,
     required this.onRemove,
   });
   final StartView view;
   final ValueListenable<List<StartAccessory>> items;
   final ValueNotifier<bool> expanded;
-  final WeightUnit unit;
+  final UnitOfExercise unitOf;
   final void Function(String dayKey) onAdd;
   final void Function(StartAccessory a) onRemove;
 
@@ -1249,7 +1257,7 @@ class AccessoriesSection extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${a.exercise.name(context)}  ${l.instanceAccessorySummary(a.sets, a.reps)}'
-                          '${a.weightKg == null ? '' : ' @ ${Units.format(a.weightKg!, unit)}'}',
+                          '${a.weightKg == null ? '' : ' @ ${Units.format(a.weightKg!, unitOf(a.exercise.exerciseId))}'}',
                         ),
                       ),
                       RowMenu<String>(

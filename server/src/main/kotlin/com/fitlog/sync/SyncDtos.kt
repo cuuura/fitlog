@@ -106,4 +106,6 @@ internal data class ExercisePayload(
     /** pull 전용(readOnly): 출처와 가져오기 묶음 id. push 에서는 무시 */
     val source: String? = null,
     val importBatchId: UUID? = null,
+    /** v1.1 필요한 기구. push 에서 생략하면 기존 값 유지(없으면 빈 배열) */
+    val equipment: List<String>? = null,
 )

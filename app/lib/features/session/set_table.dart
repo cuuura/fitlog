@@ -8,13 +8,14 @@ import '../../l10n/gen/app_localizations.dart';
 import 'set_row.dart';
 
 class SetTableHeader extends ConsumerWidget {
-  const SetTableHeader({super.key, required this.type});
+  const SetTableHeader({super.key, required this.type, required this.exerciseId});
   final ExerciseType type;
+  final String exerciseId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final unit = ref.watch(exerciseUnitProvider(exerciseId));
     final unitName = unit == WeightUnit.KG ? 'kg' : 'lb';
     final style = Theme.of(context).textTheme.labelSmall
         ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);

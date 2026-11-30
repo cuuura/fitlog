@@ -144,8 +144,8 @@ void main() {
     expect(find.text('횟수를 입력해 주세요'), findsOneWidget);
   });
 
-  testWidgets('lb 설정: 225 입력 -> 102.06kg 저장, 표시는 lb', (t) async {
-    final h = Harness(settings: const Settings(weightUnit: WeightUnit.LB));
+  testWidgets('운동별 lb 설정: 225 입력 -> 102.06kg 저장, 표시는 lb', (t) async {
+    final h = Harness(settings: Settings(exerciseUnits: {squat.id: WeightUnit.LB}));
     await h.pump(t);
     final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
     await h.sessions.addExercise(s0.id, squat.id);
@@ -197,8 +197,25 @@ void main() {
     await t.tap(find.byKey(Key('reps-plus-$id')));
     await settle(t);
     s = await active(h);
-    expect(s.exercises.single.sets.single.weightKg, 5);
+    expect(s.exercises.single.sets.single.weightKg, 10); // 기본 가감 단위 5
     expect(s.exercises.single.sets.single.reps, 1);
+    await t.tap(find.byKey(const Key('weight-step-1')));
+    await t.pump();
+    await t.tap(find.byKey(Key('weight-minus-$id')));
+    await t.tap(find.byKey(const Key('weight-step-0.5')));
+    await t.pump();
+    await t.tap(find.byKey(Key('weight-plus-$id')));
+    await settle(t);
+    s = await active(h);
+    expect(s.exercises.single.sets.single.weightKg, 9.5);
+    // 0 아래로 내려가지 않는다
+    await t.tap(find.byKey(const Key('weight-step-5')));
+    await t.pump();
+    await t.tap(find.byKey(Key('weight-minus-$id')));
+    await t.tap(find.byKey(Key('weight-minus-$id')));
+    await settle(t);
+    s = await active(h);
+    expect(s.exercises.single.sets.single.weightKg, 0);
     await t.tap(find.byKey(Key('reps-minus-$id')));
     await t.tap(find.byKey(Key('reps-minus-$id')));
     await settle(t);

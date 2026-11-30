@@ -52,7 +52,7 @@ class HomePage extends ConsumerWidget {
     final exerciseNames = namesAsync.value ?? const {};
     final active = ref.watch(activeSessionProvider).value;
     final recent = ref.watch(recentSessionsProvider).value ?? const [];
-    final unit = ref.watch(settingsProvider).weightUnit;
+    const unit = WeightUnit.KG; // 합계 볼륨은 kg
     final history = recent.where((s) => s.endedAt != null).toList();
     final now = ref.watch(clockProvider)().toLocal();
     final today = DateTime(now.year, now.month, now.day);
@@ -141,7 +141,6 @@ class HomePage extends ConsumerWidget {
               key: Key('plan-card-${p.instance.id}'),
               plan: p,
               today: today,
-              unit: unit,
               exerciseNames: exerciseNames,
               onStart: () => startProgramFlow(
                 context,
@@ -298,19 +297,17 @@ class _SectionTitle extends StatelessWidget {
   );
 }
 
-class _PlanCard extends StatelessWidget {
+class _PlanCard extends ConsumerWidget {
   const _PlanCard({
     super.key,
     required this.plan,
     required this.today,
-    required this.unit,
     required this.exerciseNames,
     required this.onStart,
     required this.onSkip,
   });
   final InstancePlan plan;
   final DateTime today;
-  final WeightUnit unit;
   final Map<String, Exercise> exerciseNames;
   final VoidCallback onStart;
   final VoidCallback onSkip;
@@ -321,7 +318,7 @@ class _PlanCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final text = Theme.of(context).textTheme;
@@ -346,6 +343,8 @@ class _PlanCard extends StatelessWidget {
     final more = exs.length - (main == null ? 0 : 1) - (aux == null ? 0 : 1);
     final mainW = main == null ? null : topWeight(main);
     final auxW = aux == null ? null : topWeight(aux);
+    final mainUnit = ref.watch(exerciseUnitProvider(main?.exerciseId));
+    final auxUnit = ref.watch(exerciseUnitProvider(aux?.exerciseId));
     int workSets(PlannedExercise e) => e.sets.where((s) => !s.isWarmup).length;
 
     return Padding(
@@ -449,13 +448,13 @@ class _PlanCard extends StatelessWidget {
                               TextSpan(
                                 text: Units.format(
                                   mainW,
-                                  unit,
+                                  mainUnit,
                                   withUnit: false,
                                 ),
                                 style: AppNum.large(context),
                                 children: [
                                   TextSpan(
-                                    text: unit == WeightUnit.KG ? 'kg' : 'lb',
+                                    text: Units.unitName(mainUnit),
                                     style: text.bodySmall?.copyWith(
                                       color: c.fg2,
                                     ),
@@ -486,7 +485,7 @@ class _PlanCard extends StatelessWidget {
                               ? l.homeAuxSets(workSets(aux))
                               : l.homeAuxSetsWeight(
                                   workSets(aux),
-                                  Units.format(auxW, unit),
+                                  Units.format(auxW, auxUnit),
                                 ),
                           style: AppNum.table(context),
                           textAlign: TextAlign.end,

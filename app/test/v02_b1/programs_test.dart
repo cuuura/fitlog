@@ -511,7 +511,7 @@ void main() {
     });
 
     testWidgets('보조운동 추가는 종목 선택 후 저장(kg)', (tester) async {
-      final env = _Env(settings: const Settings(weightUnit: WeightUnit.LB));
+      final env = _Env(settings: const Settings(exerciseUnits: {'ex-bench': WeightUnit.LB}));
       env.programs.instances['i1'] = _inst('i1');
       await env.pump(tester, Routes.instanceDetail('i1'));
       final add = find.byKey(const ValueKey('add-accessory-A'));

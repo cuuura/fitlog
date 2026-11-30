@@ -174,7 +174,7 @@ void main() {
   });
 
   testWidgets('추이: lb 설정이면 lb로 표시', (tester) async {
-    final h = Harness(settings: const Settings(weightUnit: WeightUnit.LB));
+    final h = Harness(settings: const Settings(exerciseUnits: {'ex-squat': WeightUnit.LB}));
     h.stats.progressByExercise['ex-squat'] = sample();
     await h.pump(tester, progressRoute);
     expect(find.text('2026-11-20 · 224.9 lb × 5회'), findsOneWidget);

@@ -144,7 +144,7 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
   }
 
   Widget _content(BuildContext context, AppLocalizations l, ExerciseProgress data) {
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(widget.exerciseId));
     final points = chartPoints(data.points, _metric);
     if (points.isEmpty) {
       return Center(

@@ -35,8 +35,9 @@ String? plateHintTextFor({
 }
 
 class PlateHint extends ConsumerWidget {
-  const PlateHint({super.key, required this.hintKey, required this.type, required this.weightKg});
+  const PlateHint({super.key, required this.hintKey, required this.exerciseId, required this.type, required this.weightKg});
   final String hintKey;
+  final String exerciseId;
   final ExerciseType type;
   final double? weightKg;
 
@@ -47,7 +48,7 @@ class PlateHint extends ConsumerWidget {
       l: AppLocalizations.of(context),
       type: type,
       weightKg: weightKg,
-      unit: ref.watch(settingsProvider.select((s) => s.weightUnit)),
+      unit: ref.watch(exerciseUnitProvider(exerciseId)),
       location: ref.watch(currentLocationProvider),
     );
     if (text == null) return const SizedBox.shrink();

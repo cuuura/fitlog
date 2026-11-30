@@ -303,7 +303,7 @@ private fun Transaction.applyExercise(userId: UUID, c: Change, at: Instant): Cha
         return applied(c)
     }
     val raw = decodePayload<ExercisePayload>(c)
-    val p = ExerciseInput(c.id, raw.nameKo, raw.nameEn, raw.type, raw.primaryMuscle, raw.secondaryMuscles)
+    val p = ExerciseInput(c.id, raw.nameKo, raw.nameEn, raw.type, raw.primaryMuscle, raw.secondaryMuscles, raw.equipment)
         .validated("payload.")
     val n = Exercises.update({ Exercises.id eq c.id }) {
         it[nameKo] = p.nameKo
@@ -311,6 +311,7 @@ private fun Transaction.applyExercise(userId: UUID, c: Change, at: Instant): Cha
         it[type] = p.type
         it[primaryMuscle] = p.primaryMuscle
         it[secondaryMuscles] = p.secondaryMuscles
+        p.equipment?.let { eq -> it[equipment] = eq }
         it[updatedAt] = at
         it[deletedAt] = null
         it[serverSeq] = ChangeSeq.next
@@ -323,6 +324,7 @@ private fun Transaction.applyExercise(userId: UUID, c: Change, at: Instant): Cha
         it[type] = p.type
         it[primaryMuscle] = p.primaryMuscle
         it[secondaryMuscles] = p.secondaryMuscles
+        it[equipment] = p.equipment.orEmpty()
         it[createdAt] = at
         it[updatedAt] = at
         it[serverSeq] = ChangeSeq.next

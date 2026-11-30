@@ -28,6 +28,10 @@ const _v4 = [
       "VALUES ('se1', 's1', 'ex1', 0, '2026-11-20T01:00:00.000Z', 'squat')",
   "INSERT INTO workout_sets (id, session_exercise_id, position, weight_kg, reps, updated_at) "
       "VALUES ('w1', 'se1', 0, 100, 5, '2026-11-20T01:00:00.000Z')",
+  '''CREATE TABLE exercises (
+    id TEXT NOT NULL PRIMARY KEY, name_ko TEXT NOT NULL, name_en TEXT, type TEXT NOT NULL, primary_muscle TEXT NOT NULL,
+    secondary_muscles TEXT NOT NULL DEFAULT '', built_in INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+    deleted_at TEXT, source TEXT, import_batch_id TEXT)''',
   'PRAGMA user_version = 4',
 ];
 

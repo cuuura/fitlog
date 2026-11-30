@@ -28,7 +28,7 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final unit = ref.watch(exerciseUnitProvider(null));
     final key = (period: _period, date: ref.watch(todayKeyProvider));
     final async = ref.watch(periodSummaryProvider(key));
 
@@ -80,9 +80,11 @@ class _SummaryPageState extends ConsumerState<SummaryPage> {
                 key: Key('summary-1rm-${ch.exerciseId}'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(ch.nameKo),
-                subtitle: Text('${Units.format(ch.fromKg, unit, withUnit: false)} → ${Units.format(ch.toKg, unit)}'),
+                subtitle: Text(
+                  '${Units.format(ch.fromKg, ref.watch(exerciseUnitProvider(ch.exerciseId)), withUnit: false)} → ${Units.format(ch.toKg, ref.watch(exerciseUnitProvider(ch.exerciseId)))}',
+                ),
                 trailing: Text(
-                  '${ch.deltaKg >= 0 ? '▲' : '▼'} ${Units.format(ch.deltaKg.abs(), unit)}',
+                  '${ch.deltaKg >= 0 ? '▲' : '▼'} ${Units.format(ch.deltaKg.abs(), ref.watch(exerciseUnitProvider(ch.exerciseId)))}',
                   style: TextStyle(color: ch.deltaKg >= 0 ? c.accentStrong : c.warn),
                 ),
                 onTap: () => context.push(Routes.exerciseProgress(ch.exerciseId)),

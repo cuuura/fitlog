@@ -105,6 +105,16 @@ void main() {
       expect(ex.equipment, ['BARBELL', 'RACK']);
     });
 
+    test('동기화 DTO: 시간·거리·밴드 강도가 왕복하고, 설정 PUT에 currentLocationId가 실린다', () {
+      const w = WorkoutSet(id: 'w', position: 0, durationSec: 750, distanceM: 2500, bandLevel: 'M');
+      final back = WorkoutSet.fromJson(w.toJson());
+      expect((back.durationSec, back.distanceM, back.bandLevel), (750, 2500.0, 'M'));
+      const st = Settings(currentLocationId: 'loc');
+      expect(st.toPutJson()['currentLocationId'], 'loc');
+      expect(const Settings().toPutJson().containsKey('currentLocationId'), isTrue);
+      expect(Settings.fromJson(st.toJson()).currentLocationId, 'loc');
+    });
+
     test('exerciseAvailableAt: 부분집합·빈 장소·내 종목', () {
       // ignore: prefer_const_constructors
       final loc = GymLocation(id: 'l', name: 'g', equipment: ['BARBELL', 'BENCH']);

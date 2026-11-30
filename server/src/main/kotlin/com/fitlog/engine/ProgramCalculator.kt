@@ -17,6 +17,10 @@ interface ProgramCalculator {
     /** 사용자 입력으로 초기 상태를 만든다. 필요한 키가 빠지면 IllegalArgumentException(메시지에 키) */
     fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>): ProgramState
 
+    /** 사용자 설정(무게 단위)을 반영한 초기 상태. 기본 구현은 설정 없는 버전과 같다 */
+    fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>, settings: EngineSettings): ProgramState =
+        initialState(program, tm, working)
+
     /** 지금 상태에서 앞으로 count 회차. 첫 회차만 confirmed=true, 나머지는 모두 성공 가정 */
     fun plan(program: ProgramDefinition, state: ProgramState, count: Int, settings: EngineSettings = EngineSettings()): List<PlannedDay>
 
@@ -30,4 +34,8 @@ interface ProgramCalculator {
 
     /** engine.md 2절 반올림. barbell=true 면 barKg 미만은 barKg */
     fun roundWeight(kg: Double, roundingKg: Double, barKg: Double?, barbell: Boolean): Double
+
+    /** 단위별 반올림. KG 는 기존 roundWeight 그대로. LB 면 lb 공간에서 반올림(roundingKg·barKg 는 lb 기준으로 변환된 kg 값) */
+    fun roundWeight(kg: Double, roundingKg: Double, barKg: Double?, barbell: Boolean, unit: WeightUnit): Double =
+        if (unit == WeightUnit.LB) WeightUnits.roundWeightLb(kg, roundingKg, barKg, barbell) else roundWeight(kg, roundingKg, barKg, barbell)
 }

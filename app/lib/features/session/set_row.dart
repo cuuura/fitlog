@@ -8,6 +8,7 @@ import '../../core/api/dto.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/units.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/weight_step.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
@@ -75,7 +76,7 @@ class _SetRowState extends ConsumerState<SetRow> {
 
   final _errors = <String, String?>{};
 
-  WeightUnit get _unit => ref.read(settingsProvider).weightUnit;
+  WeightUnit get _unit => ref.read(exerciseUnitProvider(widget.sessionExercise.exerciseId));
   bool get _isBodyweight => widget.type == ExerciseType.BODYWEIGHT;
   SetKind get _kind => setKindOf(
     widget.type,
@@ -181,25 +182,12 @@ class _SetRowState extends ConsumerState<SetRow> {
     ref.read(sessionControllerProvider).updateSet(next);
   }
 
-  void _step(
-    TextEditingController c,
-    double delta, {
-    required bool weight,
-    bool allowNegative = false,
-  }) {
-    final cur = _parseNum(c.text) ?? 0;
-    var v = cur + delta;
-    if (!allowNegative && v < 0) v = 0;
-    _setText(
-      c,
-      weight
-          ? Units.format(Units.fromDisplay(v, _unit), _unit, withUnit: false)
-          : _numText(v.round()),
-    );
+  void _stepReps(double delta) {
+    final cur = _parseNum(_reps.text) ?? 0;
+    final v = cur + delta < 0 ? 0 : cur + delta;
+    _setText(_reps, _numText(v.round()));
     _commit();
   }
-
-  double get _weightStep => _unit == WeightUnit.KG ? 2.5 : 5;
 
   Future<void> _toggleDone(bool? v) => completeSetChecked(
     context,
@@ -451,7 +439,7 @@ class _SetRowState extends ConsumerState<SetRow> {
   ) {
     final s = widget.set;
     final theme = Theme.of(context);
-    final unit = settings.weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(widget.sessionExercise.exerciseId));
     final cellStyle = theme.textTheme.bodyMedium?.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
     );
@@ -518,7 +506,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                   padding: const EdgeInsets.only(left: kSetColWidth),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: PlateHint(hintKey: 'c-${s.id}', type: widget.type, weightKg: s.weightKg),
+                    child: PlateHint(hintKey: 'c-${s.id}', exerciseId: widget.sessionExercise.exerciseId, type: widget.type, weightKg: s.weightKg),
                   ),
                 ),
               if (failed || differsFromPlan(s))
@@ -549,42 +537,61 @@ class _SetRowState extends ConsumerState<SetRow> {
   ) {
     final s = widget.set;
     final type = widget.type;
-    final unitName = settings.weightUnit == WeightUnit.KG ? 'kg' : 'lb';
+    final exUnit = ref.watch(exerciseUnitProvider(widget.sessionExercise.exerciseId));
+    final unitName = exUnit == WeightUnit.KG ? 'kg' : 'lb';
     final theme = Theme.of(context);
     // 예정 운동 세션은 "80kg × 12~15 · RIR 3"(판정 없음), 프로그램 세션은 기존 목표 문구.
     final scheduledSession =
         widget.session.scheduledWorkoutId != null &&
         widget.session.programInstanceId == null;
     final String? targetLine = scheduledSession
-        ? scheduledTargetText(l, s, settings.weightUnit)
+        ? scheduledTargetText(l, s, exUnit)
         : (s.targetReps != null
-              ? _targetText(l, s, settings.weightUnit)
+              ? _targetText(l, s, exUnit)
               : null);
     final weightLabel = type == ExerciseType.DUMBBELL
         ? l.sessionWeightPerSide(unitName)
         : l.sessionWeight(unitName);
 
-    final weightField = _field(
-      'weight',
-      _weight,
-      weightLabel,
-      decimal: true,
-      big: true,
-      onMinus: () => _step(_weight, -_weightStep, weight: true),
-      onPlus: () => _step(_weight, _weightStep, weight: true),
+    final bigStyle = theme.textTheme.headlineSmall?.copyWith(
+      fontWeight: FontWeight.bold,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final addedField = _field(
-      'added',
-      _added,
-      l.sessionAddedWeight(unitName),
-      decimal: true,
-      signed: true,
+    final weightField = WeightStepField(
+      fieldKey: Key('weight-${s.id}'),
+      minusKey: Key('weight-minus-${s.id}'),
+      plusKey: Key('weight-plus-${s.id}'),
+      controller: _weight,
+      unit: _unit,
       big: true,
-      helper: l.sessionAddedWeightHelp,
-      onMinus: () =>
-          _step(_added, -_weightStep, weight: true, allowNegative: true),
-      onPlus: () =>
-          _step(_added, _weightStep, weight: true, allowNegative: true),
+      style: bigStyle,
+      onChanged: (_) => _commit(),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: weightLabel,
+        errorText: _errors['weight'],
+        errorMaxLines: 2,
+        border: const OutlineInputBorder(),
+      ),
+    );
+    final addedField = WeightStepField(
+      fieldKey: Key('added-${s.id}'),
+      minusKey: Key('added-minus-${s.id}'),
+      plusKey: Key('added-plus-${s.id}'),
+      controller: _added,
+      unit: _unit,
+      big: true,
+      allowNegative: true,
+      style: bigStyle,
+      onChanged: (_) => _commit(),
+      decoration: InputDecoration(
+        isDense: true,
+        labelText: l.sessionAddedWeight(unitName),
+        helperText: l.sessionAddedWeightHelp,
+        errorText: _errors['added'],
+        errorMaxLines: 2,
+        border: const OutlineInputBorder(),
+      ),
     );
     final repsField = _field(
       'reps',
@@ -592,8 +599,8 @@ class _SetRowState extends ConsumerState<SetRow> {
       l.sessionReps,
       decimal: false,
       big: true,
-      onMinus: () => _step(_reps, -1, weight: false),
-      onPlus: () => _step(_reps, 1, weight: false),
+      onMinus: () => _stepReps(-1),
+      onPlus: () => _stepReps(1),
     );
 
     return Padding(
@@ -697,7 +704,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                           formatSetBrief(
                             widget.previous!,
                             type,
-                            settings.weightUnit,
+                            exUnit,
                           ),
                         ),
                         style: theme.textTheme.bodySmall,
@@ -801,7 +808,7 @@ class _SetRowState extends ConsumerState<SetRow> {
       case SetKind.weightReps:
         return [
           _isBodyweight ? addedField : weightField,
-          if (!_isBodyweight) PlateHint(hintKey: 'p-${s.id}', type: widget.type, weightKg: s.weightKg),
+          if (!_isBodyweight) PlateHint(hintKey: 'p-${s.id}', exerciseId: widget.sessionExercise.exerciseId, type: widget.type, weightKg: s.weightKg),
           const SizedBox(height: 8),
           repsField,
         ];
@@ -864,6 +871,7 @@ class _SetRowState extends ConsumerState<SetRow> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final settings = ref.watch(settingsProvider);
+    ref.listen(exerciseUnitProvider(widget.sessionExercise.exerciseId), (_, _) => _syncFrom(widget.set, force: true));
     final s = widget.set;
     final scheme = Theme.of(context).colorScheme;
     final failed = isSetFailed(widget.session, widget.sessionExercise, s);
@@ -940,7 +948,6 @@ Future<bool> completeSetChecked(
       return false;
     case SetCheck.ok:
   }
-  final unit = ref.read(settingsProvider).weightUnit;
   String? nextText;
   final next = currentSetOf(session, excluding: set.id);
   if (next != null) {
@@ -953,7 +960,7 @@ Future<bool> completeSetChecked(
     if (nextName != null) {
       nextText = l.sessionCurNextNotif(
         nextName,
-        formatSetBrief(next.set, ex?.type ?? type, unit),
+        formatSetBrief(next.set, ex?.type ?? type, ref.read(exerciseUnitProvider(next.se.exerciseId))),
       );
     }
   }

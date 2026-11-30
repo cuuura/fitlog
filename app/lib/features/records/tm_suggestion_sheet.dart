@@ -70,7 +70,7 @@ class _TmSuggestionSheetState extends ConsumerState<TmSuggestionSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(widget.exerciseId));
     final ex = ref.watch(exerciseMapProvider).value?[widget.exerciseId];
     final lift = ex == null ? '' : exerciseDisplayName(context, ex);
     return FormSheet<bool>(

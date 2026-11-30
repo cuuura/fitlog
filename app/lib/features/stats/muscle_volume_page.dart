@@ -107,7 +107,7 @@ class _WeeksChart extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
-    final unit = ref.watch(settingsProvider.select((s) => s.weightUnit));
+    final unit = ref.watch(exerciseUnitProvider(null));
     if (weeks.isEmpty) {
       return SizedBox(height: 120, child: Center(child: Text(l.statsEmptyWeeks, key: const Key('volume-empty'))));
     }

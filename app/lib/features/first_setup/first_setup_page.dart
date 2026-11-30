@@ -59,11 +59,13 @@ class _FirstSetupPageState extends ConsumerState<FirstSetupPage> {
   double? _num(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.'));
 
   Future<void> _save() async {
-    final unit = ref.read(settingsProvider).weightUnit;
     // 값 읽기: 빈 칸은 건너뛰고, 있는데 범위 밖이면 저장하지 않는다.
     final h = _num(_height);
-    final w = _num(_weight) == null ? null : Units.fromDisplay(_num(_weight)!, unit);
-    final ones = [for (final c in _lifts) _num(c) == null ? null : Units.fromDisplay(_num(c)!, unit)];
+    final w = _num(_weight) == null ? null : Units.fromDisplay(_num(_weight)!, WeightUnit.KG);
+    final ones = [
+      for (var i = 0; i < 3; i++)
+        _num(_lifts[i]) == null ? null : Units.fromDisplay(_num(_lifts[i])!, ref.read(exerciseUnitProvider(big3Lifts[i].id)))
+    ];
     bool bad(TextEditingController c, double? v, double lo, double hi) => c.text.trim().isNotEmpty && (v == null || v < lo || v > hi);
     final invalid =
         bad(_height, h, 50, 260) ||
@@ -112,8 +114,6 @@ class _FirstSetupPageState extends ConsumerState<FirstSetupPage> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
-    final u = unit == WeightUnit.KG ? 'kg' : 'lb';
     final formatters = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     const kb = TextInputType.numberWithOptions(decimal: true);
     Widget field(String key, TextEditingController c, String label) => TextField(
@@ -153,7 +153,7 @@ class _FirstSetupPageState extends ConsumerState<FirstSetupPage> {
             const SizedBox(height: 16),
             field('first-setup-height', _height, l.firstSetupHeight),
             const SizedBox(height: 12),
-            field('first-setup-weight', _weight, l.firstSetupWeight(u)),
+            field('first-setup-weight', _weight, l.firstSetupWeight('kg')),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -175,7 +175,7 @@ class _FirstSetupPageState extends ConsumerState<FirstSetupPage> {
             Text(l.firstSetupOneRmTitle, style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 8),
             for (var i = 0; i < 3; i++) ...[
-              field('first-setup-${big3Lifts[i].key}', _lifts[i], '${big3Lifts[i].shortName(l)} ($u)'),
+              field('first-setup-${big3Lifts[i].key}', _lifts[i], '${big3Lifts[i].shortName(l)} (${ref.watch(exerciseUnitProvider(big3Lifts[i].id)) == WeightUnit.KG ? 'kg' : 'lb'})'),
               const SizedBox(height: 12),
             ],
           ],

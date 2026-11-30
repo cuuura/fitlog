@@ -9,6 +9,7 @@ import '../../core/ids.dart';
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
+import '../../core/ui/exercise_unit_toggle.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/units.dart';
@@ -144,7 +145,7 @@ class ExerciseRecordsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final unit = ref.watch(settingsProvider).weightUnit;
+    final unit = ref.watch(exerciseUnitProvider(exerciseId));
     final ex = ref.watch(exerciseMapProvider).value?[exerciseId];
     final records = ref.watch(exerciseRecordsProvider(exerciseId));
     final oneRms = ref.watch(oneRmListProvider(exerciseId));
@@ -311,6 +312,7 @@ class ExerciseRecordsPage extends ConsumerWidget {
         appBar: AppBar(
           title: Text(ex == null ? l.recordsTitle : exerciseDisplayName(context, ex)),
           actions: [
+            ExerciseUnitToggle(exerciseId: exerciseId),
             IconButton(
               key: const Key('records-progress'),
               tooltip: l.progressButton,

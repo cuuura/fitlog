@@ -90,6 +90,45 @@ class SettingsController extends Notifier<Settings> {
     _queue = run.then((_) {}, onError: (_) {});
     return run;
   }
+
+  /// 운동별 단위 낙관적 변경 + merge-patch PUT. 실패하면 그 키만 이전 값으로 되돌리고 예외를 다시 던진다.
+  Future<void> setExerciseUnit(String exerciseId, WeightUnit unit) {
+    final before = state.exerciseUnits[exerciseId];
+    if ((before ?? WeightUnit.KG) == unit) return Future.value();
+    Settings withUnit(WeightUnit? u) {
+      final m = {...state.exerciseUnits};
+      if (u == null || u == WeightUnit.KG) {
+        m.remove(exerciseId);
+      } else {
+        m[exerciseId] = u;
+      }
+      return state.copyWith(exerciseUnits: m);
+    }
+
+    _rev++;
+    state = withUnit(unit);
+    final saved = state;
+    final run = _queue.then((_) async {
+      await _saveCache(saved);
+      try {
+        await ref.read(apiClientProvider).putExerciseUnit(exerciseId, unit == WeightUnit.KG ? null : unit);
+      } catch (_) {
+        if (ref.mounted) {
+          state = withUnit(before);
+          await _saveCache(state);
+        }
+        rethrow;
+      }
+    });
+    _queue = run.then((_) {}, onError: (_) {});
+    return run;
+  }
 }
 
 final settingsProvider = NotifierProvider<SettingsController, Settings>(SettingsController.new);
+
+/// 운동의 표시 단위. id가 없거나 설정에 없으면 KG. 저장·전송은 항상 kg.
+final exerciseUnitProvider = Provider.family<WeightUnit, String?>(
+  (ref, exerciseId) =>
+      exerciseId == null ? WeightUnit.KG : ref.watch(settingsProvider.select((s) => s.exerciseUnits[exerciseId] ?? WeightUnit.KG)),
+);
