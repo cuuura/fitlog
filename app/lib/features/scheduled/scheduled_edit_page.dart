@@ -1,4 +1,5 @@
-// 하루짜리 예정 운동 만들기·수정(LOG-13). 날짜, 제목, 메모, 종목(휴식 초)과 세트 목표(무게·횟수·최대 횟수·RIR).
+// 하루짜리 예정 운동 만들기·수정(LOG-13). 날짜, 제목, 메모, 종목(머리의 휴식 칩)과 세트 목표(무게·횟수·최대 횟수·RIR).
+// 세트는 표 한 줄로 보이고, 줄을 누르면 공용 세트 시트(core/ui/set_sheet.dart)에서 고친다.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -10,8 +11,12 @@ import '../../core/ids.dart';
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/ui/bottom_action_bar.dart';
+import '../../core/ui/form_sheet.dart';
+import '../../core/ui/row_menu.dart';
+import '../../core/ui/set_sheet.dart';
+import '../../core/ui/set_table.dart';
+import '../../core/ui/undo.dart';
 import '../../core/ui/unsaved_guard.dart';
-import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
@@ -26,9 +31,10 @@ const kScheduledMaxItems = 30;
 const kScheduledMaxSets = 50;
 const kScheduledMaxRestSec = 3600;
 
-class _SetDraft {
+class _SetDraft implements SetSheetEntry {
   _SetDraft(
     this.id, {
+    this.itemId = 0,
     this.base = const ScheduledSet(),
     String weight = '',
     String reps = '',
@@ -37,19 +43,31 @@ class _SetDraft {
   }) : warmup = base.isWarmup,
        weight = TextEditingController(text: weight),
        reps = TextEditingController(text: reps),
-       repsMax = TextEditingController(text: repsMax),
-       rir = TextEditingController(text: rir);
+       _repsMax = TextEditingController(text: repsMax),
+       _rir = TextEditingController(text: rir);
 
   /// 항목 안에서 안정적인 번호(테스트 키용). 순서를 바꿔도 그대로다.
   final int id;
+  final int itemId;
+
+  @override
+  String get keyId => '$itemId-$id';
+
+  @override
+  TextEditingController get repsMax => _repsMax;
+  @override
+  TextEditingController get rir => _rir;
 
   /// 화면에 없는 필드(targetRpe·targetDurationSec)를 고쳐 쓸 때 그대로 보존하려고 둔다.
   final ScheduledSet base;
+  @override
   bool warmup;
-  final TextEditingController weight, reps, repsMax, rir;
+  @override
+  final TextEditingController weight, reps;
+  final TextEditingController _repsMax, _rir;
 
   void dispose() {
-    for (final c in [weight, reps, repsMax, rir]) {
+    for (final c in [weight, reps, _repsMax, _rir]) {
       c.dispose();
     }
   }
@@ -69,6 +87,9 @@ class _ItemDraft {
   final List<_SetDraft> sets = [];
   int _setSeq = 0;
 
+  /// 시트에서 고치는 중인 세트(표에서 연한 초록으로 보임). 저장 값이 아니다.
+  _SetDraft? selected;
+
   _SetDraft addSet({
     ScheduledSet base = const ScheduledSet(),
     String weight = '',
@@ -78,6 +99,7 @@ class _ItemDraft {
   }) {
     final d = _SetDraft(
       _setSeq++,
+      itemId: id,
       base: base,
       weight: weight,
       reps: reps,
@@ -114,6 +136,9 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
   final _title = TextEditingController();
   final _note = TextEditingController();
   final _items = <_ItemDraft>[];
+
+  /// 지워졌지만 되돌리기로 돌아올 수 있는 세트(컨트롤러는 화면이 닫힐 때 정리).
+  final _removedSets = <_SetDraft>[];
   int _itemSeq = 0;
   DateTime? _date;
   ScheduledWorkout? _existing;
@@ -160,6 +185,9 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
     _note.dispose();
     for (final i in _items) {
       i.dispose();
+    }
+    for (final d in _removedSets) {
+      d.dispose();
     }
     super.dispose();
   }
@@ -241,7 +269,8 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
   void _addSet(_ItemDraft item) {
     if (item.sets.length >= kScheduledMaxSets) return;
     setState(() {
-      final last = item.sets.isEmpty ? null : item.sets.last;
+      // 마지막 본 세트(없으면 마지막 세트)를 복사한다.
+      final last = item.sets.where((d) => !d.warmup).lastOrNull ?? item.sets.lastOrNull;
       if (last == null) {
         item.addSet();
       } else {
@@ -273,8 +302,52 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
     setState(() => _items.removeAt(i).dispose());
   }
 
+  /// 세트를 확인 없이 지우고 되돌리기 스낵바를 띄운다(컨트롤러는 되돌릴 수 있게 남겨 둔다).
   void _removeSet(_ItemDraft item, int j) {
-    setState(() => item.sets.removeAt(j).dispose());
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    late final _SetDraft draft;
+    setState(() {
+      draft = item.sets.removeAt(j);
+      if (item.selected == draft) item.selected = null;
+      _removedSets.add(draft);
+    });
+    showUndoSnack(
+      messenger,
+      l,
+      message: l.setSheetDeleted,
+      onUndo: () async {
+        if (!mounted || !_items.contains(item)) return;
+        setState(() {
+          _removedSets.remove(draft);
+          item.sets.insert(j.clamp(0, item.sets.length), draft);
+        });
+      },
+    );
+  }
+
+  /// [j]번 세트의 시트를 연다. 시트가 열려 있는 동안 그 줄이 선택(연한 초록)으로 보인다.
+  Future<void> _openSet(_ItemDraft item, int j, String name, WeightUnit unit) async {
+    final l = AppLocalizations.of(context);
+    setState(() => item.selected = item.sets[j]);
+    await showSetSheet(
+      context,
+      initialIndex: j,
+      count: () => item.sets.length,
+      entryAt: (i) => item.sets[i],
+      titleOf: (i) {
+        final n = setOrdinals([for (final d in item.sets) d.warmup])[i];
+        return item.sets[i].warmup ? l.setSheetWarmupTitle(n) : l.sessionTableSetLabel(n);
+      },
+      exerciseName: name,
+      unit: unit,
+      keyPrefix: 'sched',
+      onChanged: () => setState(() {}),
+      onIndexChanged: (i) => setState(() => item.selected = item.sets[i]),
+      canDelete: (_) => item.sets.length > 1,
+      onDelete: (i) => _removeSet(item, i),
+    );
+    if (mounted) setState(() => item.selected = null);
   }
 
   /// 입력을 검증해 예정으로 만든다. 문제가 있으면 null과 함께 [_error]를 채운다.
@@ -493,7 +566,7 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
               unit: ref.watch(exerciseUnitProvider(_items[i].exerciseId)),
               onRemove: () => _removeItem(i),
               onAddSet: () => _addSet(_items[i]),
-              onRemoveSet: (j) => _removeSet(_items[i], j),
+              onOpenSet: (j) => _openSet(_items[i], j, nameOf(_items[i]), ref.read(exerciseUnitProvider(_items[i].exerciseId))),
               onReorderSets: (o, n) => _reorderSets(_items[i], o, n),
               onChanged: () => setState(() {}),
             ),
@@ -540,6 +613,9 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
   }
 }
 
+/// 초 → "2:30".
+String _restText(int sec) => '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+
 class _ItemCard extends StatelessWidget {
   const _ItemCard({
     super.key,
@@ -550,7 +626,7 @@ class _ItemCard extends StatelessWidget {
     required this.onRemove,
     required this.onReorderSets,
     required this.onAddSet,
-    required this.onRemoveSet,
+    required this.onOpenSet,
     required this.onChanged,
   });
   final int index;
@@ -559,7 +635,16 @@ class _ItemCard extends StatelessWidget {
   final WeightUnit unit;
   final VoidCallback onRemove, onAddSet, onChanged;
   final void Function(int, int) onReorderSets;
-  final void Function(int) onRemoveSet;
+  final void Function(int) onOpenSet;
+
+  /// 휴식(초) 입력 시트. 비우면 휴식 없음.
+  Future<void> _editRest(BuildContext context) async {
+    final r = await showFormSheet<String>(context, builder: (_) => _RestSheet(itemId: item.id, initial: item.rest.text));
+    if (r != null) {
+      item.rest.text = r;
+      onChanged();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -567,13 +652,28 @@ class _ItemCard extends StatelessWidget {
     final theme = Theme.of(context);
     final unitName = unit == WeightUnit.KG ? 'kg' : 'lb';
     final id = item.id;
+    final rest = int.tryParse(item.rest.text.trim());
+    final ords = setOrdinals([for (final d in item.sets) d.warmup]);
+
+    String repsText(_SetDraft d) {
+      final r = d.reps.text.trim(), m = d.repsMax.text.trim();
+      return m.isEmpty || r.isEmpty ? r : '$r–$m';
+    }
+
+    // 복사 힌트: 마지막 본 세트의 "80 × 8–10".
+    final src = item.sets.where((d) => !d.warmup).lastOrNull ?? item.sets.lastOrNull;
+    String? hint;
+    if (src != null && (src.weight.text.trim().isNotEmpty || src.reps.text.trim().isNotEmpty)) {
+      hint = l.setTableCopyHint('${src.weight.text.trim().isEmpty ? '–' : src.weight.text.trim()} × ${repsText(src).isEmpty ? '–' : repsText(src)}');
+    }
+
     return Card(
       key: Key('sched-item-$id'),
       margin: const EdgeInsets.symmetric(vertical: 6),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
@@ -586,59 +686,52 @@ class _ItemCard extends StatelessWidget {
                   ),
                 ),
                 Expanded(child: Text(name, style: theme.textTheme.titleMedium)),
-                IconButton(
-                  key: Key('sched-remove-$id'),
-                  tooltip: l.schedRemoveExercise,
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.close),
+                ActionChip(
+                  key: Key('sched-rest-$id'),
+                  label: Text(rest == null ? l.schedRestChipEmpty : l.schedRestChip(_restText(rest))),
+                  onPressed: () => _editRest(context),
+                ),
+                RowMenu<String>(
+                  key: Key('sched-menu-$id'),
+                  onSelected: (_) => onRemove(),
+                  items: [
+                    RowMenuItem(
+                      key: Key('sched-remove-$id'),
+                      value: 'delete',
+                      label: l.schedRemoveExercise,
+                      destructive: true,
+                    ),
+                  ],
                 ),
               ],
             ),
             const SizedBox(height: 4),
-            TextField(
-              key: Key('sched-rest-$id'),
-              controller: item.rest,
-              onChanged: (_) => onChanged(),
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                isDense: true,
-                labelText: l.schedRestLabel,
-                border: const OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 8),
-            ReorderableListView.builder(
-              key: Key('sched-sets-$id'),
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              buildDefaultDragHandles: false,
-              itemCount: item.sets.length,
-              onReorderStart: (_) => reorderHaptic(),
-              onReorderItem: onReorderSets,
-              proxyDecorator: reorderProxy(),
-              itemBuilder: (context, j) => _SetEditor(
-                key: ValueKey(item.sets[j]),
-                item: item.sets[j],
-                itemId: id,
-                setIndex: j,
-                weightLabel: l.schedFieldWeight(unitName),
-                unit: unit,
-                canRemove: item.sets.length > 1,
-                onRemove: () => onRemoveSet(j),
-                onChanged: onChanged,
-              ),
-            ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                key: Key('sched-add-set-$id'),
-                onPressed: item.sets.length >= kScheduledMaxSets
-                    ? null
-                    : onAddSet,
-                icon: const Icon(Icons.add),
-                label: Text(l.schedAddSet),
-              ),
+            SetTable(
+              listKey: Key('sched-sets-$id'),
+              setHeader: l.setTableSet,
+              weightHeader: unitName,
+              repsHeader: l.setTableReps,
+              lastHeader: l.schedFieldRir,
+              rows: [
+                for (var j = 0; j < item.sets.length; j++)
+                  SetTableRowData(
+                    id: item.sets[j],
+                    label: item.sets[j].warmup ? 'W${ords[j]}' : '${ords[j]}',
+                    warmup: item.sets[j].warmup,
+                    weight: item.sets[j].weight.text.trim(),
+                    reps: repsText(item.sets[j]),
+                    last: item.sets[j].rir.text.trim(),
+                    selected: identical(item.selected, item.sets[j]),
+                    rowKey: Key('sched-set-row-$id-${item.sets[j].id}'),
+                    handleKey: Key('sched-set-handle-$id-${item.sets[j].id}'),
+                  ),
+              ],
+              onRowTap: onOpenSet,
+              onReorder: onReorderSets,
+              addLabel: l.schedAddSet,
+              addHint: hint,
+              addKey: Key('sched-add-set-$id'),
+              onAdd: item.sets.length >= kScheduledMaxSets ? null : onAddSet,
             ),
           ],
         ),
@@ -647,128 +740,51 @@ class _ItemCard extends StatelessWidget {
   }
 }
 
-class _SetEditor extends StatelessWidget {
-  const _SetEditor({
-    super.key,
-    required this.item,
-    required this.itemId,
-    required this.setIndex,
-    required this.weightLabel,
-    required this.unit,
-    required this.canRemove,
-    required this.onRemove,
-    required this.onChanged,
-  });
-  final _SetDraft item;
-  final int itemId, setIndex;
-  final String weightLabel;
-  final WeightUnit unit;
-  final bool canRemove;
-  final VoidCallback onRemove, onChanged;
+/// 휴식(초) 입력 시트. 컨트롤러는 시트가 닫히는 애니메이션이 끝난 뒤 정리된다.
+class _RestSheet extends StatefulWidget {
+  const _RestSheet({required this.itemId, required this.initial});
+  final int itemId;
+  final String initial;
+
+  @override
+  State<_RestSheet> createState() => _RestSheetState();
+}
+
+class _RestSheetState extends State<_RestSheet> {
+  late final _c = TextEditingController(text: widget.initial);
+  String? _error;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final k = '$itemId-${item.id}';
-    Widget field(
-      String id,
-      TextEditingController c,
-      String label, {
-      bool decimal = false,
-      int flex = 1,
-    }) => Expanded(
-      flex: flex,
-      child: TextField(
-        key: Key('sched-$id-$k'),
-        controller: c,
-        onChanged: (_) => onChanged(),
-        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
-        decoration: InputDecoration(
-          isDense: true,
-          labelText: label,
-          border: const OutlineInputBorder(),
+    return FormSheet<String>(
+      title: l.schedRestLabel,
+      submitLabel: l.commonSave,
+      onSubmit: () async {
+        final t = _c.text.trim();
+        final v = int.tryParse(t);
+        if (t.isNotEmpty && (v == null || v > kScheduledMaxRestSec)) {
+          setState(() => _error = l.schedErrNumber);
+          return null;
+        }
+        return t;
+      },
+      children: [
+        TextField(
+          key: Key('sched-rest-field-${widget.itemId}'),
+          controller: _c,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: InputDecoration(border: const OutlineInputBorder(), errorText: _error),
         ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ReorderableDragStartListener(
-                index: setIndex,
-                child: Padding(
-                  key: Key('sched-set-handle-$k'),
-                  padding: const EdgeInsets.only(right: 8, top: 8, bottom: 8),
-                  child: const Icon(Icons.drag_handle, size: 20),
-                ),
-              ),
-              Text(
-                item.warmup
-                    ? l.schedWarmup
-                    : l.sessionTableSetLabel(setIndex + 1),
-                style: theme.textTheme.labelLarge,
-              ),
-              const SizedBox(width: 8),
-              FilterChip(
-                key: Key('sched-warmup-$k'),
-                label: Text(l.schedWarmup),
-                selected: item.warmup,
-                onSelected: (v) {
-                  item.warmup = v;
-                  onChanged();
-                },
-              ),
-              const Spacer(),
-              IconButton(
-                key: Key('sched-remove-set-$k'),
-                tooltip: l.schedRemoveSet,
-                onPressed: canRemove ? onRemove : null,
-                icon: const Icon(Icons.close),
-              ),
-            ],
-          ),
-          WeightStepField(
-            fieldKey: Key('sched-w-$k'),
-            stepKey: (c) => Key('sched-w-$c-$k'),
-            controller: item.weight,
-            unit: unit,
-            onChanged: (_) => onChanged(),
-            decoration: InputDecoration(
-              isDense: true,
-              labelText: weightLabel,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              field('r', item.reps, l.schedFieldReps, flex: 2),
-              const SizedBox(width: 6),
-              field('rm', item.repsMax, l.schedFieldRepsMax, flex: 2),
-              const SizedBox(width: 6),
-              field('rir', item.rir, l.schedFieldRir, flex: 2),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Text(l.schedFieldReps, style: theme.textTheme.labelMedium),
-              const SizedBox(width: 8),
-              Expanded(
-                child: RepsStepButtons(
-                  controller: item.reps,
-                  stepKey: (c) => Key('sched-r-$c-$k'),
-                  onChanged: (_) => onChanged(),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

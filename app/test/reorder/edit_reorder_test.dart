@@ -156,6 +156,9 @@ void main() {
         const Offset(0, 2600),
       );
       // 항목 0(스쿼트)은 여전히 sched-item-0 키, 세트 값도 그대로
+      await t.ensureVisible(find.byKey(const Key('sched-set-row-0-0')));
+      await t.tap(find.byKey(const Key('sched-set-row-0-0')));
+      await settle(t);
       expect(
         t
             .widget<TextField>(find.byKey(const Key('sched-w-0-0')))
@@ -163,6 +166,8 @@ void main() {
             .text,
         '10',
       );
+      await t.tap(find.byKey(const Key('sched-set-done')));
+      await settle(t);
       await save(t);
       final ids = [
         for (final i in (await h.scheduled.byId('sw1'))!.items) i.exerciseId,

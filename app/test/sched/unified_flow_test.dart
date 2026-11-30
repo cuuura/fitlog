@@ -129,16 +129,21 @@ void main() {
       expect((await e.scheduled.byId('sw1'))!.title, '바꾼 제목');
     });
 
-    testWidgets('줄 삭제 아이콘은 종목·세트 모두 X이고 확인 없이 지워진다', (t) async {
+    testWidgets('종목 삭제는 ⋮ 메뉴, 세트 삭제는 시트의 휴지통이며 확인 없이 지워진다', (t) async {
       final e = AppEnv();
       await e.scheduled.upsert(sw1());
       await e.pump(t);
       e.router.push(Routes.scheduledEdit('sw1'));
       await settle(t);
-      for (final k in ['sched-remove-0', 'sched-remove-set-0-0']) {
-        final icon = find.descendant(of: find.byKey(Key(k)), matching: find.byType(Icon));
-        expect(t.widget<Icon>(icon).icon, Icons.close);
-      }
+      expect(find.byKey(const Key('sched-remove-set-0-0')), findsNothing, reason: '표에는 삭제 버튼이 없다');
+      await t.tap(find.byKey(const Key('sched-set-row-0-0')));
+      await settle(t);
+      final icon = find.descendant(of: find.byKey(const Key('sched-remove-set-0-0')), matching: find.byType(Icon));
+      expect(t.widget<Icon>(icon).icon, Icons.delete_outline);
+      await t.tap(find.byKey(const Key('sched-set-done')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-menu-0')));
+      await settle(t);
       await t.tap(find.byKey(const Key('sched-remove-0')));
       await settle(t);
       expect(find.byKey(const Key('sched-item-0')), findsNothing);
