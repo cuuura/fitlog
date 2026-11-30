@@ -71,6 +71,26 @@
           "type": "object",
           "description": "날 키(days[].key) → 요일. 안 준 날은 프로그램 그대로(v1.1)",
           "additionalProperties": { "enum": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] }
+        },
+        "e1rm": {
+          "type": "object",
+          "description": "리프트 키 → RPE 하중의 기준 1RM(kg). RPE 하중을 쓰는 프로그램에서 필요(v1.2 2차)",
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "durationWeeks": {
+          "type": "integer", "minimum": 1, "maximum": 104,
+          "description": "N주 뒤에 끝내기. 단계(phases)가 있는 프로그램에는 쓸 수 없음. 인스턴스 정의 사본에만 반영(v1.2 2차)"
+        },
+        "onEnd": {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "description": "끝나는 시점의 동작. 끝이 있는(phases 또는 durationWeeks) 프로그램에만(v1.2 2차)",
+          "properties": {
+            "type": { "enum": ["REPEAT", "FINISH", "NEXT_PROGRAM"] },
+            "programId": { "$ref": "#/$defs/uuid", "description": "NEXT_PROGRAM 만" },
+            "carryTm": { "type": "boolean", "default": true, "description": "NEXT_PROGRAM 만: 같은 종목의 TM·작업 무게·1RM 을 이어받기" }
+          }
         }
       }
     },

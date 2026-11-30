@@ -3,6 +3,7 @@
 package com.fitlog.program.instance
 
 import com.fitlog.core.UUIDSerializer
+import com.fitlog.engine.OnEnd
 import com.fitlog.engine.PlannedExercise
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -20,6 +21,11 @@ data class StartInstance(
     val working: Map<String, Double> = emptyMap(),
     /** 날 키 → MON~SUN. 인스턴스 정의 사본에만 반영 */
     val weekdays: Map<String, String> = emptyMap(),
+    /** v1.2 2차: RPE 하중의 기준 1RM(키 → kg) */
+    val e1rm: Map<String, Double> = emptyMap(),
+    /** v1.2 2차: 1~104. phases 가 있는 정의엔 400. 인스턴스 정의 사본에만 반영 */
+    val durationWeeks: Int? = null,
+    val onEnd: OnEnd? = null,
 )
 
 /** POST /programs/{id}/preview 요청. StartInstance 에서 id·programId 를 뺀 모양 + count */
@@ -32,12 +38,16 @@ data class PreviewRequest(
     val working: Map<String, Double> = emptyMap(),
     val weekdays: Map<String, String> = emptyMap(),
     val count: Int = 1,
+    val e1rm: Map<String, Double> = emptyMap(),
+    val durationWeeks: Int? = null,
+    val onEnd: OnEnd? = null,
 )
 
 @Serializable
 data class PreviewInputs(
     val tm: Map<String, Double> = emptyMap(),
     val working: Map<String, Double> = emptyMap(),
+    val e1rm: Map<String, Double> = emptyMap(),
 )
 
 /** 인스턴스 없이 계산한 회차(instanceId 없음) */
@@ -53,6 +63,8 @@ data class PreviewWorkout(
     val confirmed: Boolean = false,
     val estimatedMinutes: Int,
     val exercises: List<PlannedExercise>,
+    val phaseKey: String? = null,
+    val phaseName: String? = null,
 )
 
 @Serializable
@@ -73,7 +85,12 @@ data class InstanceState(
     val week: Int = 1,
     val cycle: Int = 1,
     val seq: Int = 0,
+    val e1rm: Map<String, Double> = emptyMap(),
 )
+
+/** Instance.phase: phases 가 있는 정의의 현재 단계. week 는 단계 안 주, count 는 단계 수 */
+@Serializable
+data class PhaseInfo(val index: Int, val key: String, val name: String, val week: Int, val weeks: Int, val count: Int)
 
 @Serializable
 data class PlannedWorkout(
@@ -90,6 +107,8 @@ data class PlannedWorkout(
     val exercises: List<PlannedExercise>,
     /** 회당 어림 시간(분), 보조 종목 포함 */
     val estimatedMinutes: Int? = null,
+    val phaseKey: String? = null,
+    val phaseName: String? = null,
 )
 
 @Serializable
@@ -106,6 +125,17 @@ data class Instance(
     val dayOrder: Map<String, List<Int>> = emptyMap(),
     /** v1.2: 이 인스턴스가 쓰는 정의 사본(GET 단건·정의 교체 응답에만). 목록·MCP 에는 없음 */
     val definition: kotlinx.serialization.json.JsonElement? = null,
+    /** v1.2 2차: phases 가 없으면 null */
+    val phase: PhaseInfo? = null,
+    /** 지난 주 수 합계 */
+    val weeksDone: Int = 0,
+    /** 끝이 있으면(phases 주 합계 또는 durationWeeks) 전체 주, 없으면 null */
+    val totalWeeks: Int? = null,
+    val finishedAt: String? = null,
+    val previousInstanceId: UUID? = null,
+    /** 이 인스턴스 뒤로 NEXT_PROGRAM 으로 만들어진 인스턴스 */
+    val nextInstanceId: UUID? = null,
+    val nextError: String? = null,
 )
 
 /** PUT /program-instances/{id}/definition */
@@ -114,6 +144,7 @@ data class ReplaceDefinition(
     val definition: kotlinx.serialization.json.JsonElement,
     val tm: Map<String, Double> = emptyMap(),
     val working: Map<String, Double> = emptyMap(),
+    val e1rm: Map<String, Double> = emptyMap(),
 )
 
 /** POST /program-instances/{id}/swap */
@@ -123,6 +154,7 @@ data class SwapLift(
     val exerciseId: UUID,
     val tm: Double? = null,
     val working: Double? = null,
+    val e1rm: Double? = null,
 )
 
 /** PUT /program-instances/{id}/day-order */
@@ -136,6 +168,7 @@ data class DayOrderResponse(val dayOrder: Map<String, List<Int>>)
 data class AdjustInput(
     val tm: Map<String, Double> = emptyMap(),
     val working: Map<String, Double> = emptyMap(),
+    val e1rm: Map<String, Double> = emptyMap(),
 )
 
 @Serializable

@@ -43,6 +43,9 @@ internal class PStart(
     val ptr: String, val id: UUID?, val program: PProgRef, val startDate: LocalDate, val tz: String?,
     val skipPolicy: String, val tm: Map<String, Double>, val working: Map<String, Double>,
     val weekdays: Map<String, String> = emptyMap(),
+    val e1rm: Map<String, Double> = emptyMap(),
+    val durationWeeks: Int? = null,
+    val onEnd: com.fitlog.engine.OnEnd? = null,
 )
 
 internal class PSet(
@@ -285,7 +288,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
     fun start(el: JsonElement, path: String): PStart? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "program", "startDate", "tz", "skipPolicy", "tm", "working", "weekdays"), setOf("program", "startDate"))
+        keys(o, path, setOf("id", "program", "startDate", "tz", "skipPolicy", "tm", "working", "weekdays", "e1rm", "durationWeeks", "onEnd"), setOf("program", "startDate"))
         val id = uuid(o, "id", path)
         var ref: PProgRef? = null
         o["program"]?.let { p ->
@@ -315,8 +318,26 @@ private class Run(val errors: MutableList<ErrorDetail>) {
                 } else weekdays[k] = s
             }
         }
+        val e1rm = weights(o, "e1rm", path)
+        val durationWeeks = int(o, "durationWeeks", path, 1, 104)
+        val onEnd = o["onEnd"]?.let { onEnd(it, "$path/onEnd") }
         if (errors.size > before || ref == null || date == null) return null
-        return PStart(path, id, ref!!, date, tz, policy, tm, working, weekdays)
+        return PStart(path, id, ref!!, date, tz, policy, tm, working, weekdays, e1rm, durationWeeks, onEnd)
+    }
+
+    private fun onEnd(el: JsonElement, path: String): com.fitlog.engine.OnEnd? {
+        val o = obj(el, path) ?: return null
+        val before = errors.size
+        keys(o, path, setOf("type", "programId", "carryTm"), setOf("type"))
+        val type = enum(o, "type", path, com.fitlog.engine.OnEndType.entries.map { it.name })?.let { com.fitlog.engine.OnEndType.valueOf(it) }
+        val programId = uuid(o, "programId", path)
+        val carry = bool(o, "carryTm", path)
+        if (type == com.fitlog.engine.OnEndType.NEXT_PROGRAM && programId == null && "programId" !in o) err(path, "missing required property 'programId'")
+        if (type != null && type != com.fitlog.engine.OnEndType.NEXT_PROGRAM && ("programId" in o || "carryTm" in o)) {
+            err(path, "programId and carryTm are only for NEXT_PROGRAM")
+        }
+        if (errors.size > before || type == null) return null
+        return com.fitlog.engine.OnEnd(type, programId?.toString(), carry ?: true)
     }
 
     private fun weights(o: JsonObject, key: String, path: String): Map<String, Double> {

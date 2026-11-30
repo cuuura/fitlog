@@ -14,12 +14,23 @@ interface ProgramCalculator {
      */
     fun optionalInputs(program: ProgramDefinition): Set<String> = emptySet()
 
+    /** v1.2 2차: RPE 하중이 기준으로 쓰는 e1rm 키 전체(다른 하중도 쓰는 키 포함). requiredInputs 에는 그런 키가 TM·WORKING 으로 나온다 */
+    fun requiredE1rm(program: ProgramDefinition): Set<String> = emptySet()
+
     /** 사용자 입력으로 초기 상태를 만든다. 필요한 키가 빠지면 IllegalArgumentException(메시지에 키) */
     fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>): ProgramState
 
     /** 사용자 설정(무게 단위)을 반영한 초기 상태. 기본 구현은 설정 없는 버전과 같다 */
     fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>, settings: EngineSettings): ProgramState =
         initialState(program, tm, working)
+
+    /** v1.2 2차: RPE 하중용 기준 1RM(e1rm)을 함께 받는다. 기본 구현은 e1rm 을 무시한다 */
+    fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double>): ProgramState =
+        initialState(program, tm, working)
+
+    /** e1rm 과 사용자 설정을 모두 받는 버전. 기본 구현은 e1rm 만 반영 */
+    fun initialState(program: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double>, settings: EngineSettings): ProgramState =
+        initialState(program, tm, working, e1rm)
 
     /** 지금 상태에서 앞으로 count 회차. 첫 회차만 confirmed=true, 나머지는 모두 성공 가정 */
     fun plan(program: ProgramDefinition, state: ProgramState, count: Int, settings: EngineSettings = EngineSettings()): List<PlannedDay>

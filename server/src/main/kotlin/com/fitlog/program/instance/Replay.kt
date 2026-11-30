@@ -65,6 +65,7 @@ internal class InstanceCtx(val row: ResultRow) {
     val baseSeq: Int = row[ProgramInstances.baseSeq]
     val baseDate: LocalDate? = row[ProgramInstances.baseDate]
     val dayOrder: Map<String, List<Int>> = parseDayOrder(row[ProgramInstances.dayOrder])
+    val finishedAt: Instant? = row[ProgramInstances.finishedAt]
 }
 
 internal fun parseDayOrder(text: String): Map<String, List<Int>> =
@@ -157,6 +158,7 @@ internal fun Transaction.loadReplayData(ctx: InstanceCtx): ReplayData {
                     PerformedSet(
                         it[WorkoutSets.plannedSetKey], it[WorkoutSets.reps], it[WorkoutSets.weightKg]?.toDouble(),
                         it[WorkoutSets.isWarmup], it[WorkoutSets.setType],
+                        it[WorkoutSets.rpe]?.toDouble() ?: it[WorkoutSets.rir]?.let { rir -> 10.0 - rir },
                     )
                 },
             )
@@ -173,6 +175,7 @@ internal fun Transaction.loadReplayData(ctx: InstanceCtx): ReplayData {
             it[ProgramAdjustments.afterSeq], it[ProgramAdjustments.createdAt],
             ProgramEvent.Adjusted(
                 AppJson.decodeFromString(it[ProgramAdjustments.tm]), AppJson.decodeFromString(it[ProgramAdjustments.working]),
+                AppJson.decodeFromString(it[ProgramAdjustments.e1rm]),
             ),
         )
     }
@@ -240,6 +243,7 @@ internal fun Transaction.replayInstance(engine: ProgramCalculator, row: ResultRo
         it[stateSeq] = state.seq
         it[updatedAt] = Times.now()
     }
+    settleEnd(engine, ctx, state, data.lastDate())
     return ReplayResult(state, data.lastDate())
 }
 

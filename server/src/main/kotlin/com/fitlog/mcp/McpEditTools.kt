@@ -96,6 +96,7 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             ),
             "tm" to S.map(S.num(min = 0.0), "종목 키 → TM(kg)"),
             "working" to S.map(S.num(min = 0.0), "종목 키 → 작업 무게(kg)"),
+            "e1rm" to S.map(S.num(min = 0.0), "종목 키 → RPE 하중의 기준 1RM(kg)"),
             required = listOf("instanceId"),
         ),
         output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), required = listOf("instance")),
@@ -107,16 +108,17 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             if ((defEl == null) == (swapEl == null)) validation("exactly one of definition or swap is required", "definition")
             val tm = a.numMap("tm")
             val working = a.numMap("working")
+            val e1rm = a.numMap("e1rm")
             val inst: Instance = if (defEl != null) {
                 val def = validateDefinition(ctx.userId, defEl)
-                dbQuery { replaceInstanceDefinition(ctx.config.engine, ctx.userId, id, def, tm, working) }
+                dbQuery { replaceInstanceDefinition(ctx.config.engine, ctx.userId, id, def, tm, working, e1rm) }
             } else {
                 val liftKey = swapEl!!["liftKey"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                     ?: validation("swap.liftKey is required", "swap.liftKey")
                 val exerciseId = swapEl["exerciseId"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                     ?.let { com.fitlog.core.Ids.parse(it, "swap.exerciseId") }
                     ?: validation("swap.exerciseId is required", "swap.exerciseId")
-                dbQuery { swapInstanceLift(ctx.config.engine, ctx.userId, id, SwapLift(liftKey, exerciseId, tm[liftKey], working[liftKey])) }
+                dbQuery { swapInstanceLift(ctx.config.engine, ctx.userId, id, SwapLift(liftKey, exerciseId, tm[liftKey], working[liftKey], e1rm[liftKey])) }
             }
             ToolOutput(
                 "프로그램 '${inst.name}' 에 적용했습니다. 다음 회차부터 반영됩니다.",

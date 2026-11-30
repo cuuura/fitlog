@@ -283,6 +283,13 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             "tm" to S.map(S.num(min = 0.0), "리프트 키 → TM(kg)"), "working" to S.map(S.num(min = 0.0), "리프트 키 → 작업 무게(kg)"),
             "skipPolicy" to S.str(enum = listOf("SHIFT", "FIXED_DATE")), "tz" to S.str("IANA 시간대. 기본 Asia/Seoul"),
             "weekdays" to S.map(S.str(enum = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")), "날 키(A·B…) → 요일. 안 준 날은 프로그램 그대로"),
+            "e1rm" to S.map(S.num(min = 0.0), "리프트 키 → 기준 1RM(kg). RPE 하중을 쓰는 프로그램에서 필요(없으면 INSTANCE_NEEDS_VALUE 로 제안값을 돌려줌)"),
+            "durationWeeks" to S.int("N주 뒤에 끝내기(1~104). 단계(phases)가 있는 프로그램에는 쓸 수 없음. 안 주면 프로그램 그대로", 1, 104),
+            "onEnd" to S.obj(
+                "type" to S.str(enum = listOf("REPEAT", "FINISH", "NEXT_PROGRAM")),
+                "programId" to idS, "carryTm" to S.bool("NEXT_PROGRAM: 같은 종목의 TM·작업 무게·1RM 을 이어받기(기본 true)"),
+                required = listOf("type"), desc = "끝나는 시점의 동작. 끝이 있는(phases 또는 durationWeeks) 프로그램에만. 기본: phases 면 REPEAT, durationWeeks 만 있으면 FINISH",
+            ),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("program", "startDate"),
         ),
@@ -298,6 +305,9 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 if (a.has("working")) put("working", a.obj("working")!!)
                 a.enum("skipPolicy", listOf("SHIFT", "FIXED_DATE"))?.let { put("skipPolicy", it) }
                 if (a.has("weekdays")) put("weekdays", a.obj("weekdays")!!)
+                if (a.has("e1rm")) put("e1rm", a.obj("e1rm")!!)
+                a.int("durationWeeks", 1, 104)?.let { put("durationWeeks", it) }
+                if (a.has("onEnd")) put("onEnd", a.obj("onEnd")!!)
             }
             importBundle(ctx, a, bundleOf(a, "startPrograms" to JsonArray(listOf(sp))), tz = a.str("tz"))
         },
@@ -430,6 +440,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
         input = S.obj(
             "instanceId" to idS, "tm" to S.map(S.num(min = 0.0), "리프트 키 → 새 TM(kg)"),
             "working" to S.map(S.num(min = 0.0), "리프트 키 → 새 작업 무게(kg)"),
+            "e1rm" to S.map(S.num(min = 0.0), "리프트 키 → 새 기준 1RM(kg, RPE 하중용)"),
             "status" to S.str(enum = listOf("ACTIVE", "PAUSED")),
             required = listOf("instanceId"),
         ),
@@ -439,9 +450,10 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             val id = a.uuid("instanceId")
             val tm = a.numMap("tm")
             val working = a.numMap("working")
+            val e1rm = a.numMap("e1rm")
             val status = a.enum("status", listOf("ACTIVE", "PAUSED"))
-            if (tm.isEmpty() && working.isEmpty() && status == null) validation("tm, working or status is required", "tm")
-            val inst = dbQuery { mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working) }
+            if (tm.isEmpty() && working.isEmpty() && e1rm.isEmpty() && status == null) validation("tm, working, e1rm or status is required", "tm")
+            val inst = dbQuery { mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm) }
             ToolOutput(
                 "프로그램 '${inst.name}' 조정 완료 (상태 ${inst.status})",
                 buildJsonObject { put("instance", enc(inst)); put("message", "조정했습니다. 앱의 프로그램 화면에서 확인할 수 있습니다.") },

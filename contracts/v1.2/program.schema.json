@@ -2,9 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fitlog.app/schemas/program/v1.json",
   "title": "Fitlog Program",
-  "description": "프로그램 정의. 템플릿·사용자 프로그램·AI 입력이 모두 이 형식. 의미는 engine.md 참고. v1.1: repsMax·restSec·weekly(count/addKg/skip/repsMax)·DOUBLE 추가(contracts/v1.1/program-ext.md). v1.2: CUSTOM 규칙, set.drop, dayExercise.superset(contracts/v1.2/edit.md).",
+  "description": "프로그램 정의. 템플릿·사용자 프로그램·AI 입력이 모두 이 형식. 의미는 engine.md 참고. v1.1: repsMax·restSec·weekly(count/addKg/skip/repsMax)·DOUBLE 추가(contracts/v1.1/program-ext.md). v1.2: CUSTOM 규칙, set.drop, dayExercise.superset(contracts/v1.2/edit.md). v1.2 2차: phases·durationWeeks·onEnd(기간·단계), RPE 하중(contracts/v1.2/phases-rpe.md).",
   "type": "object",
   "dependentRequired": { "family": ["variantLabel"] },
+  "allOf": [
+    { "if": { "required": ["phases"] }, "then": { "not": { "anyOf": [ { "required": ["cycleWeeks"] }, { "required": ["durationWeeks"] } ] } } }
+  ],
   "required": [
     "schemaVersion",
     "name",
@@ -103,7 +106,31 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 52,
-      "description": "있으면 이 주차마다 사이클이 바뀜"
+      "description": "있으면 이 주차마다 사이클이 바뀜. phases 와 같이 쓸 수 없음"
+    },
+    "durationWeeks": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 104,
+      "description": "전체 주 수. 이 주가 지나면 onEnd 대로 처리(기본 FINISH). phases 와 같이 쓸 수 없음"
+    },
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "description": "단계. 단계 안에서 날은 그 단계 days 순서로 돌고 한 바퀴가 한 주. state.week 는 단계 안 주. 단계 끝마다 CYCLE·CYCLE_END 규칙 처리를 한 번 한다. 마지막 단계가 끝나면 onEnd(기본 REPEAT)",
+      "items": { "$ref": "#/$defs/phase" }
+    },
+    "onEnd": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "description": "끝 동작. phases 또는 durationWeeks 가 있을 때만. REPEAT=처음부터 다시(cycle+1), FINISH=인스턴스를 끝냄, NEXT_PROGRAM=끝내고 programId 로 새 인스턴스를 이어서 시작",
+      "properties": {
+        "type": { "enum": ["REPEAT", "FINISH", "NEXT_PROGRAM"] },
+        "programId": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", "description": "NEXT_PROGRAM 만(필수)" },
+        "carryTm": { "type": "boolean", "default": true, "description": "NEXT_PROGRAM 만: 같은 종목의 TM·작업 무게·기준 1RM 을 이어받기" }
+      }
     },
     "lifts": {
       "type": "object",
@@ -283,8 +310,39 @@
               ]
             }
           }
+        },
+        {
+          "description": "RPE 목표 하중(v1.2 2차): 무게 = 기준 1RM(state.e1rm[of ?: 종목]) × 표 비율(reps, rpe). rpe 또는 rir 중 하나. 이 세트는 성공·실패 판정에서 빠지고 기록하면 e1rm 이 갱신됨. RPE 하중만 쓰는 종목에는 증량 규칙을 둘 수 없음",
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "const": "RPE" },
+            "rpe": { "type": "number", "minimum": 6, "maximum": 10, "multipleOf": 0.5 },
+            "rir": { "type": "integer", "minimum": 0, "maximum": 4, "description": "rpe = 10 − rir" },
+            "of": { "type": "string", "description": "기본은 이 종목의 키" }
+          },
+          "oneOf": [ { "required": ["rpe"] }, { "required": ["rir"] } ]
         }
       ]
+    },
+    "phase": {
+      "type": "object",
+      "required": ["key", "name", "weeks", "days"],
+      "additionalProperties": false,
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "weeks": { "type": "integer", "minimum": 1, "maximum": 52 },
+        "days": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 14,
+          "uniqueItems": true,
+          "items": { "type": "string" },
+          "description": "최상위 days[].key. 같은 날을 여러 단계가 써도 됨"
+        }
+      }
     },
     "set": {
       "type": "object",
