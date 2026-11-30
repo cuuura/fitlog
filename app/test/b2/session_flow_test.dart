@@ -368,11 +368,11 @@ void main() {
     // 두 번째 세트 기본값 = 이 세션의 마지막 세트
     expect(sets[1].weightKg, 100);
     // 현재(첫) 세트만 펼쳐져 있어 그 줄의 지난번만 보인다
-    expect(find.text('지난번: 100 kg×5'), findsOneWidget);
-    expect(find.text('지난번: 110 kg×3'), findsNothing);
+    expect(find.text('지난번 100 kg × 5'), findsOneWidget);
+    expect(find.text('지난번 110 kg × 3'), findsNothing);
     await t.tap(find.byKey(Key('row-${sets[1].id}')));
     await settle(t);
-    expect(find.text('지난번: 110 kg×3'), findsOneWidget);
+    expect(find.text('지난번 110 kg × 3'), findsOneWidget);
   });
 
   testWidgets('종목 삭제는 확인 후', (t) async {

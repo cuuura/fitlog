@@ -69,7 +69,7 @@ void main() {
     await h.pump(t, initial: Routes.session);
     await settle(t);
     // set-0 is current (expanded); drag the collapsed last set above it.
-    await longPressDrag(t, find.byKey(const Key('row-set-3')), -700);
+    await longPressDrag(t, find.byKey(const Key('row-set-3')), -900);
     final s = await active(h);
     expect(setIds(s).first, 'set-3');
     expect(s.exercises.single.sets.map((e) => e.position), [0, 1, 2, 3]);
@@ -94,14 +94,14 @@ void main() {
     await settle(t);
     expect(find.byKey(const Key('current-set-2')), findsOneWidget);
     // move done set-1 below the others (collapsed rows, drag down past set-3)
-    await longPressDrag(t, find.byKey(const Key('row-set-1')), 700);
+    await longPressDrag(t, find.byKey(const Key('row-set-1')), 900);
     var s = await active(h);
     expect(setIds(s).last, 'set-1');
     expect(s.exercises.single.sets.last.completedAt, isNotNull);
     // first incomplete in the new order is still set-2
     expect(find.byKey(const Key('current-set-2')), findsOneWidget);
     // move done set-0 to the end of the list; current stays the first incomplete
-    await longPressDrag(t, find.byKey(const Key('row-set-0')), 700);
+    await longPressDrag(t, find.byKey(const Key('row-set-0')), 900);
     s = await active(h);
     expect(setIds(s).last, 'set-0');
     expect(find.byKey(const Key('current-set-2')), findsOneWidget);
@@ -139,7 +139,7 @@ void main() {
     await h.pump(t, initial: Routes.session);
     await settle(t);
     expect(
-      find.textContaining('지난번: 80 kg×5'),
+      find.textContaining('지난번 80 kg × 5'),
       findsOneWidget,
     ); // current set-0
     await longPressDrag(t, find.byKey(const Key('row-set-2')), -700);
@@ -147,7 +147,7 @@ void main() {
     expect(setIds(s), ['set-2', 'set-0', 'set-1']);
     // set-2 is now the current (first incomplete) set and keeps its own past value.
     expect(find.byKey(const Key('current-set-2')), findsOneWidget);
-    expect(find.textContaining('지난번: 100 kg×5'), findsOneWidget);
+    expect(find.textContaining('지난번 100 kg × 5'), findsOneWidget);
   });
 
   testWidgets('adding a set after reorder uses the matched previous default', (

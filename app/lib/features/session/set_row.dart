@@ -2,11 +2,14 @@
 // B2 소유. 세트 한 줄 입력(LOG-2, LOG-5).
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/routes.dart';
 import '../../core/units.dart';
+import '../../core/ui/undo.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/weight_step.dart';
 import '../../data/providers.dart';
@@ -15,6 +18,7 @@ import '../exercise_picker/exercise_labels.dart';
 import 'current_set.dart';
 import 'plan_logic.dart';
 import 'plate_hint.dart';
+import 'ref_a_logic.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
 import 'set_inputs.dart';
@@ -695,17 +699,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                           if (failed) _failedBadge(scheme, l, s),
                         ],
                       ),
-                    if (widget.previous != null)
-                      Text(
-                        l.sessionLast(
-                          formatSetBrief(
-                            widget.previous!,
-                            type,
-                            exUnit,
-                          ),
-                        ),
-                        style: theme.textTheme.bodySmall,
-                      ),
+                    ..._fillSection(l, exUnit),
                     const SizedBox(height: 8),
                     ..._inputFields(l, addedField: addedField, weightField: weightField, repsField: repsWithSteps),
                     // RPE 하중 세트(목표 RPE가 있는 세트)는 설정과 상관없이 RPE 입력을 기본으로 펼친다(값은 선택).
@@ -859,6 +853,117 @@ class _SetRowState extends ConsumerState<SetRow> {
     if (!on && s.durationSec != null) {
       ref.read(sessionControllerProvider).updateSet(s.copyWith(durationSec: () => null));
     }
+  }
+
+  // ---- 참고 앱 방식 A: 채우기 칩 ----
+
+  String _fillText(FillValue v, WeightUnit unit) {
+    final w = v.weightKg;
+    if (w == null) return '× ${v.reps}';
+    final ws = (_isBodyweight && w > 0 ? '+' : '') + Units.format(w, unit);
+    return '$ws × ${v.reps}';
+  }
+
+  void _fill(FillValue v) {
+    _setText(_isBodyweight ? _added : _weight, _kgText(v.weightKg));
+    _setText(_reps, _numText(v.reps));
+    _commit();
+  }
+
+  /// 입력창의 현재 값(유효할 때만).
+  FillValue? _currentFill() {
+    final reps = int.tryParse(_reps.text.trim());
+    if (reps == null || !SetLimits.validReps(reps)) return null;
+    final text = _isBodyweight ? _added.text : _weight.text;
+    final w = text.trim().isEmpty ? null : _parseKg(text);
+    if (!_isBodyweight && (w == null || !SetLimits.validWeight(w))) return null;
+    if (_isBodyweight && text.trim().isNotEmpty && w == null) return null;
+    return FillValue(w, reps);
+  }
+
+  List<Widget> _fillSection(AppLocalizations l, WeightUnit unit) {
+    final s = widget.set;
+    if (_kind != SetKind.weightReps) {
+      // 밴드·유산소·시간 세트는 칩 없이 예전 한 줄만.
+      return [
+        if (widget.previous != null)
+          Text(
+            l.sessionLast(formatSetBrief(widget.previous!, widget.type, unit)),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+      ];
+    }
+    final last = lastFillValue(widget.type, widget.previous);
+    final plan = planFillValue(widget.type, s);
+    final cur = _currentFill();
+    final targets = cur == null
+        ? const <WorkoutSet>[]
+        : restSetsToChange(widget.type, widget.sessionExercise.sets, s, cur);
+    return [
+      if (widget.previous != null && last == null)
+        Text(
+          l.sessionLast(formatSetBrief(widget.previous!, widget.type, unit)),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      if (last != null || plan != null)
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            if (last != null)
+              ActionChip(
+                key: Key('fill-last-${s.id}'),
+                label: Text(l.refALastChip(_fillText(last, unit))),
+                onPressed: () => _fill(last),
+              ),
+            if (plan != null)
+              ActionChip(
+                key: Key('fill-plan-${s.id}'),
+                label: Text(l.refAPlanChip(_fillText(plan, unit))),
+                onPressed: () => _fill(plan),
+              ),
+          ],
+        ),
+      Wrap(
+        spacing: 8,
+        children: [
+          if (targets.isNotEmpty)
+            TextButton(
+              key: Key('fill-rest-${s.id}'),
+              onPressed: () => _fillRest(l),
+              child: Text(l.refAFillRest),
+            ),
+          TextButton(
+            key: Key('records-link-${s.id}'),
+            onPressed: () => context.push(Routes.exerciseRecords(widget.sessionExercise.exerciseId)),
+            child: Text(l.refARecordsLink),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Future<void> _fillRest(AppLocalizations l) async {
+    final cur = _currentFill();
+    if (cur == null) return;
+    final targets = restSetsToChange(widget.type, widget.sessionExercise.sets, widget.set, cur);
+    if (targets.isEmpty) return;
+    final ctrl = ref.read(sessionControllerProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final type = widget.type;
+    for (final w in targets) {
+      await ctrl.updateSet(applyFill(type, w, cur));
+    }
+    showUndoSnack(
+      messenger,
+      l,
+      message: l.refAFilledSnack(targets.length),
+      onUndo: () async {
+        for (final w in targets) {
+          await ctrl.updateSet(w);
+        }
+      },
+    );
   }
 
   void _deleteWithUndo(AppLocalizations l) {

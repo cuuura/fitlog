@@ -352,7 +352,7 @@ void main() {
       await h.sessions.startSession(tz: 'Asia/Seoul', scheduled: sw());
       await h.pump(t, initial: Routes.session);
       await settle(t);
-      expect(find.text('휴식 3:00'), findsOneWidget);
+      expect(find.text('휴식 3:00'), findsNWidgets(2)); // 현재 세트 라벨 + 종목 머리 줄
       await t.tap(find.byKey(const Key('complete-current')));
       await settle(t);
       expect(h.container.read(restTimerProvider).totalSec, 180);

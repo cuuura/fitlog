@@ -22,6 +22,7 @@ import 'current_set.dart';
 import 'fatigue_banner.dart';
 import 'plan_logic.dart';
 import 'previous_match.dart';
+import 'ref_a_header.dart';
 import 'session_controller.dart';
 import 'session_dock.dart';
 import 'session_format.dart';
@@ -574,6 +575,12 @@ class _ExerciseCard extends ConsumerWidget {
                                     ),
                                   ],
                                 ],
+                              ),
+                              ExerciseCompareLine(
+                                seId: se.id,
+                                sets: se.sets,
+                                lastSets: last?.sets,
+                                unit: unit,
                               ),
                               Wrap(
                                 spacing: 8,
