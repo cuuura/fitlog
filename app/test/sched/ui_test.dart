@@ -273,20 +273,42 @@ void main() {
       await settle(t);
       expect(find.byKey(const Key('sched-item-0')), findsOneWidget);
 
-      await t.enterText(find.byKey(const Key('sched-rest-0')), '150');
+      await t.tap(find.byKey(const Key('sched-rest-0'))); // 머리의 휴식 칩 -> 휴식 입력 시트
+      await settle(t);
+      await t.enterText(find.byKey(const Key('sched-rest-field-0')), '150');
+      await t.tap(find.byKey(const Key('sheet-submit')));
+      await settle(t);
+      expect(find.text('휴식 2:30'), findsOneWidget);
+      await t.tap(find.byKey(const Key('sched-set-row-0-0'))); // 줄 -> 세트 시트
+      await settle(t);
       await t.enterText(find.byKey(const Key('sched-w-0-0')), '80');
       await t.enterText(find.byKey(const Key('sched-r-0-0')), '12');
+      await t.tap(find.byKey(const Key('sched-set-details')));
+      await settle(t);
       await t.enterText(find.byKey(const Key('sched-rm-0-0')), '10'); // 최대 < 횟수
+      await t.tap(find.byKey(const Key('sched-set-done')));
+      await settle(t);
       await t.ensureVisible(find.byKey(const Key('sched-save')));
       await t.tap(find.byKey(const Key('sched-save')));
       await settle(t);
       expect(find.text('최대 횟수는 횟수 이상이어야 해요'), findsOneWidget);
+      await t.tap(find.byKey(const Key('sched-set-row-0-0')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-set-details')));
+      await settle(t);
       await t.enterText(find.byKey(const Key('sched-rm-0-0')), '15');
-      await t.enterText(find.byKey(const Key('sched-rir-0-0')), '3');
+      await t.tap(find.byKey(const Key('sched-rir-0-0-3')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-set-done')));
+      await settle(t);
       await t.ensureVisible(find.byKey(const Key('sched-add-set-0')));
       await t.tap(find.byKey(const Key('sched-add-set-0'))); // 마지막 세트 값 복사
       await settle(t);
+      await t.tap(find.byKey(const Key('sched-set-row-0-1')));
+      await settle(t);
       expect(t.widget<TextField>(find.byKey(const Key('sched-w-0-1'))).controller!.text, '80');
+      await t.tap(find.byKey(const Key('sched-set-done')));
+      await settle(t);
       await t.ensureVisible(find.byKey(const Key('sched-save')));
       await t.tap(find.byKey(const Key('sched-save')));
       await settle(t);
@@ -301,22 +323,57 @@ void main() {
       expect((s.targetWeightKg, s.targetReps, s.targetRepsMax, s.targetRir), (80, 12, 15, 3));
     });
 
+    testWidgets('세트 삭제는 시트 휴지통 + 되돌리기 스낵바, 아래 세트 적용', (t) async {
+      final h = Harness();
+      await h.scheduled.upsert(sw());
+      await h.pump(t, initial: Routes.scheduledEdit('sw1'), extraRoutes: schedRoutes());
+      await settle(t);
+      // 아래 세트에도 같은 값 적용: 0번 세트 무게를 올리면 1번도 따라간다.
+      await t.tap(find.byKey(const Key('sched-set-row-0-0')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-set-apply-below')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-w-p5-0-0')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-set-done')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-set-row-0-1')));
+      await settle(t);
+      expect(t.widget<TextField>(find.byKey(const Key('sched-w-0-1'))).controller!.text, '85');
+      await t.tap(find.byKey(const Key('sched-remove-set-0-1')));
+      await settle(t);
+      expect(find.byKey(const Key('sched-set-row-0-1')), findsNothing);
+      expect(find.text('세트를 삭제했어요'), findsOneWidget);
+      await t.tap(find.text('되돌리기'));
+      await settle(t);
+      expect(find.byKey(const Key('sched-set-row-0-1')), findsOneWidget);
+    });
+
     testWidgets('수정: 기존 값 표시, 순서 바꾸기·세트 삭제·종목 삭제 후 저장', (t) async {
       final h = Harness();
       await h.scheduled.upsert(sw());
       await h.pump(t, initial: Routes.scheduledEdit('sw1'), extraRoutes: schedRoutes());
       await settle(t);
       expect(t.widget<TextField>(find.byKey(const Key('sched-title'))).controller!.text, 'B-2 하체 2');
-      expect(t.widget<TextField>(find.byKey(const Key('sched-rest-0'))).controller!.text, '180');
+      expect(find.text('휴식 3:00'), findsOneWidget);
+      expect(find.text('12–15'), findsWidgets, reason: '범위는 표에 8–10처럼');
+      await t.tap(find.byKey(const Key('sched-set-row-0-0')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-set-details')));
+      await settle(t);
       expect(t.widget<TextField>(find.byKey(const Key('sched-rm-0-0'))).controller!.text, '15');
+      await t.tap(find.byKey(const Key('sched-set-done')));
+      await settle(t);
 
       await t.enterText(find.byKey(const Key('sched-title')), '바꾼 제목');
       expect(find.byKey(const Key('sched-up-0')), findsNothing, reason: '위/아래 버튼은 없다');
       expect(find.byKey(const Key('sched-down-0')), findsNothing);
       await t.ensureVisible(find.byKey(const Key('sched-handle-0')));
       await dragHandle(t, find.byKey(const Key('sched-handle-0')), const Offset(0, 500));
-      await t.ensureVisible(find.byKey(const Key('sched-remove-set-0-1'))); // 스쿼트 = 항목 0(안정 키)
-      await t.tap(find.byKey(const Key('sched-remove-set-0-1')));
+      await t.ensureVisible(find.byKey(const Key('sched-set-row-0-1'))); // 스쿼트 = 항목 0(안정 키)
+      await t.tap(find.byKey(const Key('sched-set-row-0-1')));
+      await settle(t);
+      await t.tap(find.byKey(const Key('sched-remove-set-0-1'))); // 시트의 휴지통
       await settle(t);
       await t.ensureVisible(find.byKey(const Key('sched-save')));
       await t.tap(find.byKey(const Key('sched-save')));
