@@ -3762,5 +3762,40 @@
   "webBig3StrengthCardTitle": "Big 3 1RM tests",
   "webBig3StrengthCardSmall": "Tested first, estimate if none",
   "webBig3ViewAll": "View all",
-  "webMy": "MY"
+  "webMy": "MY",
+  "webTableViewNow": "Overview",
+  "webTableViewTable": "Table",
+  "webTableColDate": "Date",
+  "webTableColSession": "Session / program",
+  "webTableColExercise": "Exercise",
+  "webTableColSet": "Set",
+  "webTableColWeight": "Weight",
+  "webTableColReps": "Reps",
+  "webTableColEffort": "RPE / RIR",
+  "webTableColE1rm": "e1RM",
+  "webTableColPr": "PR",
+  "webTableColNote": "Note",
+  "webTableCsvUnit": "Unit",
+  "webTablePeriod1m": "1 month",
+  "webTablePeriod3m": "3 months",
+  "webTablePeriod6m": "6 months",
+  "webTablePeriod1y": "1 year",
+  "webTablePeriodAll": "All",
+  "webTableFilterExercise": "Exercise",
+  "webTableFilterProgram": "Program",
+  "webTableAll": "All",
+  "webTableFree": "Free workout",
+  "webTableProgram": "Program",
+  "webTableCount": "{n} sets",
+  "@webTableCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "webTableEmpty": "No records match these filters.",
+  "webTableLoadFailed": "Couldn't load your records.",
+  "webTableCsv": "Download CSV",
+  "webTableCsvDone": "Downloaded."
 }

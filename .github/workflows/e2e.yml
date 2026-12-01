@@ -95,6 +95,76 @@ jobs:
       - if: failure()
         run: tail -200 "$RUNNER_TEMP/server.log"
 
+  web:
+    # 웹 앱 자동 점검: Flutter 웹을 빌드하고 서버가 같은 출처로 서빙하게 띄운 뒤, Playwright 로 브라우저에서
+    # 가입(API) → 로그인 → 동의 → 처음 설정 건너뛰기 → 이번 주·계획·프로그램·기록(표·CSV)·분석·3대 1RM 을 연다(e2e/web/smoke.mjs).
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fitlog
+          POSTGRES_PASSWORD: fitlog
+          POSTGRES_DB: fitlog_web
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fitlog"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 웹 빌드
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build web --release --no-web-resources-cdn
+      - name: 서버 빌드·시작(웹을 같은 출처로 서빙)
+        run: |
+          cd server && ./gradlew installDist --no-daemon -q
+          DATABASE_URL=postgres://fitlog:fitlog@localhost:5432/fitlog_web \
+          JWT_SECRET=ci-secret-ci-secret-ci-secret-ci-secret-12 \
+          PASSWORD_LOGIN_ENABLED=true PASSWORD_SIGNUP_CODE=e2e-code \
+          WEB_STATIC_DIR="$GITHUB_WORKSPACE/app/build/web" \
+          RATE_LIMIT_ENABLED=false PORT=8092 \
+          nohup build/install/fitlog-server/bin/fitlog-server > "$RUNNER_TEMP/web-server.log" 2>&1 &
+          for i in $(seq 90); do curl -sf localhost:8092/health/ready >/dev/null && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/web-server.log"; exit 1
+      - name: Playwright 설치
+        working-directory: e2e/web
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: 웹 E2E
+        working-directory: e2e/web
+        env:
+          BASE_URL: http://localhost:8092
+          SIGNUP_CODE: e2e-code
+          OUT_DIR: ${{ github.workspace }}/e2e/web/out
+        run: node smoke.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-e2e-screenshots
+          path: |
+            e2e/web/out/
+          if-no-files-found: warn
+      - if: failure()
+        run: tail -200 "$RUNNER_TEMP/web-server.log"
+
   live:
     # 배포된 테스트 서버. 임시 계정으로만 점검하고 끝나면 계정을 지운다. 재시작 단계는 없다
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'

@@ -3848,5 +3848,40 @@
   "webBig3StrengthCardTitle": "3대 1RM 측정 기록",
   "webBig3StrengthCardSmall": "측정 우선 · 없으면 추정",
   "webBig3ViewAll": "전체 보기",
-  "webMy": "MY"
+  "webMy": "MY",
+  "webTableViewNow": "지금 보기",
+  "webTableViewTable": "표",
+  "webTableColDate": "날짜",
+  "webTableColSession": "세션·프로그램",
+  "webTableColExercise": "종목",
+  "webTableColSet": "세트",
+  "webTableColWeight": "무게",
+  "webTableColReps": "횟수",
+  "webTableColEffort": "RPE·RIR",
+  "webTableColE1rm": "e1RM",
+  "webTableColPr": "PR",
+  "webTableColNote": "메모",
+  "webTableCsvUnit": "단위",
+  "webTablePeriod1m": "1개월",
+  "webTablePeriod3m": "3개월",
+  "webTablePeriod6m": "6개월",
+  "webTablePeriod1y": "1년",
+  "webTablePeriodAll": "전체",
+  "webTableFilterExercise": "종목",
+  "webTableFilterProgram": "프로그램",
+  "webTableAll": "전체",
+  "webTableFree": "자유 운동",
+  "webTableProgram": "프로그램",
+  "webTableCount": "세트 {n}개",
+  "@webTableCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "webTableEmpty": "이 조건에 맞는 기록이 없어요.",
+  "webTableLoadFailed": "기록을 불러오지 못했어요.",
+  "webTableCsv": "CSV 내려받기",
+  "webTableCsvDone": "내려받았어요."
 }

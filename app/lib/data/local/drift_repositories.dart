@@ -254,6 +254,21 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   });
 
   @override
+  Stream<List<Session>> watchFinishedSessions() => _changes.asyncMap((_) async {
+    final rows =
+        await (db.select(db.sessions)
+              ..where((t) => t.deletedAt.isNull() & t.endedAt.isNotNull())
+              ..orderBy([(t) => OrderingTerm.asc(t.startedAt), (t) => OrderingTerm.asc(t.id)]))
+            .get();
+    // SQL 변수 개수 한도를 피하려고 나눠서 읽는다.
+    final out = <Session>[];
+    for (var i = 0; i < rows.length; i += 400) {
+      out.addAll(await _assemble(rows.sublist(i, i + 400 > rows.length ? rows.length : i + 400)));
+    }
+    return out;
+  });
+
+  @override
   Stream<Map<String, int>> watchPrCounts(E1rmFormula formula) => _changes.asyncMap((_) async {
     final q = db.select(db.workoutSets).join([
       innerJoin(db.sessionExercises, db.sessionExercises.id.equalsExp(db.workoutSets.sessionExerciseId)),

@@ -49,3 +49,7 @@ python3 e2e/run.py --base-url https://<서버> --phase all --cleanup --signup-co
 ## CI
 
 `.github/workflows/e2e.yml`: `local` 잡(push·PR·수동, PostgreSQL 서비스 + `run_local.sh`), `live` 잡(수동·매일, `vars.E2E_BASE_URL` 의 배포 서버를 임시 계정으로 점검, `secrets.E2E_SIGNUP_CODE` 없으면 경고 후 건너뜀, 재시작 없음).
+
+## 웹 앱 점검(Playwright)
+
+`e2e/web/smoke.mjs`: Flutter 웹을 서버가 같은 출처로 서빙(`WEB_STATIC_DIR`)하게 띄운 뒤 브라우저로 가입 API → 로그인 → 처음 설정 건너뛰기 → 이번 주·계획·프로그램·기록(표·CSV)·분석·3대 1RM 을 열어 콘솔 오류와 접근성 글자를 확인한다. 실행법은 파일 머리말, CI 는 e2e.yml 의 web 잡.

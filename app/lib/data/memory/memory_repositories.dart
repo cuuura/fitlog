@@ -173,6 +173,13 @@ class MemorySessionRepository implements SessionRepository {
   }).cast<List<SessionSummary>>();
 
   @override
+  Stream<List<Session>> watchFinishedSessions() => _bus.watch(() {
+    final list = _sessions.values.where((s) => s.endedAt != null).toList()
+      ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    return list;
+  }).cast<List<Session>>();
+
+  @override
   Stream<Map<String, int>> watchPrCounts(E1rmFormula formula) => _bus.watch(() {
     final sets = <PrSet>[];
     for (final s in _sessions.values) {

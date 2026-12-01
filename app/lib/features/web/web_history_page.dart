@@ -19,6 +19,7 @@ import '../session/session_controller.dart' show exerciseMapProvider, sessionByI
 import '../session/session_detail_page.dart' show confirmDeleteSession;
 import '../session/session_format.dart';
 import '../source_badge/source_badge.dart';
+import 'table/web_history_table.dart';
 import 'web_mode.dart';
 
 /// 주소의 `date` 값(YYYY-MM-DD)을 날짜로. 형식이 틀리면 null.
@@ -42,6 +43,7 @@ class WebHistoryPage extends ConsumerStatefulWidget {
 
 class _WebHistoryPageState extends ConsumerState<WebHistoryPage> {
   DateTime? _anchor; // 보는 달의 1일
+  bool _table = false; // 보기 전환: false = 지금 보기(달력+상세), true = 표
 
   DateTime get _today => dateOnly(ref.read(clockProvider)().toLocal());
   DateTime get _selected => parseHistoryDate(widget.date) ?? _today;
@@ -73,7 +75,7 @@ class _WebHistoryPageState extends ConsumerState<WebHistoryPage> {
     final byDay =
         ref.watch(calendarRangeProvider((first: sel, last: sel))).value ?? const <DateTime, List<SessionSummary>>{};
     final sessions = byDay[sel] ?? const <SessionSummary>[];
-    return Row(
+    final body = Row(
       key: const Key('web-history-wide'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -120,6 +122,26 @@ class _WebHistoryPageState extends ConsumerState<WebHistoryPage> {
                   children: [for (final s in sessions) WebSessionDetailPanel(summary: s)],
                 ),
         ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<bool>(
+            key: const Key('web-history-view'),
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: false, label: Text(l.webTableViewNow, key: const Key('web-history-view-now'))),
+              ButtonSegment(value: true, label: Text(l.webTableViewTable, key: const Key('web-history-view-table'))),
+            ],
+            selected: {_table},
+            onSelectionChanged: (s) => setState(() => _table = s.first),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Expanded(child: _table ? const WebHistoryTable() : body),
       ],
     );
   }
