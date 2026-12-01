@@ -52,7 +52,8 @@ void main() {
   group('인증·동의', () {
     test('GET /health, GET /v1/auth/methods 가 AuthMethods로 파싱된다', () async {
       final m = await app.api.authMethods();
-      expect(m.google, isTrue);
+      // google 은 서버에 GOOGLE_WEB_CLIENT_ID 가 있을 때만 true(server/docs/google-login.md). 켜졌으면 클라이언트 ID도 함께 와야 한다
+      expect(m.google, m.googleClientId != null);
       expect(m.password, isTrue, reason: '서버를 PASSWORD_LOGIN_ENABLED=true 로 띄워야 한다');
       expect(m.passwordSignup, isTrue, reason: 'PASSWORD_SIGNUP_CODE 가 필요하다');
       final r = await app.dio.get<String>('/health');
