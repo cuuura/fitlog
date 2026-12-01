@@ -130,7 +130,7 @@ paths:
       tags: [instance]
       summary: 다음 N회차 계획. 첫 회차만 확정, 나머지는 모두 성공 가정 예상치(오프라인 캐시용)
       parameters:
-        - { name: count, in: query, schema: { type: integer, minimum: 1, maximum: 8, default: 3 } }
+        - { name: count, in: query, schema: { type: integer, minimum: 1, maximum: 84, default: 3 } }  # v1.5: 8 -> 84 (contracts/v1.5/plan-move.md)
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlannedWorkout' } } } } }
   /v1/program-instances/{id}/skip:
@@ -292,6 +292,8 @@ components:
         cycle: { type: integer }
         scheduledDate: { type: string, format: date, description: FIXED_DATE일 때만 }
         confirmed: { type: boolean, description: true = 첫 회차(확정) }
+        moved: { type: boolean, description: 'v1.5: 날짜를 옮긴 회차면 true (contracts/v1.5/plan-move.md)' }
+        originalDate: { type: string, format: date, description: 'v1.5: 옮겼고 FIXED_DATE일 때만, 옮기기 전 예정일' }
         exercises:
           type: array
           items:

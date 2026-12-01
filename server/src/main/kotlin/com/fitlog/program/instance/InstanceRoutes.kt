@@ -85,8 +85,8 @@ internal fun phaseInfoOf(def: ProgramDefinition, state: ProgramState): PhaseInfo
     return PhaseInfo(i, ph.key, ph.name, state.week.coerceAtMost(ph.weeks), ph.weeks, phases.size)
 }
 
-/** 엔진 계획 한 회차 + (FIXED_DATE) 예정일 */
-internal data class PlanRow(val day: PlannedDay, val scheduled: LocalDate?)
+/** 엔진 계획 한 회차 + 예정일(FIXED_DATE 계산값 또는 옮긴 날짜) + 옮김 여부와 원래 날짜(FIXED_DATE 만) */
+internal data class PlanRow(val day: PlannedDay, val scheduled: LocalDate?, val moved: Boolean = false, val originalDate: LocalDate? = null)
 
 /**
  * 인스턴스·DB 없이 계산하는 계획. FIXED_DATE 예정일은 첫 회차가 anchor 다음 날(없으면 startDate 당일)부터
@@ -96,6 +96,7 @@ internal fun planRows(
     engine: ProgramCalculator, def: ProgramDefinition, policy: SkipPolicy, startDate: LocalDate,
     state: ProgramState, count: Int, anchor: LocalDate?, settings: EngineSettings,
     dayOrder: Map<String, List<Int>> = emptyMap(),
+    overrides: Map<Int, LocalDate> = emptyMap(),
 ): List<PlanRow> {
     var prev: LocalDate? = null
     return engine.plan(def, state, count, settings).mapIndexed { i, p ->
@@ -105,7 +106,12 @@ internal fun planRows(
                 nextOnOrAfter(from, wd).also { prev = it }
             }
         } else null
-        PlanRow(if (dayOrder[p.dayKey].isNullOrEmpty()) p else p.copy(exercises = applyDayOrder(p.exercises, dayOrder[p.dayKey])), scheduled)
+        // 옮긴 날짜(plan-move.md)는 계산값을 대신한다. 뒤 회차의 계산(prev)은 옮기기 전 날짜 기준 그대로
+        val moved = overrides[p.planSeq]
+        PlanRow(
+            if (dayOrder[p.dayKey].isNullOrEmpty()) p else p.copy(exercises = applyDayOrder(p.exercises, dayOrder[p.dayKey])),
+            moved ?: scheduled, moved != null, if (moved != null) scheduled else null,
+        )
     }
 }
 
@@ -114,13 +120,13 @@ internal fun Transaction.plannedWorkouts(
     engine: ProgramCalculator, ctx: InstanceCtx, state: ProgramState, count: Int, anchor: LocalDate?,
 ): List<PlannedWorkout> {
     val settings = engineSettings(ctx.userId, ctx.definition)
-    val rows = planRows(engine, ctx.definition, ctx.policy, ctx.startDate, state, count, anchor, settings, ctx.dayOrder)
+    val rows = planRows(engine, ctx.definition, ctx.policy, ctx.startDate, state, count, anchor, settings, ctx.dayOrder, planDateOverrides(ctx.id))
     if (rows.isEmpty()) return emptyList()
     val accessories = ProgramAccessories.selectAll()
         .where { (ProgramAccessories.instanceId eq ctx.id) and ProgramAccessories.deletedAt.isNull() }
         .orderBy(ProgramAccessories.position to SortOrder.ASC, ProgramAccessories.id to SortOrder.ASC)
         .toList().groupBy { it[ProgramAccessories.dayKey] }
-    return rows.map { (p, scheduled) ->
+    return rows.map { (p, scheduled, moved, original) ->
         val acc = accessories[p.dayKey].orEmpty().map { a ->
             val aid = a[ProgramAccessories.id]
             val w = a[ProgramAccessories.weightKg]?.toDouble()
@@ -137,6 +143,7 @@ internal fun Transaction.plannedWorkouts(
         PlannedWorkout(
             instanceId = ctx.id, planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName,
             week = p.week, cycle = p.cycle, scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
+            moved = moved, originalDate = original?.toString(),
             exercises = exercises, estimatedMinutes = Durations.estimateMinutes(exercises),
             phaseKey = p.phaseKey, phaseName = p.phaseName,
         )
@@ -533,25 +540,17 @@ fun Route.instanceRoutes(config: AppConfig) {
                 val uid = call.userId
                 val id = Ids.parse(call.parameters["id"])
                 val count = call.request.queryParameters["count"]?.let {
-                    it.toIntOrNull()?.takeIf { n -> n in 1..8 } ?: validation("count must be between 1 and 8", "count")
+                    it.toIntOrNull()?.takeIf { n -> n in 1..PLAN_MAX_COUNT } ?: validation("count must be between 1 and $PLAN_MAX_COUNT", "count")
                 } ?: 3
                 val plan = dbQuery {
                     lockUser(uid)
-                    var row = ownInstance(uid, id)
-                    var anchor: LocalDate? = null
-                    val state: ProgramState
-                    if (row[ProgramInstances.skipPolicy] == "FIXED_DATE") {
-                        val res = replayInstance(config.engine, row)
-                        state = res.state
-                        anchor = res.lastEventDate
-                        row = loadInstanceRow(uid, id)!!
-                    } else {
-                        state = AppJson.decodeFromString(row[ProgramInstances.state])
-                    }
-                    plannedWorkouts(config.engine, InstanceCtx(row), state, count, anchor)
+                    val b = planBase(config.engine, uid, id)
+                    plannedWorkouts(config.engine, b.ctx, b.state, count, b.anchor)
                 }
                 call.respond(plan)
             }
+
+            planMoveRoutes(config)
 
             get("/fatigue") {
                 val uid = call.userId

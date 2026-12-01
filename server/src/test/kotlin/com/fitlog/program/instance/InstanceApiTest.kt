@@ -234,7 +234,8 @@ class InstanceApiTest {
         assertEquals(1, c.planOf(w.uid, id, 1).arrOf().size)
         assertEquals(8, c.planOf(w.uid, id, 8).arrOf().size)
         assertEquals(HttpStatusCode.BadRequest, c.planOf(w.uid, id, 0).status)
-        assertEquals(HttpStatusCode.BadRequest, c.planOf(w.uid, id, 9).status)
+        assertEquals(84, c.planOf(w.uid, id, 84).arrOf().size) // v1.5: 12주
+        assertEquals(HttpStatusCode.BadRequest, c.planOf(w.uid, id, 85).status)
 
         // 보조운동이 해당 dayKey 뒤에 'acc:<id>' 로 붙는다
         val curl = insertExercise(w.uid, "DUMBBELL")

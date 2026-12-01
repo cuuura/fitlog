@@ -164,6 +164,12 @@ abstract interface class ProgramRepository {
   Future<void> deleteInstance(String id);
   Future<List<PlannedWorkout>> plan(String instanceId, {int count = 3});
   Future<Instance> skip(String instanceId, int planSeq);
+
+  /// v1.5 plan-move: 프로그램 회차 하나의 예정 날짜를 옮긴다(온라인 전용, 동기화 대상 아님). 응답은 옮긴 회차.
+  Future<PlannedWorkout> movePlanDate(String instanceId, int planSeq, DateTime date);
+
+  /// v1.5 plan-move: 옮긴 날짜를 원래대로(없어도 성공).
+  Future<void> clearPlanDate(String instanceId, int planSeq);
   Future<List<Accessory>> accessories(String instanceId);
   Future<List<Accessory>> putAccessories(String instanceId, List<Accessory> list);
 

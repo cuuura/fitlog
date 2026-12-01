@@ -1,5 +1,6 @@
 // 웹 계획 화면(이번 주·계획 달력)이 같이 쓰는 데이터 층.
-// 새 서버 호출은 없다: 진행 중 인스턴스와 계획(GET plan, 최대 8회차), 예정 운동(로컬 DB), 끝난 세션(로컬 DB)을 합친다.
+// 진행 중 인스턴스와 계획(GET plan, 최대 84회차=12주), 예정 운동(로컬 DB), 끝난 세션(로컬 DB)을 합친다.
+// 프로그램 회차 날짜 옮기기는 contracts/v1.5/plan-move.md(PUT·DELETE plan/{planSeq}/date).
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/dto.dart';
@@ -9,8 +10,25 @@ import '../../../data/providers.dart';
 import '../../calendar/calendar_logic.dart';
 import '../../scheduled/scheduled_logic.dart';
 
-/// 서버가 한 번에 주는 계획 회차 수의 상한(GET plan count 1~8).
-const kWebPlanCount = 8;
+/// 서버가 한 번에 주는 계획 회차 수의 상한(GET plan count 1~84, v1.5). 하루 최대 1회 기준 12주.
+const kWebPlanMaxCount = 84;
+
+/// 웹 계획 달력이 볼 수 있는 가장 먼 날짜까지의 일수(12주).
+const kWebPlanMaxDays = 84;
+
+/// 이번 주 화면이 요청하는 기간(일). 오늘부터 이만큼 뒤까지의 회차를 받는다.
+const kWebWeekHorizonDays = 14;
+
+/// 계획을 아무리 짧게 받아도 최소 이만큼은 받는다(이전 동작과 같음).
+const kWebPlanMinCount = 8;
+
+/// 오늘부터 [horizonDays]일 뒤까지 덮으려면 받아야 하는 회차 수.
+/// FIXED_DATE는 하루 최대 1회라 일수+1, SHIFT는 회차 사이 간격([shiftGapDays])만큼 성기게 잡힌다.
+int webPlanCountFor(Instance i, int horizonDays) {
+  final days = horizonDays.clamp(0, kWebPlanMaxDays);
+  final n = i.skipPolicy == SkipPolicy.FIXED_DATE ? days + 1 : (days / shiftGapDays(i)).ceil() + 1;
+  return n.clamp(kWebPlanMinCount, kWebPlanMaxCount);
+}
 
 enum WebPlanKind { scheduled, program }
 
@@ -81,6 +99,9 @@ class WebPlanEntry {
 
   bool get isProgram => kind == WebPlanKind.program;
 
+  /// 사용자가 이 프로그램 회차의 날짜를 옮겼는가(plan-move.md).
+  bool get moved => planned?.moved ?? false;
+
   ScheduledStatus? get status => scheduled?.status;
 
   /// "3주 2일" 같은 위치 표시에 쓰는 (주, 날) 번호. 예정 운동이면 null.
@@ -117,8 +138,9 @@ class WebInstancePlan {
   final List<PlannedWorkout> plan;
 }
 
-/// ACTIVE 인스턴스와 각자의 앞으로 [kWebPlanCount]회차. 한 인스턴스의 계획을 못 받으면 그것만 빈 계획으로 둔다.
-final webInstancePlansProvider = FutureProvider.autoDispose<List<WebInstancePlan>>((ref) async {
+/// ACTIVE 인스턴스와 각자의 계획. 인자 = 오늘부터 몇 일 뒤까지 덮을지([webPlanCountFor]로 회차 수가 정해진다).
+/// 한 인스턴스의 계획을 못 받으면 그것만 빈 계획으로 둔다.
+final webInstancePlansProvider = FutureProvider.autoDispose.family<List<WebInstancePlan>, int>((ref, horizonDays) async {
   final repo = ref.watch(programRepositoryProvider);
   final all = await repo.listInstances(status: InstanceStatus.ACTIVE);
   final out = <WebInstancePlan>[];
@@ -126,7 +148,7 @@ final webInstancePlansProvider = FutureProvider.autoDispose<List<WebInstancePlan
     if (i.status != InstanceStatus.ACTIVE) continue;
     List<PlannedWorkout> plan;
     try {
-      plan = await repo.plan(i.id, count: kWebPlanCount);
+      plan = await repo.plan(i.id, count: webPlanCountFor(i, horizonDays));
     } catch (_) {
       plan = const [];
     }
@@ -185,6 +207,7 @@ int shiftGapDays(Instance i) {
 
 /// 진행 중 프로그램의 계획을 날짜가 있는 항목으로 푼다.
 /// FIXED_DATE는 서버가 준 예정일, 날짜가 없으면(SHIFT) 오늘부터 [shiftGapDays] 간격으로 추정한다(estimated).
+/// 사용자가 옮긴 회차는 SHIFT여도 서버가 날짜를 주므로 추정이 아니다(moved).
 List<WebPlanEntry> programEntries(List<WebInstancePlan> plans, DateTime today) {
   final t = dateOnly(today);
   final out = <WebPlanEntry>[];

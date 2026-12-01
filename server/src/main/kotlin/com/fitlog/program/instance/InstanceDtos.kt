@@ -107,6 +107,10 @@ data class PlannedWorkout(
     /** FIXED_DATE 일 때만, yyyy-MM-dd */
     val scheduledDate: String? = null,
     val confirmed: Boolean = false,
+    /** v1.5 plan-move: 이 회차의 날짜를 사용자가 옮겼으면 true(scheduledDate 가 옮긴 날짜) */
+    val moved: Boolean = false,
+    /** 옮겼고 FIXED_DATE 일 때만: 옮기기 전 계산된 예정일(yyyy-MM-dd) */
+    val originalDate: String? = null,
     val exercises: List<PlannedExercise>,
     /** 회당 어림 시간(분), 보조 종목 포함 */
     val estimatedMinutes: Int? = null,

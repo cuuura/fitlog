@@ -713,9 +713,14 @@ class MemoryProgramRepository implements ProgramRepository {
     _changed(id);
   }
 
+  /// 테스트가 plan 호출(요청한 회차 수)을 확인할 때 쓴다.
+  final planRequests = <({String instanceId, int count})>[];
+
   @override
-  Future<List<PlannedWorkout>> plan(String instanceId, {int count = 3}) async =>
-      (plans[instanceId] ?? const []).take(count).toList();
+  Future<List<PlannedWorkout>> plan(String instanceId, {int count = 3}) async {
+    planRequests.add((instanceId: instanceId, count: count));
+    return (plans[instanceId] ?? const []).take(count).toList();
+  }
 
   @override
   Future<Instance> skip(String instanceId, int planSeq) async {
@@ -723,6 +728,52 @@ class MemoryProgramRepository implements ProgramRepository {
     if (list != null && list.isNotEmpty && list.first.planSeq == planSeq) list.removeAt(0);
     _changed(instanceId);
     return instances[instanceId]!;
+  }
+
+  PlannedWorkout _withDate(PlannedWorkout w, {DateTime? date, required bool moved, DateTime? original}) => PlannedWorkout(
+    instanceId: w.instanceId,
+    planSeq: w.planSeq,
+    dayIndex: w.dayIndex,
+    dayKey: w.dayKey,
+    dayName: w.dayName,
+    week: w.week,
+    cycle: w.cycle,
+    scheduledDate: date,
+    moved: moved,
+    originalDate: original,
+    confirmed: w.confirmed,
+    estimatedMinutes: w.estimatedMinutes,
+    exercises: w.exercises,
+    phaseKey: w.phaseKey,
+    phaseName: w.phaseName,
+  );
+
+  /// 서버 규칙을 흉내 낸다: 옮기면 moved=true·scheduledDate=date, FIXED_DATE면 originalDate에 원래 날짜를 둔다.
+  /// 있으면 movePlanDate가 이 예외를 던진다(테스트용).
+  Object? moveFailure;
+
+  @override
+  Future<PlannedWorkout> movePlanDate(String instanceId, int planSeq, DateTime date) async {
+    if (moveFailure != null) throw moveFailure!;
+    final list = plans[instanceId] ?? (throw StateError('no plan'));
+    final i = list.indexWhere((w) => w.planSeq == planSeq);
+    if (i < 0) throw StateError('no plan row');
+    final w = list[i];
+    final fixed = instances[instanceId]?.skipPolicy == SkipPolicy.FIXED_DATE;
+    final out = _withDate(w, date: date, moved: true, original: w.moved ? w.originalDate : (fixed ? w.scheduledDate : null));
+    list[i] = out;
+    _changed(instanceId);
+    return out;
+  }
+
+  @override
+  Future<void> clearPlanDate(String instanceId, int planSeq) async {
+    final list = plans[instanceId];
+    final i = list?.indexWhere((w) => w.planSeq == planSeq) ?? -1;
+    if (list == null || i < 0 || !list[i].moved) return;
+    final w = list[i];
+    list[i] = _withDate(w, date: w.originalDate, moved: false);
+    _changed(instanceId);
   }
 
   @override
