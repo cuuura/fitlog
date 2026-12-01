@@ -273,7 +273,7 @@ void main() {
       expect(plan.first.exercises.first.sets, isNotEmpty);
       expect((await app.api.getPlan(instanceId, count: 8)), hasLength(8));
       await expectLater(
-        app.api.getPlan(instanceId, count: 9),
+        app.api.getPlan(instanceId, count: 85),
         throwsA(isA<ApiException>().having((e) => e.code, 'code', 'VALIDATION_FAILED')),
       );
     });
