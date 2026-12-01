@@ -1,4 +1,5 @@
 // B3: 실제 라우터(routerProvider) + 메모리 저장소로 앱 전체를 띄우는 테스트 환경. E2E·접근성 테스트가 같이 쓴다.
+import 'package:fitlog/core/monday_first.dart';
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/api/program_dto.dart';
 import 'package:fitlog/core/auth/auth_controller.dart';
@@ -108,7 +109,7 @@ class AppEnv {
               darkTheme: AppTheme.dark(),
               themeMode: themeMode,
               locale: locale,
-              localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+              localizationsDelegates: appLocalizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
