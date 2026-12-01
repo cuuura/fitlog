@@ -10,6 +10,7 @@ import '../../core/api/dto.dart' show WeightUnit;
 import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../core/ui/row_menu.dart';
+import '../export/export_saver.dart';
 import '../../core/ui/undo.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -18,6 +19,11 @@ import 'editor_fields.dart';
 import 'editor_labels.dart';
 import 'editor_sheets.dart';
 import 'program_definition.dart';
+import 'table_editor/grid_controller.dart';
+import 'table_editor/paste_import.dart';
+import 'table_editor/paste_sheet.dart';
+import 'table_editor/table_csv.dart';
+import 'table_editor/table_editor.dart';
 
 class WideProgramEditor extends ConsumerStatefulWidget {
   const WideProgramEditor({
@@ -30,6 +36,12 @@ class WideProgramEditor extends ConsumerStatefulWidget {
     required this.leftTop,
     required this.rightPanel,
     this.top,
+    this.baseline,
+    this.tm = const {},
+    this.working = const {},
+    this.onEditRule,
+    this.onCreateProgram,
+    this.onOpenProgram,
   });
 
   final ProgramDef def;
@@ -49,12 +61,41 @@ class WideProgramEditor extends ConsumerStatefulWidget {
   /// 세 칸 위에 한 줄로 놓는 안내·에러.
   final Widget? top;
 
+  /// 저장된 상태의 정의(바뀐 칸 표시 기준). 없으면 처음 열렸을 때의 정의.
+  final Json? baseline;
+
+  /// 알고 있는 TM·작업 무게(kg) — 표 보기의 계산 무게에 쓴다.
+  final Map<String, double> tm, working;
+
+  /// 종목 키의 증량 규칙 고치기(표 보기 오른쪽 칸의 '규칙 고치기').
+  final void Function(String liftKey)? onEditRule;
+
+  /// '시트에서 붙여넣기 → 새 프로그램으로 만들기'. 만든 프로그램 id 또는 오류 문구.
+  final Future<({String? id, String? error})> Function(Json definition)? onCreateProgram;
+  final void Function(String programId)? onOpenProgram;
+
   @override
   ConsumerState<WideProgramEditor> createState() => _WideProgramEditorState();
 }
 
+enum _EditorView { three, table }
+
 class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
   int _day = 0;
+  _EditorView _view = _EditorView.three;
+  late final GridController _grid = GridController(
+    def: widget.def,
+    baseline: widget.baseline ?? deepCopy(widget.def.json),
+    onChanged: widget.onChanged,
+    tm: widget.tm,
+    working: widget.working,
+  );
+
+  @override
+  void dispose() {
+    _grid.dispose();
+    super.dispose();
+  }
 
   /// 마지막으로 포커스가 있던 세트 줄(종목 순번, 세트 순번). 단축키가 이 줄에 적용된다.
   ({int ex, int set})? _row;
@@ -232,26 +273,170 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
           key: const Key('wide-editor'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            _viewBar(context, l, c),
             if (widget.top != null) widget.top!,
             Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 220, child: _dayColumn(context, l, c)),
-                  const SizedBox(width: 20),
-                  Expanded(child: _exerciseColumn(context, l, c)),
-                  const SizedBox(width: 20),
-                  SizedBox(width: 280, child: widget.rightPanel),
-                ],
+              child: _view == _EditorView.table
+                  ? TableEditorView(
+                      key: const Key('table-editor-view'),
+                      controller: _grid,
+                      names: widget.names,
+                      errors: widget.errors,
+                      onEditRule: (k) => widget.onEditRule?.call(k),
+                      onPickExercise: _pickForGrid,
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(width: 220, child: _dayColumn(context, l, c)),
+                        const SizedBox(width: 20),
+                        Expanded(child: _exerciseColumn(context, l, c)),
+                        const SizedBox(width: 20),
+                        SizedBox(width: 280, child: widget.rightPanel),
+                      ],
+                    ),
+            ),
+            if (_view == _EditorView.three)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(l.webEdShortcuts, key: const Key('wide-editor-hint'), style: TextStyle(fontSize: 12, color: c.fg2)),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(l.webEdShortcuts, key: const Key('wide-editor-hint'), style: TextStyle(fontSize: 12, color: c.fg2)),
-            ),
           ],
         ),
       ),
+    );
+  }
+
+  // ---------------------------------------------------------------- 보기 전환·표 보기 위쪽 줄
+
+  Future<({String id, String? keyName})?> _pickForGrid() async {
+    final id = await _pickExercise();
+    if (id == null) return null;
+    return (id: id, keyName: _lastKeyName);
+  }
+
+  Widget _viewBar(BuildContext context, AppLocalizations l, AppColors c) {
+    final table = _view == _EditorView.table;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: ListenableBuilder(
+        listenable: _grid,
+        builder: (context, _) {
+          _grid.sync();
+          final changed = table ? _grid.changedCount : 0;
+          return Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              SegmentedButton<_EditorView>(
+                key: const Key('editor-view-switch'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: _EditorView.three, label: Text(l.webGridViewThree, key: const Key('view-three'))),
+                  ButtonSegment(value: _EditorView.table, label: Text(l.webGridViewTable, key: const Key('view-table'))),
+                ],
+                selected: {_view},
+                onSelectionChanged: (s) => setState(() => _view = s.first),
+              ),
+              if (table) ...[
+                OutlinedButton(key: const Key('grid-paste'), onPressed: _openPaste, child: Text(l.webGridPasteButton)),
+                OutlinedButton(key: const Key('grid-csv'), onPressed: _exportCsv, child: Text(l.webGridCsvButton)),
+                OutlinedButton(key: const Key('grid-undo'), onPressed: _grid.canUndo ? _grid.undo : null, child: Text(l.webGridUndo)),
+                OutlinedButton(key: const Key('grid-redo'), onPressed: _grid.canRedo ? _grid.redo : null, child: Text(l.webGridRedo)),
+                if (changed > 0)
+                  Container(
+                    key: const Key('grid-changed'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: c.prSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(l.webGridChanged(changed), style: TextStyle(fontSize: 12, color: c.pr)),
+                  ),
+                FilledButton(
+                  key: const Key('grid-save'),
+                  onPressed: widget.onSave,
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: l.commonSave),
+                        const TextSpan(text: '  Ctrl+S', style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _exportCsv() async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final name = '${widget.def.json['name'] ?? ''}'.trim();
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
+    try {
+      final csv = buildTableCsv(widget.def, labelOf: (k) => widget.names.labelFor(widget.def, k), extraWeeks: _grid.extraWeeks);
+      await ref.read(exportSaverProvider).save(fileName: '${safe.isEmpty ? 'program' : safe}.csv', content: csv, mimeType: 'text/csv');
+      messenger.showSnackBar(SnackBar(content: Text(l.webGridCsvDone)));
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.commonError)));
+    }
+  }
+
+  Future<void> _openPaste() async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    List<ExerciseOption> options;
+    try {
+      final all = await ref.read(exerciseRepositoryProvider).search();
+      options = [for (final e in all) ExerciseOption(id: e.id, nameKo: e.nameKo, nameEn: e.nameEn)];
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.commonError)));
+      return;
+    }
+    if (!mounted) return;
+    final r = await showPasteSheet(context, options: options, currentName: '${widget.def.json['name'] ?? ''}');
+    if (r == null || !mounted) return;
+    for (final e in r.draft.allExercises) {
+      final o = options.where((o) => o.id == e.exerciseId).firstOrNull;
+      if (o != null) widget.names.put(o.id, o.nameKo);
+    }
+    if (r.mode == PasteMode.newProgram) {
+      final nd = ProgramDef.blank();
+      final warnings = applyDraft(nd, r.draft, r.mode, name: r.name);
+      final res = await widget.onCreateProgram?.call(nd.toJson());
+      if (!mounted) return;
+      if (res == null || res.id == null) {
+        messenger.showSnackBar(SnackBar(content: Text(res?.error ?? l.commonError)));
+        return;
+      }
+      final id = res.id!;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${l.webGridPasteCreated(r.name)}${warnings.isEmpty ? '' : '\n${l.webGridPasteWarnCount(warnings.length)}'}'),
+          action: widget.onOpenProgram == null ? null : SnackBarAction(label: l.webGridPasteOpen, onPressed: () => widget.onOpenProgram!(id)),
+        ),
+      );
+      return;
+    }
+    final restore = _grid.snapshotRestorer();
+    var warnings = <String>[];
+    _grid.commit(() => warnings = applyDraft(widget.def, r.draft, r.mode));
+    _grid
+      ..collapsed.clear()
+      ..anchorRow = 0
+      ..anchorCol = 1
+      ..focusRow = 0
+      ..focusCol = 1
+      ..refresh();
+    setState(() => _view = _EditorView.table);
+    showUndoSnack(
+      messenger,
+      l,
+      message: '${r.mode == PasteMode.replace ? l.webGridPasteReplaced : l.webGridPasteAdded}${warnings.isEmpty ? '' : ' · ${l.webGridPasteWarnCount(warnings.length)}'}',
+      onUndo: () async => restore(),
     );
   }
 

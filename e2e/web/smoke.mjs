@@ -244,6 +244,18 @@ try {
   await page.evaluate(() => (location.hash = '#/analysis/programs'));
   await waitText(page, '아직 해 본 프로그램이 없어요', 25000).catch((e) => fail('프로그램 회고: ' + e.message));
   await page.screenshot({ path: path.join(OUT, 'web-i-analysis-programs.png') });
+  // 7) 프로그램 편집기(새로 만들기) > 표 보기(P3-J): 보기 전환이 보이고, 표 보기를 열면 열 머리글과 종목 줄 추가가 나온다
+  watch.current = 'program-table';
+  await page.evaluate(() => (location.hash = '#/program-editor'));
+  await waitText(page, '3단 보기', 25000).catch((e) => fail('프로그램 편집기: ' + e.message));
+  await page.getByRole('button', { name: '표 보기' }).first().click();
+  const pt = await waitText(page, '종목 줄 추가', 15000).catch((e) => {
+    fail('표 보기 열기: ' + e.message);
+    return '';
+  });
+  for (const h of ['세트 수', '휴식', '시트에서 붙여넣기', 'CSV 내보내기']) if (pt && !pt.includes(h)) fail(`표 보기: '${h}' 없음`);
+  if (pt) ok('프로그램 편집기 표 보기 열기');
+  await page.screenshot({ path: path.join(OUT, 'web-j-program-table.png') });
 } catch (e) {
   fail(`예외: ${e.stack || e.message}`);
   try {
