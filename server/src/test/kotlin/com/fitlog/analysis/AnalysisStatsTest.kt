@@ -156,7 +156,9 @@ class AnalysisStatsTest {
         val last = body.week(1)
         assertEquals(2.0, last["totalSets"]!!.jsonPrimitive.double)
         assertEquals(1000.0, last["totalVolumeKg"]!!.jsonPrimitive.double)
+        assertEquals(1, last["sessions"]!!.jsonPrimitive.int)
         for (i in listOf(0, 2)) {
+            assertEquals(0, body.week(i)["sessions"]!!.jsonPrimitive.int)
             assertEquals(0.0, body.week(i)["totalSets"]!!.jsonPrimitive.double)
             assertEquals(0.0, body.week(i)["totalVolumeKg"]!!.jsonPrimitive.double)
             assertTrue(body.week(i)["muscles"]!!.jsonArray.isEmpty())
@@ -169,7 +171,8 @@ class AnalysisStatsTest {
         val c = jsonClient()
         val uid = createUser()
         assertEquals(HttpStatusCode.BadRequest, c.weekly(uid, 0).status)
-        assertEquals(HttpStatusCode.BadRequest, c.weekly(uid, 27).status)
+        assertEquals(HttpStatusCode.BadRequest, c.weekly(uid, 53).status)
+        assertEquals(52, c.weekly(uid, 52).json()["weeks"]!!.jsonArray.size)
         assertEquals(26, c.weekly(uid, 26).json()["weeks"]!!.jsonArray.size)
         assertEquals(8, c.get("/v1/stats/weekly-volume") { auth(uid) }.json()["weeks"]!!.jsonArray.size)
     }

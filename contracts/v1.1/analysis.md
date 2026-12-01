@@ -8,12 +8,13 @@ DB: V11 = 이 문서(V8 신체·근력, V9 단계, V10 종목별 단위는 다�
 
 공통: 사용자 tz(설정 또는 세션 tz) 기준, 주는 월요일 시작. 대상 세트 = 삭제·워밍업 아님, reps > 0(또는 duration > 0). 드롭 세트는 세트 수에 포함, 볼륨에도 포함.
 
-### `GET /v1/stats/weekly-volume?weeks=8` (1~26)
+### `GET /v1/stats/weekly-volume?weeks=8` (1~52)
 ```json
-{"weeks": [{"weekStart": "2026-11-23", "muscles": [{"muscle": "CHEST", "sets": 12.5, "volumeKg": 8400.0}], "totalSets": 40.0, "totalVolumeKg": 23100.0}]}
+{"weeks": [{"weekStart": "2026-11-23", "muscles": [{"muscle": "CHEST", "sets": 12.5, "volumeKg": 8400.0}], "totalSets": 40.0, "totalVolumeKg": 23100.0, "sessions": 4}]}
 ```
 - 세트 수: 주동근 1, 보조근(secondary_muscles) 0.5. 볼륨(무게×횟수)은 주동근에만. 덤벨은 기록 무게(한쪽) 그대로, 맨몸은 체중+추가 무게(체중 없으면 추가 무게만)
 - 비어 있는 주도 0으로 포함, 최신 주가 마지막
+- 상한 26→52(2026-12-01, 기록 탭 요약의 1년 기간). `sessions`(선택, 기본 0) = 그 주에 대상 세트가 있는 세션 수. 앱은 없어도 0으로 읽는다
 
 ### `GET /v1/stats/summary?period=WEEK|MONTH&date=yyyy-MM-dd`
 date 가 든 주(월~일) 또는 달.

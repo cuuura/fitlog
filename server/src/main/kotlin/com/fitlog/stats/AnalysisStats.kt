@@ -44,7 +44,10 @@ import kotlin.math.roundToInt
 data class MuscleVolume(val muscle: String, val sets: Double, val volumeKg: Double)
 
 @Serializable
-data class WeekVolume(val weekStart: String, val muscles: List<MuscleVolume>, val totalSets: Double, val totalVolumeKg: Double)
+data class WeekVolume(val weekStart: String, val muscles: List<MuscleVolume>, val totalSets: Double, val totalVolumeKg: Double,
+    /** 그 주에 대상 세트가 하나 이상 있는 세션 수(기록 탭 요약용, 선택 필드) */
+    val sessions: Int = 0,
+)
 
 @Serializable
 data class WeeklyVolume(val weeks: List<WeekVolume>)
@@ -173,7 +176,7 @@ internal fun weeklyVolume(
         val muscles = sets0.entries
             .map { MuscleVolume(it.key, it.value, r2(vol[it.key] ?: 0.0)) }
             .sortedWith(compareByDescending<MuscleVolume> { it.sets }.thenBy { it.muscle })
-        WeekVolume(wk.toString(), muscles, ws.size.toDouble(), r2(total))
+        WeekVolume(wk.toString(), muscles, ws.size.toDouble(), r2(total), ws.map { it.sessionId }.toSet().size)
     }
     return WeeklyVolume(out)
 }
@@ -248,7 +251,7 @@ fun sessionCalories(uid: UUID, sessionIds: Collection<UUID>): Map<UUID, Int?> {
 // ---------------------------------------------------------------- 주간 부위별 볼륨
 
 const val WEEKLY_VOLUME_DEFAULT_WEEKS = 8
-const val WEEKLY_VOLUME_MAX_WEEKS = 26
+const val WEEKLY_VOLUME_MAX_WEEKS = 52
 
 /** STA-5. 트랜잭션 안에서 호출한다 */
 fun statsWeeklyVolume(uid: UUID, weeksArg: Int?, tzArg: String? = null): WeeklyVolume {

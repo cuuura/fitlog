@@ -3994,5 +3994,18 @@
   "homeRecoveryConditionLine": "수면 {sleep} · 컨디션 {energy} · 근육통 {soreness}",
   "@homeRecoveryConditionLine": {"placeholders": {"sleep": {"type": "String"}, "energy": {"type": "String"}, "soreness": {"type": "String"}}},
   "homeRecoveryConditionWhen": "{when} 입력",
-  "@homeRecoveryConditionWhen": {"placeholders": {"when": {"type": "String"}}}
+  "@homeRecoveryConditionWhen": {"placeholders": {"when": {"type": "String"}}},
+  "histSumWeek": "1주",
+  "histSumMonth": "1개월",
+  "histSumHalfYear": "6개월",
+  "histSumYear": "1년",
+  "histSumVolume": "총 볼륨",
+  "histSumCount": "운동 횟수",
+  "histSumAvg": "하루 평균",
+  "histSumCountValue": "{count}회",
+  "@histSumCountValue": {"placeholders": {"count": {"type": "int"}}},
+  "meBodyChartTitle": "{metric} 추이",
+  "@meBodyChartTitle": {"placeholders": {"metric": {"type": "String"}}},
+  "meBodyChartEmpty": "그래프를 그릴 기록이 아직 부족해요",
+  "meBodyChartAdd": "기록 추가"
 }

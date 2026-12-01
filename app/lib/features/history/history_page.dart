@@ -25,6 +25,7 @@ import '../calendar/calendar_cells.dart';
 import '../calendar/calendar_logic.dart';
 import '../calendar/history_calendar_header.dart';
 import '../scheduled/scheduled_providers.dart';
+import 'history_summary_card.dart';
 
 const historyPageSize = 20;
 
@@ -230,7 +231,10 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       ),
     );
 
-    final slivers = <Widget>[SliverToBoxAdapter(child: header)];
+    final slivers = <Widget>[
+      const SliverToBoxAdapter(child: HistorySummaryCard()),
+      SliverToBoxAdapter(child: header),
+    ];
     if (sel != null) {
       // 고른 날: 그날의 예정 운동 + 그날의 세션(불러온 범위와 무관하게 날짜로 조회).
       final byDay =

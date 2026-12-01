@@ -3908,5 +3908,18 @@
   "homeRecoveryConditionLine": "Sleep {sleep} · Energy {energy} · Soreness {soreness}",
   "@homeRecoveryConditionLine": {"placeholders": {"sleep": {"type": "String"}, "energy": {"type": "String"}, "soreness": {"type": "String"}}},
   "homeRecoveryConditionWhen": "Entered {when}",
-  "@homeRecoveryConditionWhen": {"placeholders": {"when": {"type": "String"}}}
+  "@homeRecoveryConditionWhen": {"placeholders": {"when": {"type": "String"}}},
+  "histSumWeek": "1W",
+  "histSumMonth": "1M",
+  "histSumHalfYear": "6M",
+  "histSumYear": "1Y",
+  "histSumVolume": "Total volume",
+  "histSumCount": "Workouts",
+  "histSumAvg": "Daily average",
+  "histSumCountValue": "{count}",
+  "@histSumCountValue": {"placeholders": {"count": {"type": "int"}}},
+  "meBodyChartTitle": "{metric} trend",
+  "@meBodyChartTitle": {"placeholders": {"metric": {"type": "String"}}},
+  "meBodyChartEmpty": "Not enough entries to draw a chart yet",
+  "meBodyChartAdd": "Add entry"
 }

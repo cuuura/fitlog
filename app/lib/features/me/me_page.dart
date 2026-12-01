@@ -21,12 +21,17 @@ import '../sync_status/sync_status_indicator.dart';
 import '../web/web_mode.dart';
 import 'big3_logic.dart';
 import 'big3_page.dart';
+import 'body_mini_chart.dart';
 
 /// 항목마다 가장 최근 값(체중·체지방률·골격근량은 따로 잰 날이 다를 수 있다).
 typedef LatestBody = ({BodyMeasurement? weight, BodyMeasurement? fat, BodyMeasurement? muscle});
 
-final _latestBodyProvider = StreamProvider.autoDispose<LatestBody>(
-  (ref) => ref.watch(bodyRepositoryProvider).watchMeasurements().map(
+final _measurementsProvider = StreamProvider.autoDispose<List<BodyMeasurement>>(
+  (ref) => ref.watch(bodyRepositoryProvider).watchMeasurements(),
+);
+
+final _latestBodyProvider = Provider.autoDispose<AsyncValue<LatestBody>>(
+  (ref) => ref.watch(_measurementsProvider).whenData(
     (l) => (
       weight: l.where((m) => m.weightKg != null).firstOrNull,
       fat: l.where((m) => m.bodyFatPct != null).firstOrNull,
@@ -304,11 +309,19 @@ class _Big3Card extends ConsumerWidget {
 }
 
 /// MY 탭 '내 수치' 카드: 체중·BMI(분류)·체지방률·골격근량. +로 입력 시트, 탭하면 이력·그래프.
-class _BodyCard extends ConsumerWidget {
+class _BodyCard extends ConsumerStatefulWidget {
   const _BodyCard();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_BodyCard> createState() => _BodyCardState();
+}
+
+class _BodyCardState extends ConsumerState<_BodyCard> {
+  /// 칸 아래로 추이 그래프가 펼쳐진 지표. 같은 칸을 다시 누르면 접는다.
+  BodyMetric? _open;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final s = ref.watch(settingsProvider);
@@ -326,17 +339,37 @@ class _BodyCard extends ConsumerWidget {
             BmiClass.obese => l.meBmiObese,
           };
 
-    Widget cell(String key, String label, String? value, {String? sub}) => Expanded(
-      child: Column(
+    Widget cell(String key, String label, String? value, {String? sub, BodyMetric? metric}) {
+      final col = Column(
         key: Key(key),
         children: [
           Text(label, style: TextStyle(fontSize: 13, color: c.fg2)),
           const SizedBox(height: 4),
           Text(value ?? '-', style: AppNum.style(context, 24, color: value == null ? c.fg2 : null)),
           if (sub != null) Text(sub, style: TextStyle(fontSize: 12, color: c.fg2)),
+          if (metric != null)
+            Icon(_open == metric ? Icons.expand_less : Icons.expand_more, size: 16, color: c.fg2),
         ],
-      ),
-    );
+      );
+      return Expanded(
+        child: metric == null
+            ? col
+            : InkWell(
+                key: Key('$key-tap'),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: () => setState(() => _open = _open == metric ? null : metric),
+                child: col,
+              ),
+      );
+    }
+
+    final open = _open;
+    final openTitle = switch (open) {
+      BodyMetric.weight => l.meBodyCellWeight,
+      BodyMetric.fat => l.bodyMetricFat,
+      BodyMetric.muscle => l.bodyMetricMuscle,
+      null => '',
+    };
 
     return Card(
       key: const Key('me-body'),
@@ -372,15 +405,24 @@ class _BodyCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     cell('me-body-weight', l.meBodyCellWeight, w == null ? null : Units.format(w, unit, withUnit: false),
-                        sub: w == null ? null : (unit == WeightUnit.KG ? 'kg' : 'lb')),
+                        sub: w == null ? null : (unit == WeightUnit.KG ? 'kg' : 'lb'), metric: BodyMetric.weight),
                     cell('me-body-bmi', l.bodyMetricBmi, bmi?.toStringAsFixed(1), sub: cls),
-                    cell('me-body-fat', l.bodyMetricFat, latest?.fat == null ? null : latest!.fat!.bodyFatPct!.toStringAsFixed(1), sub: latest?.fat == null ? null : '%'),
+                    cell('me-body-fat', l.bodyMetricFat, latest?.fat == null ? null : latest!.fat!.bodyFatPct!.toStringAsFixed(1),
+                        sub: latest?.fat == null ? null : '%', metric: BodyMetric.fat),
                     cell('me-body-muscle', l.bodyMetricMuscle,
                         latest?.muscle == null ? null : Units.format(latest!.muscle!.skeletalMuscleKg!, unit, withUnit: false),
-                        sub: latest?.muscle == null ? null : (unit == WeightUnit.KG ? 'kg' : 'lb')),
+                        sub: latest?.muscle == null ? null : (unit == WeightUnit.KG ? 'kg' : 'lb'),
+                        metric: BodyMetric.muscle),
                   ],
                 ),
               ),
+              if (open != null)
+                BodyMiniChart(
+                  metric: open,
+                  title: l.meBodyChartTitle(openTitle),
+                  list: ref.watch(_measurementsProvider).value ?? const [],
+                  onAdd: () => showBodySheet(context),
+                ),
               if (bmi != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(0, 8, 8, 0),
