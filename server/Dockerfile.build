@@ -17,7 +17,7 @@ COPY contracts /src/contracts
 # Kotlin 데몬이 죽고 "Exited with status 1" 로 배포가 실패했다. Kotlin 을 Gradle 프로세스 안에서 컴파일하고 힙을 줄여 ~0.9GB 로 낮춘다.
 # Maven Central 이 가끔 429 를 주므로 실패하면 두 번 더 시도한다.
 RUN printf '%s\n' \
-      'org.gradle.jvmargs=-Xmx448m -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=96m -XX:+UseSerialGC -XX:TieredStopAtLevel=1' \
+      'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m -XX:+UseSerialGC -XX:TieredStopAtLevel=1' \
       'kotlin.compiler.execution.strategy=in-process' \
       'kotlin.incremental=false' >> gradle.properties \
     && for i in 1 2 3; do \
