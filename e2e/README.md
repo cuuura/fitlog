@@ -53,4 +53,4 @@ python3 e2e/run.py --base-url https://<서버> --phase all --cleanup --signup-co
 
 ## 웹 앱 점검(Playwright)
 
-`e2e/web/smoke.mjs`: Flutter 웹을 서버가 같은 출처로 서빙(`WEB_STATIC_DIR`)하게 띄운 뒤 브라우저로 가입 API → 로그인 → 처음 설정 건너뛰기 → 이번 주·계획·프로그램·기록(표·CSV)·분석·3대 1RM 을 열어 콘솔 오류와 접근성 글자를 확인한다. 실행법은 파일 머리말, CI 는 e2e.yml 의 web 잡.
+`e2e/web/smoke.mjs`: Flutter 웹을 서버가 같은 출처로 서빙(`WEB_STATIC_DIR`)하게 띄운 뒤 브라우저로 가입 API → 로그인 → 처음 설정 건너뛰기 → 이번 주·계획·프로그램·기록(표·CSV)·분석·3대 1RM 을 열고 프로그램 편집기의 표 보기까지 열어 콘솔 오류와 접근성 글자를 확인한다. 실행법은 파일 머리말, CI 는 e2e.yml 의 web 잡.

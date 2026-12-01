@@ -56,6 +56,8 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   ProgramDef? _def;
   Object? _loadError;
   String _initial = '';
+  Json _baselineJson = {};
+  Map<String, double> _tm = const {}, _working = const {};
   Set<String> _keepUnused = {};
   EditorErrors _errors = EditorErrors.none;
   String? _saveError;
@@ -104,6 +106,8 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           final inst = await repo.getInstance(widget.instanceId!);
           final raw = inst.definition ?? (await repo.getProgram(inst.programId)).definition;
           def = ProgramDef(raw.cast<String, dynamic>());
+          _tm = inst.state.tm;
+          _working = inst.state.working;
       }
       await _names.loadFor(def);
       if (!mounted) return;
@@ -112,6 +116,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
         _keepUnused = def.unusedLiftKeys();
         // 복사·새로 만들기는 처음 상태가 "저장 전"이라 그대로 나가도 묻지 않는다.
         _initial = _snapshot();
+        _baselineJson = deepCopy(def.json);
       });
     } catch (e) {
       if (mounted) setState(() => _loadError = e);
@@ -279,6 +284,25 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
     if (mounted) setState(() {});
   }
 
+  /// 시트에서 붙여넣기 → 새 프로그램: 검증하고 만든다. 만든 id 또는 보여 줄 오류 문구.
+  Future<({String? id, String? error})> _createFromPaste(Json definition) async {
+    final l = AppLocalizations.of(context);
+    final repo = ref.read(programRepositoryProvider);
+    final out = definition.cast<String, Object?>();
+    try {
+      await repo.validateProgram(out);
+      final id = newId();
+      await repo.createProgram(id, out);
+      ref.invalidate(programListProvider);
+      return (id: id, error: null);
+    } on ApiException catch (e) {
+      final detail = e.details.isEmpty ? e.message : e.details.map((d) => d.message).take(3).join('\n');
+      return (id: null, error: detail.isEmpty ? l.edSaveFailed : detail);
+    } catch (e) {
+      return (id: null, error: errorMessage(l, e, fallback: l.edSaveFailed));
+    }
+  }
+
   Future<void> _editRule(String key) async {
     final def = _def!;
     final r = await showRuleSheet(
@@ -315,7 +339,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                   ? const Center(child: CircularProgressIndicator())
                   : ErrorRetry(error: _loadError!, onRetry: _load))
             : (useWideWeb(context, ref) ? _wideBody(context, def) : _body(context, def)),
-        bottomNavigationBar: def == null
+        bottomNavigationBar: def == null || (useWideWeb(context, ref) && _saveError == null)
             ? null
             : BottomActionBar(
                 error: _saveError,
@@ -506,6 +530,12 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
         onSave: () {
           if (!_saving) _save();
         },
+        baseline: _baselineJson,
+        tm: _tm,
+        working: _working,
+        onEditRule: _editRule,
+        onCreateProgram: _createFromPaste,
+        onOpenProgram: (id) => context.push(Routes.programEditorFor(programId: id)),
         top: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

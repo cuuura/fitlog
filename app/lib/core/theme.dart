@@ -100,6 +100,7 @@ abstract final class AppNum {
   static TextStyle style(BuildContext context, double size, {FontWeight weight = FontWeight.w600, Color? color}) =>
       TextStyle(
         fontFamily: family,
+        fontFamilyFallback: const ['IBMPlexSansKR'], // 한글(맨몸·쉼 등)이 섞이면 UI 글꼴로
         fontSize: size,
         fontWeight: weight,
         height: 1.1,
