@@ -4190,5 +4190,10 @@
   "webGridPasteAdded": "날을 추가했어요.",
   "webGridPasteReplaced": "프로그램을 바꿨어요.",
   "webGridPasteWarnCount": "확인할 곳 {n}개",
-  "@webGridPasteWarnCount": {"placeholders": {"n": {"type": "int"}}}
+  "@webGridPasteWarnCount": {"placeholders": {"n": {"type": "int"}}},
+  "setTableInlineHint": "Tab·Enter로 이동, ↑↓로 줄 이동, Alt+↑↓로 값 조절",
+  "setTableToggleWarmup": "눌러서 워밍업 전환",
+  "setRowWarmup": "워밍업 전환",
+  "setRowDuplicate": "복제",
+  "setRowDetails": "자세히…"
 }

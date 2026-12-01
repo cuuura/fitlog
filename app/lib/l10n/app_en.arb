@@ -4104,5 +4104,10 @@
   "webGridPasteAdded": "Days added.",
   "webGridPasteReplaced": "Program replaced.",
   "webGridPasteWarnCount": "{n} things to check",
-  "@webGridPasteWarnCount": {"placeholders": {"n": {"type": "int"}}}
+  "@webGridPasteWarnCount": {"placeholders": {"n": {"type": "int"}}},
+  "setTableInlineHint": "Tab/Enter to move, ↑↓ between rows, Alt+↑↓ to adjust",
+  "setTableToggleWarmup": "Click to toggle warm-up",
+  "setRowWarmup": "Toggle warm-up",
+  "setRowDuplicate": "Duplicate",
+  "setRowDetails": "Details…"
 }

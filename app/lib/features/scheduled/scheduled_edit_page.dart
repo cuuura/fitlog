@@ -20,6 +20,7 @@ import '../../core/ui/unsaved_guard.dart';
 import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
+import '../web/web_mode.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../calendar/calendar_logic.dart';
 import '../exercise_picker/exercise_labels.dart';
@@ -30,6 +31,9 @@ import 'scheduled_logic.dart';
 const kScheduledMaxItems = 30;
 const kScheduledMaxSets = 50;
 const kScheduledMaxRestSec = 3600;
+
+/// 넓은 웹에서 내용 폭.
+const _kWideMaxWidth = 1000.0;
 
 class _SetDraft implements SetSheetEntry {
   _SetDraft(
@@ -107,6 +111,21 @@ class _ItemDraft {
       rir: rir,
     );
     sets.add(d);
+    return d;
+  }
+
+  /// [from]을 복제해 [index] 자리에 끼운다(값·워밍업·화면에 없는 필드까지 같게).
+  _SetDraft insertCopy(int index, _SetDraft from) {
+    final d = _SetDraft(
+      _setSeq++,
+      itemId: id,
+      base: from.base,
+      weight: from.weight.text,
+      reps: from.reps.text,
+      repsMax: from.repsMax.text,
+      rir: from.rir.text,
+    )..warmup = from.warmup;
+    sets.insert(index.clamp(0, sets.length), d);
     return d;
   }
 
@@ -282,6 +301,11 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
         );
       }
     });
+  }
+
+  void _duplicateSet(_ItemDraft item, int j) {
+    if (item.sets.length >= kScheduledMaxSets) return;
+    setState(() => item.insertCopy(j + 1, item.sets[j]));
   }
 
   void _reorderItems(int from, int to) {
@@ -485,6 +509,7 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
     final names =
         ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     final date = _date;
+    final wide = useWideWeb(context, ref);
 
     Widget body;
     if (_loading) {
@@ -495,8 +520,30 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
       String nameOf(_ItemDraft it) => names[it.exerciseId] == null
           ? it.exerciseId
           : exerciseDisplayName(context, names[it.exerciseId]!);
+      // 넓은 웹: 내용을 가운데 ~1000dp 폭으로 모은다(스크롤바는 창 가장자리에 둔다).
+      final side = wide
+          ? ((MediaQuery.sizeOf(context).width - _kWideMaxWidth) / 2).clamp(16.0, double.infinity)
+          : 16.0;
+      final dateButton = OutlinedButton.icon(
+        key: const Key('sched-date'),
+        onPressed: _pickDate,
+        icon: const Icon(Icons.event),
+        label: Text(
+          '${l.schedFieldDate}  ${date == null ? '' : dayKey(date)}',
+        ),
+      );
+      final titleField = TextField(
+        key: const Key('sched-title'),
+        controller: _title,
+        onChanged: (_) => setState(() {}),
+        maxLength: 100,
+        decoration: InputDecoration(
+          labelText: l.schedFieldTitle,
+          border: const OutlineInputBorder(),
+        ),
+      );
       body = ReorderableListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.symmetric(horizontal: side, vertical: 16),
         buildDefaultDragHandles: false,
         onReorderStart: (_) => reorderHaptic(),
         onReorderItem: _reorderItems,
@@ -509,25 +556,20 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            OutlinedButton.icon(
-              key: const Key('sched-date'),
-              onPressed: _pickDate,
-              icon: const Icon(Icons.event),
-              label: Text(
-                '${l.schedFieldDate}  ${date == null ? '' : dayKey(date)}',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('sched-title'),
-              controller: _title,
-              onChanged: (_) => setState(() {}),
-              maxLength: 100,
-              decoration: InputDecoration(
-                labelText: l.schedFieldTitle,
-                border: const OutlineInputBorder(),
-              ),
-            ),
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(height: 56, child: dateButton),
+                  const SizedBox(width: 12),
+                  Expanded(child: titleField),
+                ],
+              )
+            else ...[
+              dateButton,
+              const SizedBox(height: 12),
+              titleField,
+            ],
             const SizedBox(height: 4),
             TextField(
               key: const Key('sched-note'),
@@ -569,6 +611,9 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
               onOpenSet: (j) => _openSet(_items[i], j, nameOf(_items[i]), ref.read(exerciseUnitProvider(_items[i].exerciseId))),
               onReorderSets: (o, n) => _reorderSets(_items[i], o, n),
               onChanged: () => setState(() {}),
+              wide: wide,
+              onDuplicate: (j) => _duplicateSet(_items[i], j),
+              onRemoveSet: (j) => _removeSet(_items[i], j),
             ),
         ],
       );
@@ -628,7 +673,12 @@ class _ItemCard extends StatelessWidget {
     required this.onAddSet,
     required this.onOpenSet,
     required this.onChanged,
+    this.wide = false,
+    required this.onDuplicate,
+    required this.onRemoveSet,
   });
+  final bool wide;
+  final void Function(int) onDuplicate, onRemoveSet;
   final int index;
   final _ItemDraft item;
   final String name;
@@ -727,6 +777,19 @@ class _ItemCard extends StatelessWidget {
                   ),
               ],
               onRowTap: onOpenSet,
+              inline: wide
+                  ? SetTableInline(
+                      entries: item.sets,
+                      unit: unit,
+                      keyPrefix: 'sched',
+                      onChanged: (_) => onChanged(),
+                      onDuplicate: onDuplicate,
+                      onDetails: onOpenSet,
+                      onDelete: onRemoveSet,
+                      canDelete: (_) => item.sets.length > 1,
+                      canDuplicate: item.sets.length < kScheduledMaxSets,
+                    )
+                  : null,
               onReorder: onReorderSets,
               addLabel: l.schedAddSet,
               addHint: hint,

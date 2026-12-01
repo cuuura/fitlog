@@ -23,6 +23,10 @@ import '../exercise_picker/exercise_labels.dart';
 import '../session/session_controller.dart'
     show SetLimits, deleteSetWithUndo, exerciseMapProvider, sessionByIdProvider;
 import '../session/session_format.dart';
+import '../web/web_mode.dart';
+
+/// 넓은 웹에서 내용 폭.
+const _kWideMaxWidth = 1000.0;
 
 /// 로컬 시각을 골라 돌려준다. 취소하면 null. 테스트에서 바꿔 끼운다.
 typedef DateTimePicker = Future<DateTime?> Function(
@@ -164,6 +168,53 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     );
   }
 
+  /// [seId] 종목의 [i]번 세트를 지우고 되돌리기 스낵바를 띄운다(시트 휴지통과 줄 메뉴가 같이 쓴다).
+  void _deleteSetAt(String seId, int i) {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final se = _exerciseById(seId);
+    final s = _latest;
+    if (se == null || s == null || i >= se.sets.length) return;
+    _run(
+      () => deleteSetWithUndo(
+        ref.read(sessionRepositoryProvider),
+        messenger,
+        l,
+        sessionId: s.id,
+        se: se,
+        set: se.sets[i],
+      ),
+    );
+  }
+
+  /// [i]번 세트를 바로 아래에 같은 값으로 복제한다(끝에 더한 뒤 순서를 옮긴다).
+  void _duplicateSetAt(String seId, int i, ExerciseType type, WeightUnit unit) {
+    final se = _exerciseById(seId);
+    if (se == null || i >= se.sets.length) return;
+    final src = se.sets[i];
+    final d = _draftFor(src, type, unit);
+    final kg = d.weight.text.trim().isEmpty ? null : d.parseKg(d.weight.text);
+    final reps = int.tryParse(d.reps.text.trim());
+    final copy = WorkoutSet(
+      id: newId(),
+      position: se.sets.length,
+      isWarmup: d.warmup,
+      weightKg: d.bodyweight ? null : (kg ?? src.weightKg),
+      addedWeightKg: d.bodyweight ? (kg ?? src.addedWeightKg) : null,
+      reps: reps ?? src.reps,
+      rpe: d.rpe,
+      setType: d.setType,
+      note: d.note.text.trim().isEmpty ? null : d.note.text.trim(),
+      completedAt: src.completedAt,
+    );
+    final ids = [for (final w in se.sets) w.id]..insert(i + 1, copy.id);
+    _run(() async {
+      final repo = ref.read(sessionRepositoryProvider);
+      await repo.addSet(se.id, copy);
+      await repo.reorderSets(se.id, ids);
+    });
+  }
+
   /// [j]번 세트의 시트를 연다. 시트가 열려 있는 동안 그 줄이 선택(연한 초록)으로 보인다.
   Future<void> _openSet(
     String seId,
@@ -173,7 +224,6 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     ExerciseType type,
   ) async {
     final l = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     List<WorkoutSet> sets() => _exerciseById(seId)?.sets ?? const [];
     _EditSetDraft at(int i) => _draftFor(sets()[i], type, unit);
     setState(() => _selectedSetId = sets()[j].id);
@@ -201,21 +251,7 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
         }
       },
       onIndexChanged: (i) => setState(() => _selectedSetId = sets()[i].id),
-      onDelete: (i) {
-        final se = _exerciseById(seId);
-        final s = _latest;
-        if (se == null || s == null || i >= se.sets.length) return;
-        _run(
-          () => deleteSetWithUndo(
-            ref.read(sessionRepositoryProvider),
-            messenger,
-            l,
-            sessionId: s.id,
-            se: se,
-            set: se.sets[i],
-          ),
-        );
-      },
+      onDelete: (i) => _deleteSetAt(seId, i),
       detailsSummary: (i) {
         final d = at(i);
         return [
@@ -419,11 +455,16 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     _latest = s;
     final startLocal = sessionLocalTime(s.startedAt, s.tz);
     final theme = Theme.of(context);
+    final wide = useWideWeb(context, ref);
+    // 넓은 웹: 내용을 가운데 ~1000dp 폭으로 모은다(스크롤바는 창 가장자리에 둔다).
+    final side = wide
+        ? ((MediaQuery.sizeOf(context).width - _kWideMaxWidth) / 2).clamp(16.0, double.infinity)
+        : 16.0;
 
     return Scaffold(
       appBar: AppBar(title: Text(l.historyEditTitle)),
       body: ReorderableListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.symmetric(horizontal: side, vertical: 16),
         buildDefaultDragHandles: false,
         onReorderStart: (_) => reorderHaptic(),
         onReorderItem: (o, n) => _reorderExercises(s, o, n),
@@ -569,7 +610,7 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
                             ),
                           ],
                         ),
-                        _setTable(l, s, se, exercises[se.exerciseId], unit),
+                        _setTable(l, s, se, exercises[se.exerciseId], unit, wide),
                       ],
                     ),
                   ),
@@ -588,6 +629,7 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     SessionExercise se,
     Exercise? ex,
     WeightUnit unit,
+    bool wide,
   ) {
     final type = ex?.type ?? ExerciseType.BARBELL;
     final name = ex == null ? '' : exerciseDisplayName(context, ex);
@@ -635,6 +677,21 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
             );
           },
           onRowTap: (i) => _openSet(se.id, i, name, unit, type),
+          inline: wide
+              ? SetTableInline(
+                  entries: drafts,
+                  unit: unit,
+                  keyPrefix: 'edit',
+                  allowNegative: type == ExerciseType.BODYWEIGHT,
+                  // 시트와 같다: 바뀔 때마다 그 세트를 검사해 저장한다(잘못된 값은 쓰지 않고 표시만).
+                  onChanged: (i) {
+                    if (i >= 0 && i < drafts.length) _commit(drafts[i]);
+                  },
+                  onDuplicate: (i) => _duplicateSetAt(se.id, i, type, unit),
+                  onDetails: (i) => _openSet(se.id, i, name, unit, type),
+                  onDelete: (i) => _deleteSetAt(se.id, i),
+                )
+              : null,
           onReorder: (o, n) => _reorderSets(se, o, n),
           addLabel: l.historyEditAddSet,
           addHint: lastDraft == null
