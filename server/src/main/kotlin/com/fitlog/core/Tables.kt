@@ -23,6 +23,8 @@ object AppUsers : Table("app_user") {
     val email = text("email")
     val displayName = text("display_name").nullable()
     val role = text("role")
+    /** 비활성화 시각(V16). null 이면 활성 */
+    val disabledAt = timestamp("disabled_at").nullable()
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(id)
@@ -35,6 +37,8 @@ object PasswordCredentials : Table("password_credential") {
     val passwordHash = text("password_hash")
     val failedCount = integer("failed_count")
     val lockedUntil = timestamp("locked_until").nullable()
+    /** 임시 비밀번호로 로그인한 상태(V16). 새 비밀번호를 정할 때까지 true */
+    val mustChangePassword = bool("must_change_password").default(false)
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)

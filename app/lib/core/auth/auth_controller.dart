@@ -19,6 +19,9 @@ enum AuthStatus {
 
   /// 로그인했지만 필수 동의(Me.consentsRequired)가 남음.
   needsConsent,
+
+  /// 관리자가 준 임시 비밀번호로 로그인함(Me.mustChangePassword). 새 비밀번호를 정하기 전에는 다른 화면을 못 쓴다.
+  needsPasswordChange,
   signedIn,
 }
 
@@ -43,6 +46,9 @@ enum AuthFailureKind {
 
   /// 400. [AuthFailure.field]는 username|password 등.
   validation,
+
+  /// 비활성화된 계정(403 "account disabled").
+  disabled,
 }
 
 class AuthFailure implements Exception {
@@ -61,6 +67,7 @@ class AuthFailure implements Exception {
         case 429:
           return AuthFailure(AuthFailureKind.locked, e, e.retryAfter);
         case 403:
+          if (e.message.toLowerCase().contains('account disabled')) return AuthFailure(AuthFailureKind.disabled, e);
           return AuthFailure(AuthFailureKind.signupCodeWrong, e);
         case 409:
           return AuthFailure(AuthFailureKind.usernameTaken, e);
@@ -139,7 +146,32 @@ class AuthController extends Notifier<AuthStatus> {
     await _store.writeUserId(me.id);
     if (!ref.mounted) return;
     _me = me;
-    state = me.consentsRequired.isEmpty ? AuthStatus.signedIn : AuthStatus.needsConsent;
+    state = me.mustChangePassword
+        ? AuthStatus.needsPasswordChange
+        : (me.consentsRequired.isEmpty ? AuthStatus.signedIn : AuthStatus.needsConsent);
+  }
+
+  /// 이름을 바꾼다(PATCH /v1/me). 서버 오류는 [ApiException]으로 올린다.
+  Future<void> updateDisplayName(String name) async {
+    final me = await _api.patchMe(displayName: name);
+    if (!ref.mounted) return;
+    _me = me;
+    // 내 정보를 보는 화면이 다시 그려지게 같은 상태를 다시 알린다.
+    ref.notifyListeners();
+  }
+
+  /// 비밀번호를 바꾼다. 서버가 다른 기기의 리프레시 토큰을 모두 폐기하므로 새 토큰을 로그인과 같은 방식으로 저장해 이 기기는 계속 쓴다.
+  /// 현재 비밀번호가 틀리면 400 VALIDATION_FAILED(field currentPassword)를 [ApiException]으로 올린다(로그아웃되지 않는다).
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    final t = await _api.changePassword(currentPassword, newPassword);
+    await _store.write(
+      StoredTokens(
+        accessToken: t.accessToken,
+        refreshToken: t.refreshToken,
+        expiresAt: ref.read(clockProvider)().add(Duration(seconds: t.expiresIn)),
+      ),
+    );
+    await _loadMe();
   }
 
   /// 동의 기록 후 등에 서버 상태를 다시 읽는다.

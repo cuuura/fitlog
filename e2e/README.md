@@ -27,6 +27,7 @@ python3 e2e/run.py --base-url https://<서버> --phase all --cleanup --signup-co
 - 프록시 흉내: `X-Forwarded-*`/`Host` 를 바꿔 보내도 메타데이터 URL 이 `PUBLIC_BASE_URL` 로 나오는지
 - 비밀번호 가입·로그인·잠금·토큰 회전, 앱과 같은 순서의 동의(앱의 `consentVersion` 을 읽어 서버가 인정하는지)
 - 앱 REST 흐름: 프로그램 시작 → 계획 → 세션 저장 → 진행 반영 → sync push/pull → 기록·추이
+- 계정 관리(관리자): `--admin-username`(서버 `ADMIN_USERNAMES` 의 아이디, `run_local.sh` 는 `e2e-admin`)를 주면 계정 생성·임시 비밀번호 로그인·초기화·비밀번호 변경·비활성/활성·삭제를 점검한다. 주지 않으면(배포 서버 점검) 건너뛴다
 - ChatGPT/Claude 식 동적 등록, PKCE S256 인가, 로그인·동의 폼 제출, 토큰 교환(post/basic/none), 리프레시 회전·재사용 감지
 - MCP: initialize(2025-06-18, 2025-03-26), tools/list 정확한 도구 목록, **모든 도구를 유효한 인자로 호출**, 잘못된 인자 처리, 읽기 전용 연결 권한
 - 재시작 뒤: 같은 액세스 토큰 + 같은 `Mcp-Session-Id` 로 tools/list·도구 호출, 리프레시, 앱 토큰, 등록된 OAuth 클라이언트

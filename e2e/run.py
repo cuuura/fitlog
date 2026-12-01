@@ -1607,6 +1607,132 @@ def after_restart(R):
 
 
 # =============================================================================================
+# 계정 관리(v1.5, contracts/v1.5/account-admin.md). 서버에 ADMIN_USERNAMES 가 설정돼 있을 때만(--admin-username)
+# =============================================================================================
+def c_admin(R):
+    a = R.args
+    if not a.admin_username:
+        print("  SKIP  admin.* (--admin-username/E2E_ADMIN_USERNAME 없음: 서버에 ADMIN_USERNAMES 가 없는 환경)")
+        return
+    admin_pw = "e2e-admin-pass-1"
+    name = a.admin_username.strip().lower()
+
+    def admin_login():
+        r = app_register(R, name, admin_pw)
+        if r.status == 409:  # 재실행: 이미 있는 관리자 계정
+            r = R.http.post("/v1/auth/password/login", json_body={"username": name, "password": admin_pw})
+        expect_status(r, 200, "관리자 가입/로그인")
+        R.ctx["admin_access"] = r.json()["accessToken"]
+        R.ctx.setdefault("throwaway_users", []).append((name, admin_pw))
+        me = api(R, "GET", "/v1/me", R.ctx["admin_access"])
+        expect_status(me, 200, "/v1/me")
+        j = me.json()
+        expect(j.get("loginKind") == "PASSWORD" and j.get("username") == name, f"me 계정 필드: {j}")
+        expect(j.get("isAdmin") is True, f"ADMIN_USERNAMES 에 {name} 이 없어 관리자가 아님(서버 env 확인): {j}")
+    R.run("admin.env_admin_login", admin_login)
+    if "admin_access" not in R.ctx or not R.results[-1][1]:
+        return
+    tok = R.ctx["admin_access"]
+
+    def forbidden_for_member():
+        t = R.ctx.get("app_access")
+        if not t:
+            u = "e2emem" + secrets.token_hex(3)
+            t = app_register(R, u, "e2e-password-1").json()["accessToken"]
+            R.ctx.setdefault("throwaway_users", []).append((u, "e2e-password-1"))
+        r = api(R, "GET", "/v1/admin/users", t)
+        expect_status(r, 403, "일반 계정의 관리자 API")
+        expect(r.json()["error"]["code"] == "FORBIDDEN", f"에러 코드: {r.text[:200]}")
+    R.run("admin.forbidden_for_member", forbidden_for_member)
+
+    user = "e2eu" + secrets.token_hex(4)
+
+    def create_and_login_with_temp():
+        r = api(R, "POST", "/v1/admin/users", tok, json_body={"username": user, "displayName": "E2E 새 계정"})
+        expect_status(r, 201, "계정 생성")
+        j = r.json()
+        temp = j["temporaryPassword"]
+        expect(len(temp) == 12 and not any(c in "0OoIl1" for c in temp), f"임시 비밀번호 형식: {temp}")
+        expect(j["user"]["mustChangePassword"] is True and j["user"]["username"] == user, f"AdminUser: {j['user']}")
+        R.ctx["adm_user_id"], R.ctx["adm_temp"] = j["user"]["id"], temp
+        dup = api(R, "POST", "/v1/admin/users", tok, json_body={"username": user})
+        expect_status(dup, 409, "중복 아이디")
+        l = R.http.post("/v1/auth/password/login", json_body={"username": user, "password": temp})
+        expect_status(l, 200, "임시 비밀번호 로그인")
+        me = api(R, "GET", "/v1/me", l.json()["accessToken"]).json()
+        expect(me.get("mustChangePassword") is True, f"mustChangePassword=true 기대: {me}")
+        lst = api(R, "GET", f"/v1/admin/users?query={user}", tok)
+        expect_status(lst, 200, "목록 검색")
+        expect([x["username"] for x in lst.json()["items"]] == [user], f"검색 결과: {lst.text[:300]}")
+    R.run("admin.create_user_temp_password_login", create_and_login_with_temp)
+
+    def reset():
+        uid, old_temp = R.need("adm_user_id", "adm_temp")
+        l = R.http.post("/v1/auth/password/login", json_body={"username": user, "password": old_temp}).json()
+        r = api(R, "POST", f"/v1/admin/users/{uid}/password-reset", tok, json_body={})
+        expect_status(r, 200, "비밀번호 초기화")
+        temp = r.json()["temporaryPassword"]
+        expect(temp != old_temp, "새 임시 비밀번호가 같음")
+        rf = R.http.post("/v1/auth/refresh", json_body={"refreshToken": l["refreshToken"]})
+        expect_status(rf, 401, "초기화 뒤 옛 리프레시 토큰")
+        expect_status(R.http.post("/v1/auth/password/login", json_body={"username": user, "password": old_temp}), 401, "옛 임시 비밀번호")
+        expect_status(R.http.post("/v1/auth/password/login", json_body={"username": user, "password": temp}), 200, "새 임시 비밀번호")
+        R.ctx["adm_temp"] = temp
+    R.run("admin.password_reset", reset)
+
+    def change_password():
+        temp = R.need("adm_temp")
+        l = R.http.post("/v1/auth/password/login", json_body={"username": user, "password": temp}).json()
+        bad = api(R, "POST", "/v1/me/password", l["accessToken"], json_body={"currentPassword": "wrong-pass-1", "newPassword": "e2e-newpass-1"})
+        expect_status(bad, 400, "현재 비밀번호 틀림(401 이 아니어야 앱이 로그아웃하지 않음)")
+        expect(bad.json()["error"].get("field") == "currentPassword", f"field: {bad.text[:200]}")
+        ok = api(R, "POST", "/v1/me/password", l["accessToken"], json_body={"currentPassword": temp, "newPassword": "e2e-newpass-1"})
+        expect_status(ok, 200, "비밀번호 변경")
+        j = ok.json()
+        expect(j["isNewUser"] is False and j["accessToken"] and j["refreshToken"], f"AuthTokens: {list(j)}")
+        expect_status(R.http.post("/v1/auth/refresh", json_body={"refreshToken": l["refreshToken"]}), 401, "변경 뒤 옛 리프레시 토큰")
+        me = api(R, "GET", "/v1/me", j["accessToken"]).json()
+        expect(me["mustChangePassword"] is False, f"mustChangePassword=false 기대: {me}")
+        expect_status(R.http.post("/v1/auth/password/login", json_body={"username": user, "password": temp}), 401, "옛 비밀번호")
+        l2 = R.http.post("/v1/auth/password/login", json_body={"username": user, "password": "e2e-newpass-1"})
+        expect_status(l2, 200, "새 비밀번호 로그인")
+        R.ctx["adm_session"] = l2.json()
+        p = api(R, "PATCH", "/v1/me", j["accessToken"], json_body={"displayName": "  바뀐 이름 "})
+        expect_status(p, 200, "이름 변경")
+        expect(p.json()["displayName"] == "바뀐 이름", f"displayName: {p.text[:200]}")
+    R.run("admin.user_changes_password_and_name", change_password)
+
+    def disable_enable():
+        uid = R.need("adm_user_id")
+        sess = R.need("adm_session")
+        d = api(R, "PATCH", f"/v1/admin/users/{uid}", tok, json_body={"disabled": True})
+        expect_status(d, 200, "비활성화")
+        expect(d.json()["disabled"] is True, "disabled=true 기대")
+        l = R.http.post("/v1/auth/password/login", json_body={"username": user, "password": "e2e-newpass-1"})
+        expect_status(l, 403, "비활성 계정 로그인")
+        expect(l.json()["error"]["message"] == "account disabled", f"메시지: {l.text[:200]}")
+        expect_status(R.http.post("/v1/auth/password/login", json_body={"username": user, "password": "wrong-pass-9"}), 401, "비활성 계정 + 틀린 비밀번호")
+        expect_status(R.http.post("/v1/auth/refresh", json_body={"refreshToken": sess["refreshToken"]}), 401, "비활성 계정 리프레시")
+        expect_status(api(R, "GET", "/v1/me", sess["accessToken"]), 401, "비활성 계정 액세스 토큰")
+        e = api(R, "PATCH", f"/v1/admin/users/{uid}", tok, json_body={"disabled": False})
+        expect_status(e, 200, "재활성화")
+        expect_status(R.http.post("/v1/auth/password/login", json_body={"username": user, "password": "e2e-newpass-1"}), 200, "재활성화 뒤 로그인")
+    R.run("admin.disable_and_enable", disable_enable)
+
+    def self_protection():
+        me = api(R, "GET", "/v1/me", tok).json()
+        expect_status(api(R, "PATCH", f"/v1/admin/users/{me['id']}", tok, json_body={"disabled": True}), 400, "자기 비활성화")
+        expect_status(api(R, "DELETE", f"/v1/admin/users/{me['id']}", tok), 400, "자기 삭제")
+    R.run("admin.self_protection", self_protection)
+
+    def delete():
+        uid = R.need("adm_user_id")
+        expect_status(api(R, "DELETE", f"/v1/admin/users/{uid}", tok), 204, "삭제")
+        expect_status(R.http.post("/v1/auth/password/login", json_body={"username": user, "password": "e2e-newpass-1"}), 401, "삭제된 계정 로그인")
+    R.run("admin.delete_user", delete)
+
+
+# =============================================================================================
 # 정리(라이브 서버용): 만든 계정을 지운다
 # =============================================================================================
 def cleanup(R):
@@ -1635,6 +1761,8 @@ def main():
     ap.add_argument("--phase", choices=["all", "before-restart", "after-restart"], default="all")
     ap.add_argument("--state", default=os.path.join(ROOT, "e2e", ".state.json"))
     ap.add_argument("--signup-code", default=os.environ.get("E2E_SIGNUP_CODE"), help="PASSWORD_SIGNUP_CODE 값(없으면 가입이 필요한 점검 불가)")
+    ap.add_argument("--admin-username", default=os.environ.get("E2E_ADMIN_USERNAME"),
+                    help="서버 ADMIN_USERNAMES 에 들어 있는 아이디. 주면 계정 관리(관리자) 흐름을 점검한다. 없으면 건너뜀")
     ap.add_argument("--consent-version", default=None, help="앱의 consentVersion. 기본은 app/lib/core/config.dart 에서 읽음")
     ap.add_argument("--wait", type=int, default=90, help="서버가 준비될 때까지 기다리는 최대 초(무료 호스팅 콜드 스타트)")
     ap.add_argument("--cleanup", action="store_true", help="끝에서 이 실행이 만든 계정을 삭제(라이브 서버용)")
@@ -1666,6 +1794,7 @@ def main():
         c_auth(R)
         print("[앱 REST 흐름]")
         c_app_flow(R)
+        section("[계정 관리(관리자)]", c_admin)
         section("[OAuth 등록·인가·토큰]", c_oauth)
         section("[MCP 프로토콜]", mcp_protocol)
         section("[MCP 도구]", mcp_tools)

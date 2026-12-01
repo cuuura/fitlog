@@ -1,7 +1,10 @@
 package com.fitlog.account
 
+import com.fitlog.auth.AuthTokens
+import com.fitlog.auth.PasswordHasher
 import com.fitlog.auth.RefreshRequest
 import com.fitlog.auth.RefreshTokenService
+import com.fitlog.core.AccessTokens
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppUsers
 import com.fitlog.core.Consents
@@ -9,9 +12,9 @@ import com.fitlog.core.Ids
 import com.fitlog.core.InstantSerializer
 import com.fitlog.core.Times
 import com.fitlog.core.UUIDSerializer
-import com.fitlog.core.WorkoutSessions
+import com.fitlog.core.PasswordCredentials
+import com.fitlog.core.UserStatus
 import com.fitlog.core.dbQuery
-import com.fitlog.core.lockUser
 import com.fitlog.core.unauthenticated
 import com.fitlog.core.userId
 import com.fitlog.core.validation
@@ -22,6 +25,7 @@ import io.ktor.server.routing.Route
 import kotlinx.serialization.json.JsonObject
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
@@ -30,7 +34,11 @@ import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
-import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.update
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.fitlog.security.Bucket
+import com.fitlog.security.withRateLimit
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import java.time.Instant
@@ -48,7 +56,18 @@ data class Me(
     val displayName: String? = null,
     val role: String,
     val consentsRequired: List<String>,
+    /** PASSWORD | GOOGLE (v1.5 계정 관리) */
+    val loginKind: String = "GOOGLE",
+    val username: String? = null,
+    val isAdmin: Boolean = false,
+    val mustChangePassword: Boolean = false,
 )
+
+@Serializable
+data class PatchMeRequest(val displayName: String? = null)
+
+@Serializable
+data class ChangePasswordRequest(val currentPassword: String, val newPassword: String)
 
 @Serializable
 data class ConsentInput(val kind: String, val version: String, val granted: Boolean)
@@ -82,8 +101,64 @@ private fun validateSettings(s: Settings) {
     s.heightCm?.let { if (!it.isFinite() || it < 50.0 || it > 300.0) validation("heightCm must be 50..300", "heightCm") }
 }
 
+private fun Transaction.loadMe(config: AppConfig, uid: UUID): Me? {
+    val u = AppUsers.selectAll().where { AppUsers.id eq uid }.singleOrNull() ?: return null
+    val cred = PasswordCredentials.selectAll().where { PasswordCredentials.userId eq uid }.singleOrNull()
+    val username = cred?.get(PasswordCredentials.username)
+    val latest = latestConsents(uid).associateBy { it.kind }
+    val required = REQUIRED_CONSENT_KINDS.filter { kind ->
+        val c = latest[kind]
+        !(c != null && c.granted && c.version == CURRENT_CONSENT_VERSIONS.getValue(kind))
+    }
+    return Me(
+        uid, u[AppUsers.email], u[AppUsers.displayName], u[AppUsers.role], required,
+        loginKind = if (cred != null) "PASSWORD" else "GOOGLE",
+        username = username,
+        isAdmin = isAdminAccount(config, u[AppUsers.role], username, u[AppUsers.email]),
+        mustChangePassword = cred?.get(PasswordCredentials.mustChangePassword) ?: false,
+    )
+}
+
 /** A1 소유. 경로는 /v1 아래 상대 경로로 등록한다 (authenticate 블록 안) */
 fun Route.accountRoutes(config: AppConfig) {
+    val access = AccessTokens(config.jwt)
+
+    // 현재 비밀번호를 PBKDF2 로 검증하므로 로그인과 같은 호출 제한(IP별)을 건다
+    withRateLimit(config, Bucket.AUTH) {
+        post("/me/password") {
+            val uid = call.userId
+            val req = call.receive<ChangePasswordRequest>()
+            val cred = dbQuery { PasswordCredentials.selectAll().where { PasswordCredentials.userId eq uid }.singleOrNull() }
+            if (cred == null) {
+                if (dbQuery { AppUsers.selectAll().where { AppUsers.id eq uid }.any() }) {
+                    validation("account has no password", "currentPassword")
+                }
+                unauthenticated("user no longer exists")
+            }
+            if (req.newPassword.length !in 8..128) validation("newPassword must be 8-128 characters", "newPassword")
+            val currentOk = withContext(Dispatchers.Default) {
+                PasswordHasher.verify(req.currentPassword, cred[PasswordCredentials.passwordHash])
+            }
+            if (!currentOk) validation("current password is incorrect", "currentPassword")
+            if (req.newPassword == req.currentPassword) {
+                validation("newPassword must differ from the current password", "newPassword")
+            }
+            val hash = withContext(Dispatchers.Default) { PasswordHasher.hash(req.newPassword) }
+            val refresh = dbQuery {
+                PasswordCredentials.update({ PasswordCredentials.userId eq uid }) {
+                    it[passwordHash] = hash
+                    it[mustChangePassword] = false
+                    it[failedCount] = 0
+                    it[lockedUntil] = null
+                    it[updatedAt] = Times.now()
+                }
+                revokeAllRefreshTokens(uid)
+                RefreshTokenService.issue(this, uid, config.jwt.refreshTtlSec)
+            }
+            call.respond(AuthTokens(access.issue(uid), refresh, access.ttlSec, false))
+        }
+    }
+
     // 계약상 logout 은 Bearer 가 필요하므로 여기(authenticate 블록)에 등록한다
     post("/auth/logout") {
         val uid = call.userId
@@ -95,27 +170,27 @@ fun Route.accountRoutes(config: AppConfig) {
     route("/me") {
         get {
             val uid = call.userId
+            call.respond(dbQuery { loadMe(config, uid) } ?: unauthenticated("user no longer exists"))
+        }
+
+        patch {
+            val uid = call.userId
+            val name = call.receive<PatchMeRequest>().displayName?.trim()
+            if (name == null || name.length !in 1..40) validation("displayName must be 1-40 characters", "displayName")
             val me = dbQuery {
-                val u = AppUsers.selectAll().where { AppUsers.id eq uid }.singleOrNull() ?: return@dbQuery null
-                val latest = latestConsents(uid).associateBy { it.kind }
-                val required = REQUIRED_CONSENT_KINDS.filter { kind ->
-                    val c = latest[kind]
-                    !(c != null && c.granted && c.version == CURRENT_CONSENT_VERSIONS.getValue(kind))
+                AppUsers.update({ AppUsers.id eq uid }) {
+                    it[displayName] = name
+                    it[updatedAt] = Times.now()
                 }
-                Me(uid, u[AppUsers.email], u[AppUsers.displayName], u[AppUsers.role], required)
+                loadMe(config, uid)
             } ?: unauthenticated("user no longer exists")
             call.respond(me)
         }
 
         delete {
             val uid = call.userId
-            dbQuery {
-                lockUser(uid)
-                // session_exercise.exercise_id -> exercise 는 CASCADE 가 아니라서 user 삭제 시 cascade 순서에 따라
-                // FK 위반이 날 수 있다. 세션(→종목·세트 cascade)을 먼저 지워 순서를 고정한다.
-                WorkoutSessions.deleteWhere { userId eq uid }
-                AppUsers.deleteWhere { id eq uid } // ON DELETE CASCADE 로 모든 데이터 삭제
-            }
+            dbQuery { deleteUserAndData(uid) }
+            UserStatus.invalidate(uid)
             call.respond(HttpStatusCode.NoContent)
         }
 

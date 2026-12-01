@@ -119,6 +119,37 @@ void main() {
     });
   });
 
+  group('v1.5 내 계정', () {
+    test('GET /v1/me 새 필드, PATCH /v1/me 이름 변경, 현재 비밀번호 틀림은 400 currentPassword', () async {
+      final me = await app.api.getMe();
+      expect(me.loginKind, LoginKind.PASSWORD);
+      expect(me.username, username);
+      expect(me.mustChangePassword, isFalse);
+      expect(me.isAdmin, isFalse);
+
+      final renamed = await app.api.patchMe(displayName: '  라이브2 ');
+      expect(renamed.displayName, '라이브2');
+      await app.api.patchMe(displayName: '라이브');
+
+      try {
+        await app.api.changePassword('wrong-password-1', 'another-pass-1234');
+        fail('400이어야 한다');
+      } on ApiException catch (e) {
+        expect(e.statusCode, 400, reason: '401이면 앱이 로그아웃으로 처리한다');
+        expect(e.field, 'currentPassword');
+      }
+      expect((await app.api.getMe()).id, me.id, reason: '로그인이 유지돼야 한다');
+
+      // 관리자가 아니면 403.
+      try {
+        await app.api.adminListUsers();
+        fail('403이어야 한다');
+      } on ApiException catch (e) {
+        expect(e.statusCode, 403);
+      }
+    });
+  });
+
   group('설정·종목', () {
     test('설정 GET/PUT 왕복(heightCm 소수, null 비우기)', () async {
       final s0 = await app.api.getSettings();

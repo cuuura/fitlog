@@ -140,6 +140,14 @@ class _SideNav extends ConsumerWidget {
                 selected: selected == i,
                 onTap: () => onSelect(i),
               ),
+            if (me != null && me.isAdmin)
+              _SideItem(
+                key: const Key('web-nav-admin'),
+                icon: Icons.admin_panel_settings_outlined,
+                label: l.accountAdmin,
+                selected: false,
+                onTap: () => context.go(Routes.admin),
+              ),
             const Spacer(),
             const AppDownloadButton(key: Key('web-nav-download')),
             const SizedBox(height: 12),

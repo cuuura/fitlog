@@ -281,6 +281,16 @@ class SettingsPage extends ConsumerWidget {
                           : '${l.authPasswordAccountLabel} · ${me.displayName}',
                     )
                   : (me.displayName == null ? null : Text(me.displayName!)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push(Routes.account),
+            ),
+          if (me != null && me.isAdmin)
+            ListTile(
+              key: const Key('settingsAdminTile'),
+              title: Text(l.accountAdmin),
+              subtitle: Text(l.accountAdminDesc),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push(Routes.admin),
             ),
           ListTile(
             key: const Key('syncTile'),

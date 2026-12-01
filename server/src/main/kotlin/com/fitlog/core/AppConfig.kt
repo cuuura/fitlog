@@ -31,6 +31,10 @@ internal fun parseWebOrigins(raw: String?): List<String> =
         ?.map { if (Regex("^[a-z][a-z0-9+.-]*://").containsMatchIn(it)) it else "https://$it" }
         ?.distinct() ?: emptyList()
 
+/** ADMIN_USERNAMES(쉼표 구분) 해석: 공백 제거·소문자·빈 값 제외 */
+internal fun parseAdminUsernames(raw: String?): Set<String> =
+    raw?.split(',')?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+
 data class DbConfig(val url: String, val user: String, val password: String, val maxPool: Int = 10)
 
 data class JwtConfig(
@@ -88,6 +92,8 @@ data class AppConfig(
     val webAllowedOrigins: List<String> = emptyList(),
     /** 웹 앱 빌드 결과물 폴더. 있으면 같은 서버가 / 에서 웹을 서빙한다(ops/WebStatic.kt). null 이면 끔 */
     val webStaticDir: String? = null,
+    /** 관리자 아이디(비밀번호 계정) 또는 Google 이메일, 소문자(env ADMIN_USERNAMES, contracts/v1.5/account-admin.md) */
+    val adminUsernames: Set<String> = emptySet(),
 ) {
     /** /mcp 요청 추적 기록을 쌓고 /health/mcp-trace 로 보여줄지 */
     val mcpTraceEnabled: Boolean get() = mcpTrace ?: passwordLogin.enabled
@@ -138,6 +144,7 @@ data class AppConfig(
             selfPingIntervalSec = (env.v("SELF_PING_INTERVAL_SEC")?.toLong() ?: 600L).coerceAtLeast(60L),
             webAllowedOrigins = parseWebOrigins(env.v("WEB_ALLOWED_ORIGINS")),
             webStaticDir = env.v("WEB_STATIC_DIR"),
+            adminUsernames = parseAdminUsernames(env.v("ADMIN_USERNAMES")),
         ).also { require(it.jwt.secret.length >= 32) { "JWT_SECRET must be at least 32 characters" } }
     }
 }

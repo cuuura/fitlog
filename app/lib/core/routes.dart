@@ -3,6 +3,7 @@ abstract final class Routes {
   static const splash = '/splash';
   static const login = '/login';
   static const consent = '/consent';
+  static const changePassword = '/change-password'; // 임시 비밀번호로 로그인한 직후 새 비밀번호 정하기(건너뛸 수 없음)
   static const home = '/';
   static const session = '/session'; // 진행 중 세션
   static String sessionDetail(String id) => '/sessions/$id';
@@ -12,6 +13,8 @@ abstract final class Routes {
   static const body = '/body';
   static const me = '/me'; // 하단 내비 'MY' 탭
   static const firstSetup = '/first-setup'; // 로그인·동의 직후 한 번(키·체중·3대 1RM, 건너뛰기)
+  static const account = '/me/account'; // v1.5 내 계정(이름·비밀번호 변경)
+  static const admin = '/me/admin'; // v1.5 관리자 계정 관리
   static const big3 = '/me/big3'; // MY 탭 아래 3대 운동 1RM·추이
   static const locations = '/me/locations'; // v1.1 MY 탭 아래 운동 장소(EXR-3)
   static const summary = '/me/summary'; // v1.1 주간·월간 요약(STA-5)

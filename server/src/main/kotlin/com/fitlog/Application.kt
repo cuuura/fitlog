@@ -1,6 +1,7 @@
 package com.fitlog
 
 import com.fitlog.account.accountRoutes
+import com.fitlog.admin.adminRoutes
 import com.fitlog.analysis.analysisRoutes
 import com.fitlog.auth.authRoutes
 import com.fitlog.aiconnection.aiConnectionRoutes
@@ -104,6 +105,7 @@ fun Application.module(config: AppConfig) {
                     recommendRoutes(config)
                     // v1.5
                     analysisRoutes(config)
+                    adminRoutes(config)
                 }
             }
         }

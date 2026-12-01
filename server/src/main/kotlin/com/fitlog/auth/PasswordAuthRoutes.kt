@@ -94,12 +94,12 @@ object PasswordHasher {
 
 private const val MAX_FAILURES = 5
 private val LOCK_DURATION: Duration = Duration.ofMinutes(15)
-private val USERNAME_RE = Regex("^[a-z0-9._-]{3,32}$")
+internal val USERNAME_RE = Regex("^[a-z0-9._-]{3,32}$")
 
 /** 존재하지 않는 아이디도 같은 시간이 걸리도록 비교할 더미 해시(지연 생성) */
 private val dummyHash: String by lazy { PasswordHasher.hash("dummy-password-for-timing") }
 
-private fun normalizeUsername(raw: String) = raw.trim().lowercase()
+internal fun normalizeUsername(raw: String) = raw.trim().lowercase()
 
 private fun constantTimeEquals(a: String, b: String): Boolean =
     MessageDigest.isEqual(a.toByteArray(Charsets.UTF_8), b.toByteArray(Charsets.UTF_8))
@@ -109,6 +109,8 @@ internal sealed interface PasswordAuthResult {
     data class Ok(val userId: UUID) : PasswordAuthResult
     data class Locked(val retryAfterSec: Long) : PasswordAuthResult
     data object Invalid : PasswordAuthResult
+    /** 비밀번호는 맞지만 관리자가 비활성화한 계정 */
+    data object Disabled : PasswordAuthResult
 }
 
 /**
@@ -141,6 +143,9 @@ internal suspend fun authenticatePassword(rawUsername: String, password: String)
             return@dbQuery PasswordAuthResult.Locked(Duration.between(now, locked).seconds.coerceAtLeast(1))
         }
         if (ok) {
+            if (AppUsers.selectAll().where { AppUsers.id eq uid }.singleOrNull()?.get(AppUsers.disabledAt) != null) {
+                return@dbQuery PasswordAuthResult.Disabled
+            }
             PasswordCredentials.update({ PasswordCredentials.userId eq uid }) {
                 it[failedCount] = 0
                 it[lockedUntil] = null
@@ -247,6 +252,7 @@ fun Route.passwordAuthRoutes(config: AppConfig) {
                 call.response.header(HttpHeaders.RetryAfter, outcome.retryAfterSec.toString())
                 tooManyAttempts()
             }
+            PasswordAuthResult.Disabled -> forbidden("account disabled")
             PasswordAuthResult.Invalid -> unauthenticated("invalid username or password")
         }
     }

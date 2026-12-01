@@ -123,4 +123,14 @@ class AppConfigTest {
         assertEquals(60L, AppConfig.fromEnv(base + mapOf("SELF_PING_INTERVAL_SEC" to "5")).selfPingIntervalSec)
         assertEquals(300L, AppConfig.fromEnv(base + mapOf("SELF_PING_INTERVAL_SEC" to "300")).selfPingIntervalSec)
     }
+
+    @Test
+    fun adminUsernamesAreTrimmedAndLowercased() {
+        assertEquals(emptySet(), AppConfig.fromEnv(base).adminUsernames)
+        assertEquals(emptySet(), AppConfig.fromEnv(base + mapOf("ADMIN_USERNAMES" to " ")).adminUsernames)
+        assertEquals(
+            setOf("jaesung", "me@example.com"),
+            AppConfig.fromEnv(base + mapOf("ADMIN_USERNAMES" to " JaeSung , ,Me@Example.com")).adminUsernames,
+        )
+    }
 }

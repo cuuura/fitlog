@@ -165,6 +165,75 @@ class ApiClient {
 
   // account
   Future<Me> getMe() => _call(() async => Me.fromJson(_map(await dio.get('/v1/me'))));
+  /// 이름 바꾸기. 앞뒤 공백은 서버도 지우지만 보내기 전에 한 번 지운다.
+  Future<Me> patchMe({required String displayName}) =>
+      _call(() async => Me.fromJson(_map(await dio.patch('/v1/me', data: {'displayName': displayName.trim()}))));
+
+  /// 비밀번호 변경. 서버가 리프레시 토큰을 모두 폐기하고 새 토큰을 준다(호출한 쪽이 저장한다).
+  Future<AuthTokens> changePassword(String currentPassword, String newPassword) => _call(
+    () async => AuthTokens.fromJson(
+      _map(await dio.post('/v1/me/password', data: {'currentPassword': currentPassword, 'newPassword': newPassword})),
+    ),
+  );
+
+  // admin (관리자만, 아니면 403)
+  Future<List<AdminUser>> adminListUsers({String query = '', int limit = 200}) => _call(
+    () async => [
+      for (final j in ((_map(
+                await dio.get(
+                  '/v1/admin/users',
+                  queryParameters: {if (query.trim().isNotEmpty) 'query': query.trim(), 'limit': limit},
+                ),
+              )['items']
+              as List?) ??
+          const []))
+        AdminUser.fromJson((j as Map).cast<String, Object?>()),
+    ],
+  );
+  Future<AdminCredential> adminCreateUser({required String username, String? displayName, String? password}) => _call(
+    () async => AdminCredential.fromJson(
+      _map(
+        await dio.post(
+          '/v1/admin/users',
+          data: {
+            'username': username.trim(),
+            if (displayName != null && displayName.trim().isNotEmpty) 'displayName': displayName.trim(),
+            if (password != null && password.isNotEmpty) 'password': password,
+          },
+        ),
+      ),
+    ),
+  );
+
+  /// 키를 준 것만 바꾼다.
+  Future<AdminUser> adminPatchUser(
+    String id, {
+    String? displayName,
+    String? username,
+    bool? disabled,
+    bool? isAdmin,
+  }) => _call(
+    () async => AdminUser.fromJson(
+      _map(
+        await dio.patch(
+          '/v1/admin/users/$id',
+          data: {'displayName': ?displayName?.trim(), 'username': ?username?.trim(), 'disabled': ?disabled, 'isAdmin': ?isAdmin},
+        ),
+      ),
+    ),
+  );
+  Future<AdminCredential> adminResetPassword(String id, {String? password}) => _call(
+    () async => AdminCredential.fromJson(
+      _map(
+        await dio.post(
+          '/v1/admin/users/$id/password-reset',
+          data: {if (password != null && password.isNotEmpty) 'password': password},
+        ),
+      ),
+    ),
+  );
+  Future<void> adminDeleteUser(String id) => _call(() async => dio.delete('/v1/admin/users/$id'));
+
   Future<void> deleteMe() => _call(() async => dio.delete('/v1/me'));
   Future<Settings> getSettings() => _call(() async => Settings.fromJson(_map(await dio.get('/v1/me/settings'))));
   Future<Settings> putSettings(Settings s) =>

@@ -24,6 +24,9 @@ services:
         value: "true"
       - key: PASSWORD_SIGNUP_CODE
         sync: false
+      # 관리자 계정(쉼표 구분). 아이디(비밀번호 계정) 또는 Google 이메일. Render 대시보드에서 입력한다
+      - key: ADMIN_USERNAMES
+        sync: false
       - key: TRUST_PROXY
         value: "true"
       # 웹을 다른 주소에서 띄울 때만 그 주소(쉼표 구분). 이 서버가 웹을 같이 서빙하면(server/Dockerfile) 같은 출처라 비워 둔다

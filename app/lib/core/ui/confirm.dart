@@ -17,9 +17,19 @@ Future<bool> confirmAction(
   Key? confirmKey,
   Key? cancelKey,
   Key? dialogKey,
+
+  /// body 대신 쓰는 위젯(예: 한 번만 보여 주는 임시 비밀번호). 있으면 body를 쓰지 않는다.
+  Widget? content,
+
+  /// false면 취소 버튼 없이 확인만(안내용). 이때 바깥 탭·뒤로가기는 확인으로 치지 않는다(false를 돌려준다).
+  bool showCancel = true,
+
+  /// false면 바깥 탭으로 닫히지 않는다.
+  bool barrierDismissible = true,
 }) async {
   final result = await showDialog<bool>(
     context: context,
+    barrierDismissible: barrierDismissible,
     builder: (c) {
       final l = AppLocalizations.of(c);
       void ok() => Navigator.of(c).pop(true);
@@ -38,9 +48,10 @@ Future<bool> confirmAction(
       return AlertDialog(
         key: dialogKey,
         title: Text(title),
-        content: body == null ? null : Text(body),
+        content: content ?? (body == null ? null : Text(body)),
         actions: [
-          TextButton(key: cancelKey, onPressed: () => Navigator.of(c).pop(false), child: Text(l.commonCancel)),
+          if (showCancel)
+            TextButton(key: cancelKey, onPressed: () => Navigator.of(c).pop(false), child: Text(l.commonCancel)),
           confirm,
         ],
       );

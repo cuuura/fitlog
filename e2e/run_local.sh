@@ -9,6 +9,7 @@
 #   PG_USER/PG_PASSWORD  슈퍼유저(기본 fitlog/fitlog). DB 를 지우고 다시 만들 수 있어야 한다
 #   E2E_DB            테스트 DB 이름(기본 fitlog_e2e). 실행 때마다 지우고 새로 만든다
 #   E2E_SIGNUP_CODE   비밀번호 가입 코드(기본 e2e-signup-code)
+#   E2E_ADMIN_USERNAME 관리자로 지정할 아이디(서버 ADMIN_USERNAMES, 기본 e2e-admin)
 #   SKIP_BUILD=1      빌드를 건너뜀(이미 server/build/install 이 있을 때)
 set -uo pipefail
 
@@ -20,6 +21,7 @@ PG_USER="${PG_USER:-fitlog}"
 PG_PASSWORD="${PG_PASSWORD:-fitlog}"
 E2E_DB="${E2E_DB:-fitlog_e2e}"
 SIGNUP_CODE="${E2E_SIGNUP_CODE:-e2e-signup-code}"
+ADMIN_USER="${E2E_ADMIN_USERNAME:-e2e-admin}"
 LOG="$ROOT/e2e/.server.log"
 STATE="$ROOT/e2e/.state.json"
 BASE="http://localhost:$PORT"
@@ -48,6 +50,7 @@ start_server() {
   JWT_SECRET="e2e-jwt-secret-e2e-jwt-secret-0123456789" \
   PASSWORD_LOGIN_ENABLED=true \
   PASSWORD_SIGNUP_CODE="$SIGNUP_CODE" \
+  ADMIN_USERNAMES="$ADMIN_USER" \
   PUBLIC_BASE_URL="$BASE" \
   TRUST_PROXY=true \
   PORT="$PORT" \
@@ -97,7 +100,7 @@ start_server || fail "서버 시작 실패"
 
 log "2) 재시작 전 점검"
 python3 "$ROOT/e2e/run.py" --base-url "$BASE" --public-base-url "$BASE" --phase before-restart \
-  --signup-code "$SIGNUP_CODE" --state "$STATE"
+  --signup-code "$SIGNUP_CODE" --admin-username "$ADMIN_USER" --state "$STATE"
 RC1=$?
 
 log "3) 서버 종료 후 재시작 (같은 DB·JWT_SECRET)"

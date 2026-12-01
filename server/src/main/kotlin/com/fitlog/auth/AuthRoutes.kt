@@ -9,6 +9,7 @@ import com.fitlog.core.Ids
 import com.fitlog.core.RefreshTokens
 import com.fitlog.core.Times
 import com.fitlog.core.dbQuery
+import com.fitlog.core.forbidden
 import com.fitlog.core.unauthenticated
 import com.fitlog.security.checkIntegrity
 import io.ktor.http.HttpStatusCode
@@ -119,6 +120,7 @@ fun Route.authRoutes(config: AppConfig) {
                     isNew = user[AppUsers.id] == newId
                 }
                 val id = user[AppUsers.id]
+                if (user[AppUsers.disabledAt] != null) forbidden("account disabled")
                 if (!isNew) {
                     AppUsers.update({ AppUsers.id eq id }) {
                         it[email] = identity.email
@@ -141,6 +143,9 @@ fun Route.authRoutes(config: AppConfig) {
                     .where { RefreshTokens.tokenHash eq RefreshTokenService.hash(req.refreshToken) }
                     .forUpdate().singleOrNull() ?: return@dbQuery RotateResult.Invalid
                 val uid = row[RefreshTokens.userId]
+                if (AppUsers.selectAll().where { AppUsers.id eq uid }.singleOrNull()?.get(AppUsers.disabledAt) != null) {
+                    return@dbQuery RotateResult.Invalid
+                }
                 val rotatedAt = row[RefreshTokens.revokedAt]
                 // 회전 직후 재시도(응답 유실로 앱이 옛 토큰을 다시 보냄)는 탈취가 아니다:
                 // 유예 시간 안이고 그 뒤에 만들어진 살아 있는 후속 토큰이 있으면 로그아웃시키지 않고 새 토큰을 준다

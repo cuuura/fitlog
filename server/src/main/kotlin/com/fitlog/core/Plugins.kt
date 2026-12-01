@@ -14,6 +14,7 @@ import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import kotlinx.serialization.SerializationException
 import org.slf4j.LoggerFactory
+import java.util.UUID
 
 private val log = LoggerFactory.getLogger("com.fitlog.Errors")
 
@@ -24,7 +25,12 @@ fun Application.installCore(config: AppConfig) {
     authentication {
         jwt(AUTH_BEARER) {
             verifier(tokens.verifier)
-            validate { cred -> cred.payload.subject?.let { JWTPrincipal(cred.payload) } }
+            validate { cred ->
+                val sub = cred.payload.subject ?: return@validate null
+                val uid = runCatching { UUID.fromString(sub) }.getOrNull() ?: return@validate null
+                // 비활성 계정은 액세스 토큰이 살아 있어도 거절(최대 30초 캐시, UserStatus)
+                if (UserStatus.isDisabled(uid)) null else JWTPrincipal(cred.payload)
+            }
             challenge { _, _ ->
                 call.respond(
                     HttpStatusCode.Unauthorized,

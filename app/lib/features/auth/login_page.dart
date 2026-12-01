@@ -8,6 +8,7 @@ import '../../core/api/dto.dart';
 import '../../core/auth/auth_controller.dart';
 import '../../core/auth/google_web_button.dart';
 import '../../core/config.dart';
+import '../../core/ui/confirm.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../web/app_download_button.dart';
 import '../web/web_mode.dart';
@@ -97,12 +98,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           : l.authPasswordLocked(((f.retryAfter!.inSeconds + 59) ~/ 60).clamp(1, 1 << 20)),
     AuthFailureKind.signupCodeWrong => l.authPasswordCodeWrong,
     AuthFailureKind.usernameTaken => l.authPasswordTaken,
+    AuthFailureKind.disabled => l.authPasswordDisabled,
     AuthFailureKind.validation => switch (f.field) {
       'username' => l.authPasswordValidationUsername,
       'password' => l.authPasswordValidationPassword,
       _ => l.authPasswordValidation,
     },
   };
+
+  /// 메일 발송이 없어 관리자가 임시 비밀번호를 발급한다. 안내만 보여 준다.
+  Future<void> _showForgot(AppLocalizations l) => confirmAction(
+    context,
+    title: l.authForgot,
+    body: l.authForgotBody,
+    action: l.authForgotClose,
+    showCancel: false,
+    dialogKey: const Key('forgotDialog'),
+  );
 
   Widget _passwordForm(AppLocalizations l, AuthMethods m) {
     final signup = _signup && m.passwordSignup;
@@ -198,6 +210,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               onPressed: _busy ? null : _submitPassword,
               child: Text(signup ? l.authPasswordSignUp : l.authPasswordSignIn),
             ),
+            if (!signup)
+              TextButton(
+                key: const Key('pwForgot'),
+                onPressed: _busy ? null : () => _showForgot(l),
+                child: Text(l.authForgot),
+              ),
             if (m.passwordSignup)
               TextButton(
                 key: const Key('pwModeToggle'),

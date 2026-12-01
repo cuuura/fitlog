@@ -303,6 +303,7 @@ fun Route.oauthRoutes(config: AppConfig) {
         if (username.length > 64 || password.length > 128) return@post again(HttpStatusCode.Unauthorized, "아이디 또는 비밀번호가 올바르지 않습니다.")
         when (val r = authenticatePassword(username, password)) {
             PasswordAuthResult.Invalid -> again(HttpStatusCode.Unauthorized, "아이디 또는 비밀번호가 올바르지 않습니다.")
+            PasswordAuthResult.Disabled -> again(HttpStatusCode.Forbidden, "비활성화된 계정입니다. 관리자에게 문의해 주세요.")
             is PasswordAuthResult.Locked -> {
                 call.response.header(HttpHeaders.RetryAfter, r.retryAfterSec.toString())
                 again(HttpStatusCode.TooManyRequests, "로그인 시도가 너무 많아 잠겼습니다. ${(r.retryAfterSec + 59) / 60}분 뒤에 다시 시도해 주세요.")
@@ -358,9 +359,10 @@ fun Route.oauthRoutes(config: AppConfig) {
                 }
             }
             val id = user!![AppUsers.id]
+            if (user!![AppUsers.disabledAt] != null) return@dbQuery null
             ensureSettings(id)
             id
-        }
+        } ?: return@get call.html(HttpStatusCode.Forbidden, OAuthPages.error("로그인 실패", "비활성화된 계정입니다. 관리자에게 문의해 주세요."))
         val scopes = st.getValue("sc").split(' ').filter { it.isNotEmpty() }
         val form = Signer.sign(
             secret, "consent",
@@ -392,6 +394,9 @@ fun Route.oauthRoutes(config: AppConfig) {
         val granted = if (SCOPE_WRITE in requested && params["write"] != null) listOf(SCOPE_READ, SCOPE_WRITE) else listOf(SCOPE_READ)
         val userId = UUID.fromString(f.getValue("uid"))
         val rawCode = newSecret("flc_")
+        if (com.fitlog.core.UserStatus.isDisabled(userId)) {
+            return@post call.html(HttpStatusCode.Forbidden, OAuthPages.error("로그인 실패", "비활성화된 계정입니다. 관리자에게 문의해 주세요."))
+        }
         dbQuery {
             val now = Times.now()
             val existing = AiConnections.selectAll()

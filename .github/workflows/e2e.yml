@@ -82,7 +82,7 @@ jobs:
           cd server && ./gradlew installDist --no-daemon -q
           DATABASE_URL=postgres://fitlog:fitlog@localhost:5432/fitlog_it \
           JWT_SECRET=ci-secret-ci-secret-ci-secret-ci-secret-12 \
-          PASSWORD_LOGIN_ENABLED=true PASSWORD_SIGNUP_CODE=e2e-code \
+          PASSWORD_LOGIN_ENABLED=true PASSWORD_SIGNUP_CODE=e2e-code ADMIN_USERNAMES=e2e-admin \
           RATE_LIMIT_ENABLED=false PORT=8091 \
           nohup build/install/fitlog-server/bin/fitlog-server > "$RUNNER_TEMP/server.log" 2>&1 &
           for i in $(seq 90); do curl -sf localhost:8091/health/ready >/dev/null && exit 0; sleep 1; done

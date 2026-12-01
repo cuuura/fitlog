@@ -3,7 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/admin/admin_page.dart';
+import '../features/auth/change_password_page.dart';
 import '../features/auth/consent_page.dart';
+import '../features/me/account_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/splash_page.dart';
 import '../features/ai_connect/ai_connect_page.dart';
@@ -53,7 +56,7 @@ import '../features/web/week/web_week_page.dart';
 
 /// 로그인 상태에 따른 이동. null이면 그대로 둔다.
 String? authRedirect(AuthStatus status, String location, {String home = Routes.home}) {
-  const gate = {Routes.splash, Routes.login, Routes.consent};
+  const gate = {Routes.splash, Routes.login, Routes.consent, Routes.changePassword};
   switch (status) {
     case AuthStatus.unknown:
       return location == Routes.splash ? null : Routes.splash;
@@ -61,6 +64,8 @@ String? authRedirect(AuthStatus status, String location, {String home = Routes.h
       return location == Routes.login ? null : Routes.login;
     case AuthStatus.needsConsent:
       return location == Routes.consent ? null : Routes.consent;
+    case AuthStatus.needsPasswordChange:
+      return location == Routes.changePassword ? null : Routes.changePassword;
     case AuthStatus.signedIn:
       return gate.contains(location) ? home : null;
   }
@@ -118,6 +123,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   ];
   final meRoutes = <RouteBase>[
     GoRoute(path: Routes.me, builder: (_, _) => const MePage()),
+    GoRoute(path: Routes.account, builder: (_, _) => const AccountPage()),
+    GoRoute(path: Routes.admin, builder: (_, _) => const AdminPage()),
     GoRoute(path: Routes.big3, builder: (_, _) => const Big3Page()),
     GoRoute(path: Routes.locations, builder: (_, _) => const LocationsPage()),
     GoRoute(path: Routes.summary, builder: (_, _) => const SummaryPage()),
@@ -184,6 +191,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
+      GoRoute(path: Routes.changePassword, builder: (_, _) => const ChangePasswordPage()),
       GoRoute(path: Routes.firstSetup, builder: (_, _) => const FirstSetupPage()),
       GoRoute(path: Routes.session, builder: (_, _) => const ActiveSessionPage()),
       GoRoute(path: Routes.pickExercise, builder: (_, _) => const ExercisePickerPage()),

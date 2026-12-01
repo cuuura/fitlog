@@ -57,7 +57,7 @@ enum E1rmFormula { EPLEY, BRZYCKI, LOMBARDI }
 /// 서버가 보낸 옛 값 OTHER는 모르는 값으로 보고 '선택 안 함'(null)이 된다.
 enum Sex { MALE, FEMALE }
 
-enum UserRole { MEMBER, TRAINER }
+enum UserRole { MEMBER, TRAINER, ADMIN }
 
 /// v1.2 세트 종류(LOG-9). DROP은 판정에서 제외, FAILURE는 일반 세트처럼 판정.
 enum SetType { NORMAL, DROP, FAILURE }
@@ -128,37 +128,146 @@ class AuthMethods {
   );
 }
 
+/// 로그인 방식. 서버가 모르는 값을 보내면 null로 읽고 email로 판단한다.
+enum LoginKind { PASSWORD, GOOGLE }
+
+LoginKind? _loginKindOrNull(Object? v) {
+  for (final k in LoginKind.values) {
+    if (k.name == v) return k;
+  }
+  return null;
+}
+
+const _passwordEmailSuffix = '@password.local';
+
 class Me {
   final String id;
   final String email;
   final String? displayName;
   final UserRole role;
   final List<ConsentKind> consentsRequired;
+
+  /// 실제 관리자 여부(role과 ADMIN_USERNAMES 합산). 구버전 서버는 false.
+  final bool isAdmin;
+
+  /// 임시 비밀번호로 로그인한 상태. 새 비밀번호를 정하기 전에는 다른 화면을 쓸 수 없다.
+  final bool mustChangePassword;
+  final LoginKind? _loginKind;
+  final String? _username;
   const Me({
     required this.id,
     required this.email,
     this.displayName,
     required this.role,
     required this.consentsRequired,
-  });
+    LoginKind? loginKind,
+    String? username,
+    this.isAdmin = false,
+    this.mustChangePassword = false,
+  }) : _loginKind = loginKind, // ignore: prefer_initializing_formals
+       _username = username; // ignore: prefer_initializing_formals
 
   factory Me.fromJson(Map<String, Object?> j) => Me(
     id: j['id'] as String,
     email: j['email'] as String,
     displayName: j['displayName'] as String?,
-    role: _enumByName(UserRole.values, j['role']),
+    // 서버가 ADMIN 같은 새 값을 보내도 앱이 죽지 않게 MEMBER로 읽는다.
+    role: UserRole.values.firstWhere((e) => e.name == j['role'], orElse: () => UserRole.MEMBER),
     consentsRequired: [
       for (final k in (j['consentsRequired'] as List? ?? const [])) _enumByName(ConsentKind.values, k),
     ],
+    loginKind: _loginKindOrNull(j['loginKind']),
+    username: j['username'] as String?,
+    isAdmin: j['isAdmin'] as bool? ?? false,
+    mustChangePassword: j['mustChangePassword'] as bool? ?? false,
   );
 
-  static const passwordEmailSuffix = '@password.local';
+  static const passwordEmailSuffix = _passwordEmailSuffix;
 
-  /// 아이디·비밀번호 계정이면 true(email이 `<username>@password.local`).
-  bool get isPasswordAccount => email.endsWith(passwordEmailSuffix);
+  /// 서버가 loginKind를 주면 그대로, 없으면(구버전 서버) email 접미사로 판단한다.
+  LoginKind get loginKind =>
+      _loginKind ?? (email.endsWith(_passwordEmailSuffix) ? LoginKind.PASSWORD : LoginKind.GOOGLE);
+
+  /// 아이디·비밀번호 계정이면 true.
+  bool get isPasswordAccount => loginKind == LoginKind.PASSWORD;
 
   /// 비밀번호 계정이면 아이디, 아니면 null.
-  String? get username => isPasswordAccount ? email.substring(0, email.length - passwordEmailSuffix.length) : null;
+  String? get username {
+    if (!isPasswordAccount) return null;
+    if (_username != null) return _username;
+    return email.endsWith(_passwordEmailSuffix)
+        ? email.substring(0, email.length - _passwordEmailSuffix.length)
+        : null;
+  }
+}
+
+/// 관리자 화면의 계정 한 줄(contracts/v1.5/account-admin.md).
+class AdminUser {
+  final String id;
+  final LoginKind loginKind;
+  final String? username;
+  final String email;
+  final String? displayName;
+  final bool isAdmin;
+
+  /// ADMIN_USERNAMES로 지정된 관리자(화면에서 해제할 수 없다).
+  final bool adminByEnv;
+  final bool disabled;
+  final bool mustChangePassword;
+  final bool locked;
+  final DateTime? createdAt;
+  final DateTime? lastLoginAt;
+  const AdminUser({
+    required this.id,
+    required this.loginKind,
+    this.username,
+    required this.email,
+    this.displayName,
+    this.isAdmin = false,
+    this.adminByEnv = false,
+    this.disabled = false,
+    this.mustChangePassword = false,
+    this.locked = false,
+    this.createdAt,
+    this.lastLoginAt,
+  });
+
+  factory AdminUser.fromJson(Map<String, Object?> j) {
+    final email = j['email'] as String? ?? '';
+    return AdminUser(
+      id: j['id'] as String,
+      loginKind:
+          _loginKindOrNull(j['loginKind']) ??
+          (email.endsWith(_passwordEmailSuffix) ? LoginKind.PASSWORD : LoginKind.GOOGLE),
+      username: j['username'] as String?,
+      email: email,
+      displayName: j['displayName'] as String?,
+      isAdmin: j['isAdmin'] as bool? ?? false,
+      adminByEnv: j['adminByEnv'] as bool? ?? false,
+      disabled: j['disabled'] as bool? ?? false,
+      mustChangePassword: j['mustChangePassword'] as bool? ?? false,
+      locked: j['locked'] as bool? ?? false,
+      createdAt: _dt(j['createdAt']),
+      lastLoginAt: _dt(j['lastLoginAt']),
+    );
+  }
+
+  bool get isPasswordAccount => loginKind == LoginKind.PASSWORD;
+
+  /// 목록에 보일 이름: 아이디(비밀번호 계정) 또는 이메일.
+  String get loginName => username ?? email;
+}
+
+/// 계정 만들기·비밀번호 초기화 응답. [temporaryPassword]는 이때 한 번만 알 수 있다.
+class AdminCredential {
+  final AdminUser user;
+  final String temporaryPassword;
+  const AdminCredential({required this.user, required this.temporaryPassword});
+
+  factory AdminCredential.fromJson(Map<String, Object?> j) => AdminCredential(
+    user: AdminUser.fromJson((j['user'] as Map).cast<String, Object?>()),
+    temporaryPassword: j['temporaryPassword'] as String,
+  );
 }
 
 class Settings {
