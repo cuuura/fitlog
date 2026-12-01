@@ -15,6 +15,7 @@ import '../program_editor/program_editor.dart';
 import '../../core/ui/row_menu.dart';
 import '../source_badge/source_badge.dart';
 import 'program_common.dart';
+import 'program_day_view.dart';
 import 'programs_providers.dart';
 
 class ProgramDetailPage extends ConsumerWidget {
@@ -100,30 +101,11 @@ class ProgramDetailPage extends ConsumerWidget {
                   children: [
                     for (final (i, day) in programDays(def).indexed) ...[
                       if (i > 0) Divider(height: 1, color: c.line),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: 40,
-                              child: Text(
-                                day['weekday'] != null
-                                    ? weekdayLabel(l, day['weekday'] as String)
-                                    : (day['key'] as String? ?? '${i + 1}'),
-                                style: theme.textTheme.titleSmall,
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                [
-                                  for (final ex in (day['exercises'] as List? ?? const []).cast<Map>())
-                                    '${v.lifts[ex['lift']]?.name(context) ?? ex['lift']}  ${summarizeSets((ex['sets'] as List).cast())}'.trim(),
-                                ].join('\n'),
-                              ),
-                            ),
-                          ],
-                        ),
+                      ProgramDayView(
+                        day: day,
+                        index: i,
+                        liftName: (k) => v.lifts[k]?.name(context) ?? k,
+                        unitOfLift: (k) => units[liftExerciseId(def, k)] ?? WeightUnit.KG,
                       ),
                     ],
                   ],
