@@ -37,6 +37,15 @@ String big3TotalLabel(AppLocalizations l, Big3Total t, WeightUnit unit) {
   return t.count == 0 ? l.big3TotalNone : l.big3TotalPartial(t.count);
 }
 
+/// 현재 1RM 출처 문구: "환산 · 100kg×5회 · Epley" / "측정 · 날짜" / "추정 · …". 앱 행·웹 카드가 같이 쓴다.
+String big3SourceText(AppLocalizations l, Big3Current cur, WeightUnit unit) => cur.calculated
+    ? (cur.estWeightKg != null && cur.estReps != null
+          ? l.big3RowCalculated(Units.format(cur.estWeightKg!, unit), cur.estReps!, formulaLabel(l, cur.formula ?? 'EPLEY'))
+          : l.big3RowCalculatedPlain(formatDate(cur.date.toLocal())))
+    : cur.measured
+    ? l.big3RowMeasured(formatDate(cur.date.toLocal()))
+    : l.big3RowEstimated(Units.format(cur.estWeightKg ?? 0, unit), cur.estReps ?? 0, formulaLabel(l, cur.formula ?? 'EPLEY'));
+
 bool isOfflineError(Object? e) => e is ApiException && e.isNetwork;
 
 class Big3Page extends ConsumerStatefulWidget {
@@ -111,15 +120,7 @@ class _Big3PageState extends ConsumerState<Big3Page> {
       final unit = ref.watch(exerciseUnitProvider(lift.id));
       final cur = currents.value?[i];
       final name = names?[lift.id] == null ? lift.fullName(l) : exerciseDisplayName(context, names![lift.id]!);
-      final src = cur == null
-          ? null
-          : cur.calculated
-          ? (cur.estWeightKg != null && cur.estReps != null
-                ? l.big3RowCalculated(Units.format(cur.estWeightKg!, unit), cur.estReps!, formulaLabel(l, cur.formula ?? 'EPLEY'))
-                : l.big3RowCalculatedPlain(formatDate(cur.date.toLocal())))
-          : cur.measured
-          ? l.big3RowMeasured(formatDate(cur.date.toLocal()))
-          : l.big3RowEstimated(Units.format(cur.estWeightKg ?? 0, unit), cur.estReps ?? 0, formulaLabel(l, cur.formula ?? 'EPLEY'));
+      final src = cur == null ? null : big3SourceText(l, cur, unit);
       return InkWell(
         key: Key('big3-row-${lift.key}'),
         onTap: () => _openRecords(lift.id),
@@ -363,8 +364,8 @@ class _Big3PageState extends ConsumerState<Big3Page> {
             spacing: 16,
             runSpacing: 4,
             children: [
-              _Legend(color: c.accentStrong, dashed: false, filled: true, label: l.big3LegendMeasured),
-              _Legend(color: c.last, dashed: true, filled: false, label: l.big3LegendEstimated),
+              Big3Legend(color: c.accentStrong, dashed: false, filled: true, label: l.big3LegendMeasured),
+              Big3Legend(color: c.last, dashed: true, filled: false, label: l.big3LegendEstimated),
             ],
           ),
         ),
@@ -396,8 +397,8 @@ class _Big3PageState extends ConsumerState<Big3Page> {
 }
 
 /// 범례: 선 모양(실선/점선)과 점 모양(채움/속 빈)으로도 구분한다.
-class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.dashed, required this.filled, required this.label});
+class Big3Legend extends StatelessWidget {
+  const Big3Legend({super.key, required this.color, required this.dashed, required this.filled, required this.label});
   final Color color;
   final bool dashed, filled;
   final String label;

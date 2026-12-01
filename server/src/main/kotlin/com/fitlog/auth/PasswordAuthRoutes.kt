@@ -38,7 +38,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 @Serializable
-data class AuthMethods(val google: Boolean, val password: Boolean, val passwordSignup: Boolean)
+data class AuthMethods(val google: Boolean, val password: Boolean, val passwordSignup: Boolean, val googleClientId: String? = null)
 
 @Serializable
 data class PasswordRegisterRequest(
@@ -181,9 +181,10 @@ fun Route.passwordAuthRoutes(config: AppConfig) {
     get("/methods") {
         call.respond(
             AuthMethods(
-                google = true,
+                google = config.googleVerifier != null || config.googleAudience.isNotEmpty(),
                 password = pw.enabled,
                 passwordSignup = pw.enabled && pw.signupCode != null,
+                googleClientId = config.googlePublicClientId,
             ),
         )
     }

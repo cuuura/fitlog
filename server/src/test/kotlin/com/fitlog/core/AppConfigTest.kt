@@ -35,6 +35,29 @@ class AppConfigTest {
     }
 
     @Test
+    fun webClientIdAloneIsAudienceAndPublicId() {
+        val cfg = AppConfig.fromEnv(base + mapOf("GOOGLE_WEB_CLIENT_ID" to " web.apps "))
+        assertEquals(listOf("web.apps"), cfg.googleAudience)
+        assertEquals("web.apps", cfg.googlePublicClientId)
+    }
+
+    @Test
+    fun noGoogleSettingsMeansEmptyAudience() {
+        val cfg = AppConfig.fromEnv(base)
+        assertEquals(emptyList(), cfg.googleAudience)
+        assertNull(cfg.googlePublicClientId)
+    }
+
+    @Test
+    fun audienceIsDeduplicatedUnion() {
+        val cfg = AppConfig.fromEnv(base + mapOf("GOOGLE_CLIENT_IDS" to "a, web ,b", "GOOGLE_WEB_CLIENT_ID" to "web"))
+        assertEquals(listOf("a", "web", "b"), cfg.googleAudience)
+        assertEquals("web", cfg.googlePublicClientId)
+        val onlyIds = AppConfig.fromEnv(base + mapOf("GOOGLE_CLIENT_IDS" to "a,b"))
+        assertEquals("a", onlyIds.googlePublicClientId)
+    }
+
+    @Test
     fun hostPortAndCredentialsJsonAreRead() {
         val cfg = AppConfig.fromEnv(
             base + mapOf("HOST" to "127.0.0.1", "PORT" to "9090", "PLAY_INTEGRITY_CREDENTIALS_JSON" to "{\"a\":1}"),

@@ -82,6 +82,21 @@ class PasswordAuthTest {
     }
 
     @Test
+    fun methodsGoogleFollowsAudience() {
+        val noGoogle = TestEnv.config.copy(googleVerifier = null, googleClientIds = emptyList(), googleWebClientId = null)
+        pwTest(noGoogle) {
+            val o = jsonClient().get("/v1/auth/methods").obj()
+            assertFalse(o.getValue("google").jsonPrimitive.boolean)
+            assertFalse(o.containsKey("googleClientId"))
+        }
+        pwTest(noGoogle.copy(googleWebClientId = "web.apps")) {
+            val o = jsonClient().get("/v1/auth/methods").obj()
+            assertTrue(o.getValue("google").jsonPrimitive.boolean)
+            assertEquals("web.apps", o.getValue("googleClientId").jsonPrimitive.content)
+        }
+    }
+
+    @Test
     fun disabledReturns404() = pwTest(TestEnv.config) {
         val c = jsonClient()
         val r = c.register(uname())

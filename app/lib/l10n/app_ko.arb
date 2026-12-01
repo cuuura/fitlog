@@ -3918,5 +3918,20 @@
   "adminDeleteTitle": "{name} 님 계정을 삭제할까요?",
   "@adminDeleteTitle": {"placeholders": {"name": {"type": "String"}}},
   "adminDeleteBody": "이 계정과 모든 기록이 지워지고 되돌릴 수 없어요.",
-  "forcePwCurrentLabel": "임시 비밀번호"
+  "forcePwCurrentLabel": "임시 비밀번호",
+  "webBig3Title": "3대 1RM",
+  "webBig3Add": "측정 추가",
+  "webBig3FilterAll": "전체",
+  "webBig3TrendTitle": "1RM 추이",
+  "webBig3LogTitle": "측정 기록",
+  "webBig3ColDate": "날짜",
+  "webBig3ColLift": "종목",
+  "webBig3ColWeight": "무게",
+  "webBig3ColNote": "메모",
+  "webBig3LogEmpty": "측정 기록이 없어요. 오른쪽 위 '측정 추가'로 첫 기록을 남겨 보세요.",
+  "webBig3Calculated": "환산",
+  "webBig3StrengthCardTitle": "3대 1RM 측정 기록",
+  "webBig3StrengthCardSmall": "측정 우선 · 없으면 추정",
+  "webBig3ViewAll": "전체 보기",
+  "webMy": "MY"
 }

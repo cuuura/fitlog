@@ -3832,5 +3832,20 @@
   "adminDeleteTitle": "Delete {name}'s account?",
   "@adminDeleteTitle": {"placeholders": {"name": {"type": "String"}}},
   "adminDeleteBody": "The account and all its records are erased and cannot be recovered.",
-  "forcePwCurrentLabel": "Temporary password"
+  "forcePwCurrentLabel": "Temporary password",
+  "webBig3Title": "Big 3 1RM",
+  "webBig3Add": "Add test",
+  "webBig3FilterAll": "All",
+  "webBig3TrendTitle": "1RM trend",
+  "webBig3LogTitle": "Test log",
+  "webBig3ColDate": "Date",
+  "webBig3ColLift": "Lift",
+  "webBig3ColWeight": "Weight",
+  "webBig3ColNote": "Note",
+  "webBig3LogEmpty": "No tests yet. Use 'Add test' at the top right to log your first one.",
+  "webBig3Calculated": "Calculated",
+  "webBig3StrengthCardTitle": "Big 3 1RM tests",
+  "webBig3StrengthCardSmall": "Tested first, estimate if none",
+  "webBig3ViewAll": "View all",
+  "webMy": "MY"
 }

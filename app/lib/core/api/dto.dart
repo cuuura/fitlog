@@ -116,7 +116,10 @@ class AuthMethods {
   final bool google;
   final bool password;
   final bool passwordSignup;
-  const AuthMethods({this.google = true, this.password = false, this.passwordSignup = false});
+
+  /// 서버가 알려 주는 Google "웹 애플리케이션" OAuth 클라이언트 ID. 없으면 null(빌드 값을 쓴다).
+  final String? googleClientId;
+  const AuthMethods({this.google = true, this.password = false, this.passwordSignup = false, this.googleClientId});
 
   /// 조회 실패 시 기본값: Google만.
   static const googleOnly = AuthMethods();
@@ -125,7 +128,14 @@ class AuthMethods {
     google: j['google'] as bool? ?? true,
     password: j['password'] as bool? ?? false,
     passwordSignup: j['passwordSignup'] as bool? ?? false,
+    googleClientId: _nonBlank(j['googleClientId']),
   );
+
+  static String? _nonBlank(Object? v) {
+    if (v is! String) return null;
+    final t = v.trim();
+    return t.isEmpty ? null : t;
+  }
 }
 
 /// 로그인 방식. 서버가 모르는 값을 보내면 null로 읽고 email로 판단한다.

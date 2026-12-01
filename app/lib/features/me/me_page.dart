@@ -18,6 +18,7 @@ import '../records/one_rm_sheet.dart';
 import '../stats/summary_card.dart';
 import '../session/session_format.dart';
 import '../sync_status/sync_status_indicator.dart';
+import '../web/web_mode.dart';
 import 'big3_logic.dart';
 import 'big3_page.dart';
 
@@ -98,9 +99,22 @@ class MePage extends ConsumerWidget {
           ),
         );
 
+    // 웹 넓은 화면에서는 목록이 화면 끝까지 늘어나지 않게 가운데 720px 로 둔다.
+    final wideWeb = useWideWeb(context, ref);
+    Widget framed(Widget list) => wideWeb
+        ? Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              key: const Key('me-web-frame'),
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: list,
+            ),
+          )
+        : list;
+
     return Scaffold(
       appBar: AppBar(title: Text(l.meTitle), actions: const [SyncStatusIndicator()]),
-      body: ListView(
+      body: framed(ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Row(
@@ -172,7 +186,7 @@ class MePage extends ConsumerWidget {
             route: Routes.settings,
           ),
         ],
-      ),
+      )),
     );
   }
 }

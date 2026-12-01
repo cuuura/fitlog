@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/api_providers.dart';
 import '../../core/api/dto.dart';
 import '../../core/auth/auth_controller.dart';
+import '../../core/auth/google_id_token_source.dart';
 import '../../core/auth/google_web_button.dart';
-import '../../core/config.dart';
 import '../../core/ui/confirm.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../web/app_download_button.dart';
@@ -243,9 +243,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final m = methods.value ?? AuthMethods.googleOnly;
     // 둘 다 꺼져 있으면 로그인 수단이 없으므로 Google 버튼을 남긴다.
     final showGoogleByServer = m.google || !m.password;
-    // 웹은 웹 클라이언트 ID(GOOGLE_WEB_CLIENT_ID)가 있을 때만 Google 로그인을 보인다. 없으면 아이디·비밀번호만.
-    final webGoogle = kIsWeb && AppConfig.googleWebClientId.isNotEmpty;
-    final showGoogle = showGoogleByServer && (!kIsWeb || webGoogle);
+    // Google 클라이언트 ID(서버가 준 값, 없으면 빌드 값)가 하나도 없으면 Google 버튼을 숨긴다.
+    // 단, 모바일에서 서버 조회가 아직 안 끝났거나 실패했으면 '다시 시도'와 함께 버튼을 남긴다.
+    final googleClientId = ref.watch(googleClientIdProvider);
+    final methodsKnown = methods.hasValue;
+    // 웹은 서버 답(또는 실패)을 받은 뒤에 버튼을 만들어, 서버가 준 ID 로 한 번만 초기화한다.
+    final hasGoogleId = kIsWeb
+        ? googleClientId != null && !(methods.isLoading && !methodsKnown)
+        : googleClientId != null || !methodsKnown;
+    final showGoogle = showGoogleByServer && hasGoogleId;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -269,7 +275,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   Text(l.authLoginSubtitle, textAlign: TextAlign.center, style: t.textTheme.bodyLarge),
                   const SizedBox(height: 40),
                   if (showGoogle && kIsWeb)
-                    GoogleWebSignInButton(key: const Key('googleWebButton'), onIdToken: _signInWithToken, onError: _googleWebError)
+                    GoogleWebSignInButton(
+                      key: const Key('googleWebButton'),
+                      clientId: googleClientId!,
+                      onIdToken: _signInWithToken, onError: _googleWebError)
                   else if (showGoogle)
                     FilledButton.icon(
                       key: const Key('googleSignIn'),

@@ -1,16 +1,20 @@
 // 근력 추이 상세(목업 a0). 새 엔드포인트 없이 기존 종목 추이·주간 볼륨과 대시보드의 근력·체중 칸을 쓴다.
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_dto.dart' show WeekVolume;
 import '../../core/api/analysis_web_dto.dart';
 import '../../core/api/stats_dto.dart';
 import '../../core/big3.dart';
+import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../me/big3_logic.dart' show Big3Current;
+import '../me/big3_page.dart' show big3CurrentsProvider;
 import '../progress/exercise_progress_page.dart' show exerciseProgressProvider;
 import '../progress/progress_logic.dart';
 import '../stats/stats_logic.dart' show weeklyVolumeProvider;
@@ -56,7 +60,7 @@ class _StrengthViewState extends ConsumerState<StrengthView> {
             flex: const [16, 10],
             children: [
               _E1rmCard(weeks: _weeks),
-              AnStack(children: [const _VolumeCard(), _BodyCard(tile: d.tile(TileKey.body))]),
+              AnStack(children: [const _Big3Card(), const _VolumeCard(), _BodyCard(tile: d.tile(TileKey.body))]),
             ],
           ),
         ),
@@ -242,6 +246,41 @@ class _BodyCard extends ConsumerWidget {
                 if (bmi != null) AnRow(l.analysisBodyBmi, fmtNum(bmi)),
               ],
             ),
+    );
+  }
+}
+
+/// '3대 1RM 측정 기록' 카드: 3종목 현재 값(측정 우선·없으면 추정)을 한 줄씩, "전체 보기"로 3대 1RM 화면.
+class _Big3Card extends ConsumerWidget {
+  const _Big3Card();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final cur = ref.watch(big3CurrentsProvider).value;
+    return AnCard(
+      key: const Key('strength-big3-card'),
+      title: l.webBig3StrengthCardTitle,
+      small: l.webBig3StrengthCardSmall,
+      trailing: TextButton(
+        key: const Key('strength-big3-viewall'),
+        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+        onPressed: () => context.go(Routes.big3),
+        child: Text(l.webBig3ViewAll),
+      ),
+      child: Column(
+        children: [
+          for (final (i, lift) in big3Lifts.indexed)
+            Builder(builder: (context) {
+              final Big3Current? v = cur?[i];
+              final unit = analysisUnit(ref, lift.id);
+              return AnRow(
+                lift.shortName(l),
+                v == null ? l.big3NoRecord : fmtKg(v.kg, unit),
+              );
+            }),
+        ],
+      ),
     );
   }
 }

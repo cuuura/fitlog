@@ -33,7 +33,7 @@ jobs:
       # 저장소 Variables(Settings > Secrets and variables > Actions > Variables) 또는 Secrets.
       # 아무것도 없으면 Render 무료 테스트 서버(server/docs/free-hosting.md). 출시 빌드 전에는 Variables 로 실제 주소를 지정할 것
       API_BASE_URL: ${{ inputs.api_base_url || vars.API_BASE_URL || secrets.API_BASE_URL || 'https://fitlog-server-3wnw.onrender.com' }}
-      GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID || secrets.GOOGLE_SERVER_CLIENT_ID }}
+      GOOGLE_SERVER_CLIENT_ID: ${{ vars.GOOGLE_SERVER_CLIENT_ID || secrets.GOOGLE_SERVER_CLIENT_ID || vars.GOOGLE_WEB_CLIENT_ID }}
       PLAY_CLOUD_PROJECT_NUMBER: ${{ vars.PLAY_CLOUD_PROJECT_NUMBER || secrets.PLAY_CLOUD_PROJECT_NUMBER }}
       SENTRY_DSN: ${{ secrets.SENTRY_DSN || vars.SENTRY_DSN }}
       # versionCode = 워크플로 실행 번호(항상 증가). 낮은 versionCode 로 덮어 설치가 막히는 일을 없앤다.
@@ -112,8 +112,10 @@ jobs:
           APK=build/app/outputs/flutter-apk/app-release.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           CERT=$("$BT/apksigner" verify --print-certs "$APK" | grep -m1 'SHA-256 digest' | sed 's/.*: //')
+          SHA1=$("$BT/apksigner" verify --print-certs "$APK" | grep -m1 'SHA-1 digest' | sed 's/.*: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
           VC=$("$BT/aapt2" dump badging "$APK" | grep -o "versionCode='[0-9]*'" | grep -o '[0-9]*')
           echo "서명 SHA-256: $CERT"
+          echo "서명 SHA-1 (Google Cloud Android 클라이언트에 입력): $SHA1"
           echo "versionCode: $VC"
           echo "APK_CERT_SHA256=$CERT" >> "$GITHUB_ENV"
           echo "APK_VERSION_CODE=$VC" >> "$GITHUB_ENV"

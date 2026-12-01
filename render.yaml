@@ -27,6 +27,11 @@ services:
       # 관리자 계정(쉼표 구분). 아이디(비밀번호 계정) 또는 Google 이메일. Render 대시보드에서 입력한다
       - key: ADMIN_USERNAMES
         sync: false
+      # Google 로그인: 이것 하나만 넣으면 앱·웹 로그인이 켜진다(값은 대시보드에서 입력). 자세한 건 server/docs/google-login.md
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_SECRET
+        sync: false
       - key: TRUST_PROXY
         value: "true"
       # 웹을 다른 주소에서 띄울 때만 그 주소(쉼표 구분). 이 서버가 웹을 같이 서빙하면(server/Dockerfile) 같은 출처라 비워 둔다
