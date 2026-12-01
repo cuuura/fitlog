@@ -94,6 +94,7 @@ private fun validateSettings(s: Settings) {
         if (runCatching { UUID.fromString(k) }.isFailure) validation("exerciseUnits key must be an exercise id (UUID)", "exerciseUnits")
         if (v !in setOf("KG", "LB")) validation("exerciseUnits value must be KG or LB (or null to remove)", "exerciseUnits.$k")
     }
+    s.minPlateStepKg?.let { if (MIN_PLATE_STEPS_KG.none { st -> kotlin.math.abs(st - it) < 1e-9 }) validation("minPlateStepKg must be one of 0.5, 1, 1.25, 2.5, 5", "minPlateStepKg") }
     s.sex?.let { if (it !in setOf("MALE", "FEMALE")) validation("sex must be MALE or FEMALE", "sex") }
     s.defaultRestSec?.let { if (it !in 0..3600) validation("defaultRestSec must be 0..3600", "defaultRestSec") }
     s.birthYear?.let { if (it !in 1900..2100) validation("birthYear must be 1900..2100", "birthYear") }

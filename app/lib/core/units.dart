@@ -37,10 +37,12 @@ abstract final class Units {
 
   static String unitName(WeightUnit unit) => unit == WeightUnit.KG ? 'kg' : 'lb';
 
-  /// TM·작업 무게 제안 반올림: kg 사용자는 2.5kg, lb 사용자는 5lb 배수(lb 공간에서 반올림해 kg 둘째 자리로).
-  static double roundPlate(double kg, WeightUnit unit) {
-    if (unit == WeightUnit.KG) return roundKg((kg / 2.5).round() * 2.5);
-    return roundKg(((kg / kgPerLb) / 5).round() * 5 * kgPerLb);
+  /// TM·작업 무게 제안 반올림: kg는 [minStepKg](사용자 가장 작은 원판, 기본 2.5kg) 배수,
+  /// lb는 그 값의 lb 원판 환산([lbFriendlyLb]: 2.5kg→5lb, 1.25kg→2.5lb) 배수(lb 공간에서 반올림해 kg 둘째 자리로).
+  static double roundPlate(double kg, WeightUnit unit, {double minStepKg = 2.5}) {
+    if (unit == WeightUnit.KG) return roundKg((kg / minStepKg).round() * minStepKg);
+    final stepLb = lbFriendlyLb(minStepKg);
+    return roundKg(((kg / kgPerLb) / stepLb).round() * stepLb * kgPerLb);
   }
 
   /// 예: 62.5 kg, 137.8 lb. 불필요한 0은 뺀다.

@@ -15,6 +15,13 @@
   1. 정의에 `roundingKg` 가 있으면 그 값.
   2. 없으면 진행 규칙들(progression 의 incrementKg, 표의 incrementKg/amount 중 양수)에서 가장 작은 값 m 을 구해, {0.5, 1, 1.25, 2.5, 5} 중 m 이하인 가장 큰 값. 규칙에 양수 증량이 없으면 2.5.
 
+### 2-1. 사용자 "가장 작은 원판 단위" (minPlateStepKg)
+- 사용자 설정 `minPlateStepKg`(kg, 허용 0.5·1·1.25·2.5·5, 없거나 null 이면 기본 **2.5**). `GET/PUT /v1/me/settings` 에 선택 필드로 실린다(PUT: 키가 없으면 유지, null 이면 기본으로 되돌림, 허용 값이 아니면 400 VALIDATION_FAILED). 조회 응답은 저장된 값(없으면 생략 또는 null)을 준다. 클라이언트는 tolerant 하게 읽는다.
+- **모든 처방의 실제 반올림 단위 = max(위 effective step, minPlateStepKg)** (kg 기준). 프로그램 단위가 더 크면 그대로, 더 작으면(예: roundingKg 1, 증량 1kg) 사용자 단위로 올린다. 가장 가까운 배수·동률 내림 규칙은 그대로다.
+- lb 종목은 이 단위에 lbFriendly 를 적용한다(2.5kg → 5lb, 1.25kg → 2.5lb, 5kg → 10lb, 1kg → 2lb, 0.5kg → 1lb).
+- 계획 계산 시점(`ProgramEngine.weightOf` 경로: plan·apply·initialState)에 적용하므로 이미 진행 중인 인스턴스에도 바로 반영된다. 저장된 상태(working·tm)는 다시 쓰지 않는다.
+- 같은 규칙을 `GET /v1/programs/{id}/suggest` 의 `suggestedKg`(1RM × %)와 `tm-suggestions`, 피로 감량(deload-today) 무게에도 적용한다(lb 종목은 lb 공간에서 반올림). `suggestedKg` 는 1RM 이 없으면 계속 null.
+
 ## 3. lb 종목의 자동 계산
 프로그램 lift 의 `exercise.id` 가 LB 인 경우, 엔진은 그 lift 의 무게를 계산하기 직전에 정의의 kg 수치를 lb 원판 기준 값으로 바꿔 쓴다(정의 자체는 안 바꿈, 계산 시점 변환).
 - 변환 함수 `lbFriendly(kg)`: lb = kg / 0.45359237, q = (lb >= 2.5 - 0.012 ? 2.5 : 1)  (사용자가 2.5lb 로 입력해 저장한 1.13kg≈2.491lb 가 2lb 가 아니라 2.5lb 로 다뤄지도록 앱과 같은 문턱), lbR = round(lb / q) * q (동률은 올림), 결과 kg = lbR × 0.45359237 (반올림 없이 계산에 사용).

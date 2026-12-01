@@ -242,7 +242,7 @@ internal fun Transaction.deloadToday(engine: ProgramCalculator, uid: UUID, id: U
 /** 계획의 작업 세트 무게를 (1 − percent) 배 하고 기존 반올림(단위·바벨 하한 포함)을 적용한다. 워밍업·무게 없는 세트는 그대로 */
 private fun Transaction.deloaded(engine: ProgramCalculator, uid: UUID, def: ProgramDefinition, plan: PlannedWorkout, percent: Double): PlannedWorkout {
     val settings = engineSettings(uid, def)
-    val step = WeightUnits.effectiveStepKg(def)
+    val step = WeightUnits.effectiveStepKg(def, settings.minStepKg)
     return plan.copy(exercises = plan.exercises.map { ex ->
         val barbell = ex.exerciseId in settings.barbellExerciseIds
         val unit = if (ex.exerciseId in settings.lbExerciseIds) WeightUnit.LB else WeightUnit.KG

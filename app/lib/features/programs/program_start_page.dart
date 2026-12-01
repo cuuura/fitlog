@@ -508,6 +508,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
                 if (view.suggestions.any((s) => s.needs != SuggestNeeds.E1RM)) ...[
                   const SizedBox(height: 12),
                   WeightsSection(
+                    minStepKg: ref.watch(settingsProvider.select((s) => s.minStepKg)),
                     items: [for (final s in view.suggestions) if (s.needs != SuggestNeeds.E1RM) s],
                     nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,
                     controllers: _ctrls,
@@ -525,6 +526,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
                 if (view.suggestions.any((s) => s.needs == SuggestNeeds.E1RM)) ...[
                   const SizedBox(height: 12),
                   WeightsSection(
+                    minStepKg: ref.watch(settingsProvider.select((s) => s.minStepKg)),
                     rpe: true,
                     items: [for (final s in view.suggestions) if (s.needs == SuggestNeeds.E1RM) s],
                     nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,

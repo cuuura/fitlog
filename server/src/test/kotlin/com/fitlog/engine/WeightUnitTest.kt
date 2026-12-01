@@ -6,6 +6,7 @@ import com.fitlog.engine.EngineTestUtil.performed
 import com.fitlog.engine.EngineTestUtil.spec
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -146,5 +147,60 @@ class WeightUnitTest {
             s = E.apply(p, s, performed(day), settings)
         }
         assertEquals(listOf(135.0 to 100.0, 140.0 to 102.5), seen)
+    }
+
+    // ---- 사용자 가장 작은 원판 단위 (contracts/v1.2/weight-unit.md 2절)
+
+    private fun isMultiple(x: Double, step: Double) = abs(x / step - Math.rint(x / step)) < 1e-9
+
+    @Test
+    fun user_min_step_raises_program_step_of_one_kg() {
+        // 프로그램 roundingKg 1, 사용자 최소 2.5: 모든 계획 무게가 2.5 배수
+        val p = def(Rule.Linear(1.0), roundingKg = 1.0, load = Load.Working())
+        val st = EngineSettings(minStepKg = 2.5)
+        // 104 → 가장 가까운 2.5 배수 105 (104/2.5=41.6 → 42)
+        assertEquals(105.0, firstWeight(p, E.initialState(p, emptyMap(), mapOf("squat" to 104.0), st), st))
+        // 89 → 90 (35.6 → 36)
+        assertEquals(90.0, firstWeight(p, E.initialState(p, emptyMap(), mapOf("squat" to 89.0), st), st))
+        // 104 × 0.85 = 88.4 → 87.5 (35.36 → 35)
+        val pct = def(Rule.Linear(1.0), roundingKg = 1.0, load = Load.PercentTm(0.85))
+        assertEquals(87.5, firstWeight(pct, E.initialState(pct, mapOf("squat" to 104.0), emptyMap(), st), st))
+        // 진행 후에도 계속 2.5 배수
+        var s = E.initialState(p, emptyMap(), mapOf("squat" to 104.0), st)
+        repeat(5) {
+            val day = E.plan(p, s, 1, st).single()
+            assertEquals(true, isMultiple(day.exercises.single().sets.single().targetWeightKg!!, 2.5))
+            s = E.apply(p, s, performed(day), st)
+        }
+    }
+
+    @Test
+    fun user_min_step_never_lowers_program_step() {
+        // 프로그램 5, 사용자 2.5 → 5 유지
+        val p = def(Rule.Linear(5.0), roundingKg = 5.0)
+        val st = EngineSettings(minStepKg = 2.5)
+        assertEquals(105.0, firstWeight(p, E.initialState(p, emptyMap(), mapOf("squat" to 104.0), st), st))
+    }
+
+    @Test
+    fun user_min_step_1_25_keeps_1_25_step_behaviour() {
+        val p = def(Rule.Linear(1.25))
+        val st = EngineSettings(minStepKg = 1.25)
+        assertEquals(103.75, firstWeight(p, E.initialState(p, emptyMap(), mapOf("squat" to 103.8), st), st))
+        assertEquals(1.25, WeightUnits.effectiveStepKg(p, 1.25))
+        assertEquals(2.5, WeightUnits.effectiveStepKg(p, 2.5))
+    }
+
+    @Test
+    fun lb_exercise_with_min_step_rounds_to_multiples_of_5lb() {
+        val p = def(Rule.Linear(1.0), roundingKg = 1.0)
+        val st = EngineSettings(lbExerciseIds = setOf("sq"), minStepKg = 2.5)
+        var s = E.initialState(p, emptyMap(), mapOf("squat" to 104.0), st)
+        repeat(4) {
+            val day = E.plan(p, s, 1, st).single()
+            val lb = WeightUnits.toLb(day.exercises.single().sets.single().targetWeightKg!!)
+            assertEquals(true, abs(lb / 5.0 - Math.rint(lb / 5.0)) < 0.01, "lb=$lb")
+            s = E.apply(p, s, performed(day), st)
+        }
     }
 }

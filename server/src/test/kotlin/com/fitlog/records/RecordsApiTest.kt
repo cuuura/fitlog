@@ -29,6 +29,7 @@ import com.fitlog.support.jsonClient
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.put
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -302,19 +303,43 @@ class RecordsApiTest {
         assertEquals("TM", sq.str("needs"))
         assertEquals("MEASURED", sq.str("oneRmSource"))
         assertEquals(200.0, sq.num("oneRmKg"))
-        assertEquals(180.0, sq.num("suggestedKg")) // 200 × 0.9, 반올림 단위 적용 안 함
+        assertEquals(180.0, sq.num("suggestedKg")) // 200 × 0.9 = 180 (2.5 배수)
 
         val be = items["bench"]!!.jsonObject
         assertEquals("WORKING", be.str("needs"))
         assertEquals("ESTIMATED", be.str("oneRmSource"))
         assertEquals(116.67, be.num("oneRmKg"))
-        assertEquals(93.34, be.num("suggestedKg")) // 116.67 × 0.8 = 93.336
+        assertEquals(92.5, be.num("suggestedKg")) // 116.67 × 0.8 = 93.336 → 사용자 최소 원판(기본 2.5) 배수 중 가장 가까운 값
 
         val oh = items["ohp"]!!.jsonObject
         assertEquals("TM", oh.str("needs"))
         assertNull(oh["oneRmKg"])
         assertNull(oh["oneRmSource"])
         assertNull(oh["suggestedKg"])
+    }
+
+    @Test
+    fun suggest_rounds_to_user_min_plate_step_and_lb_grid() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val uid = createUser()
+        val squat = insertExercise(null)
+        val bench = insertExercise(null)
+        val ohp = insertExercise(null)
+        val pid = insertProgram(null, squat, bench, ohp)
+        assertEquals(HttpStatusCode.Created, c.postOneRm(uid, squat, oneRmJson(kg = "203", at = "2026-01-01T00:00:00Z")).status)
+        suspend fun squatSuggested(): Double {
+            val items = c.suggest(uid, pid).arr().associateBy { it.str("key")!! }
+            return items["squat"]!!.jsonObject.num("suggestedKg")!!
+        }
+        // 203 × 0.9 = 182.7 → 기본 2.5: 182.5
+        assertEquals(182.5, squatSuggested())
+        suspend fun put(body: String) = c.put("/v1/me/settings") { auth(uid); jsonBody(); setBody(body) }
+        assertEquals(HttpStatusCode.OK, put("""{"minPlateStepKg":5}""").status)
+        assertEquals(185.0, squatSuggested())
+        // LB 종목: 182.7kg = 402.8lb → 가장 가까운 5lb 배수 405lb = 183.7kg
+        assertEquals(HttpStatusCode.OK, put("""{"minPlateStepKg":2.5,"exerciseUnits":{"$squat":"LB"}}""").status)
+        assertEquals(183.7, squatSuggested())
     }
 
     @Test
@@ -331,7 +356,7 @@ class RecordsApiTest {
         c.session(uid, squat, listOf(done("100", "5", at = recent)))
         val sq = c.suggest(uid, pid).arr().first { it.str("key") == "squat" }.jsonObject
         assertEquals(112.5, sq.num("oneRmKg"))
-        assertEquals(95.63, sq.num("suggestedKg")) // 112.5 × 0.85 = 95.625
+        assertEquals(95.0, sq.num("suggestedKg")) // 112.5 × 0.85 = 95.625 → 2.5 배수 중 가장 가까운 값
     }
 
     @Test

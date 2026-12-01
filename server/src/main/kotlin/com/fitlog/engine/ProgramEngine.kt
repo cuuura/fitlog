@@ -74,7 +74,7 @@ object ProgramEngine : ProgramCalculator {
         initialState(program, tm, working, e1rm, EngineSettings())
 
     override fun initialState(program0: ProgramDefinition, tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double>, settings: EngineSettings): ProgramState {
-        val program = WeightUnits.effective(program0, settings.lbExerciseIds)
+        val program = WeightUnits.effective(program0, settings.lbExerciseIds, settings.minStepKg)
         val optional = optionalInputs(program)
         val required = requiredInputs(program)
         val tmAll = tm.toMutableMap()
@@ -139,7 +139,7 @@ object ProgramEngine : ProgramCalculator {
     // ------------------------------------------------------------ 계획
 
     override fun plan(program0: ProgramDefinition, state: ProgramState, count: Int, settings: EngineSettings): List<PlannedDay> {
-        val program = WeightUnits.effective(program0, settings.lbExerciseIds)
+        val program = WeightUnits.effective(program0, settings.lbExerciseIds, settings.minStepKg)
         val out = ArrayList<PlannedDay>()
         var s = state
         for (i in 0 until count) {
@@ -373,7 +373,7 @@ object ProgramEngine : ProgramCalculator {
     }
 
     override fun apply(program0: ProgramDefinition, state: ProgramState, event: ProgramEvent, settings: EngineSettings): ProgramState {
-        val program = WeightUnits.effective(program0, settings.lbExerciseIds)
+        val program = WeightUnits.effective(program0, settings.lbExerciseIds, settings.minStepKg)
         val m = M(state)
         when (event) {
             is ProgramEvent.Adjusted -> {

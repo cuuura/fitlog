@@ -24,6 +24,9 @@ class TemplateRegressionTest {
         if (id != null && id in seedIds) ResolveResult.Found(id) else ResolveResult.Failed("unknown exercise $id")
     }
 
+    /** 사용자 최소 원판 단위 영향을 받지 않는 골든(템플릿 자체 단위 기준) */
+    private val NO_MIN = EngineSettings(minStepKg = 0.5)
+
     private fun fingerprint(key: String): String {
         val p = (ProgramValidator.validate(ProgramTemplates.readJson(key), resolver) as ValidationResult.Valid).definition
         val e = ProgramEngine
@@ -31,10 +34,10 @@ class TemplateRegressionTest {
         val tm = inputs.filter { it.value == Needs.TM }.keys.associateWith { 100.0 }
         val wk = inputs.filter { it.value == Needs.WORKING }.keys.associateWith { 60.0 }
         val e1 = e.requiredE1rm(p).associateWith { 120.0 }
-        var s = e.initialState(p, tm, wk, e1)
+        var s = e.initialState(p, tm, wk, e1, NO_MIN)
         val sb = StringBuilder()
         for (i in 0 until 40) {
-            val plan = e.plan(p, s, 6)
+            val plan = e.plan(p, s, 6, NO_MIN)
             sb.append(AppJson.encodeToString(ListSerializer(PlannedDay.serializer()), plan)).append('\n')
             val day = plan.first()
             val ev = EngineTestUtil.performed(day, repsFor = { ex, set, si ->
@@ -44,7 +47,7 @@ class TemplateRegressionTest {
                     else -> set.targetReps + (if (set.isAmrap) i % 5 else 0)
                 }
             })
-            s = e.apply(p, s, ev)
+            s = e.apply(p, s, ev, NO_MIN)
             sb.append(s.tm).append(s.working).append(s.stage).append(s.failStreak).append(s.pendingTmDelta)
                 .append(s.week).append(s.cycle).append(s.nextDayIndex).append(s.seq)
             // v1.2 2차 필드: 기본값이면 해시에 넣지 않는다(기존 템플릿의 골든이 그대로 유지된다)

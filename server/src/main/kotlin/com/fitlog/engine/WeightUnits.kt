@@ -56,9 +56,12 @@ object WeightUnits {
         return AUTO_STEPS.firstOrNull { it <= m + 1e-9 } ?: 0.5
     }
 
+    /** 사용자 최소 원판 단위를 반영한 유효 단위(kg) */
+    fun effectiveStepKg(p: ProgramDefinition, minStepKg: Double): Double = maxOf(effectiveStepKg(p), minStepKg)
+
     /** roundingKg 를 유효 값으로 채우고, lb 종목(lbIds)이 주인인 상태 키의 진행 규칙 수치를 lb 원판 기준으로 바꾼 정의(계산 시점 변환). lbIds 가 비면 KG 결과와 같다 */
-    fun effective(p: ProgramDefinition, lbIds: Set<String>): ProgramDefinition {
-        val step = effectiveStepKg(p)
+    fun effective(p: ProgramDefinition, lbIds: Set<String>, minStepKg: Double = 0.0): ProgramDefinition {
+        val step = maxOf(effectiveStepKg(p), minStepKg)
         val base = if (p.roundingKg == step) p else p.copy(roundingKg = step)
         if (lbIds.isEmpty()) return base
         val f = ::lbFriendly

@@ -43,6 +43,7 @@ replay(program, initialState, events)              -> State      // 처음부터
 
 ### 반올림 (PRG-12)
 - 계획 무게는 `roundingKg`(프로그램 값, 없으면 2.5) 단위로 **가장 가까운 값**, 동률이면 **내림**. 예: 61.25 → 60.0, 63.75 → 62.5, 63.8 → 65.0
+- (v1.2 이후) 실제 단위는 max(프로그램 유효 단위, 사용자 `minPlateStepKg`(기본 2.5)). contracts/v1.2/weight-unit.md 2-1절
 - 바벨 종목은 `barKg`(기본 20) 미만이면 `barKg`
 - 반올림은 계획 무게를 만들 때만 한다. `tm`·`working` 자체는 반올림하지 않고 소수 둘째 자리까지 저장한다
 

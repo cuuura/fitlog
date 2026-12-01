@@ -15,6 +15,7 @@ import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.Needs
+import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.WeightUnits
 import com.fitlog.program.instance.engineSettings
@@ -153,6 +154,12 @@ private fun roundTo(kg: Double, step: Double): Double {
     return BigDecimal.valueOf(kg).divide(s, 0, RoundingMode.HALF_UP).multiply(s).d2()
 }
 
+/** 제안 무게를 유효 반올림 단위(max(프로그램 단위, 사용자 최소 원판))로 반올림. lb 종목은 lb 원판 기준 (contracts/v1.2/weight-unit.md) */
+internal fun roundSuggestion(raw: Double, def: ProgramDefinition, lb: Boolean, minStepKg: Double): Double {
+    val step = WeightUnits.effectiveStepKg(def, minStepKg)
+    return if (lb) WeightUnits.roundWeightLb(raw, WeightUnits.lbFriendly(step), null, false) else roundTo(raw, step)
+}
+
 /**
  * 진행 중(ACTIVE·PAUSED) 인스턴스에서 TM 입력이 이 종목을 가리키는 키마다 한 줄. 지금 TM 과 같은 제안은 뺀다.
  * [oneRmKg] 가 없으면 현재 1RM(3절). 서버는 TM 을 바꾸지 않는다(수락은 PATCH adjust).
@@ -168,17 +175,14 @@ internal fun Transaction.tmSuggestions(uid: UUID, exerciseId: UUID, oneRmKg: Dou
     for (r in rows) {
         val ctx = InstanceCtx(r)
         val def = ctx.definition
+        val settings = engineSettings(uid, def)
         val needs = ProgramEngine.requiredInputs(def)
         for ((key, need) in needs) {
             if (need != Needs.TM) continue
             if (def.lifts[key]?.exercise?.id?.lowercase() != exIdText) continue
             val current = ctx.state.tm[key] ?: continue
             val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(def.tmPercent)).toDouble()
-            val step = WeightUnits.effectiveStepKg(def)
-            // 종목 단위가 LB 면 lb 원판 기준으로 반올림 (contracts/v1.2/weight-unit.md)
-            val suggested = if (exIdText in engineSettings(uid, def).lbExerciseIds) {
-                WeightUnits.roundWeightLb(raw, WeightUnits.lbFriendly(step), null, false)
-            } else roundTo(raw, step)
+            val suggested = roundSuggestion(raw, def, exIdText in settings.lbExerciseIds, settings.minStepKg)
             if (BigDecimal.valueOf(suggested).compareTo(BigDecimal.valueOf(current).setScale(2, RoundingMode.HALF_UP)) == 0) continue
             out += TmSuggestion(ctx.id, def.name, key, current, suggested, def.tmPercent)
         }

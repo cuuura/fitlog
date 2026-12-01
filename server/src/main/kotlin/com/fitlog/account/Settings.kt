@@ -40,7 +40,12 @@ data class Settings(
     val currentLocationId: String? = null,
     /** v1.1 FTG-2: 운동 시작 전 컨디션 묻기(기본 false). 조회 응답에는 항상 들어간다 */
     val readinessCheckEnabled: Boolean? = null,
+    /** 가장 작은 원판 단위(kg). 허용 0.5·1·1.25·2.5·5, 없으면(null) 기본 2.5. 처방 반올림 단위는 max(프로그램 단위, 이 값) */
+    val minPlateStepKg: Double? = null,
 )
+
+val MIN_PLATE_STEPS_KG = listOf(0.5, 1.0, 1.25, 2.5, 5.0)
+const val DEFAULT_MIN_PLATE_STEP_KG = 2.5
 
 /** 설정 행이 없으면 기본값으로 만든다 (auth 패키지도 가입 시 사용) */
 fun Transaction.ensureSettings(userId: UUID) {
@@ -69,6 +74,7 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         currentLocationId = r[UserSettingsTable.currentLocationId]?.toString(),
         exerciseUnits = parseExerciseUnits(r[UserSettingsTable.exerciseUnits]),
         readinessCheckEnabled = r[UserSettingsTable.readinessCheckEnabled],
+        minPlateStepKg = r[UserSettingsTable.minPlateStepKg]?.toDouble(),
     )
 }
 
@@ -97,6 +103,8 @@ internal class SettingsPatch(
     /** 키별 병합: 값이 null 이면 그 키 삭제(기본 KG) */
     val exerciseUnits: Map<String, String?>? = null,
     val readinessCheckEnabled: Boolean? = null,
+    /** present 이고 값이 null 이면 기본(2.5)으로 되돌림 */
+    val minPlateStepKg: Patch<Double> = Patch.absent(),
 ) {
     /** 값 범위 검증용(비움은 제외) */
     fun asSettings() = Settings(
@@ -104,6 +112,7 @@ internal class SettingsPatch(
         exerciseUnits = exerciseUnits?.filterValues { it != null }?.mapValues { it.value!! },
         currentLocationId = currentLocationId.value?.toString(),
         readinessCheckEnabled = readinessCheckEnabled,
+        minPlateStepKg = minPlateStepKg.value,
     )
 }
 
@@ -139,6 +148,7 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
         sex = nullable("sex") { e, f -> e.asString(f) },
         birthYear = nullable("birthYear") { e, f -> e.asInt(f) },
         readinessCheckEnabled = required("readinessCheckEnabled") { e, f -> e.asBool(f) },
+        minPlateStepKg = nullable("minPlateStepKg") { e, f -> e.asDouble(f) },
         currentLocationId = nullable("currentLocationId") { e, f -> Ids.parse(e.asString(f), f) },
         exerciseUnits = o["exerciseUnits"]?.let { e ->
             val obj = e as? JsonObject ?: validation("exerciseUnits must be an object", "exerciseUnits")
@@ -181,6 +191,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         if (s.sex.present) it[sex] = s.sex.value
         if (s.birthYear.present) it[birthYear] = s.birthYear.value
         s.readinessCheckEnabled?.let { v -> it[readinessCheckEnabled] = v }
+        if (s.minPlateStepKg.present) it[minPlateStepKg] = s.minPlateStepKg.value?.let { v -> BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP) }
         if (s.currentLocationId.present) it[currentLocationId] = s.currentLocationId.value
         if (merged != null) it[exerciseUnits] = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), merged)
         it[updatedAt] = Times.now()

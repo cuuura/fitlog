@@ -238,19 +238,20 @@ class EngineV11Test {
         val ls = ListSerializer(PlannedDay.serializer())
         for (n in names) {
             val p: ProgramDefinition = AppJson.decodeFromString(File("src/main/resources/programs/$n.json").readText())
+            val noMin = EngineSettings(minStepKg = 0.5) // 사용자 최소 원판 영향 없는 기존 단위 기준
             val tm = HashMap<String, Double>()
             val wk = HashMap<String, Double>()
             E.requiredInputs(p).forEach { (k, need) -> if (need == Needs.TM) tm[k] = 100.0 else wk[k] = 60.0 }
-            var s = E.initialState(p, tm, wk)
-            val first = E.plan(p, s, 8)
+            var s = E.initialState(p, tm, wk, noMin)
+            val first = E.plan(p, s, 8, noMin)
             for (i in 0 until 12) {
-                val day = E.plan(p, s, 1).single()
+                val day = E.plan(p, s, 1, noMin).single()
                 s = E.apply(p, s, performed(day, repsFor = { _, set, si ->
                     if ((i % 3 == 2 || i % 5 == 4) && si == 0 && !set.isWarmup) maxOf(set.targetReps - 1, 0)
                     else if (set.isAmrap) set.targetReps + 3 else set.targetReps
-                }))
+                }), noMin)
             }
-            val after = E.plan(p, s, 8)
+            val after = E.plan(p, s, 8, noMin)
             val exp = expected[n] as kotlinx.serialization.json.JsonObject
             assertEquals(exp["first"], Json.parseToJsonElement(AppJson.encodeToString(ls, first)), "$n first")
             assertEquals(exp["state"], Json.parseToJsonElement(AppJson.encodeToString(ProgramState.serializer(), s)), "$n state")

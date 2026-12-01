@@ -333,6 +333,8 @@ data class EngineSettings(
     val barbellExerciseIds: Set<String> = emptySet(),
     /** 표시 단위가 LB 인 종목 id(user_settings.exercise_units). 이 종목의 무게 계산은 lb 원판 기준(값은 계속 kg) */
     val lbExerciseIds: Set<String> = emptySet(),
+    /** 사용자 가장 작은 원판 단위(kg). 유효 반올림 단위 = max(프로그램 유효 단위, 이 값) */
+    val minStepKg: Double = 2.5,
 )
 
 /** 실제로 수행한 세트. plannedSetKey 로 계획과 잇는다(없으면 계획 밖 추가 세트) */

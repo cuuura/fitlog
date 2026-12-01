@@ -14,6 +14,9 @@ import '../../core/ui/confirm.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../core/ui/form_sheet.dart';
+import '../../core/units.dart';
+import '../programs/programs_providers.dart' show instanceListProvider, instanceViewProvider;
 import '../rest_timer/rest_timer_notifier.dart';
 import '../sync_status/sync_status_indicator.dart';
 import 'privacy_link.dart';
@@ -44,6 +47,26 @@ class SettingsPage extends ConsumerWidget {
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(l.settingsSaveFailed)));
     }
+  }
+
+  static String _stepText(double v) => Units.formatProgram(v, WeightUnit.KG, withUnit: false);
+  static String _stepLbText(double v) => Units.formatProgram(v, WeightUnit.LB, withUnit: false);
+
+  /// 가장 작은 원판 단위 고르기. 저장하면 계획 무게가 바뀌므로 진행 중 프로그램 캐시를 새로 읽게 한다.
+  Future<void> _pickMinPlate(BuildContext context, WidgetRef ref) async {
+    final picked = await showFormSheet<double>(
+      context,
+      builder: (_) => _MinPlateSheet(
+        current: ref.read(settingsProvider).minStepKg,
+        onSave: (v) async {
+          final cur = ref.read(settingsProvider);
+          await ref.read(settingsProvider.notifier).update(cur.copyWith(minPlateStepKg: () => v));
+        },
+      ),
+    );
+    if (picked == null) return;
+    ref.invalidate(instanceListProvider);
+    ref.invalidate(instanceViewProvider);
   }
 
   Future<void> _guard(BuildContext context, Future<void> Function() f) async {
@@ -251,6 +274,13 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
+          ListTile(
+            key: const Key('minPlateStep'),
+            title: Text(l.settingsMinPlate),
+            subtitle: Text(l.settingsMinPlateValue(_stepText(s.minStepKg), _stepLbText(s.minStepKg))),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _pickMinPlate(context, ref),
+          ),
           if (ref.watch(restTimerNotifierProvider).supportsExactAlarm)
             ListTile(
               key: const Key('exactAlarm'),
@@ -324,6 +354,46 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: 24),
         ],
       ),
+    );
+  }
+}
+
+class _MinPlateSheet extends StatefulWidget {
+  const _MinPlateSheet({required this.current, required this.onSave});
+  final double current;
+  final Future<void> Function(double) onSave;
+
+  @override
+  State<_MinPlateSheet> createState() => _MinPlateSheetState();
+}
+
+class _MinPlateSheetState extends State<_MinPlateSheet> {
+  late double _picked = widget.current;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return FormSheet<double>(
+      title: l.settingsMinPlateSheetTitle,
+      submitLabel: l.commonSave,
+      submitKey: const Key('minPlate-submit'),
+      onSubmit: () async {
+        await widget.onSave(_picked);
+        return _picked;
+      },
+      children: [
+        Text(l.settingsMinPlateHint, style: theme.textTheme.bodySmall),
+        for (final v in Settings.minPlateStepOptions)
+          ListTile(
+            key: Key('minPlate-$v'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.settingsMinPlateOption(SettingsPage._stepText(v), SettingsPage._stepLbText(v))),
+            trailing: (_picked - v).abs() < 1e-9 ? Icon(Icons.check, color: theme.colorScheme.primary) : null,
+            selected: (_picked - v).abs() < 1e-9,
+            onTap: () => setState(() => _picked = v),
+          ),
+      ],
     );
   }
 }

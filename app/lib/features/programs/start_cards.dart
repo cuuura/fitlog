@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
+import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/weight_step.dart';
@@ -385,7 +386,11 @@ class WeightsSection extends StatelessWidget {
     required this.details,
     required this.nameOfKey,
     this.rpe = false,
+    this.minStepKg = 2.5,
   });
+
+  /// 사용자 가장 작은 원판 단위(kg). "가볍게" 제안 반올림에 쓴다.
+  final double minStepKg;
 
   /// true면 RPE 카드(기준 1RM 입력, E1RM 항목만): 제목·설명이 다르고 추천값/가볍게 선택과 빈 봉 채우기는 없다.
   final bool rpe;
@@ -419,7 +424,7 @@ class WeightsSection extends StatelessWidget {
   void _setKg(SuggestItem s, double kg) =>
       controllers[_itemId(s)]!.text = Units.format(kg, unitOf(s), withUnit: false);
 
-  double _light(SuggestItem s, double sug) => Units.roundPlate(sug * 0.9, unitOf(s));
+  double _light(SuggestItem s, double sug) => Units.roundPlate(sug * 0.9, unitOf(s), minStepKg: minStepKg);
 
   /// 모든 칸이 같은 단위면 그 단위, 섞여 있으면 null.
   WeightUnit? get _commonUnit {
@@ -697,7 +702,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
       setState(() => _calcBad = true);
       return;
     }
-    _set(Units.roundPlate(rm * switch (s.needs) { SuggestNeeds.TM => 0.9, SuggestNeeds.WORKING => 0.7, SuggestNeeds.E1RM => 1.0 }, widget.unit));
+    _set(Units.roundPlate(rm * switch (s.needs) { SuggestNeeds.TM => 0.9, SuggestNeeds.WORKING => 0.7, SuggestNeeds.E1RM => 1.0 }, widget.unit, minStepKg: ref.read(settingsProvider).minStepKg));
     setState(() {
       _calcOpen = false;
       _calcBad = false;

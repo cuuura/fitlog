@@ -3,6 +3,7 @@ package com.fitlog.program.schema
 import com.fitlog.engine.EngineTestUtil.E
 import com.fitlog.engine.EngineTestUtil.step
 import com.fitlog.engine.EngineTestUtil.weights
+import com.fitlog.engine.EngineSettings
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramState
 import com.fitlog.engine.Rule
@@ -13,6 +14,8 @@ import kotlin.test.assertTrue
 
 /** novice-3x5-ab / greyskull-lp / madcow-5x5 : 검증 + 구조 + 엔진 시뮬레이션 (DB 없음) */
 class NoviceLinearTest {
+    private val MIN_1_25 = EngineSettings(minStepKg = 1.25)
+
     private val seedIds: Set<String> by lazy {
         val text = javaClass.getResourceAsStream("/db/SEED_EXERCISES.md")!!.readBytes().toString(Charsets.UTF_8)
         Regex("`(019b76da-4000-7000-8000-[0-9a-f]{12})`").findAll(text).map { it.groupValues[1] }.toSet()
@@ -59,7 +62,7 @@ class NoviceLinearTest {
         repeat(3) { s = step(nv, s) { ex, _, i -> if (ex.key == "squat" && i == 2) 4 else 5 } }
         assertEquals(54.0, s.working["squat"])
         assertEquals(0, s.failStreak["squat"])
-        assertEquals(List(3) { 53.75 }, weights(E.plan(nv, s, 1).single(), "squat")) // 54 -> 1.25 단위 반올림
+        assertEquals(List(3) { 53.75 }, weights(E.plan(nv, s, 1, MIN_1_25).single(), "squat")) // 54 -> 1.25 단위 반올림 (사용자 최소 원판 1.25)
     }
 
     // ---- Greyskull
@@ -82,7 +85,7 @@ class NoviceLinearTest {
         val s = step(gs, gsStart()) { ex, set, _ -> if (ex.key == "ohp" && set.isAmrap) 4 else set.targetReps }
         assertEquals(36.0, s.tm["ohp"])
         assertEquals(0, s.failStreak["ohp"])
-        assertEquals(36.25, weights(E.plan(gs, s, 2)[1], "ohp")[0]) // 다음 A 회차, 36 -> 1.25 단위 반올림
+        assertEquals(36.25, weights(E.plan(gs, s, 2, MIN_1_25)[1], "ohp")[0]) // 다음 A 회차, 36 -> 1.25 단위 반올림 (사용자 최소 원판 1.25)
     }
 
     @Test

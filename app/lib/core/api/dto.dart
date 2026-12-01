@@ -299,6 +299,15 @@ class Settings {
   /// 운동별 표시 단위(exerciseId → 단위). 없으면 KG. 저장·전송 값은 항상 kg.
   final Map<String, WeightUnit> exerciseUnits;
 
+  /// 가장 작은 원판 단위(kg). null이면 기본 [defaultMinPlateStepKg]. 허용 [minPlateStepOptions].
+  final double? minPlateStepKg;
+
+  static const defaultMinPlateStepKg = 2.5;
+  static const minPlateStepOptions = [0.5, 1.0, 1.25, 2.5, 5.0];
+
+  /// 실제 적용 값(null이면 기본).
+  double get minStepKg => minPlateStepKg ?? defaultMinPlateStepKg;
+
   /// 서버 기본값(V1__init.sql user_settings)과 같다.
   const Settings({
     this.weightUnit = WeightUnit.KG,
@@ -312,6 +321,7 @@ class Settings {
     this.currentLocationId,
     this.readinessCheckEnabled = false,
     this.exerciseUnits = const {},
+    this.minPlateStepKg,
   });
 
   factory Settings.fromJson(Map<String, Object?> j) => Settings(
@@ -329,6 +339,11 @@ class Settings {
       for (final e in ((j['exerciseUnits'] as Map?) ?? const {}).entries)
         if (e.value != null) e.key as String: _enumByName(WeightUnit.values, e.value),
     },
+    minPlateStepKg: switch (j['minPlateStepKg']) {
+      final num n => n.toDouble(),
+      final String t => double.tryParse(t),
+      _ => null,
+    },
   );
 
   /// v0.2: PUT은 JSON merge-patch. heightCm·sex·birthYear는 null을 명시해서 보내야 서버에서 비워진다.
@@ -344,6 +359,7 @@ class Settings {
     'currentLocationId': currentLocationId,
     'readinessCheckEnabled': readinessCheckEnabled,
     'exerciseUnits': {for (final e in exerciseUnits.entries) e.key: e.value.name},
+    'minPlateStepKg': minPlateStepKg,
   };
 
   /// PUT 본문. 전역 weightUnit(무시됨)·exerciseUnits(전용 merge-patch로만 보냄)는 뺀다.
@@ -363,6 +379,7 @@ class Settings {
     String? Function()? currentLocationId,
     bool? readinessCheckEnabled,
     Map<String, WeightUnit>? exerciseUnits,
+    double? Function()? minPlateStepKg,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
     defaultRestSec: defaultRestSec ?? this.defaultRestSec,
@@ -375,6 +392,7 @@ class Settings {
     currentLocationId: currentLocationId != null ? currentLocationId() : this.currentLocationId,
     readinessCheckEnabled: readinessCheckEnabled ?? this.readinessCheckEnabled,
     exerciseUnits: exerciseUnits ?? this.exerciseUnits,
+    minPlateStepKg: minPlateStepKg != null ? minPlateStepKg() : this.minPlateStepKg,
   );
 }
 

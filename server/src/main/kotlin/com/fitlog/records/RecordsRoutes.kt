@@ -22,6 +22,7 @@ import com.fitlog.core.notFound
 import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
+import com.fitlog.program.instance.engineSettings
 import com.fitlog.engine.Needs
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
@@ -294,6 +295,7 @@ fun Route.recordsRoutes(config: AppConfig) {
                 ProgramEngine.requiredE1rm(def).filter { k -> ProgramEngine.requiredInputs(def)[k] != Needs.E1RM }.map { it to Needs.E1RM }
             val optionalKeys = ProgramEngine.optionalInputs(def)
             val formula = userFormula(uid)
+            val settings = engineSettings(uid, def)
             val now = Times.now()
             inputs.mapNotNull { (key, needs) ->
                 val exerciseId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -307,7 +309,9 @@ fun Route.recordsRoutes(config: AppConfig) {
                     needs = needs.name,
                     oneRmKg = oneRm,
                     oneRmSource = current?.source,
-                    suggestedKg = oneRm?.let { BigDecimal.valueOf(it).multiply(BigDecimal.valueOf(percent)).setScale(2, RoundingMode.HALF_UP).toDouble() },
+                    suggestedKg = oneRm?.let {
+                        roundSuggestion(BigDecimal.valueOf(it).multiply(BigDecimal.valueOf(percent)).toDouble(), def, exerciseId.toString() in settings.lbExerciseIds, settings.minStepKg)
+                    },
                     optional = if (key in optionalKeys) true else null,
                     derivedFrom = def.lifts[key]?.derive?.from,
                     derivedRatio = def.lifts[key]?.derive?.ratio,

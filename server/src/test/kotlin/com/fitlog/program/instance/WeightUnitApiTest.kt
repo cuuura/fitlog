@@ -6,6 +6,7 @@ import com.fitlog.support.fitlogTest
 import com.fitlog.support.jsonBody
 import com.fitlog.support.jsonClient
 import io.ktor.client.HttpClient
+import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -69,5 +70,47 @@ class WeightUnitApiTest {
         assertEquals(HttpStatusCode.BadRequest, c.units(uid, """{"exerciseUnits":{"$a":"STONE"}}""").first)
         assertEquals(HttpStatusCode.BadRequest, c.units(uid, """{"exerciseUnits":{"not-a-uuid":"LB"}}""").first)
         assertEquals(mapOf(b to "KG"), c.units(uid, """{}""").second)
+    }
+
+    @Test
+    fun min_plate_step_setting_roundtrip_and_validation() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val uid = createUser()
+        fun get() = Json.parseToJsonElement(kotlinx.coroutines.runBlocking { c.get("/v1/me/settings") { auth(uid) }.bodyAsText() }).jsonObject
+        assertEquals(null, get()["minPlateStepKg"]?.takeIf { it !is kotlinx.serialization.json.JsonNull })
+        for (v in listOf("0.5", "1", "1.25", "2.5", "5")) {
+            val r = c.put("/v1/me/settings") { auth(uid); jsonBody(); setBody("""{"minPlateStepKg":$v}""") }
+            assertEquals(HttpStatusCode.OK, r.status)
+            assertEquals(v.toDouble(), Json.parseToJsonElement(r.bodyAsText()).jsonObject["minPlateStepKg"]!!.jsonPrimitive.content.toDouble())
+            assertEquals(v.toDouble(), get()["minPlateStepKg"]!!.jsonPrimitive.content.toDouble())
+        }
+        for (v in listOf("3", "0", "-1", "10", "\"2.5\"")) {
+            val r = c.put("/v1/me/settings") { auth(uid); jsonBody(); setBody("""{"minPlateStepKg":$v}""") }
+            assertEquals(HttpStatusCode.BadRequest, r.status, v)
+            assertEquals(true, r.bodyAsText().contains("VALIDATION_FAILED"))
+        }
+        // null 은 기본(2.5)으로 되돌림, 다른 필드 변경은 값을 건드리지 않음
+        c.put("/v1/me/settings") { auth(uid); jsonBody(); setBody("""{"minPlateStepKg":1}""") }
+        c.put("/v1/me/settings") { auth(uid); jsonBody(); setBody("""{"defaultRestSec":60}""") }
+        assertEquals(1.0, get()["minPlateStepKg"]!!.jsonPrimitive.content.toDouble())
+        c.put("/v1/me/settings") { auth(uid); jsonBody(); setBody("""{"minPlateStepKg":null}""") }
+        assertEquals(null, get()["minPlateStepKg"]?.takeIf { it !is kotlinx.serialization.json.JsonNull })
+    }
+
+    @Test
+    fun running_instance_plan_follows_user_min_plate_step() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val squat = com.fitlog.session.insertExercise(null, "BARBELL")
+        val bench = com.fitlog.session.insertExercise(null, "DUMBBELL")
+        val def = testDefinition(squat, bench, false).copy(roundingKg = 1.0)
+        val programId = insertProgram(null, def)
+        val u = createUser()
+        // 기본(2.5): working 61.23 → 2.5 배수(60.0), roundingKg 1 이어도 올림 단위는 사용자 최소 원판
+        assertEquals(60.0, c.firstWeight(u, programId), 1e-9)
+        // 최소 0.5 로 바꾸면 프로그램 단위(1)가 쓰여 61.0 (이미 시작된 인스턴스도 계산 시점에 따라감)
+        assertEquals(HttpStatusCode.OK, c.put("/v1/me/settings") { auth(u); jsonBody(); setBody("""{"minPlateStepKg":0.5}""") }.status)
+        assertEquals(61.0, c.firstWeight(u, programId), 1e-9)
     }
 }
