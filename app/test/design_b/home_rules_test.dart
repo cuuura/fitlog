@@ -70,6 +70,15 @@ void main() {
     expect(find.widgetWithText(FilledButton, '운동 시작'), findsNothing);
   });
 
+  testWidgets('홈: 시작일이 미래면 시작 칩, 밀림 칩 없음, 바로 시작은 가능', (t) async {
+    await _home(t, DateTime(2026, 11, 30));
+    expect(find.byKey(const Key('plan-upcoming-i1')), findsOneWidget);
+    expect(find.text('11월 30일(월) 시작'), findsOneWidget);
+    expect(find.text('3주차 · 데이 A · 시작 전'), findsOneWidget);
+    expect(find.byKey(const Key('plan-late-i1')), findsNothing);
+    expect(find.widgetWithText(FilledButton, '운동 시작'), findsOneWidget);
+  });
+
   test('규칙 목록: AMRAP 표·실패·반올림, 디로드는 정의에 있을 때만', () {
     final l = AppLocalizationsKo();
     final def = <String, Object?>{

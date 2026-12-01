@@ -1858,6 +1858,17 @@
       }
     }
   },
+  "homePlanSubUpcoming": "{week}주차 · {day} · 시작 전",
+  "@homePlanSubUpcoming": {
+    "placeholders": {
+      "week": {
+        "type": "int"
+      },
+      "day": {
+        "type": "String"
+      }
+    }
+  },
   "homePlanSubToday": "{week}주차 · {day} · 오늘 예정",
   "@homePlanSubToday": {
     "placeholders": {
@@ -1881,6 +1892,14 @@
     }
   },
   "homeChipDue": "예정",
+  "homeChipStarts": "{date} 시작",
+  "@homeChipStarts": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "homeChipLate": "{days, plural, =1{하루 밀림} other{{days}일 밀림}}",
   "@homeChipLate": {
     "placeholders": {

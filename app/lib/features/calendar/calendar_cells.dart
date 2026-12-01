@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
-import '../../core/api/program_dto.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -14,13 +13,13 @@ import '../scheduled/scheduled_providers.dart';
 import '../session/session_controller.dart' show planItemsProvider;
 import 'calendar_logic.dart';
 
-/// [first]~[last] 사이 "예정" 윤곽 점을 찍을 날: FIXED_DATE 프로그램의 다음 회차 예정일 +
+/// [first]~[last] 사이 "예정" 윤곽 점을 찍을 날: 프로그램 다음 회차의 예정일(FIXED_DATE, 또는 SHIFT의 시작 전 시작일·옮긴 날짜) +
 /// 하루짜리 예정 운동(건너뜀·완료 제외).
 Set<DateTime> plannedDays(WidgetRef ref, DateTime first, DateTime last) {
   final planned = <DateTime>{};
   for (final p in ref.watch(planItemsProvider).value ?? const []) {
     final sd = p.next?.scheduledDate;
-    if (p.instance.skipPolicy != SkipPolicy.FIXED_DATE || sd == null) continue;
+    if (sd == null) continue;
     planned.add(dateOnly(sd));
   }
   final views = ref.watch(

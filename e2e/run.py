@@ -1250,6 +1250,8 @@ def build_call_cases(R, cc):
     """도구 이름 → 유효한 인자를 돌려주는 함수. 도구가 하나 늘면 여기에도 사례를 추가해야 한다(없으면 점검 실패)."""
     suffix = secrets.token_hex(3)
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    # 미래 시작일(SHIFT 기본): 첫 회차가 그날로 잡혀야 한다. 시간대 차이를 피하려 +7일
+    next_week = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d")
     cases = {}
     cases["get_profile"] = lambda: {}
     cases["search_exercises"] = lambda: {"query": "스쿼트", "limit": 5}
@@ -1278,7 +1280,7 @@ def build_call_cases(R, cc):
         "exerciseUnits": {cc.import_unit_top_id: "LB"}}}
     cases["create_program"] = lambda: {"definition": cc.new_definition}
     # 맨몸 사다리 템플릿: 사다리·시간 세트·총 반복(코어 슬롯)을 한 번에 쓴다. slotChoices 로 코어 종목(크런치)을 고른다
-    cases["start_program"] = lambda: {"program": {"templateKey": "bodyweight-ladder-3day"}, "startDate": today,
+    cases["start_program"] = lambda: {"program": {"templateKey": "bodyweight-ladder-3day"}, "startDate": next_week,
                                       "weekdays": {"A": "TUE"}, "durationWeeks": 12, "onEnd": {"type": "FINISH"},
                                       "slotChoices": {"core": "019b76da-4000-7000-8000-000000000042"}}
     cases["log_session"] = lambda: {"session": {
@@ -1394,6 +1396,12 @@ def mcp_tools(R):
                 lst = api(R, "GET", "/v1/program-instances?status=ACTIVE", R.need("app_access")).json()
                 inst = next((i for i in lst if i.get("name") == "맨몸 사다리 전신 3일"), None)
                 expect(inst and inst.get("next"), f"start_program 으로 시작한 맨몸 사다리 인스턴스가 없음: {[i.get('name') for i in lst]}")
+                next_week = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d")
+                expect(inst["next"].get("scheduledDate") == next_week,
+                       f"SHIFT 미래 시작일: next.scheduledDate={inst['next'].get('scheduledDate')} (기대 {next_week})")
+                plan = tool_ok(R, b["access"], sid, "get_plan", {"instanceId": inst["id"], "count": 2}).get("plan") or []
+                expect(plan and plan[0].get("scheduledDate") == next_week and not plan[1].get("scheduledDate"),
+                       f"get_plan 첫 회차만 시작일: {[p.get('scheduledDate') for p in plan]}")
                 exs = {e["key"]: e for e in inst["next"]["exercises"]}
                 expect(exs["core"].get("exerciseId") == "019b76da-4000-7000-8000-000000000042" and exs["core"].get("slot", {}).get("label") == "코어",
                        f"slotChoices 결과(core): {json.dumps(exs['core'], ensure_ascii=False)[:300]}")

@@ -91,13 +91,17 @@ internal data class PlanRow(val day: PlannedDay, val scheduled: LocalDate?, val 
 /**
  * 인스턴스·DB 없이 계산하는 계획. FIXED_DATE 예정일은 첫 회차가 anchor 다음 날(없으면 startDate 당일)부터
  * 그 날 weekday 를 찾고, 다음 회차는 앞 예정일 다음 날부터 찾는다.
+ * SHIFT 는 예정일이 없지만, 아직 한 회차도 반영 안 됐고(state.seq == 0) startDate 가 [today] 보다 미래면
+ * 첫 회차(i == 0)만 startDate 로 잡는다. [today] 가 null 이면 이 규칙을 쓰지 않는다.
  */
 internal fun planRows(
     engine: ProgramCalculator, def: ProgramDefinition, policy: SkipPolicy, startDate: LocalDate,
     state: ProgramState, count: Int, anchor: LocalDate?, settings: EngineSettings,
     dayOrder: Map<String, List<Int>> = emptyMap(),
     overrides: Map<Int, LocalDate> = emptyMap(),
+    today: LocalDate? = null,
 ): List<PlanRow> {
+    val futureStart = policy == SkipPolicy.SHIFT && state.seq == 0 && today != null && startDate.isAfter(today)
     var prev: LocalDate? = null
     return engine.plan(def, state, count, settings).mapIndexed { i, p ->
         val scheduled = if (policy == SkipPolicy.FIXED_DATE) {
@@ -105,7 +109,7 @@ internal fun planRows(
                 val from = if (i == 0) (anchor?.plusDays(1) ?: startDate) else prev!!.plusDays(1)
                 nextOnOrAfter(from, wd).also { prev = it }
             }
-        } else null
+        } else if (futureStart && i == 0) startDate else null
         // 옮긴 날짜(plan-move.md)는 계산값을 대신한다. 뒤 회차의 계산(prev)은 옮기기 전 날짜 기준 그대로
         val moved = overrides[p.planSeq]
         PlanRow(
@@ -120,7 +124,7 @@ internal fun Transaction.plannedWorkouts(
     engine: ProgramCalculator, ctx: InstanceCtx, state: ProgramState, count: Int, anchor: LocalDate?,
 ): List<PlannedWorkout> {
     val settings = engineSettings(ctx.userId, ctx.definition)
-    val rows = planRows(engine, ctx.definition, ctx.policy, ctx.startDate, state, count, anchor, settings, ctx.dayOrder, planDateOverrides(ctx.id))
+    val rows = planRows(engine, ctx.definition, ctx.policy, ctx.startDate, state, count, anchor, settings, ctx.dayOrder, planDateOverrides(ctx.id), InstanceClock.today(ctx.tz))
     if (rows.isEmpty()) return emptyList()
     val accessories = ProgramAccessories.selectAll()
         .where { (ProgramAccessories.instanceId eq ctx.id) and ProgramAccessories.deletedAt.isNull() }
@@ -318,7 +322,7 @@ private fun Transaction.previewStart(engine: ProgramCalculator, uid: UUID, progr
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) } ?: SkipPolicy.SHIFT
     if (body.count !in 1..4) validation("count must be between 1 and 4", "count")
     val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd, body.slotChoices)
-    val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, engineSettings(uid, prep.def))
+    val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, engineSettings(uid, prep.def), today = InstanceClock.today(tz))
     val workouts = rows.map { (p, scheduled) ->
         PreviewWorkout(
             planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName, week = p.week, cycle = p.cycle,

@@ -1,4 +1,6 @@
 // 웹 "계획" 달력 위젯 테스트(메모리 저장소 + 가짜 데이터).
+import 'package:fitlog/core/api/program_dto.dart';
+import 'package:fitlog/features/web/plan/web_plan_data.dart';
 import 'package:fitlog/features/web/plan/web_plan_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,29 @@ import 'web_e_support.dart';
 Finder _cell(String key) => find.byKey(Key('web-plan-cell-$key'));
 
 void main() {
+  test('programEntries: SHIFT 시작일이 미래면 뒤 회차는 그 날짜부터 간격으로 추정', () {
+    final inst = webInstance('s', '5/3/1', policy: SkipPolicy.SHIFT); // 주 3일 -> 간격 2일
+    final plan = [
+      pw('s', 1, 'A', 'A', dayIndex: 0, date: DateTime(2026, 12, 7)),
+      pw('s', 2, 'B', 'B', dayIndex: 1),
+      pw('s', 3, 'C', 'C', dayIndex: 2),
+    ];
+    final e = programEntries([WebInstancePlan(inst, plan)], webToday);
+    expect(e.map((x) => x.date), [DateTime(2026, 12, 7), DateTime(2026, 12, 9), DateTime(2026, 12, 11)]);
+    expect(e.map((x) => x.estimated), [false, true, true]);
+  });
+
+  test('programEntries: 날짜 없는 SHIFT 회차는 오늘부터, 과거 날짜 뒤라도 오늘보다 앞서지 않음', () {
+    final inst = webInstance('s', '5/3/1', policy: SkipPolicy.SHIFT);
+    final plan = [
+      pw('s', 1, 'A', 'A', dayIndex: 0, date: DateTime(2026, 11, 20)),
+      pw('s', 2, 'B', 'B', dayIndex: 1),
+      pw('s', 3, 'C', 'C', dayIndex: 2),
+    ];
+    final e = programEntries([WebInstancePlan(inst, plan)], webToday);
+    expect(e.map((x) => x.date), [DateTime(2026, 11, 20), DateTime(2026, 11, 30), DateTime(2026, 12, 2)]);
+  });
+
   testWidgets('월 달력: 프로그램·예정 칩, 오늘 선택, 진행 카드', (tester) async {
     final env = await seedWeek();
     final h = WebHarness(env);

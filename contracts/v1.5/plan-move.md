@@ -15,6 +15,7 @@ DB: V17 = `program_plan_date` 한 테이블. 동기화 대상 아님(온라인 �
 ## 2. 날짜 배치 규칙 (옮기기의 바탕)
 
 - `scheduledDate`: **FIXED_DATE** 인스턴스만 엔진 계산값(첫 회차는 마지막 회차 이벤트 다음 날부터 그 날의 weekday, 다음 회차는 앞 예정일 다음 날부터). **SHIFT** 는 서버가 날짜를 모른다(null) — 웹은 오늘부터 순서대로 "예상" 날짜를 계산해 보여 준다(기존 그대로).
+- **SHIFT 미래 시작(2026-12-01 추가)**: 아직 한 회차도 반영되지 않았고(`state.seq == 0`) `startDate` 가 인스턴스 `tz` 의 오늘보다 뒤면, **첫 회차(planSeq 1)만** `scheduledDate = startDate` 다(나머지 회차는 null). 시작일이 오늘이거나 지났거나 한 회차라도 기록·건너뛴 뒤에는 이전과 같이 null. 옮긴 날짜(3절)가 있으면 그것이 우선. 인스턴스 `next`, `GET /plan`, preview(`startDate` 있을 때), MCP `get_plan` 모두 같다. 웹의 SHIFT "예상" 날짜 계산은 이 경우 오늘이 아니라 이 `scheduledDate`(=startDate)부터 이어 가야 한다.
 - 세션은 날짜가 아니라 `planSeq` 로 회차에 연결된다. 그래서 날짜를 옮겨도 기록·판정·진행(state)은 바뀌지 않는다.
 
 ## 3. 설계: 회차(planSeq)별 날짜 덮어쓰기

@@ -29,6 +29,7 @@ import 'recovery_card.dart';
 import '../programs/program_add_sheet.dart';
 import '../programs/program_phase.dart' show instanceProgressText;
 import '../programs/slot_ui.dart';
+import '../programs/start_cards.dart' show startDateText;
 import '../session/start_program_flow.dart';
 import '../sync_status/sync_status_indicator.dart';
 
@@ -336,10 +337,12 @@ class _PlanCard extends ConsumerWidget {
     final next = plan.next;
 
     int lateDays = 0;
+    DateTime? upcoming;
     final sd = next?.scheduledDate?.toLocal();
     if (sd != null) {
       final d = DateTime(sd.year, sd.month, sd.day);
       if (d.isBefore(today)) lateDays = today.difference(d).inDays;
+      if (d.isAfter(today)) upcoming = d;
     }
     final late = lateDays > 0;
 
@@ -392,6 +395,8 @@ class _PlanCard extends ConsumerWidget {
                         Text(
                           late
                               ? l.homePlanSubLate(next.week, next.dayName)
+                              : upcoming != null
+                              ? l.homePlanSubUpcoming(next.week, next.dayName)
                               : l.homePlanSubToday(next.week, next.dayName),
                           style: text.bodySmall?.copyWith(color: c.fg2),
                         ),
@@ -418,6 +423,14 @@ class _PlanCard extends ConsumerWidget {
                       bg: c.warnSoft,
                       fg: c.warn,
                       icon: Icons.schedule,
+                    )
+                  else if (upcoming != null)
+                    _PlanChip(
+                      key: Key('plan-upcoming-$id'),
+                      label: l.homeChipStarts(startDateText(l, upcoming)),
+                      bg: c.surface3,
+                      fg: c.fg2,
+                      icon: Icons.event,
                     )
                   else
                     _PlanChip(

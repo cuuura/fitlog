@@ -31,7 +31,7 @@
   "derived": [ "bench", "row" ]
 }
 ```
-- `workouts`는 인스턴스를 만들었다면 `GET /program-instances/{id}/plan?count=N`이 돌려줄 것과 같다(보조 종목은 없음). `scheduledDate`는 FIXED_DATE일 때만, 첫 회차는 `startDate` 당일부터 찾는다(인스턴스와 같은 규칙)
+- `workouts`는 인스턴스를 만들었다면 `GET /program-instances/{id}/plan?count=N`이 돌려줄 것과 같다(보조 종목은 없음). `scheduledDate`는 FIXED_DATE일 때만(SHIFT 는 `startDate` 가 tz 의 오늘보다 미래일 때 첫 회차만 `startDate`, 나머지 null — plan-move.md 2절), 첫 회차는 `startDate` 당일부터 찾는다(인스턴스와 같은 규칙)
 - `inputs`: 실제로 시작될 값(4절 자동 계산이 채운 값 포함, 반올림 후). `derived`: `inputs` 중 요청에 없어서 서버가 자동 계산으로 채운 키
 - 없는 프로그램 404. 레이트 리밋은 API 버킷
 

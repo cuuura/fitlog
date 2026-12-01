@@ -218,6 +218,22 @@ class McpToolsTest {
     }
 
     @Test
+    fun start_program_with_future_start_date_plans_first_workout_on_that_date() = a2Test {
+        val ctx = plainClient().ctx()
+        val start = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).plusDays(7).toString()
+        val res = ctx.call(
+            "start_program",
+            """{"program":{"templateKey":"stronglifts-5x5"},"startDate":"$start","tz":"Asia/Seoul","working":{"squat":100,"bench":60,"row":50,"ohp":40,"deadlift":120}}""",
+        )
+        assertFalse(res.isError(), res.toString())
+        val inst = ctx.call("list_program_instances", """{"status":"ACTIVE"}""").sc()["instances"]!!.jsonArray[0].jsonObject
+        assertEquals(start, inst["next"]!!.jsonObject["scheduledDate"]!!.jsonPrimitive.content)
+        val plan = ctx.call("get_plan", """{"instanceId":"${inst["id"]!!.jsonPrimitive.content}","count":2}""").sc()["plan"]!!.jsonArray
+        assertEquals(start, plan[0].jsonObject["scheduledDate"]!!.jsonPrimitive.content)
+        assertTrue(plan[1].jsonObject["scheduledDate"] == null || plan[1].jsonObject["scheduledDate"] is kotlinx.serialization.json.JsonNull)
+    }
+
+    @Test
     fun read_tools_instances_and_plan_and_adjust() = a2Test {
         val ctx = plainClient().ctx()
         val uid = ctx.conn.userId

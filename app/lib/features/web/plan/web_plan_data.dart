@@ -206,14 +206,14 @@ int shiftGapDays(Instance i) {
 }
 
 /// 진행 중 프로그램의 계획을 날짜가 있는 항목으로 푼다.
-/// FIXED_DATE는 서버가 준 예정일, 날짜가 없으면(SHIFT) 오늘부터 [shiftGapDays] 간격으로 추정한다(estimated).
+/// FIXED_DATE는 서버가 준 예정일, 날짜가 없으면(SHIFT) 직전 항목 날짜(없으면 오늘)에서 [shiftGapDays]만큼 뒤로 추정하되 오늘보다 앞서지 않게 한다(estimated).
 /// 사용자가 옮긴 회차는 SHIFT여도 서버가 날짜를 주므로 추정이 아니다(moved).
 List<WebPlanEntry> programEntries(List<WebInstancePlan> plans, DateTime today) {
   final t = dateOnly(today);
   final out = <WebPlanEntry>[];
   for (final ip in plans) {
     final gap = shiftGapDays(ip.instance);
-    var i = 0;
+    DateTime? prev;
     for (final w in ip.plan) {
       final fixed = w.scheduledDate;
       final DateTime date;
@@ -222,10 +222,11 @@ List<WebPlanEntry> programEntries(List<WebInstancePlan> plans, DateTime today) {
         date = dateOnly(fixed);
         estimated = false;
       } else {
-        date = DateTime(t.year, t.month, t.day + i * gap);
+        final base = prev == null ? t : DateTime(prev.year, prev.month, prev.day + gap);
+        date = base.isBefore(t) ? t : base;
         estimated = true;
       }
-      i++;
+      prev = date;
       out.add(
         WebPlanEntry(
           date: date,

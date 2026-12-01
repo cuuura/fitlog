@@ -279,11 +279,11 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "start_program", title = "프로그램 시작",
-        description = "프로그램(내 것 또는 템플릿)을 시작일과 TM·작업 무게로 시작합니다. 값이 모자라면 INSTANCE_NEEDS_VALUE 충돌과 제안값을 돌려줍니다. / Start a program with start date and TM/working weights; missing values are returned as conflicts with suggestions.",
+        description = "프로그램(내 것 또는 템플릿)을 시작일과 TM·작업 무게로 시작합니다. startDate 가 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays. 값이 모자라면 INSTANCE_NEEDS_VALUE 충돌과 제안값을 돌려줍니다. / Start a program with start date and TM/working weights; missing values are returned as conflicts with suggestions.",
         write = true,
         input = S.obj(
             "program" to S.obj("id" to idS, "templateKey" to S.str("예: stronglifts-5x5"), desc = "id 또는 templateKey 중 하나"),
-            "startDate" to S.str("YYYY-MM-DD", format = "date"),
+            "startDate" to S.str("YYYY-MM-DD. 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays", format = "date"),
             "tm" to S.map(S.num(min = 0.0), "리프트 키 → TM(kg)"), "working" to S.map(S.num(min = 0.0), "리프트 키 → 작업 무게(kg)"),
             "skipPolicy" to S.str(enum = listOf("SHIFT", "FIXED_DATE")), "tz" to S.str("IANA 시간대. 기본 Asia/Seoul"),
             "weekdays" to S.map(S.str(enum = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")), "날 키(A·B…) → 요일. 안 준 날은 프로그램 그대로"),
