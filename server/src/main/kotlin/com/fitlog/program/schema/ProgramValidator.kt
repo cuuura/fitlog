@@ -242,7 +242,7 @@ private class Run(val resolver: ExerciseResolver) {
             aka = aka,
             rules = rules,
             tmPercent = tmPercent ?: 0.9,
-            workingPercent = workingPercent ?: 0.8,
+            workingPercent = workingPercent,
             roundingKg = roundingKg,
             barKg = barKg ?: 20.0,
             cycleWeeks = cycleWeeks,
@@ -344,7 +344,7 @@ private class Run(val resolver: ExerciseResolver) {
 
     fun lift(el: JsonElement, path: String): Lift? {
         val o = obj(el, path) ?: return null
-        checkKeys(o, path, setOf("exercise", "tmFrom", "derive", "fromFirstSession", "slot", "ladder"), emptySet())
+        checkKeys(o, path, setOf("exercise", "tmFrom", "derive", "fromFirstSession", "slot", "ladder", "startPercent"), emptySet())
         if ("exercise" !in o && "slot" !in o && "ladder" !in o) err(path, "missing required property 'exercise'")
         if ("slot" in o && "ladder" in o) err(path, "'slot' and 'ladder' cannot be used together")
         val ex = o["exercise"]?.let { exerciseRef(it, "$path/exercise") }
@@ -352,6 +352,7 @@ private class Run(val resolver: ExerciseResolver) {
         if (tmFrom != null && tmFrom !in liftKeys) err("$path/tmFrom", "'$tmFrom' is not a key in lifts")
         val derive = o["derive"]?.let { derive(it, "$path/derive") }
         val ffs = bool(o, "fromFirstSession", path)
+        val startPercent = num(o, "startPercent", path, min = 0.3, max = 1.0)
         val slot = o["slot"]?.let { slot(it, "$path/slot") }
         val ladder = if ("ladder" in o) ladder(o, "$path/ladder") else null
         if ("slot" in o) {
@@ -367,8 +368,8 @@ private class Run(val resolver: ExerciseResolver) {
         val exOk = if ("exercise" in o) ex != null else true
         val hasOne = "exercise" in o || "slot" in o || "ladder" in o
         val partsOk = (!o.containsKey("fromFirstSession") || ffs != null) && (!o.containsKey("derive") || derive != null) &&
-            (!o.containsKey("slot") || slot != null) && (!o.containsKey("ladder") || ladder != null)
-        return if (hasOne && exOk && partsOk) Lift(exercise ?: ExerciseRef(), tmFrom, derive, ffs ?: false, slot, ladder) else null
+            (!o.containsKey("slot") || slot != null) && (!o.containsKey("ladder") || ladder != null) && (!o.containsKey("startPercent") || startPercent != null)
+        return if (hasOne && exOk && partsOk) Lift(exercise ?: ExerciseRef(), tmFrom, derive, ffs ?: false, slot, ladder, startPercent) else null
     }
 
     fun slot(el: JsonElement, path: String): SlotSpec? {
@@ -686,7 +687,7 @@ private class Run(val resolver: ExerciseResolver) {
 
     fun set(el: JsonElement, path: String, lift: String?, index: Int, exPath: String): SetSpec? {
         val o = obj(el, path) ?: return null
-        checkKeys(o, path, setOf("count", "reps", "amrap", "warmup", "load", "weekly", "repsMax", "restSec", "drop", "durationSec", "durationMaxSec", "totalReps"), setOf("load"))
+        checkKeys(o, path, setOf("count", "reps", "amrap", "warmup", "load", "weekly", "repsMax", "restSec", "drop", "durationSec", "durationMaxSec", "totalReps", "rir"), setOf("load"))
         // 시간 세트·총 반복 세트는 reps 를 생략해도 된다
         if ("reps" !in o && "durationSec" !in o && "totalReps" !in o) err(path, "missing required property 'reps'")
         val count = int(o, "count", path, 1, 20)
@@ -699,6 +700,7 @@ private class Run(val resolver: ExerciseResolver) {
         val repsMax = int(o, "repsMax", path, 1, 100)
         val restSec = int(o, "restSec", path, 0, 3600)
         val drop = bool(o, "drop", path)
+        val rir = int(o, "rir", path, 0, 5)
         val load = o["load"]?.let { load(it, "$path/load") }
         val weekly = arr(o, "weekly", path)?.let { a ->
             val cw = cycleWeeks ?: phaseMaxWeeks
@@ -712,7 +714,7 @@ private class Run(val resolver: ExerciseResolver) {
             (!o.containsKey("amrap") || amrap != null) && (!o.containsKey("warmup") || warmup != null) &&
             (weekly == null || weekly.all { it != null }) &&
             (!o.containsKey("repsMax") || repsMax != null) && (!o.containsKey("restSec") || restSec != null) &&
-            (!o.containsKey("drop") || drop != null)
+            (!o.containsKey("drop") || drop != null) && (!o.containsKey("rir") || rir != null)
         if (!ok) return null
         val reps0 = reps ?: 0
         if (load is Load.Rpe && reps0 < 1) err("$path/reps", "must be at least 1 with an RPE load")
@@ -750,7 +752,7 @@ private class Run(val resolver: ExerciseResolver) {
                 err("$path/weekly/$i/${if (w.repsMax != null) "repsMax" else "amrap"}", "repsMax cannot be used together with amrap in this week")
             }
         }
-        val spec = SetSpec(count ?: 1, reps0, amrap ?: false, warmup ?: false, load!!, weekly?.filterNotNull(), repsMax, restSec, drop ?: false, durationSec, durationMaxSec, totalReps)
+        val spec = SetSpec(count ?: 1, reps0, amrap ?: false, warmup ?: false, load!!, weekly?.filterNotNull(), repsMax, restSec, drop ?: false, durationSec, durationMaxSec, totalReps, rir)
         if (lift != null) {
             val anyAmrap = spec.amrap || spec.weekly?.any { it.amrap == true } == true
             setInfos += SetInfo(exPath, lift, index, anyAmrap, spec.load, spec.warmup, spec.drop, durationSec != null, totalReps != null)

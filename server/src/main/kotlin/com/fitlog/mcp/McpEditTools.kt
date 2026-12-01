@@ -99,7 +99,7 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             "e1rm" to S.map(S.num(min = 0.0), "종목 키 → RPE 하중의 기준 1RM(kg)"),
             required = listOf("instanceId"),
         ),
-        output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), required = listOf("instance")),
+        output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), "nextSession" to nextSessionS, "warnings" to warningsS, required = listOf("instance")),
         idempotent = true,
         run = { ctx, a ->
             val id = a.uuid("instanceId")
@@ -120,12 +120,13 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
                     ?: validation("swap.exerciseId is required", "swap.exerciseId")
                 dbQuery { swapInstanceLift(ctx.config.engine, ctx.userId, id, SwapLift(liftKey, exerciseId, tm[liftKey], working[liftKey], e1rm[liftKey])) }
             }
+            val report = dbQuery { programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working)) }
             ToolOutput(
-                "프로그램 '${inst.name}' 에 적용했습니다. 다음 회차부터 반영됩니다.",
-                buildJsonObject {
+                "프로그램 '${inst.name}' 에 적용했습니다. 다음 회차부터 반영됩니다." + report.text(),
+                report.applyTo(buildJsonObject {
                     put("instance", AppJson.encodeToJsonElement(inst) as JsonObject)
                     put("message", "다음 회차부터 적용됩니다. 지난 기록은 다시 판정되지 않습니다.")
-                },
+                }),
             )
         },
     ),

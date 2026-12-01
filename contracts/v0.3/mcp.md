@@ -48,12 +48,12 @@ Claude·ChatGPT·Gemini가 사람 개입 없이 연결할 수 있게 MCP 인증 
 | --- | --- | --- |
 | `import_bundle` | `bundle`(import.schema.json), `resolutions?`, `onConflict?: ASK\|SKIP_ALL` | 묶음 가져오기. 충돌이 남으면 저장하지 않고 충돌 목록 반환(`status: "NEEDS_RESOLUTION"`). 성공 시 `ImportBatch` |
 | `create_program` | `definition`, `onConflict?` | 묶음 `{programs:[...]}`로 감싸 가져오기 |
-| `start_program` | `program`(id·templateKey), `startDate`, `tm?`, `working?`, `skipPolicy?` | 묶음 `{startPrograms:[...]}`. 값이 모자라면 `INSTANCE_NEEDS_VALUE` 충돌과 제안값 반환 |
+| `start_program` | `program`(id·templateKey), `startDate`, `tm?`, `working?`, `oneRm?`, `skipPolicy?` | 묶음 `{startPrograms:[...]}`. 값이 모자라면 `INSTANCE_NEEDS_VALUE` 충돌과 제안값 반환. `working` 은 1RM 이 아님, 1RM 은 `oneRm`(v1.2 start-from-1rm.md). 저장되면 응답에 `nextSession`·`warnings` |
 | `log_session` | `session`(import.schema.json session), `resolutions?`, `onConflict?` | 묶음 `{sessions:[...]}` |
 | `log_body_weight` | `measuredAt`, `weightKg` | 묶음 `{bodyMeasurements:[...]}` |
 | `create_exercise` | import.schema.json exercise(`unit?: KG\|LB` 포함) | 묶음 `{exercises:[...]}` |
 | `set_exercise_units` | `units`: `{종목id: KG\|LB\|null}` | 종목별 표시 단위 지정(merge-patch, null=KG). 보이는 종목만. 결과 `exerciseUnits` 전체. `../v1.2/ai-exercise-unit.md` |
-| `adjust_program_instance` | `instanceId`, `tm?`, `working?`, `status?: ACTIVE\|PAUSED` | v0.2 PATCH와 같음. `FINISHED`·삭제는 불가 |
+| `adjust_program_instance` | `instanceId`, `tm?`, `working?`, `oneRm?`, `status?: ACTIVE\|PAUSED` | v0.2 PATCH와 같음(요구 키면 비어 있던 값도 새로 넣을 수 있음). `FINISHED`·삭제는 불가. 응답에 `nextSession`·`warnings` |
 | `request_deletion` | `entity: session\|program\|program_instance\|exercise\|body_measurement`, `id`, `reason` | **삭제 요청만 만든다**. 상태 PENDING. 사용자가 앱에서 승인하면 실행 |
 
 - 삭제·되돌리기·계정 관련 도구는 없다

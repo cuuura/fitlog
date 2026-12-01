@@ -25,6 +25,7 @@ import com.fitlog.program.instance.applySlotChoices
 import com.fitlog.program.instance.engineSettings
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.Needs
+import com.fitlog.engine.startPercent
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.ProgramState
@@ -526,7 +527,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         for ((key, need) in needs) {
             val exId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
             val oneRm = tx().currentOneRm(uid, exId, formula)?.oneRmKg ?: continue
-            val pct = when (need) { Needs.TM -> def.tmPercent; Needs.WORKING -> def.workingPercent; Needs.E1RM -> 1.0 }
+            val pct = startPercent(def, key, need)
             out[key] = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(pct)).setScale(2, RoundingMode.HALF_UP).toDouble()
         }
         return out
@@ -626,9 +627,15 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     }
                     val needs = ProgramEngine.requiredInputs(def)
                     val e1rmKeys = ProgramEngine.requiredE1rm(def)
-                    val tm = sp.tm.toMutableMap()
-                    val working = sp.working.toMutableMap()
-                    val e1rm = sp.e1rm.toMutableMap()
+                    // oneRm(리프트 키 → 1RM): 키의 needs 에 맞춰 tm·working·e1rm 으로. 같은 키를 명시했으면 명시한 값이 우선
+                    val conv = com.fitlog.program.instance.convertOneRm(def, tx().engineSettings(uid, def), sp.oneRm, sp.tm, sp.working, sp.e1rm)
+                    if (conv.errors.isNotEmpty()) {
+                        conv.errors.forEach { (k, m) -> err("${sp.ptr}/oneRm/${escPtr(k)}", m) }
+                        continue
+                    }
+                    val tm = conv.tm.toMutableMap()
+                    val working = conv.working.toMutableMap()
+                    val e1rm = conv.e1rm.toMutableMap()
                     val optionalKeys = ProgramEngine.optionalInputs(def)
                     fun missing() = needs.filter { (k, n) ->
                         k !in optionalKeys && when (n) { Needs.TM -> k !in tm; Needs.WORKING -> k !in working; Needs.E1RM -> false }

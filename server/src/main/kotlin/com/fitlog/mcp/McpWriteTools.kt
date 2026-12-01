@@ -19,6 +19,7 @@ import com.fitlog.engine.ProgramDefinition
 import com.fitlog.exercise.EXERCISE_TYPES
 import com.fitlog.exercise.MUSCLES
 import com.fitlog.importing.ImportChannel
+import com.fitlog.program.instance.loadInstanceRow
 import com.fitlog.importing.ImportContext
 import com.fitlog.importing.ImportOutcome
 import com.fitlog.importing.ImportRequest
@@ -247,6 +248,23 @@ private suspend fun createDeletionRequest(ctx: ToolCtx, entity: String, id: UUID
     }
 }
 
+/** start_program 결과가 저장됐으면 만들어진(또는 이미 있던 같은) 인스턴스의 nextSession·warnings 를 더한다. 저장 안 됐으면 그대로 */
+private suspend fun withStartReport(ctx: ToolCtx, out: ToolOutput, tm: Map<String, Double>, working: Map<String, Double>): ToolOutput {
+    if ((out.data["status"] as? JsonPrimitive)?.content != "SAVED") return out
+    val batchId = (out.data["importBatchId"] as? JsonPrimitive)?.content?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return out
+    val report = dbQuery {
+        lockUser(ctx.userId)
+        val instanceId = ImportItems.selectAll()
+            .where { (ImportItems.batchId eq batchId) and (ImportItems.entity eq "program_instance") }
+            .firstOrNull()?.get(ImportItems.entityId) ?: return@dbQuery null
+        val row = loadInstanceRow(ctx.userId, instanceId) ?: return@dbQuery null
+        val inst = mcpInstanceView(ctx.config.engine, row)
+        programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working)) to inst.id
+    } ?: return out
+    val (r, instanceId) = report
+    return ToolOutput(out.text + r.text(), r.applyTo(JsonObject(out.data + ("instanceId" to JsonPrimitive(instanceId.toString())))), out.code)
+}
+
 // ---------------------------------------------------------------- 쓰기 도구 (fitlog.write)
 
 internal val WRITE_TOOLS: List<Tool> = listOf(
@@ -264,7 +282,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "create_program", title = "프로그램 만들기",
-        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. / Validate and save a program definition as my program.",
+        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. 작업 무게(WORKING) 기준 종목은 의도를 적으세요: lifts.<key>.startPercent(1RM 대비 시작 비율 0.3~1.0) 또는 세트의 rir(목표 여유 횟수 0~5)이 있으면 서버가 1RM 에서 시작 무게를 역산합니다. lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. / Validate and save a program definition as my program. For working-weight lifts state the intent: lifts.<key>.startPercent (0.3-1.0 of 1RM) or per-set rir (0-5) lets the server derive start weights from a 1RM.",
         write = true,
         input = S.obj(
             "definition" to S.anyObj("program.schema.json 형식. 스키마: /v1/public/schema/program.json"),
@@ -279,12 +297,14 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "start_program", title = "프로그램 시작",
-        description = "프로그램(내 것 또는 템플릿)을 시작일과 TM·작업 무게로 시작합니다. startDate 가 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays. 값이 모자라면 INSTANCE_NEEDS_VALUE 충돌과 제안값을 돌려줍니다. / Start a program with start date and TM/working weights; missing values are returned as conflicts with suggestions.",
+        description = "프로그램(내 것 또는 템플릿)을 시작일과 시작 무게로 시작합니다. 사용자의 1RM 을 알면 oneRm 으로 넘기세요: 서버가 프로그램 의도(횟수·RIR)에 맞춰 TM·작업 무게를 계산합니다. working 은 첫 본세트에 실제로 드는 무게이지 1RM 이 아닙니다(1RM 을 working 에 넣으면 너무 무겁게 처방됩니다). 응답의 nextSession 으로 세트별 무게를 확인하고 warnings 가 있으면 사용자에게 알리세요. startDate 가 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays. 값이 모자라면 INSTANCE_NEEDS_VALUE 충돌과 제안값을 돌려줍니다. / Start a program with start date and starting weights. If you know the user's 1RM pass it as oneRm: the server computes TM/working from it using the program's rep/RIR intent. working is the weight actually lifted for the first working set, NOT a 1RM. Check nextSession in the response (per-set prescription) and relay any warnings. Missing values are returned as conflicts with suggestions.",
         write = true,
         input = S.obj(
             "program" to S.obj("id" to idS, "templateKey" to S.str("예: stronglifts-5x5"), desc = "id 또는 templateKey 중 하나"),
             "startDate" to S.str("YYYY-MM-DD. 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays", format = "date"),
-            "tm" to S.map(S.num(min = 0.0), "리프트 키 → TM(kg)"), "working" to S.map(S.num(min = 0.0), "리프트 키 → 작업 무게(kg)"),
+            "tm" to S.map(S.num(min = 0.0), "리프트 키 → TM(트레이닝 맥스, kg). 1RM 이 아님(보통 1RM 의 90%). 1RM 을 알면 oneRm 으로 / Training max per lift key, NOT the 1RM; pass oneRm instead if you know the 1RM"),
+            "working" to S.map(S.num(min = 0.0), "리프트 키 → 작업 무게(kg) = 첫 본세트에 실제로 드는 무게. 1RM 이 아님(104kg 1RM 을 넣으면 104kg 으로 처방됨). 1RM 을 알면 oneRm 으로 / Weight actually lifted for the first working set, NOT the 1RM; pass oneRm if you know the 1RM"),
+            "oneRm" to S.map(S.num(min = 0.0), "리프트 키 → 그 종목의 1RM(kg). 서버가 키에 맞춰 round(1RM × 시작 비율)로 tm/working(RPE 하중은 e1rm)을 채웁니다. 같은 키를 tm/working 에 직접 주면 그 값이 우선. 프로그램에 없는 키는 오류(유효 키를 알려줌) / 1RM per lift key; server converts it to tm/working/e1rm per the program's intent. Explicit tm/working for the same key wins"),
             "skipPolicy" to S.str(enum = listOf("SHIFT", "FIXED_DATE")), "tz" to S.str("IANA 시간대. 기본 Asia/Seoul"),
             "weekdays" to S.map(S.str(enum = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")), "날 키(A·B…) → 요일. 안 준 날은 프로그램 그대로"),
             "e1rm" to S.map(S.num(min = 0.0), "리프트 키 → 기준 1RM(kg). RPE 하중을 쓰는 프로그램에서 필요(없으면 INSTANCE_NEEDS_VALUE 로 제안값을 돌려줌)"),
@@ -298,7 +318,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("program", "startDate"),
         ),
-        output = writeOut,
+        output = withProps(writeOut, "nextSession" to nextSessionS, "warnings" to warningsS),
         run = { ctx, a ->
             val program = a.obj("program", required = true)!!
             val startDate = a.str("startDate", required = true)!!
@@ -308,6 +328,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 put("startDate", startDate)
                 if (a.has("tm")) put("tm", a.obj("tm")!!)
                 if (a.has("working")) put("working", a.obj("working")!!)
+                if (a.has("oneRm")) put("oneRm", a.obj("oneRm")!!)
                 a.enum("skipPolicy", listOf("SHIFT", "FIXED_DATE"))?.let { put("skipPolicy", it) }
                 if (a.has("weekdays")) put("weekdays", a.obj("weekdays")!!)
                 if (a.has("e1rm")) put("e1rm", a.obj("e1rm")!!)
@@ -315,7 +336,8 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 if (a.has("onEnd")) put("onEnd", a.obj("onEnd")!!)
                 if (a.has("slotChoices")) put("slotChoices", a.obj("slotChoices")!!)
             }
-            importBundle(ctx, a, bundleOf(a, "startPrograms" to JsonArray(listOf(sp))), tz = a.str("tz"))
+            val out = importBundle(ctx, a, bundleOf(a, "startPrograms" to JsonArray(listOf(sp))), tz = a.str("tz"))
+            withStartReport(ctx, out, a.numMap("tm"), a.numMap("working"))
         },
     ),
     Tool(
@@ -486,28 +508,33 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "adjust_program_instance", title = "프로그램 무게·상태 조정",
-        description = "진행 중인 프로그램의 TM·작업 무게를 조정하거나 일시중지/재개합니다. 종료(FINISHED)와 삭제는 할 수 없습니다. / Adjust TM/working weights or pause/resume a program instance; finishing and deleting are not allowed.",
+        description = "진행 중인 프로그램의 TM·작업 무게를 조정하거나 일시중지/재개합니다. 한 종목만 바꿔도 됩니다. 첫 운동에서 정하기로 비워 둔 작업 무게(선택 입력)도 여기서 넣을 수 있습니다. 1RM 을 알면 oneRm 으로 넘기세요(서버가 TM·작업 무게로 계산). working 은 첫 본세트에 실제로 드는 무게이지 1RM 이 아닙니다. 응답의 nextSession 으로 세트별 무게를 확인하고 warnings 를 사용자에게 알리세요. 모르는 키는 오류로 쓸 수 있는 키 목록을 돌려줍니다. 종료(FINISHED)와 삭제는 할 수 없습니다. / Adjust TM/working weights (one lift is fine) or pause/resume a program instance; also fills a start weight left blank for the first session. If you know the 1RM pass oneRm (server converts it). working is the weight actually lifted for the first working set, NOT a 1RM. Check nextSession and relay warnings. Unknown keys return an error listing usable keys. Finishing and deleting are not allowed.",
         write = true,
         input = S.obj(
-            "instanceId" to idS, "tm" to S.map(S.num(min = 0.0), "리프트 키 → 새 TM(kg)"),
-            "working" to S.map(S.num(min = 0.0), "리프트 키 → 새 작업 무게(kg)"),
+            "instanceId" to idS, "tm" to S.map(S.num(min = 0.0), "리프트 키 → 새 TM(kg). 1RM 이 아님(보통 1RM 의 90%)"),
+            "working" to S.map(S.num(min = 0.0), "리프트 키 → 새 작업 무게(kg) = 첫 본세트에 실제로 드는 무게. 1RM 이 아님. 1RM 을 알면 oneRm 으로 / Weight actually lifted, NOT the 1RM"),
+            "oneRm" to S.map(S.num(min = 0.0), "리프트 키 → 그 종목의 1RM(kg). 서버가 키에 맞춰 tm/working(RPE 하중은 e1rm)으로 계산. 같은 키를 tm/working 에 직접 주면 그 값이 우선 / 1RM per lift key; converted by the server"),
             "e1rm" to S.map(S.num(min = 0.0), "리프트 키 → 새 기준 1RM(kg, RPE 하중용)"),
             "status" to S.str(enum = listOf("ACTIVE", "PAUSED")),
             required = listOf("instanceId"),
         ),
-        output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), required = listOf("instance")),
+        output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), "nextSession" to nextSessionS, "warnings" to warningsS, required = listOf("instance")),
         idempotent = true,
         run = { ctx, a ->
             val id = a.uuid("instanceId")
             val tm = a.numMap("tm")
             val working = a.numMap("working")
             val e1rm = a.numMap("e1rm")
+            val oneRm = a.numMap("oneRm")
             val status = a.enum("status", listOf("ACTIVE", "PAUSED"))
-            if (tm.isEmpty() && working.isEmpty() && e1rm.isEmpty() && status == null) validation("tm, working, e1rm or status is required", "tm")
-            val inst = dbQuery { mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm) }
+            if (tm.isEmpty() && working.isEmpty() && e1rm.isEmpty() && oneRm.isEmpty() && status == null) validation("tm, working, e1rm, oneRm or status is required", "tm")
+            val (inst, report) = dbQuery {
+                val inst = mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm, oneRm)
+                inst to programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working))
+            }
             ToolOutput(
-                "프로그램 '${inst.name}' 조정 완료 (상태 ${inst.status})",
-                buildJsonObject { put("instance", enc(inst)); put("message", "조정했습니다. 앱의 프로그램 화면에서 확인할 수 있습니다.") },
+                "프로그램 '${inst.name}' 조정 완료 (상태 ${inst.status})" + report.text(),
+                report.applyTo(buildJsonObject { put("instance", enc(inst)); put("message", "조정했습니다. 앱의 프로그램 화면에서 확인할 수 있습니다.") }),
             )
         },
     ),

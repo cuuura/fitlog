@@ -14,6 +14,7 @@ import com.fitlog.core.WorkoutSets
 import com.fitlog.core.lockUser
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.Needs
+import com.fitlog.engine.startPercent
 import com.fitlog.engine.OnEndType
 import com.fitlog.engine.ProgramCalculator
 import com.fitlog.engine.ProgramDefinition
@@ -166,11 +167,7 @@ internal fun Transaction.suggestStartValues(uid: UUID, def: ProgramDefinition, n
     for ((key, need) in needs) {
         val exId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
         val oneRm = currentOneRm(uid, exId, formula)?.oneRmKg ?: continue
-        val pct = when (need) {
-            Needs.TM -> def.tmPercent
-            Needs.WORKING -> def.workingPercent
-            Needs.E1RM -> 1.0
-        }
+        val pct = startPercent(def, key, need)
         out[key to need] = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(pct)).setScale(2, RoundingMode.HALF_UP).toDouble()
     }
     return out

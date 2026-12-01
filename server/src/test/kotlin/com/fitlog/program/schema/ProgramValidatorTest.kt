@@ -184,6 +184,28 @@ class ProgramValidatorTest {
     }
 
     @Test
+    fun start_percent_and_rir_are_accepted_and_range_checked() {
+        val d = valid(
+            base.replace("\"squat\":{\"exercise\":{\"id\":\"$squatId\"}}", "\"squat\":{\"exercise\":{\"id\":\"$squatId\"},\"startPercent\":0.7}")
+                .replace("\"reps\":5,\"load\"", "\"reps\":5,\"rir\":3,\"load\""),
+        )
+        assertEquals(0.7, d.lifts["squat"]!!.startPercent)
+        assertEquals(3, d.days[0].exercises[0].sets[0].rir)
+        assertEquals(null, d.workingPercent) // 명시하지 않으면 null(역산)
+        for (v in listOf("0.3", "1.0")) valid(base.replace("\"exercise\":{\"id\":\"$squatId\"}}", "\"exercise\":{\"id\":\"$squatId\"},\"startPercent\":$v}"))
+        for (r in listOf("0", "5")) valid(base.replace("\"reps\":5,", "\"reps\":5,\"rir\":$r,"))
+
+        for (v in listOf("0.29", "1.01", "\"0.7\"")) {
+            val e = errors(base.replace("\"exercise\":{\"id\":\"$squatId\"}}", "\"exercise\":{\"id\":\"$squatId\"},\"startPercent\":$v}")).paths()
+            assertTrue("/lifts/squat/startPercent" in e, "startPercent $v: $e")
+        }
+        for (r in listOf("-1", "6", "1.5", "\"2\"")) {
+            val e = errors(base.replace("\"reps\":5,", "\"reps\":5,\"rir\":$r,")).paths()
+            assertTrue("/days/0/exercises/0/sets/0/rir" in e, "rir $r: $e")
+        }
+    }
+
+    @Test
     fun array_sizes() {
         val e = errors(
             """{"schemaVersion":1,"name":"P","lifts":{"squat":{"exercise":{"id":"$squatId"}}},

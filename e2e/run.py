@@ -1296,7 +1296,8 @@ def build_call_cases(R, cc):
     cases["get_fatigue"] = lambda: {"instanceId": cc.instance_id}
     cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS", "unit": "LB"}
     cases["set_exercise_units"] = lambda: {"units": {cc.exercise_id: "LB"}}
-    cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}}
+    # v1.2 start-from-1rm: working 을 직접 준 키는 oneRm 보다 우선(105 유지), 응답에 nextSession 이 온다
+    cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}, "oneRm": {"squat": 150, "bench": 100}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
 
     def own_program_id():
@@ -1392,6 +1393,11 @@ def mcp_tools(R):
                 units = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseUnits", {})
                 expect(cc.exercise_id not in units, f"get_profile.exerciseUnits 에 남아 있음: {units}")
             if name == "start_program":
+                # v1.2 start-from-1rm: oneRm 으로 시작하면 응답에 nextSession(세트별 처방)이 온다
+                st = tool_ok(R, b["access"], sid, "start_program", {"program": {"templateKey": "stronglifts-5x5"}, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d"),
+                                                                    "oneRm": {"squat": 100, "bench": 70, "row": 60, "ohp": 45, "deadlift": 120}})
+                ns = st.get("nextSession")
+                expect(ns and ns["exercises"][0]["sets"][0]["weightKg"] == 80.0, f"start_program oneRm → nextSession: {json.dumps(st, ensure_ascii=False)[:400]}")
                 # slotChoices 가 정의 사본에 들어가 계획에 종목이 나오고, 사다리·시간 세트·총 반복 필드가 계획에 실려 온다
                 lst = api(R, "GET", "/v1/program-instances?status=ACTIVE", R.need("app_access")).json()
                 inst = next((i for i in lst if i.get("name") == "맨몸 사다리 전신 3일"), None)
@@ -1471,6 +1477,10 @@ def mcp_tools(R):
                 expect(sc["instance"]["state"]["working"]["squat"] == 105, f"edit_program_instance 뒤 상태 유지 기대: {sc['instance']['state']}")
             if name == "adjust_program_instance":
                 expect(sc["instance"]["state"]["working"]["squat"] == 105, f"조정 결과: {sc['instance']['state']['working']}")
+                ns = sc.get("nextSession")
+                expect(ns and ns.get("exercises") and ns["exercises"][0].get("sets"), f"adjust_program_instance 응답에 nextSession 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                # oneRm 만 준 키는 서버가 계산한다(스트롱리프트 workingPercent 0.8 × 100 = 80)
+                expect(sc["instance"]["state"]["working"]["bench"] == 80, f"oneRm 변환: {sc['instance']['state']['working']}")
             state[name] = sc
         return f
     for n in CALL_ORDER:

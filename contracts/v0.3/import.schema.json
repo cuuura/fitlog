@@ -72,8 +72,19 @@
         "startDate": { "type": "string", "format": "date" },
         "tz": { "type": "string", "description": "없으면 사용자 기기 시간대(앱) 또는 Asia/Seoul(MCP 기본)" },
         "skipPolicy": { "enum": ["SHIFT", "FIXED_DATE"], "default": "SHIFT" },
-        "tm": { "type": "object", "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } },
-        "working": { "type": "object", "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } },
+        "tm": {
+          "type": "object", "description": "리프트 키 → 트레이닝 맥스(kg). 1RM 이 아님(보통 1RM 의 90%). 1RM 을 알면 oneRm 으로",
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "working": {
+          "type": "object", "description": "리프트 키 → 첫 본세트에 실제로 드는 무게(kg). 1RM 이 아님. 1RM 을 알면 oneRm 으로(v1.2 start-from-1rm)",
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "oneRm": {
+          "type": "object",
+          "description": "리프트 키 → 그 종목의 1RM(kg). 서버가 키의 필요(TM·작업 무게·E1RM)에 맞춰 round(1RM × 시작 비율)로 tm/working/e1rm 을 채운다. 같은 키를 tm·working·e1rm 에 직접 줬으면 그 값이 우선. 프로그램에 없는 키는 오류(v1.2 start-from-1rm)",
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        },
         "weekdays": {
           "type": "object",
           "description": "날 키(days[].key) → 요일. 안 준 날은 프로그램 그대로(v1.1)",

@@ -23,6 +23,8 @@ import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.ProgramState
 import com.fitlog.engine.SkipPolicy
 import com.fitlog.program.instance.AdjustInput
+import com.fitlog.program.instance.adjustableKeys
+import com.fitlog.program.instance.convertOneRm
 import com.fitlog.program.instance.PatchInstance
 import com.fitlog.program.instance.instanceView
 import com.fitlog.program.instance.patchInstance
@@ -121,9 +123,22 @@ internal fun Transaction.mcpPlan(engine: ProgramCalculator, uid: UUID, id: UUID,
 internal fun Transaction.mcpAdjustInstance(
     engine: ProgramCalculator, uid: UUID, id: UUID,
     status: String?, tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double> = emptyMap(),
+    oneRm: Map<String, Double> = emptyMap(),
 ): Instance {
     if (status != null && status != "ACTIVE" && status != "PAUSED") validation("status must be ACTIVE or PAUSED", "status")
-    val adjust = if (tm.isEmpty() && working.isEmpty() && e1rm.isEmpty()) null else AdjustInput(tm, working, e1rm)
+    var t = tm
+    var w = working
+    var e = e1rm
+    if (oneRm.isNotEmpty()) {
+        // contracts/v1.2/start-from-1rm.md 3절: 1RM → 키의 needs 에 맞춰 tm·working·e1rm. 명시한 값이 우선
+        lockUser(uid)
+        val ctx = InstanceCtx(loadInstanceRow(uid, id) ?: notFound("program instance not found"))
+        val usable = adjustableKeys(engine, ctx.definition, ctx.state).values.flatten().toCollection(LinkedHashSet())
+        val conv = convertOneRm(ctx.definition, engineSettings(uid, ctx.definition), oneRm, tm, working, e1rm, usable)
+        conv.errors.entries.firstOrNull()?.let { (k, m) -> validation(m, "oneRm.$k") }
+        t = conv.tm; w = conv.working; e = conv.e1rm
+    }
+    val adjust = if (t.isEmpty() && w.isEmpty() && e.isEmpty()) null else AdjustInput(t, w, e)
     return patchInstance(engine, uid, id, PatchInstance(status = status, adjust = adjust))
 }
 

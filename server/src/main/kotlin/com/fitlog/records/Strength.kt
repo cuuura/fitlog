@@ -15,6 +15,7 @@ import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.Needs
+import com.fitlog.engine.startPercent
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.WeightUnits
@@ -181,10 +182,10 @@ internal fun Transaction.tmSuggestions(uid: UUID, exerciseId: UUID, oneRmKg: Dou
             if (need != Needs.TM) continue
             if (def.lifts[key]?.exercise?.id?.lowercase() != exIdText) continue
             val current = ctx.state.tm[key] ?: continue
-            val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(def.tmPercent)).toDouble()
+            val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(startPercent(def, key, Needs.TM))).toDouble()
             val suggested = roundSuggestion(raw, def, exIdText in settings.lbExerciseIds, settings.minStepKg)
             if (BigDecimal.valueOf(suggested).compareTo(BigDecimal.valueOf(current).setScale(2, RoundingMode.HALF_UP)) == 0) continue
-            out += TmSuggestion(ctx.id, def.name, key, current, suggested, def.tmPercent)
+            out += TmSuggestion(ctx.id, def.name, key, current, suggested, startPercent(def, key, Needs.TM))
         }
     }
     return TmSuggestions(oneRm, out)

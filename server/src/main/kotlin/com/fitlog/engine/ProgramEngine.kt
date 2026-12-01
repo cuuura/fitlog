@@ -169,7 +169,7 @@ object ProgramEngine : ProgramCalculator {
                                 "${day.key}.${x.index}.$si", if (xs.timed) 0 else xs.reps, xs.weight, xs.amrap, xs.warmup,
                                 if (xs.timed || xs.total != null) null else xs.repsMax,
                                 xs.restSec, if (xs.drop) "DROP" else null, xs.rpe,
-                                if (xs.timed) xs.reps else null, if (xs.timed) xs.repsMax else null, xs.total,
+                                if (xs.timed) xs.reps else null, if (xs.timed) xs.repsMax else null, xs.total, xs.rir,
                             )
                         },
                         superset = x.de.superset,
@@ -238,6 +238,7 @@ object ProgramEngine : ProgramCalculator {
         val timed: Boolean = false,
         /** 총 반복 목표 세트(reps = min, repsMax = max) */
         val total: TotalReps? = null,
+        val rir: Int? = null,
     ) {
         /** 성공·실패 판정에서 빠지는 세트(드롭·RPE) */
         val excluded: Boolean get() = drop || rpe != null
@@ -287,7 +288,7 @@ object ProgramEngine : ProgramCalculator {
                     val rpeLoad = load as? Load.Rpe
                     val rpe = rpeLoad?.targetRpe()
                     val eKey = rpeLoad?.let { stateKey(p, de.lift, it.of) }
-                    repeat(weekly?.count ?: spec.count) { sets += XSet(reps, amrap, spec.warmup, w, repsMax, rest, spec.drop, rpe, eKey) }
+                    repeat(weekly?.count ?: spec.count) { sets += XSet(reps, amrap, spec.warmup, w, repsMax, rest, spec.drop, rpe, eKey, rir = spec.rir) }
                 }
             }
             if (sets.isEmpty()) null else XEx(de, ei, exerciseId, sets)
@@ -332,7 +333,7 @@ object ProgramEngine : ProgramCalculator {
     }
 
     /** 하중이 가리키는 실제 상태 키: of ?: 종목 키, 그리고 tmFrom 을 따라간다 */
-    private fun stateKey(p: ProgramDefinition, lift: String, of: String?): String {
+    internal fun stateKey(p: ProgramDefinition, lift: String, of: String?): String {
         var key = of ?: lift
         var guard = 0
         while (guard++ < 8) key = p.lifts[key]?.tmFrom ?: break

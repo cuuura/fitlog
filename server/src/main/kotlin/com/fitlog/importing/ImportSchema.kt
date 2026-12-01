@@ -48,6 +48,8 @@ internal class PStart(
     val onEnd: com.fitlog.engine.OnEnd? = null,
     /** v1.2 3차: 슬롯 lift 키 → 종목 id */
     val slotChoices: Map<String, UUID> = emptyMap(),
+    /** contracts/v1.2/start-from-1rm.md 3절: 리프트 키 → 1RM(kg). 분석 단계에서 tm·working·e1rm 으로 바꾼다 */
+    val oneRm: Map<String, Double> = emptyMap(),
 )
 
 internal class PSet(
@@ -309,7 +311,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
     fun start(el: JsonElement, path: String): PStart? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "program", "startDate", "tz", "skipPolicy", "tm", "working", "weekdays", "e1rm", "durationWeeks", "onEnd", "slotChoices"), setOf("program", "startDate"))
+        keys(o, path, setOf("id", "program", "startDate", "tz", "skipPolicy", "tm", "working", "weekdays", "e1rm", "durationWeeks", "onEnd", "slotChoices", "oneRm"), setOf("program", "startDate"))
         val id = uuid(o, "id", path)
         var ref: PProgRef? = null
         o["program"]?.let { p ->
@@ -340,6 +342,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
             }
         }
         val e1rm = weights(o, "e1rm", path)
+        val oneRm = weights(o, "oneRm", path)
         val durationWeeks = int(o, "durationWeeks", path, 1, 104)
         val onEnd = o["onEnd"]?.let { onEnd(it, "$path/onEnd") }
         val slotChoices = linkedMapOf<String, UUID>()
@@ -350,7 +353,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
             }
         }
         if (errors.size > before || ref == null || date == null) return null
-        return PStart(path, id, ref!!, date, tz, policy, tm, working, weekdays, e1rm, durationWeeks, onEnd, slotChoices)
+        return PStart(path, id, ref!!, date, tz, policy, tm, working, weekdays, e1rm, durationWeeks, onEnd, slotChoices, oneRm)
     }
 
     private fun onEnd(el: JsonElement, path: String): com.fitlog.engine.OnEnd? {

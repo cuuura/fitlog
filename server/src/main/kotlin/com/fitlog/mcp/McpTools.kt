@@ -150,7 +150,9 @@ internal class Args(val o: JsonObject) {
         val m = obj(key) ?: return emptyMap()
         return m.mapValues { (k, v) ->
             val p = v as? JsonPrimitive
-            (if (p == null || p.isString) null else p.doubleOrNull) ?: validation("$key.$k must be a number", "$key.$k")
+            // 숫자 문자열("75")도 받는다(일부 클라이언트가 숫자를 문자열로 보낸다)
+            (if (p == null) null else if (p.isString) p.content.trim().toDoubleOrNull()?.takeIf { it.isFinite() } else p.doubleOrNull)
+                ?: validation("$key.$k must be a number", "$key.$k")
         }
     }
 

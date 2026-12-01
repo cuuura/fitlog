@@ -28,7 +28,8 @@ data class ProgramDefinition(
     /** 쉬운 말 규칙 세 줄(표시용) */
     val rules: ProgramRules? = null,
     val tmPercent: Double = 0.9,
-    val workingPercent: Double = 0.8,
+    /** 명시 안 하면(null) 목표 횟수·RIR 로 역산한다(StartWeights.startPercent). 옛 기본값은 0.8 */
+    val workingPercent: Double? = null,
     /** 없으면(null) 엔진이 진행 규칙에서 유효 반올림 단위를 정한다(WeightUnits.effectiveStepKg) */
     val roundingKg: Double? = null,
     val barKg: Double = 20.0,
@@ -82,6 +83,8 @@ data class Lift(
     val slot: SlotSpec? = null,
     /** v1.2 3차: 맨몸 사다리(쉬운 것부터, 2~8개 종목 id). 현재 단계는 상태 ladderIndex */
     val ladder: List<String>? = null,
+    /** 선택(0.3~1.0): 1RM → 이 키의 시작 TM·작업 무게 비율. StartWeights.startPercent 가 가장 먼저 본다 */
+    val startPercent: Double? = null,
 )
 
 /** 슬롯 조건: 후보 종목의 주동근(하나 이상)과 종목 type 필터(선택) */
@@ -155,6 +158,8 @@ data class SetSpec(
     val durationMaxSec: Int? = null,
     /** v1.2 3차: 있으면 count 무시, 그날 총 반복 목표 */
     val totalReps: TotalReps? = null,
+    /** 선택(0~5): 목표 여유 횟수. 시작 무게 역산·PlannedSet.targetRir 에 쓴다 */
+    val rir: Int? = null,
 )
 
 @Serializable
@@ -386,6 +391,12 @@ data class PlannedSet(
     val targetDurationMaxSec: Int? = null,
     /** v1.2 3차: 총 반복 목표. 이 운동은 이 세트 하나만 계획에 나오고(targetReps = min) 앱이 세트를 더한다 */
     val totalReps: TotalReps? = null,
+    /** 선택: SetSpec.rir 가 있을 때만 */
+    val targetRir: Int? = null,
+    /** 선택: 1RM 기준 너무 무거울 때만 true(라우트 층이 계획을 만든 뒤 덧붙임) */
+    val tooHeavy: Boolean? = null,
+    /** 선택: tooHeavy 일 때 그 횟수로 가능한 최대 추정 무게(원판 단위 내림) */
+    val maxKgForReps: Double? = null,
 )
 
 @Serializable

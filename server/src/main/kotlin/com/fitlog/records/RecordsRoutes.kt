@@ -24,6 +24,7 @@ import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.program.instance.engineSettings
 import com.fitlog.engine.Needs
+import com.fitlog.engine.startPercent
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
 import io.ktor.http.HttpStatusCode
@@ -304,7 +305,7 @@ fun Route.recordsRoutes(config: AppConfig) {
                     ?: return@mapNotNull null
                 val current = currentOneRm(uid, exerciseId, formula, now)
                 val oneRm = current?.oneRmKg
-                val percent = when (needs) { Needs.TM -> def.tmPercent; Needs.WORKING -> def.workingPercent; Needs.E1RM -> 1.0 }
+                val percent = startPercent(def, key, needs)
                 SuggestItem(
                     key = key,
                     exerciseId = exerciseId,

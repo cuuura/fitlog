@@ -241,18 +241,18 @@ class RecordsApiTest {
 
     // ------------------------------------------------------------ suggest
 
-    private fun insertProgram(owner: UUID?, squat: UUID, bench: UUID, ohp: UUID, tmPercent: Double = 0.9, workingPercent: Double = 0.8): UUID {
+    private fun insertProgram(owner: UUID?, squat: UUID, bench: UUID, ohp: UUID, tmPercent: Double = 0.9, workingPercent: Double? = 0.8, benchSets: List<SetSpec>? = null, benchStartPercent: Double? = null): UUID {
         val def = ProgramDefinition(
             schemaVersion = 1, name = "suggest-test", tmPercent = tmPercent, workingPercent = workingPercent,
             lifts = mapOf(
                 "squat" to Lift(ExerciseRef(id = squat.toString())),
-                "bench" to Lift(ExerciseRef(id = bench.toString())),
+                "bench" to Lift(ExerciseRef(id = bench.toString()), startPercent = benchStartPercent),
                 "ohp" to Lift(ExerciseRef(id = ohp.toString())),
             ),
             days = listOf(
                 Day("A", "A", null, listOf(
                     DayExercise("squat", sets = listOf(SetSpec(reps = 5, load = Load.PercentTm(0.85)))),
-                    DayExercise("bench", sets = listOf(SetSpec(reps = 5, load = Load.Working()))),
+                    DayExercise("bench", sets = benchSets ?: listOf(SetSpec(reps = 5, load = Load.Working()))),
                     DayExercise("ohp", sets = listOf(SetSpec(reps = 5, load = Load.PercentTm(0.8)))),
                 )),
             ),
@@ -359,6 +359,37 @@ class RecordsApiTest {
         val sq = c.suggest(uid, pid).arr().first { it.str("key") == "squat" }.jsonObject
         assertEquals(112.5, sq.num("oneRmKg"))
         assertEquals(95.0, sq.num("suggestedKg")) // 112.5 × 0.85 = 95.625 → 2.5 배수 중 가장 가까운 값
+    }
+
+    @Test
+    fun suggest_working_without_explicit_percent_back_calculates_from_reps_and_rir() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val uid = createUser()
+        val squat = insertExercise(null)
+        val bench = insertExercise(null)
+        val ohp = insertExercise(null)
+        val recent = Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString()
+        c.session(uid, bench, listOf(done("104", "1", at = recent)))
+        suspend fun benchItem(pid: UUID) = c.suggest(uid, pid).arr().first { it.str("key") == "bench" }.jsonObject
+        // 탑세트 6~8회 RIR 3 → 1/(1+11/30) = 0.732, 1RM 104 → 76.1 → 75
+        val top = insertProgram(uid, squat, bench, ohp, workingPercent = null,
+            benchSets = listOf(SetSpec(reps = 6, repsMax = 8, rir = 3, load = Load.Working())))
+        val a = benchItem(top)
+        assertEquals(0.7317, a.num("percent"), 0.0005)
+        assertEquals(75.0, a.num("suggestedKg"))
+        // 명시 workingPercent 가 우선
+        val explicit = insertProgram(uid, squat, bench, ohp, workingPercent = 0.8,
+            benchSets = listOf(SetSpec(reps = 6, repsMax = 8, rir = 3, load = Load.Working())))
+        assertEquals(0.8, benchItem(explicit).num("percent"))
+        // lift.startPercent 가 가장 우선
+        val sp = insertProgram(uid, squat, bench, ohp, workingPercent = 0.8, benchStartPercent = 0.6)
+        val b = benchItem(sp)
+        assertEquals(0.6, b.num("percent"))
+        assertEquals(62.5, b.num("suggestedKg"))
+        // 세트 정보가 기본(5회, rir 기본 2) → 1/(1+7/30) = 0.811
+        val plain = insertProgram(uid, squat, bench, ohp, workingPercent = null)
+        assertEquals(0.8108, benchItem(plain).num("percent"), 0.0005)
     }
 
     @Test

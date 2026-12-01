@@ -122,6 +122,7 @@ internal fun planRows(
 /** 계획 + 인스턴스 보조운동 + (FIXED_DATE) 예정일. 호출자는 state 가 최신이라고 보장한다 */
 internal fun Transaction.plannedWorkouts(
     engine: ProgramCalculator, ctx: InstanceCtx, state: ProgramState, count: Int, anchor: LocalDate?,
+    feasibility: Boolean = true,
 ): List<PlannedWorkout> {
     val settings = engineSettings(ctx.userId, ctx.definition)
     val rows = planRows(engine, ctx.definition, ctx.policy, ctx.startDate, state, count, anchor, settings, ctx.dayOrder, planDateOverrides(ctx.id), InstanceClock.today(ctx.tz))
@@ -130,7 +131,7 @@ internal fun Transaction.plannedWorkouts(
         .where { (ProgramAccessories.instanceId eq ctx.id) and ProgramAccessories.deletedAt.isNull() }
         .orderBy(ProgramAccessories.position to SortOrder.ASC, ProgramAccessories.id to SortOrder.ASC)
         .toList().groupBy { it[ProgramAccessories.dayKey] }
-    return rows.map { (p, scheduled, moved, original) ->
+    val built = rows.map { (p, scheduled, moved, original) ->
         val acc = accessories[p.dayKey].orEmpty().map { a ->
             val aid = a[ProgramAccessories.id]
             val w = a[ProgramAccessories.weightKg]?.toDouble()
@@ -152,6 +153,11 @@ internal fun Transaction.plannedWorkouts(
             phaseKey = p.phaseKey, phaseName = p.phaseName,
         )
     }
+    if (!feasibility) return built
+    // 1RM 은 이 요청의 계획 전체에서 종목마다 한 번만 읽는다(contracts/v1.2/start-from-1rm.md 2절)
+    val oneRms = oneRmsFor(ctx.userId, settings, built.flatMap { it.exercises })
+    if (oneRms.isEmpty()) return built
+    return built.map { it.copy(exercises = annotateFeasibility(it.exercises, oneRms, settings)) }
 }
 
 /**
@@ -323,7 +329,10 @@ private fun Transaction.previewStart(engine: ProgramCalculator, uid: UUID, progr
     if (body.count !in 1..4) validation("count must be between 1 and 4", "count")
     val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd, body.slotChoices)
     val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, engineSettings(uid, prep.def), today = InstanceClock.today(tz))
-    val workouts = rows.map { (p, scheduled) ->
+    val settings = engineSettings(uid, prep.def)
+    val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
+    val workouts = rows.map { (p0, scheduled) ->
+        val p = p0.copy(exercises = annotateFeasibility(p0.exercises, oneRms, settings))
         PreviewWorkout(
             planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName, week = p.week, cycle = p.cycle,
             scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
@@ -337,6 +346,24 @@ private fun Transaction.previewStart(engine: ProgramCalculator, uid: UUID, progr
     return PreviewResult(workouts, PreviewInputs(tm, working, prep.initial.e1rm), derived.distinct())
 }
 
+/** adjust 로 바꿀 수 있는 키: 종류(tm·working·e1rm) → 상태에 있는 키 + 프로그램이 요구하는 키 */
+internal fun adjustableKeys(engine: ProgramCalculator, def: ProgramDefinition, state: ProgramState): Map<String, Set<String>> {
+    val needs = engine.requiredInputs(def)
+    return mapOf(
+        "tm" to (state.tm.keys + needs.filterValues { it == Needs.TM }.keys),
+        "working" to (state.working.keys + needs.filterValues { it == Needs.WORKING }.keys),
+        "e1rm" to (state.e1rm.keys + engine.requiredE1rm(def)),
+    )
+}
+
+/** 쓸 수 없는 키 400 메시지: 쓸 수 있는 키 목록과, 다른 종류로 쓸 수 있는 키면 그 안내 */
+internal fun unknownKeyMessage(kind: String, key: String, usable: Map<String, Set<String>>): String {
+    val other = usable.entries.firstOrNull { it.key != kind && key in it.value }?.key
+    val list = usable.getValue(kind).joinToString(", ").ifEmpty { "none" }
+    return "unknown $kind key '$key'" + (if (other != null) " (this key is a $other key: pass it in $other)" else "") +
+        "; usable $kind keys: $list"
+}
+
 internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id: UUID, body: PatchInstance): Instance {
     lockUser(uid)
     var row = ownInstance(uid, id)
@@ -347,18 +374,15 @@ internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id:
     val adjust = body.adjust
     if (adjust != null) {
         if (adjust.tm.isEmpty() && adjust.working.isEmpty() && adjust.e1rm.isEmpty()) validation("adjust must have tm, working or e1rm values", "adjust")
-        adjust.e1rm.forEach { (k, v) ->
-            if (k !in ctx.state.e1rm) validation("unknown e1rm key", "adjust.e1rm.$k")
-            if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "adjust.e1rm.$k")
+        // 상태에 이미 있는 키 + 프로그램이 요구하는 키(첫 운동에서 정하기로 비워 둔 WORKING 등)를 바꿀 수 있다
+        val usable = adjustableKeys(engine, ctx.definition, ctx.state)
+        fun check(kind: String, values: Map<String, Double>) = values.forEach { (k, v) ->
+            if (k !in usable.getValue(kind)) validation(unknownKeyMessage(kind, k, usable), "adjust.$kind.$k")
+            if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "adjust.$kind.$k")
         }
-        adjust.tm.forEach { (k, v) ->
-            if (k !in ctx.state.tm) validation("unknown tm key", "adjust.tm.$k")
-            if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "adjust.tm.$k")
-        }
-        adjust.working.forEach { (k, v) ->
-            if (k !in ctx.state.working) validation("unknown working key", "adjust.working.$k")
-            if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "adjust.working.$k")
-        }
+        check("e1rm", adjust.e1rm)
+        check("tm", adjust.tm)
+        check("working", adjust.working)
     }
     var needsReplay = false
     if (status != null || policy != null) {

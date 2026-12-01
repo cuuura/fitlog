@@ -76,6 +76,9 @@ class McpEditToolsTest {
         val edited = call("edit_program_instance", """{"instanceId":"$iid","definition":$newDef}""")
         assertFalse(edited.isError(), edited.toString())
         assertEquals("진행 중 수정", edited.sc()["instance"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        // v1.2 start-from-1rm: 응답에 다음 회차 처방과 요약 text
+        assertTrue(edited.sc()["nextSession"]!!.jsonObject["exercises"]!!.jsonArray.isNotEmpty())
+        assertTrue(edited["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content.contains("다음 회차"))
         val ex = insertExercise(null, "BARBELL")
         val swapped = call("edit_program_instance", """{"instanceId":"$iid","swap":{"liftKey":"squat","exerciseId":"$ex"}}""")
         assertFalse(swapped.isError(), swapped.toString())

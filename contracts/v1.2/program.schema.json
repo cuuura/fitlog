@@ -83,8 +83,7 @@
       "type": "number",
       "exclusiveMinimum": 0,
       "maximum": 1,
-      "default": 0.8,
-      "description": "1RM에서 작업 무게를 제안할 때 비율"
+      "description": "1RM에서 작업 무게를 제안할 때 비율. 없으면 목표 횟수·RIR로 역산(contracts/v1.2/start-from-1rm.md 1절), 역산할 세트가 없으면 0.8"
     },
     "roundingKg": {
       "type": "number",
@@ -238,6 +237,12 @@
           "uniqueItems": true,
           "items": { "type": "string", "description": "종목 id(UUID) 또는 이름" },
           "description": "맨몸 사다리: 쉬운 것부터 어려운 순서의 종목. 있으면 progression 에 LADDER 규칙(또는 NONE)이 필요. 현재 단계는 서버가 상태로 관리"
+        },
+        "startPercent": {
+          "type": "number",
+          "minimum": 0.3,
+          "maximum": 1.0,
+          "description": "선택. 1RM에서 이 키의 시작 TM·작업 무게를 정할 때 비율(contracts/v1.2/start-from-1rm.md 1절). 없으면 TM=tmPercent, 작업 무게=workingPercent 또는 목표 횟수·RIR 역산"
         },
         "tmFrom": {
           "type": "string",
@@ -491,6 +496,12 @@
           "minimum": 0,
           "maximum": 3600,
           "description": "이 세트 뒤 목표 휴식(초)"
+        },
+        "rir": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "선택. 이 세트의 목표 여유 횟수(RIR). 시작 작업 무게 역산과 계획 응답의 targetRir에 쓴다. RPE 하중과는 별개"
         },
         "drop": {
           "type": "boolean",

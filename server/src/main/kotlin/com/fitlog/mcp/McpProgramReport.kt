@@ -1,0 +1,209 @@
+package com.fitlog.mcp
+
+import com.fitlog.core.Exercises
+import com.fitlog.core.Times
+import com.fitlog.engine.PlannedExercise
+import com.fitlog.engine.PlannedSet
+import com.fitlog.program.instance.Instance
+import com.fitlog.program.instance.InstanceCtx
+import com.fitlog.program.instance.PlannedWorkout
+import com.fitlog.program.instance.loadInstanceRow
+import com.fitlog.records.currentOneRm
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.Transaction
+import org.jetbrains.exposed.sql.select
+import java.util.UUID
+
+/*
+ * contracts/v1.2/start-from-1rm.md 3절: start_program · adjust_program_instance · edit_program_instance 응답의
+ * nextSession(다음 회차 1개의 세트별 처방)과 warnings(TOO_HEAVY · LOOKS_LIKE_ONE_RM). 경고는 막지 않는다.
+ */
+
+private const val LOOKS_LIKE_ONE_RM_RATIO = 0.97
+
+internal class ProgramReport(val nextSession: JsonObject?, val warnings: List<JsonObject>, private val summary: String?) {
+    /** 사람이 읽는 text 에 덧붙일 줄(세트별 처방 요약 + 경고). 없으면 빈 문자열 */
+    fun text(): String = buildString {
+        if (summary != null) append("\n").append(summary)
+        if (warnings.isNotEmpty()) {
+            append("\n경고:")
+            warnings.forEach { append("\n- [").append(str(it, "code")).append("] ").append(str(it, "message")) }
+        }
+    }
+
+    /** structured data 에 nextSession·warnings 를 더한다(없으면 키 자체를 넣지 않는다) */
+    fun applyTo(data: JsonObject): JsonObject = JsonObject(
+        data + buildMap<String, JsonElement> {
+            nextSession?.let { put("nextSession", it) }
+            if (warnings.isNotEmpty()) put("warnings", JsonArray(warnings))
+        },
+    )
+}
+
+private fun str(o: JsonObject, k: String) = (o[k] as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+
+private fun fmt(d: Double): String = if (d == Math.floor(d) && !d.isInfinite()) d.toLong().toString() else d.toString().trimEnd('0').trimEnd('.')
+
+/** 세트 하나의 짧은 표기: 75×6~8, 40×8(W), 맨몸×10, 60×5+(AMRAP), @RIR n */
+internal fun setToken(s: PlannedSet): String = buildString {
+    append(s.targetWeightKg?.let { fmt(it) } ?: "맨몸")
+    append("×")
+    if (s.targetDurationSec != null) {
+        append(s.targetDurationSec).append("초")
+        s.targetDurationMaxSec?.let { append("~").append(it).append("초") }
+    } else {
+        append(s.targetReps)
+        s.targetRepsMax?.let { append("~").append(it) }
+        if (s.isAmrap) append("+")
+    }
+    if (s.isWarmup) append("(W)")
+    s.targetRir?.let { append("@RIR").append(it) }
+}
+
+/** 같은 표기가 이어지면 "65×8~10 ×2" 로 묶는다 */
+internal fun setsSummary(sets: List<PlannedSet>): String {
+    val out = ArrayList<String>()
+    var i = 0
+    while (i < sets.size) {
+        val t = setToken(sets[i])
+        var j = i + 1
+        while (j < sets.size && setToken(sets[j]) == t) j++
+        out += if (j - i > 1) "$t ×${j - i}" else t
+        i = j
+    }
+    return out.joinToString(", ")
+}
+
+private fun Transaction.exerciseNames(exercises: List<PlannedExercise>): Map<String, String> {
+    val ids = exercises.mapNotNull { it.exerciseId }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.distinct()
+    if (ids.isEmpty()) return emptyMap()
+    return Exercises.select(Exercises.id, Exercises.nameKo).where { Exercises.id inList ids }
+        .associate { it[Exercises.id].toString() to it[Exercises.nameKo] }
+}
+
+private fun nextSessionJson(w: PlannedWorkout, names: Map<String, String>): JsonObject = buildJsonObject {
+    put("dayName", w.dayName)
+    put("exercises", buildJsonArray {
+        w.exercises.forEach { e ->
+            add(buildJsonObject {
+                put("name", e.exerciseId?.let { names[it] } ?: e.key)
+                put("sets", buildJsonArray {
+                    e.sets.forEach { s ->
+                        add(buildJsonObject {
+                            s.targetWeightKg?.let { put("weightKg", it) }
+                            put("reps", s.targetReps)
+                            s.targetRepsMax?.let { put("repsMax", it) }
+                            if (s.isWarmup) put("warmup", true)
+                            s.targetRir?.let { put("rir", it) }
+                            if (s.tooHeavy == true) put("tooHeavy", true)
+                            s.maxKgForReps?.let { put("maxKgForReps", it) }
+                        })
+                    }
+                })
+            })
+        }
+    })
+}
+
+/**
+ * [inst] 는 방금 만들거나 바꾼 인스턴스(next 에 첫 회차, 세트에 tooHeavy 가 이미 붙어 있다).
+ * [given] 은 이번 호출에서 사용자가 명시한 {"tm": {...}, "working": {...}} (oneRm 으로 채운 값은 넣지 않는다).
+ */
+internal fun Transaction.programReport(uid: UUID, inst: Instance, given: Map<String, Map<String, Double>>): ProgramReport {
+    val next = inst.next
+    val names = if (next != null) exerciseNames(next.exercises) else emptyMap()
+    val warnings = ArrayList<JsonObject>()
+    if (next != null) {
+        next.exercises.forEach { e ->
+            val heavy = e.sets.firstOrNull { it.tooHeavy == true } ?: return@forEach
+            val name = e.exerciseId?.let { names[it] } ?: e.key
+            warnings += buildJsonObject {
+                put("code", "TOO_HEAVY")
+                put("liftKey", e.key)
+                put("exercise", name)
+                put(
+                    "message",
+                    "$name ${setToken(heavy)} 는 현재 1RM 기준 너무 무겁습니다" +
+                        (heavy.maxKgForReps?.let { " (이 횟수로는 약 ${fmt(it)}kg까지)" } ?: "") +
+                        ". 시작 무게를 낮추거나 oneRm 으로 다시 넘기세요.",
+                )
+            }
+        }
+    }
+    val row = loadInstanceRow(uid, inst.id)
+    if (row != null && given.values.any { it.isNotEmpty() }) {
+        val ctx = InstanceCtx(row)
+        val formula = userFormula(uid)
+        val now = Times.now()
+        for ((kind, values) in given) for ((key, v) in values) {
+            val exId = ctx.definition.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
+            val oneRm = currentOneRm(uid, exId, formula, now)?.oneRmKg ?: continue
+            if (v >= oneRm * LOOKS_LIKE_ONE_RM_RATIO) {
+                val name = Exercises.select(Exercises.nameKo).where { Exercises.id eq exId }.firstOrNull()?.get(Exercises.nameKo) ?: key
+                val label = if (kind == "tm") "TM" else "작업 무게"
+                warnings += buildJsonObject {
+                    put("code", "LOOKS_LIKE_ONE_RM")
+                    put("liftKey", key)
+                    put("exercise", name)
+                    put(
+                        "message",
+                        "$name $label ${fmt(v)}kg 는 현재 1RM(${fmt(oneRm)}kg)의 97% 이상입니다. $kind 는 1RM 이 아닙니다" +
+                            "(working 은 첫 본세트에 실제로 드는 무게, tm 은 1RM 의 약 90%). 1RM 이면 oneRm 으로 넘기세요.",
+                    )
+                }
+            }
+        }
+    }
+    val summary = next?.let { w ->
+        buildString {
+            append("다음 회차: ").append(w.dayName)
+            w.exercises.forEach { e ->
+                append("\n- ").append(e.exerciseId?.let { names[it] } ?: e.key).append(": ").append(setsSummary(e.sets))
+            }
+        }
+    }
+    return ProgramReport(next?.let { nextSessionJson(it, names) }, warnings, summary)
+}
+
+internal val nextSessionS = S.obj(
+    "dayName" to S.str("다음 회차의 날 이름"),
+    "exercises" to S.arr(
+        S.obj(
+            "name" to S.str("종목 이름"),
+            "sets" to S.arr(
+                S.obj(
+                    "weightKg" to S.num("목표 무게(kg). 맨몸이면 생략"), "reps" to S.int("목표 횟수(범위면 아래 끝)"),
+                    "repsMax" to S.int("범위 위 끝(6~8회의 8)"), "warmup" to S.bool("워밍업이면 true"),
+                    "rir" to S.int("목표 여유 횟수(정의에 있을 때만)"),
+                    "tooHeavy" to S.bool("현재 1RM 기준 이 횟수로는 너무 무거우면 true"),
+                    "maxKgForReps" to S.num("tooHeavy 일 때 그 횟수로 가능한 최대 추정 무게(kg)"),
+                    required = listOf("reps"),
+                ),
+            ),
+            required = listOf("name", "sets"),
+        ),
+    ),
+    required = listOf("dayName", "exercises"),
+    desc = "다음 회차 1개의 세트별 처방. 사용자에게 무게가 말이 되는지 확인해 주세요",
+)
+
+internal val warningsS = S.arr(
+    S.obj(
+        "code" to S.str(enum = listOf("TOO_HEAVY", "LOOKS_LIKE_ONE_RM")),
+        "liftKey" to S.str(), "exercise" to S.str(), "message" to S.str(),
+        required = listOf("code", "liftKey", "exercise", "message"),
+    ),
+    "경고(저장은 막지 않음): TOO_HEAVY 현재 1RM 기준 너무 무거운 세트, LOOKS_LIKE_ONE_RM working/tm 값이 현재 1RM 의 97% 이상",
+)
+
+/** 스키마 [base] 의 properties 에 [extra] 를 더한 사본 */
+internal fun withProps(base: JsonObject, vararg extra: Pair<String, JsonElement>): JsonObject {
+    val props = base["properties"] as? JsonObject ?: JsonObject(emptyMap())
+    return JsonObject(base + ("properties" to JsonObject(props + extra)))
+}

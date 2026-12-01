@@ -137,7 +137,7 @@ private fun Transaction.programConflicts(ctx: AnalysisCtx, model: FatigueModel):
         }.map { it[WorkoutSessions.startedAt].atZone(zoneOf(ic.tz)).toLocalDate() }
         val skipDates = ProgramSkips.selectAll().where { ProgramSkips.instanceId eq ic.id }.map { it[ProgramSkips.skippedOn] }
         val anchor = (sessionDates + skipDates + listOfNotNull(ic.baseDate)).maxOrNull()
-        val plan = runCatching { plannedWorkouts(ProgramEngine, ic, ic.state, CONFLICT_DAYS, anchor) }.getOrDefault(emptyList())
+        val plan = runCatching { plannedWorkouts(ProgramEngine, ic, ic.state, CONFLICT_DAYS, anchor, feasibility = false) }.getOrDefault(emptyList())
         val candidates = ArrayList<Triple<com.fitlog.program.instance.PlannedWorkout, LocalDate, Boolean>>()
         plan.forEachIndexed { i, p ->
             val scheduled = p.scheduledDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
