@@ -21,13 +21,23 @@ class WeekVolume {
   final List<MuscleVolume> muscles;
   final double totalSets;
   final double totalVolumeKg;
-  const WeekVolume({required this.weekStart, this.muscles = const [], this.totalSets = 0, this.totalVolumeKg = 0});
+
+  /// 그 주 운동(세션) 횟수. 서버가 안 주면 0.
+  final int sessions;
+  const WeekVolume({
+    required this.weekStart,
+    this.muscles = const [],
+    this.totalSets = 0,
+    this.totalVolumeKg = 0,
+    this.sessions = 0,
+  });
 
   factory WeekVolume.fromJson(Map<String, Object?> j) => WeekVolume(
     weekStart: j['weekStart'] as String,
     muscles: [for (final m in (j['muscles'] as List? ?? const [])) MuscleVolume.fromJson((m as Map).cast())],
     totalSets: _num0(j['totalSets']),
     totalVolumeKg: _num0(j['totalVolumeKg']),
+    sessions: _num0(j['sessions']).round(),
   );
 
   double setsOf(String muscle) => muscles.where((m) => m.muscle == muscle).firstOrNull?.sets ?? 0;

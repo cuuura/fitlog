@@ -3970,5 +3970,18 @@
   "webTableEmpty": "이 조건에 맞는 기록이 없어요.",
   "webTableLoadFailed": "기록을 불러오지 못했어요.",
   "webTableCsv": "CSV 내려받기",
-  "webTableCsvDone": "내려받았어요."
+  "webTableCsvDone": "내려받았어요.",
+  "histSumWeek": "1주",
+  "histSumMonth": "1개월",
+  "histSumHalfYear": "6개월",
+  "histSumYear": "1년",
+  "histSumVolume": "총 볼륨",
+  "histSumCount": "운동 횟수",
+  "histSumAvg": "하루 평균",
+  "histSumCountValue": "{count}회",
+  "@histSumCountValue": {"placeholders": {"count": {"type": "int"}}},
+  "meBodyChartTitle": "{metric} 추이",
+  "@meBodyChartTitle": {"placeholders": {"metric": {"type": "String"}}},
+  "meBodyChartEmpty": "그래프를 그릴 기록이 아직 부족해요",
+  "meBodyChartAdd": "기록 추가"
 }

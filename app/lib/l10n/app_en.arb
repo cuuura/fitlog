@@ -3884,5 +3884,18 @@
   "webTableEmpty": "No records match these filters.",
   "webTableLoadFailed": "Couldn't load your records.",
   "webTableCsv": "Download CSV",
-  "webTableCsvDone": "Downloaded."
+  "webTableCsvDone": "Downloaded.",
+  "histSumWeek": "1W",
+  "histSumMonth": "1M",
+  "histSumHalfYear": "6M",
+  "histSumYear": "1Y",
+  "histSumVolume": "Total volume",
+  "histSumCount": "Workouts",
+  "histSumAvg": "Daily average",
+  "histSumCountValue": "{count}",
+  "@histSumCountValue": {"placeholders": {"count": {"type": "int"}}},
+  "meBodyChartTitle": "{metric} trend",
+  "@meBodyChartTitle": {"placeholders": {"metric": {"type": "String"}}},
+  "meBodyChartEmpty": "Not enough entries to draw a chart yet",
+  "meBodyChartAdd": "Add entry"
 }

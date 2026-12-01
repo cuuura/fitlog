@@ -18,7 +18,8 @@ void main() {
     expect(find.textContaining('키 178cm'), findsOneWidget);
     expect(find.byKey(const Key('app-nav')), findsOneWidget);
 
-    await t.tap(find.byKey(const Key('me-body')));
+    // 칸 가운데는 이제 그래프 펼치기라서, 카드 제목 줄을 눌러 상세로 간다.
+    await t.tap(find.descendant(of: find.byKey(const Key('me-body')), matching: find.text('내 수치')));
     await settle(t);
     expect(e.router.state.uri.path, Routes.body);
     expect(find.byKey(const Key('app-nav')), findsOneWidget);

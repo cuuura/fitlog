@@ -89,3 +89,37 @@ final weeklyVolumeProvider = FutureProvider.autoDispose<WeeklyVolume>(
       ref.watch(statsRepositoryProvider).weeklyVolume(weeks: 8, tz: await ref.read(deviceTimezoneProvider)()),
   retry: (_, _) => null,
 );
+
+/// 기록 탭 요약 카드의 기간. 서버 주간 집계(월요일 시작)를 쓰므로 기간은 '이번 주 포함 N주'다.
+enum VolumePeriod {
+  week(1),
+  month(4),
+  halfYear(26),
+  year(52);
+
+  const VolumePeriod(this.weeks);
+  final int weeks;
+}
+
+typedef PeriodTotals = ({double volumeKg, int sessions, double dailyAvgKg});
+
+/// [WeeklyVolume] 중 마지막 [period].weeks 주를 합친다. 하루 평균 = 총 볼륨 ÷ 기간 일수
+/// (지난 주들은 7일, 이번 주는 월요일부터 [today]까지).
+PeriodTotals periodTotals(WeeklyVolume data, VolumePeriod period, DateTime today) {
+  final weeks = data.weeks.length > period.weeks ? data.weeks.sublist(data.weeks.length - period.weeks) : data.weeks;
+  var vol = 0.0;
+  var n = 0;
+  for (final w in weeks) {
+    vol += w.totalVolumeKg;
+    n += w.sessions;
+  }
+  final days = (period.weeks - 1) * 7 + today.weekday; // 월=1 … 일=7
+  return (volumeKg: vol, sessions: n, dailyAvgKg: days <= 0 ? 0 : vol / days);
+}
+
+/// 기간별 주간 집계. 서버 상한은 52주.
+final periodVolumeProvider = FutureProvider.autoDispose.family<WeeklyVolume, VolumePeriod>(
+  (ref, period) async =>
+      ref.watch(statsRepositoryProvider).weeklyVolume(weeks: period.weeks, tz: await ref.read(deviceTimezoneProvider)()),
+  retry: (_, _) => null,
+);
