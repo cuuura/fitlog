@@ -378,10 +378,13 @@ class RecordsApiTest {
         val a = benchItem(top)
         assertEquals(0.7317, a.num("percent"), 0.0005)
         assertEquals(75.0, a.num("suggestedKg"))
-        // 명시 workingPercent 가 우선
-        val explicit = insertProgram(uid, squat, bench, ohp, workingPercent = 0.8,
+        // 명시 workingPercent 가 우선(단, 그 횟수·rir 로 가능한 한계 0.732 를 넘으면 한계로 낮춘다)
+        val explicit = insertProgram(uid, squat, bench, ohp, workingPercent = 0.7,
             benchSets = listOf(SetSpec(reps = 6, repsMax = 8, rir = 3, load = Load.Working())))
-        assertEquals(0.8, benchItem(explicit).num("percent"))
+        assertEquals(0.7, benchItem(explicit).num("percent"))
+        val tooHigh = insertProgram(uid, squat, bench, ohp, workingPercent = 1.0,
+            benchSets = listOf(SetSpec(reps = 6, repsMax = 8, rir = 3, load = Load.Working())))
+        assertEquals(0.7317, benchItem(tooHigh).num("percent"), 0.0005)
         // lift.startPercent 가 가장 우선
         val sp = insertProgram(uid, squat, bench, ohp, workingPercent = 0.8, benchStartPercent = 0.6)
         val b = benchItem(sp)

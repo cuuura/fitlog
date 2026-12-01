@@ -72,6 +72,7 @@ internal val writeOut = S.obj(
     "unresolved" to S.arr(S.str()),
     "counts" to S.anyObj(),
     "message" to S.str(),
+    "programWarnings" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
     required = listOf("status"),
 )
 
@@ -282,7 +283,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "create_program", title = "프로그램 만들기",
-        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. 작업 무게(WORKING) 기준 종목은 의도를 적으세요: lifts.<key>.startPercent(1RM 대비 시작 비율 0.3~1.0) 또는 세트의 rir(목표 여유 횟수 0~5)이 있으면 서버가 1RM 에서 시작 무게를 역산합니다. lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. / Validate and save a program definition as my program. For working-weight lifts state the intent: lifts.<key>.startPercent (0.3-1.0 of 1RM) or per-set rir (0-5) lets the server derive start weights from a 1RM.",
+        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. 작업 무게(WORKING) 기준 종목은 의도를 적으세요: lifts.<key>.startPercent(1RM 대비 시작 비율 0.3~1.0) 또는 세트의 rir(목표 여유 횟수 0~5)이 있으면 서버가 1RM 에서 시작 무게를 역산합니다. 최상위 workingPercent 는 '1RM 대비 첫 본세트 무게' 비율(보통 0.65~0.85)이며 1.0 을 넣지 마세요. 비우면 횟수·rir 로 자동 계산합니다. 설명에 RIR 을 적었다면 세트에도 rir 을 넣으세요. 응답의 programWarnings 를 확인하세요. lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. / Validate and save a program definition as my program. For working-weight lifts state the intent: lifts.<key>.startPercent (0.3-1.0 of 1RM) or per-set rir (0-5) lets the server derive start weights from a 1RM.",
         write = true,
         input = S.obj(
             "definition" to S.anyObj("program.schema.json 형식. 스키마: /v1/public/schema/program.json"),
@@ -292,7 +293,12 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
         output = writeOut,
         run = { ctx, a ->
             val def = a.obj("definition", required = true)!!
-            importBundle(ctx, a, bundleOf(a, "programs" to buildJsonArray { add(buildJsonObject { put("definition", def) }) }))
+            val out = importBundle(ctx, a, bundleOf(a, "programs" to buildJsonArray { add(buildJsonObject { put("definition", def) }) }))
+            // 저장을 막지 않는 주의 사항(불가능한 시작 비율, 설명에만 있는 RIR)을 같이 돌려준다
+            val warnings = (com.fitlog.program.schema.ProgramValidator.validate(def, com.fitlog.program.catalog.ExerciseIndex.load(ctx.userId).resolver) as? com.fitlog.program.schema.ValidationResult.Valid)
+                ?.let { com.fitlog.engine.programWarnings(it.definition) }.orEmpty()
+            if (warnings.isEmpty()) out
+            else ToolOutput(out.text + programWarningText(warnings), JsonObject(out.data + ("programWarnings" to programWarningJson(warnings))), out.code)
         },
     ),
     Tool(

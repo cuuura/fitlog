@@ -47,3 +47,11 @@
 
 - 회차 화면(현재 회차 카드·다음 회차·운동 시작 미리보기): `tooHeavy` 세트에 경고 아이콘 + "1RM 기준 이 횟수로는 약 N kg까지" 문구. `targetRir`가 있으면 "RIR n" 표시.
 - 진행 중 프로그램 '기준 무게 조정' 시트: 줄마다 시작 화면과 같은 **1RM 입력 → 비율 계산**(suggest의 `percent`·`oneRmKg` 사용), 그리고 "내 1RM으로 다시 계산" 버튼(제안값이 있는 줄을 한 번에 채움). 직접 입력은 그대로 가능.
+
+## 5. 명시 비율의 한계와 주의 사항 (2026-12-02)
+
+사용자 사례: AI가 프로그램에 `workingPercent: 1.0`을 적어 1RM 100%가 시작 무게가 됨.
+
+- WORKING의 명시 비율(`lifts.<key>.startPercent` 또는 `workingPercent`)은 **그 키 세트를 목표 횟수(+세트 rir, 없으면 0)로 해낼 수 있는 한계** `workingLimit(def, key, 0)`를 넘으면 한계값으로 낮춰 쓴다. 예: 6~8회 → 0.789, 6~8회 rir 3 → 0.732.
+- `programWarnings(def)`(저장은 막지 않음): (a) 명시 비율이 한계를 넘음 → `/workingPercent` 또는 `/lifts/<key>/startPercent` (b) 설명에 RIR/RPE가 있는데 세트에 `rir`·RPE 하중이 하나도 없음 → `/description`.
+- MCP `validate_program` 응답 `warnings[{path, message}]`, `create_program` 응답 `programWarnings[{path, message}]`와 text의 "주의 N건".

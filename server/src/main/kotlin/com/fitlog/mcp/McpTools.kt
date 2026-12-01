@@ -74,6 +74,14 @@ internal class ToolCtx(val config: AppConfig, val principal: McpPrincipal) {
 /** content 의 한 줄 요약 + structuredContent. code 는 ai_tool_call.result_code */
 internal class ToolOutput(val text: String, val data: JsonObject, val code: String = "OK")
 
+/** 저장은 되지만 고치는 게 좋은 점(engine/StartWeights.kt programWarnings). 도구 text 뒤에 붙인다 */
+internal fun programWarningText(w: List<com.fitlog.engine.ProgramWarning>): String =
+    if (w.isEmpty()) "" else "\n주의 ${w.size}건:\n" + w.joinToString("\n") { "- ${it.path}: ${it.message}" }
+
+internal fun programWarningJson(w: List<com.fitlog.engine.ProgramWarning>) = kotlinx.serialization.json.buildJsonArray {
+    for (x in w) add(buildJsonObject { put("path", x.path); put("message", x.message) })
+}
+
 internal class Tool(
     val name: String,
     val title: String,
@@ -384,16 +392,23 @@ internal val READ_TOOLS: List<Tool> = listOf(
         output = S.obj(
             "valid" to S.bool(), "name" to S.str(), "dayCount" to S.int(),
             "errors" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
+            "warnings" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
             required = listOf("valid"),
         ),
         run = { ctx, a ->
             val def = a.obj("definition", required = true)!!
             val index = ExerciseIndex.load(ctx.userId)
             when (val r = ProgramValidator.validate(def, index.resolver)) {
-                is ValidationResult.Valid -> ToolOutput(
-                    "유효한 프로그램 정의입니다 ('${r.definition.name}', ${r.definition.days.size}일)",
-                    buildJsonObject { put("valid", true); put("name", r.definition.name); put("dayCount", r.definition.days.size) },
-                )
+                is ValidationResult.Valid -> {
+                    val warnings = com.fitlog.engine.programWarnings(r.definition)
+                    ToolOutput(
+                        "유효한 프로그램 정의입니다 ('${r.definition.name}', ${r.definition.days.size}일)" + programWarningText(warnings),
+                        buildJsonObject {
+                            put("valid", true); put("name", r.definition.name); put("dayCount", r.definition.days.size)
+                            if (warnings.isNotEmpty()) put("warnings", programWarningJson(warnings))
+                        },
+                    )
+                }
                 is ValidationResult.Invalid -> ToolOutput(
                     "프로그램 정의에 오류 ${r.errors.size}건: " + r.errors.take(3).joinToString("; ") { "${it.path} ${it.message}" },
                     buildJsonObject { put("valid", false); put("errors", enc(r.errors)) },

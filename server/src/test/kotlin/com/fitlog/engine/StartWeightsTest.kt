@@ -90,4 +90,27 @@ class StartWeightsTest {
         assertEquals(104.0, maxKgForReps(104.0, 0))
         assertEquals(104 / (1 + 8 / 30.0), maxKgForReps(104.0, 8), 1e-9)
     }
+
+    @Test
+    fun explicit_percent_is_capped_by_what_the_reps_allow() {
+        // AI 가 workingPercent 1.0 을 적은 사례: 6~8회 탑세트 → 1/(1+8/30) = 0.789 로 낮춘다
+        val top = SetSpec(reps = 6, repsMax = 8, load = w())
+        assertEquals(0.789, startPercent(def(listOf(top), workingPercent = 1.0), "bench", Needs.WORKING), 0.001)
+        // 세트에 rir 이 있으면 그만큼 더 낮춘다: 1/(1+11/30) = 0.732
+        assertEquals(0.732, startPercent(def(listOf(top.copy(rir = 3)), workingPercent = 1.0), "bench", Needs.WORKING), 0.001)
+        // 종목 startPercent 도 같은 한계를 넘지 못한다. 한계 아래 값은 그대로
+        assertEquals(0.789, startPercent(def(listOf(top), startPercent = 0.95), "bench", Needs.WORKING), 0.001)
+        assertEquals(0.7, startPercent(def(listOf(top), workingPercent = 0.7), "bench", Needs.WORKING), 0.001)
+    }
+
+    @Test
+    fun program_warnings_for_impossible_percent_and_rir_only_in_description() {
+        val top = SetSpec(reps = 6, repsMax = 8, load = w())
+        val bad = def(listOf(top), workingPercent = 1.0).copy(description = "1~3주기 목표 RIR 3→2")
+        val w = programWarnings(bad)
+        assertEquals(listOf("/workingPercent", "/description"), w.map { it.path })
+        // 고친 정의: 비율을 비우고 세트에 rir
+        assertEquals(emptyList(), programWarnings(def(listOf(top.copy(rir = 3))).copy(description = "목표 RIR 3")))
+        assertEquals(listOf("/lifts/bench/startPercent"), programWarnings(def(listOf(top), startPercent = 0.95)).map { it.path })
+    }
 }
