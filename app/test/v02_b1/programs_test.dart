@@ -422,9 +422,15 @@ void main() {
     await env.pump(tester, Routes.programDetail('p-tpl'));
     expect(find.text('템플릿 5x5 설명'), findsOneWidget);
     expect(find.text('월'), findsOneWidget);
-    expect(find.textContaining('스쿼트  5×5'), findsOneWidget);
-    expect(find.textContaining('벤치프레스  8,6,4,4,4,8+'), findsOneWidget);
-    expect(find.textContaining('스쿼트  3×5'), findsOneWidget);
+    // 날마다 종목 카드, 세트는 한 줄씩(세트×횟수 · 무게 기준)
+    expect(find.text('Workout A'), findsOneWidget);
+    expect(find.text('스쿼트'), findsNWidgets(2));
+    expect(find.text('5×5 · 작업 무게'), findsOneWidget);
+    expect(find.text('1×8 · TM 65%'), findsOneWidget);
+    expect(find.text('3×4 · TM 85%'), findsOneWidget);
+    expect(find.text('3–5'), findsOneWidget, reason: '묶음 세트 번호');
+    expect(find.text('1×8 · TM 85% · AMRAP'), findsOneWidget);
+    expect(find.text('3×5 · 작업 무게'), findsOneWidget);
     await tester.tap(find.byKey(const Key('program-start')));
     await tester.pumpAndSettle();
     expect(find.text('프로그램 시작'), findsOneWidget);
