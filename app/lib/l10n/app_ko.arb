@@ -532,7 +532,7 @@
       }
     }
   },
-  "programStartCalcLink": "든 무게와 횟수로 계산",
+  "programStartCalcLink": "1RM이나 든 무게로 계산",
   "programStartCalcWeight": "든 무게",
   "programStartCalcReps": "횟수",
   "programStartCalcOk": "계산해서 넣기",
@@ -4226,5 +4226,37 @@
   "planWeekdayShort": "{day, select, mon{월} tue{화} wed{수} thu{목} fri{금} sat{토} other{일}}",
   "@planWeekdayShort": {"placeholders": {"day": {"type": "String"}}},
   "planDate": "{month}월 {day}일 ({weekday})",
-  "@planDate": {"placeholders": {"month": {"type": "int"}, "day": {"type": "int"}, "weekday": {"type": "String"}}}
+  "@planDate": {"placeholders": {"month": {"type": "int"}, "day": {"type": "int"}, "weekday": {"type": "String"}}},
+  "programStartCalcOneRmTip": "1RM을 알면 그 무게와 횟수 1을 넣으세요",
+  "programStartCalcDone": "1RM 약 {oneRm} × {pct}%로 넣었어요",
+  "@programStartCalcDone": {
+    "placeholders": {
+      "oneRm": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "programStartNearOneRm": "1RM({oneRm})과 거의 같아요. 이 칸은 보통 1RM의 {pct}%예요. 1RM을 넣었다면 아래 '1RM이나 든 무게로 계산'을 쓰세요",
+  "@programStartNearOneRm": {
+    "placeholders": {
+      "oneRm": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "progStartWorkingHint": "첫 본세트에 실제로 들 무게예요(1RM 아님)",
+  "progStartTmHint": "보통 1RM의 {pct}%예요(1RM 아님)",
+  "@progStartTmHint": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  }
 }

@@ -283,6 +283,9 @@ class SuggestItem {
   /// v1.0: oneRmSource가 INFERRED일 때 기준 종목 id와 비율.
   final String? inferredFrom;
   final double? inferenceRatio;
+
+  /// v1.2: 1RM에 곱해 이 칸 값을 만드는 비율(TM 0.9·작업 무게 0.8 등). 옛 서버면 null.
+  final double? percent;
   const SuggestItem({
     required this.key,
     required this.exerciseId,
@@ -295,7 +298,15 @@ class SuggestItem {
     this.derivedRatio,
     this.inferredFrom,
     this.inferenceRatio,
+    this.percent,
   });
+
+  /// 1RM → 이 칸 값 비율. 서버가 안 주면 엔진 기본값(TM 0.9, 작업 무게 0.8).
+  double get percentOrDefault => percent ?? switch (needs) {
+    SuggestNeeds.TM => 0.9,
+    SuggestNeeds.WORKING => 0.8,
+    SuggestNeeds.E1RM => 1.0,
+  };
 
   /// 자동 계산 종목(기준 종목이 있음).
   bool get isDerived => derivedFrom != null;
@@ -320,6 +331,7 @@ class SuggestItem {
     derivedRatio: j['derivedRatio'] is num ? (j['derivedRatio'] as num).toDouble() : null,
     inferredFrom: j['inferredFrom'] is String ? j['inferredFrom'] as String : null,
     inferenceRatio: j['inferenceRatio'] is num ? (j['inferenceRatio'] as num).toDouble() : null,
+    percent: j['percent'] is num && (j['percent'] as num) > 0 ? (j['percent'] as num).toDouble() : null,
   );
 }
 

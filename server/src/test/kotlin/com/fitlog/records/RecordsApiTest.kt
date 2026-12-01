@@ -304,12 +304,14 @@ class RecordsApiTest {
         assertEquals("MEASURED", sq.str("oneRmSource"))
         assertEquals(200.0, sq.num("oneRmKg"))
         assertEquals(180.0, sq.num("suggestedKg")) // 200 × 0.9 = 180 (2.5 배수)
+        assertEquals(0.9, sq.num("percent")) // 앱의 '1RM으로 계산'에 쓰는 비율
 
         val be = items["bench"]!!.jsonObject
         assertEquals("WORKING", be.str("needs"))
         assertEquals("ESTIMATED", be.str("oneRmSource"))
         assertEquals(116.67, be.num("oneRmKg"))
         assertEquals(92.5, be.num("suggestedKg")) // 116.67 × 0.8 = 93.336 → 사용자 최소 원판(기본 2.5) 배수 중 가장 가까운 값
+        assertEquals(0.8, be.num("percent"))
 
         val oh = items["ohp"]!!.jsonObject
         assertEquals("TM", oh.str("needs"))

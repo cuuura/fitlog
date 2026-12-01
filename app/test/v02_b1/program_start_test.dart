@@ -273,13 +273,39 @@ void main() {
       expect(find.byKey(const Key('start-far-TM:squat')), findsNothing);
       await tester.enterText(_field('TM:squat'), '141');
       await tester.pump();
-      expect(find.text('제안(100 kg)과 많이 달라요. 맞는지 확인해 주세요'), findsOneWidget);
+      // 1RM(120)의 97% 이상이면 '1RM을 넣은 것 같다' 경고가 '제안과 다름'보다 먼저 뜬다.
+      expect(find.byKey(const Key('start-near1rm-TM:squat')), findsOneWidget);
       await tester.enterText(_field('TM:squat'), '55');
       await tester.pump();
       expect(find.byKey(const Key('start-far-TM:squat')), findsOneWidget);
+      expect(find.text('제안(100 kg)과 많이 달라요. 맞는지 확인해 주세요'), findsOneWidget);
       await tester.enterText(_field('TM:squat'), '60');
       await tester.pump();
       expect(find.byKey(const Key('start-far-TM:squat')), findsNothing);
+    });
+
+    testWidgets('1RM을 시작 무게 칸에 넣으면 경고하고, 제안이 있어도 1RM(횟수 1)으로 계산할 수 있다', (tester) async {
+      final env = _Env();
+      env.programs.suggestions['p-tpl'] = const [
+        SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.TM, oneRmKg: 120, oneRmSource: OneRmSource.MEASURED, suggestedKg: 110),
+        SuggestItem(key: 'bench', exerciseId: 'ex-bench', needs: SuggestNeeds.WORKING, oneRmKg: 104, oneRmSource: OneRmSource.MEASURED, suggestedKg: 82.5, percent: 0.8),
+      ];
+      await env.pump(tester, Routes.programStart('p-tpl'));
+      expect(find.text('첫 본세트에 실제로 들 무게예요(1RM 아님)'), findsOneWidget);
+      expect(find.text('보통 1RM의 90%예요(1RM 아님)'), findsOneWidget);
+      await tester.enterText(_field('WORKING:bench'), '104');
+      await tester.pump();
+      expect(find.byKey(const Key('start-near1rm-WORKING:bench')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('start-calc-WORKING:bench')));
+      await tester.tap(find.byKey(const Key('start-calc-WORKING:bench')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('start-calc-w-WORKING:bench')), '104');
+      await tester.enterText(find.byKey(const Key('start-calc-r-WORKING:bench')), '1');
+      await tester.tap(find.byKey(const Key('start-calc-ok-WORKING:bench')));
+      await tester.pumpAndSettle();
+      // 104 × 0.8 = 83.2 → 2.5 단위 82.5
+      expect(_text(tester, 'WORKING:bench'), '82.5');
+      expect(find.byKey(const Key('start-near1rm-WORKING:bench')), findsNothing);
     });
 
     testWidgets('제안이 없으면 든 무게×횟수로 계산(Epley, 12회 이하)하고 빈 봉으로 채울 수 있다', (tester) async {
@@ -296,8 +322,9 @@ void main() {
       await tester.enterText(find.byKey(const Key('start-calc-r-WORKING:bench')), '5');
       await tester.tap(find.byKey(const Key('start-calc-ok-WORKING:bench')));
       await tester.pumpAndSettle();
-      // 60×(1+5/30)=70 → 작업 무게는 70%인 49 → 2.5 단위 50
-      expect(_text(tester, 'WORKING:bench'), '50');
+      // 60×(1+5/30)=70 → 작업 무게는 엔진 기본 80%인 56 → 2.5 단위 55
+      expect(_text(tester, 'WORKING:bench'), '55');
+      expect(find.text('1RM 약 70 kg × 80%로 넣었어요'), findsOneWidget);
 
       await tester.enterText(_field('WORKING:bench'), '');
       await tester.pump();
@@ -314,7 +341,7 @@ void main() {
       expect(_field('WORKING:squat'), findsNothing);
       await tester.tap(find.byKey(const Key('start-optional-toggle')));
       await tester.pumpAndSettle();
-      expect(find.text('비워두면 첫 운동 기록으로 정합니다'), findsOneWidget);
+      expect(find.textContaining('비워두면 첫 운동 기록으로 정합니다'), findsOneWidget);
       await _submit(tester);
       final i = env.programs.instances.values.single;
       expect(i.state.tm, {'bench': 80});
@@ -357,7 +384,7 @@ void main() {
       await env.pump(tester, Routes.programStart('p-tpl'));
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('start-source-TM:squat')), findsNothing);
-      expect(find.textContaining('1RM'), findsNothing);
+      expect(find.textContaining('1RM 120'), findsNothing); // 근거 줄 없음(입력 안내·계산 링크의 '1RM' 글자는 별개)
       await _submit(tester);
       expect(env.programs.instances.values.single.state.tm, {'squat': 100});
     });

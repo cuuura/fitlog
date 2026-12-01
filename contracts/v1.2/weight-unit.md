@@ -43,3 +43,9 @@
 
 ## 5. MCP
 - 값은 계속 kg. `get_profile` 응답에 `exerciseUnits` 를 넣고(종목별 표시 단위, MCP 값은 항상 kg), MCP 안내문(instructions)에 "LB 종목은 kg 값을 lb 로 바꿔 보여 주고, 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣는다"를 명시. 새 도구 없음.
+
+### 2-2. 제안 API `percent` (2026-12-01)
+
+- `GET /v1/programs/{id}/suggest` 각 항목에 선택 필드 `percent`(숫자) 추가: 1RM에 곱해 그 칸 값을 만드는 비율(TM은 `tmPercent`, 작업 무게는 `workingPercent`, E1RM은 1.0).
+- 앱은 시작 화면 '1RM이나 든 무게로 계산'에서 추정 1RM × `percent`를 최소 원판 단위로 반올림해 채운다. 옛 서버라 없으면 TM 0.9·작업 무게 0.8.
+- 앱은 TM·작업 무게 칸에 1RM의 97% 이상이 들어오면 '1RM을 넣은 것 같다'고 경고한다(사용자 사례: 1RM 104kg을 시작 무게에 넣어 첫 세트가 104kg).

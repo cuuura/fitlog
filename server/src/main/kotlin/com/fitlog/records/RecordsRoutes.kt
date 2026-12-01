@@ -111,6 +111,8 @@ data class SuggestItem(
     /** oneRmSource 가 INFERRED 일 때: 기준 종목 id 와 비율 */
     @Serializable(with = UUIDSerializer::class) val inferredFrom: UUID? = null,
     val inferenceRatio: Double? = null,
+    /** v1.2: 1RM 에 곱해 입력값(TM·작업 무게)을 만드는 비율. 앱이 '1RM으로 계산' 때 쓴다(E1RM 은 1.0) */
+    val percent: Double? = null,
 )
 
 // ---------------------------------------------------------------- 내부 도구
@@ -317,6 +319,7 @@ fun Route.recordsRoutes(config: AppConfig) {
                     derivedRatio = def.lifts[key]?.derive?.ratio,
                     inferredFrom = current?.inferredFrom,
                     inferenceRatio = current?.inferenceRatio,
+                    percent = percent,
                 )
             }
         }

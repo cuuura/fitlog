@@ -667,6 +667,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
   final _calcR = TextEditingController();
   bool _calcOpen = false;
   bool _calcBad = false;
+  String? _calcNote;
 
   SuggestItem get s => widget.item;
 
@@ -702,12 +703,19 @@ class _WeightRowState extends ConsumerState<WeightRow> {
       setState(() => _calcBad = true);
       return;
     }
-    _set(Units.roundPlate(rm * switch (s.needs) { SuggestNeeds.TM => 0.9, SuggestNeeds.WORKING => 0.7, SuggestNeeds.E1RM => 1.0 }, widget.unit, minStepKg: ref.read(settingsProvider).minStepKg));
+    // 1RM(횟수 1) 또는 든 무게·횟수 → 추정 1RM → 프로그램 비율(서버 percent, 없으면 TM 0.9·작업 0.8).
+    final pct = s.percentOrDefault;
+    _set(Units.roundPlate(rm * pct, widget.unit, minStepKg: ref.read(settingsProvider).minStepKg));
     setState(() {
       _calcOpen = false;
       _calcBad = false;
+      _calcNote = s.needs == SuggestNeeds.E1RM
+          ? null
+          : AppLocalizations.of(context).programStartCalcDone(Units.format(rm, widget.unit), (pct * 100).round());
     });
   }
+
+  static String? _joinOrNull(List<String> lines) => lines.isEmpty ? null : lines.join('\n');
 
   String? _basis(AppLocalizations l) {
     final rm = s.oneRmKg;
@@ -775,6 +783,17 @@ class _WeightRowState extends ConsumerState<WeightRow> {
             builder: (context, _) {
               final sug = s.suggestedKg;
               final v = _kg();
+              final rm = s.oneRmKg;
+              if (s.needs != SuggestNeeds.E1RM && rm != null && v != null && v >= rm * 0.97) {
+                return Text(
+                  l.programStartNearOneRm(Units.format(rm, widget.unit), (s.percentOrDefault * 100).round()),
+                  key: Key('start-near1rm-$id'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.warn),
+                );
+              }
+              if (_calcNote != null) {
+                return Text(_calcNote!, key: Key('start-calc-note-$id'), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2));
+              }
               if (sug != null && v != null && (v - sug).abs() / sug > 0.4) {
                 return Text(
                   l.programStartFar(Units.format(sug, widget.unit)),
@@ -802,9 +821,13 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                   SuggestNeeds.E1RM => l.progStartE1rmField,
                 },
                 error: errors.isNotEmpty ? errors.join('\n') : (required ? l.programStartRequired : null),
-                helper: s.optional && !s.isDerived
-                    ? l.progStartOptionalHint
-                    : (s.isDerived ? l.programStartDerivedPending : null),
+                helper: s.isDerived
+                    ? l.programStartDerivedPending
+                    : _joinOrNull([
+                        if (s.needs == SuggestNeeds.WORKING) l.progStartWorkingHint,
+                        if (s.needs == SuggestNeeds.TM) l.progStartTmHint((s.percentOrDefault * 100).round()),
+                        if (s.optional) l.progStartOptionalHint,
+                      ]),
                 child: WeightStepField(
                   centered: true,
                   fieldKey: ValueKey('start-$id'),
@@ -823,7 +846,8 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               );
             },
           ),
-          if (s.suggestedKg == null && !s.isDerived) ...[
+          // 제안이 있어도 늘 보인다: 1RM을 시작 무게 칸에 그대로 넣는 실수를 막는 길(2026-12-01 사용자 104kg 사례).
+          if (!s.isDerived) ...[
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(
@@ -865,6 +889,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                     onPressed: _calc,
                     child: Text(l.programStartCalcOk),
                   ),
+                  Text(l.programStartCalcOneRmTip, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
                   if (_calcBad)
                     Text(l.programStartCalcInvalid, style: theme.textTheme.bodySmall?.copyWith(color: c.warn)),
                 ],
