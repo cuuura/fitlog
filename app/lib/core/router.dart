@@ -29,6 +29,7 @@ import '../features/stats/summary_page.dart';
 import '../features/shell/app_shell.dart';
 import '../features/program_editor/program_editor_page.dart';
 import '../features/programs/instance_detail_page.dart';
+import '../features/programs/planned_session_page.dart';
 import '../features/programs/program_detail_page.dart';
 import '../features/programs/program_start_page.dart';
 import '../features/programs/programs_page.dart';
@@ -120,6 +121,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
         path: '/programs/:id/start', builder: (_, s) => ProgramStartPage(programId: s.pathParameters['id']!)),
     GoRoute(path: '/instances/:id', builder: (_, s) => InstanceDetailPage(instanceId: s.pathParameters['id']!)),
+    GoRoute(
+      path: '/instances/:id/plan/:planSeq',
+      builder: (_, s) => PlannedSessionPage(
+        instanceId: s.pathParameters['id']!,
+        planSeq: int.tryParse(s.pathParameters['planSeq']!) ?? 0,
+      ),
+    ),
   ];
   final meRoutes = <RouteBase>[
     GoRoute(path: Routes.me, builder: (_, _) => const MePage()),
