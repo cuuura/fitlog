@@ -9,6 +9,8 @@ import '../history/session_edit_page.dart' show DateTimePicker, pickDateTimeDefa
 import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/theme.dart';
+import 'ref_a_logic.dart' show doneVolumeKg;
 import '../../core/ui/confirm.dart';
 import '../../core/ui/exercise_unit_toggle.dart';
 import '../../core/ui/row_menu.dart';
@@ -220,6 +222,10 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
               ),
             ),
           ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(28),
+            child: SessionSummaryLine(session: session),
+          ),
         ),
         bottomNavigationBar: SessionDock(
           session: session,
@@ -302,6 +308,39 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
             );
           },
         ),
+      ),
+    );
+  }
+}
+
+/// 앱바 아래 얇은 줄: 지금까지 총 볼륨 · 완료 세트/전체 세트. 칼로리는 없다.
+/// 볼륨은 종목 단위가 모두 같으면 그 단위, 섞여 있으면 kg로 보인다.
+class SessionSummaryLine extends ConsumerWidget {
+  const SessionSummaryLine({super.key, required this.session});
+  final Session session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    final units = {
+      for (final e in session.exercises) ref.watch(exerciseUnitProvider(e.exerciseId)),
+    };
+    final unit = units.length == 1 ? units.first : WeightUnit.KG;
+    final all = [for (final e in session.exercises) ...e.sets];
+    final volume = doneVolumeKg(all);
+    final done = all.where((w) => w.isCompleted).length;
+    return Container(
+      key: const Key('session-summary-line'),
+      height: 28,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Text(
+        '${l.sessionVolume(formatVolume(volume, unit))} · ${l.sessionLineSets(done, all.length)}',
+        key: const Key('session-summary-text'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.fg2),
       ),
     );
   }

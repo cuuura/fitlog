@@ -3970,5 +3970,36 @@
   "webTableEmpty": "이 조건에 맞는 기록이 없어요.",
   "webTableLoadFailed": "기록을 불러오지 못했어요.",
   "webTableCsv": "CSV 내려받기",
-  "webTableCsvDone": "내려받았어요."
+  "webTableCsvDone": "내려받았어요.",
+  "sessionLineSets": "{done}/{total}세트",
+  "@sessionLineSets": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "schedSaveAs": "예정 운동으로 저장",
+  "schedSaveAsDate": "날짜",
+  "schedSaveAsDefaultTitle": "{date} 운동",
+  "@schedSaveAsDefaultTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "schedSaveAsDone": "{date} 예정 운동으로 저장했어요.",
+  "@schedSaveAsDone": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "schedSaveAsOpen": "열기",
+  "schedSaveAsEmpty": "저장할 종목이 없어요."
 }

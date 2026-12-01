@@ -13,6 +13,7 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../history/session_edit_page.dart' show DateTimePicker;
 import '../locations/location_switch.dart';
+import '../scheduled/save_as_scheduled.dart';
 import '../locations/locations_logic.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
@@ -45,6 +46,12 @@ class SessionSettingsSheet extends ConsumerWidget {
     } catch (_) {
       messenger.showSnackBar(SnackBar(content: Text(l.historyEditSaveFailed)));
     }
+  }
+
+  Future<void> _saveAsScheduled(BuildContext context, WidgetRef ref, Session s) async {
+    final label = ref.read(planLabelsProvider)[s.id];
+    final saved = await saveSessionAsScheduled(context, ref, s, defaultTitle: label?.dayName ?? s.planDayKey);
+    if (saved && context.mounted) Navigator.of(context).pop();
   }
 
   Future<void> _cancel(BuildContext context, WidgetRef ref, Session s) async {
@@ -107,6 +114,14 @@ class SessionSettingsSheet extends ConsumerWidget {
                 title: Text(l.refDLocation),
                 subtitle: Text(current?.name ?? l.refDLocationNone),
                 onTap: () => pickSessionLocation(context, ref),
+              ),
+            if (s != null)
+              ListTile(
+                key: const Key('session-set-save-sched'),
+                minTileHeight: 48,
+                leading: const Icon(Icons.event_available_outlined),
+                title: Text(l.schedSaveAs),
+                onTap: () => _saveAsScheduled(context, ref, s),
               ),
             if (s != null)
               ListTile(
