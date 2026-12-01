@@ -189,6 +189,13 @@ class _Env {
 Finder _field(String id) => find.byKey(ValueKey('start-$id'));
 String _text(WidgetTester t, String id) => t.widget<TextField>(_field(id)).controller!.text;
 
+/// TM·작업 무게 칸은 기본이 1RM 입력이라, 정확한 무게를 넣는 테스트는 '직접 입력'으로 바꾼다(토글).
+Future<void> _direct(WidgetTester tester, String id) async {
+  await tester.ensureVisible(find.byKey(ValueKey('start-direct-$id')));
+  await tester.tap(find.byKey(ValueKey('start-direct-$id')));
+  await tester.pump();
+}
+
 Future<void> _submit(WidgetTester tester) async {
   await tester.ensureVisible(find.byKey(const Key('start-submit')));
   await tester.tap(find.byKey(const Key('start-submit')));
@@ -278,6 +285,7 @@ void main() {
       expect(find.text('무게를 채우면 세트가 보여요'), findsOneWidget);
       expect(find.byKey(const Key('start-preview-sets')), findsNothing);
       expect(env.programs.previewRequests, isEmpty);
+      await _direct(tester, 'WORKING:bench');
       await tester.enterText(_field('WORKING:bench'), '60');
       await tester.pump(const Duration(milliseconds: 200));
       expect(env.programs.previewRequests, isEmpty); // 디바운스 중
@@ -301,6 +309,7 @@ void main() {
     testWidgets('연속 입력은 마지막 한 번만 부른다', (tester) async {
       final env = _Env();
       await env.pump(tester, Routes.programStart('p'));
+      await _direct(tester, 'WORKING:bench');
       for (final t in ['6', '60', '62']) {
         await tester.enterText(_field('WORKING:bench'), t);
         await tester.pump(const Duration(milliseconds: 100));
@@ -340,6 +349,7 @@ void main() {
       expect(find.byKey(const Key('start-derived-group')), findsOneWidget);
       expect(find.text('자동 계산 1개'), findsOneWidget);
       expect(_field('TM:front'), findsNothing); // 접힘
+      await _direct(tester, 'WORKING:bench');
       await tester.enterText(_field('WORKING:bench'), '60');
       await _debounce(tester);
       await tester.tap(find.byKey(const Key('start-derived-toggle')));

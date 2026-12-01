@@ -669,30 +669,110 @@ class _WeightRowState extends ConsumerState<WeightRow> {
   bool _calcBad = false;
   String? _calcNote;
 
+  /// 1RM 입력 칸(기본). TM·작업 무게는 이 값 × 프로그램 비율을 원판 단위로 반올림해 [WeightRow.controller]에 넣는다.
+  /// 2026-12-01 사용자: "1RM을 기준으로 계산해줘야 옳다" → 시작 화면은 1RM 입력이 기본, 직접 입력은 보조.
+  final _rm = TextEditingController();
+  bool _direct = false;
+  bool _sync = false;
+
   SuggestItem get s => widget.item;
+
+  /// 1RM으로 입력받는 줄인가(TM·작업 무게이고 자동 계산 종목이 아니며 직접 입력을 고르지 않음).
+  bool get _rmMode => !_direct && s.needs != SuggestNeeds.E1RM && !s.isDerived;
+  double get _pct => s.percentOrDefault;
+
+  @override
+  void initState() {
+    super.initState();
+    final rm = s.oneRmKg;
+    if (rm != null) {
+      _setRmText(rm);
+    } else {
+      final v = _kg();
+      if (v != null) _setRmText(v / _pct);
+    }
+    _rm.addListener(_onRm);
+    widget.controller.addListener(_onOuter);
+  }
+
+  @override
+  void didUpdateWidget(WeightRow old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_onOuter);
+      widget.controller.addListener(_onOuter);
+    }
+  }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onOuter);
+    _rm.dispose();
     _calcW.dispose();
     _calcR.dispose();
     super.dispose();
   }
 
-  double? _kg() {
-    final v = parseNumber(widget.controller.text);
+  double? _kgOf(TextEditingController ctrl) {
+    final v = parseNumber(ctrl.text);
     return v == null || v <= 0 ? null : Units.fromDisplay(v, widget.unit);
   }
 
-  void _set(double kg) => widget.controller.text = Units.format(kg, widget.unit, withUnit: false);
+  double? _kg() => _kgOf(widget.controller);
+
+  double _fromRm(double rmKg) => Units.roundPlate(rmKg * _pct, widget.unit, minStepKg: ref.read(settingsProvider).minStepKg);
+
+  void _setOn(TextEditingController ctrl, double kg) => ctrl.text = Units.format(kg, widget.unit, withUnit: false);
+
+  void _set(double kg) => _setOn(widget.controller, kg);
+
+  /// 1RM 칸을 바꾸되 작업 무게로 다시 계산하지 않는다(바깥에서 값이 들어온 경우). 표시 단위 0.5로 맞춘다.
+  void _setRmText(double kg) {
+    _sync = true;
+    final shown = (Units.toDisplay(kg, widget.unit) * 2).roundToDouble() / 2;
+    _rm.text = Units.format(Units.fromDisplay(shown, widget.unit), widget.unit, withUnit: false);
+    _sync = false;
+  }
+
+  void _onRm() {
+    if (_sync || !_rmMode) return;
+    final rm = _kgOf(_rm);
+    _sync = true;
+    widget.controller.text = rm == null ? '' : Units.format(_fromRm(rm), widget.unit, withUnit: false);
+    _sync = false;
+  }
+
+  /// '제안대로'·'10% 가볍게'·'빈 봉' 등 바깥에서 작업 무게가 바뀌면 1RM 칸을 역산해 맞춘다.
+  void _onOuter() {
+    if (_sync || !_rmMode) return;
+    final v = _kg();
+    if (v == null) {
+      if (_rm.text.isNotEmpty) {
+        _sync = true;
+        _rm.text = '';
+        _sync = false;
+      }
+      return;
+    }
+    final cur = _kgOf(_rm);
+    if (cur != null && (_fromRm(cur) - v).abs() < 0.011) return;
+    _setRmText(v / _pct);
+  }
 
   /// [delta]는 표시 단위 변화량. 0 이하가 되면 그대로 둔다(무게는 0보다 커야 한다).
   void _step(double delta) {
-    final cur = _kg();
+    final ctrl = _rmMode ? _rm : widget.controller;
+    final cur = _kgOf(ctrl);
     if (cur == null && delta < 0) return;
     final shown = Units.toDisplay(cur ?? 0, widget.unit) + delta;
     final next = Units.fromDisplay((shown * 100).roundToDouble() / 100, widget.unit);
     if (next <= 0) return;
-    _set(next > 500 ? 500 : next);
+    _setOn(ctrl, next > 500 ? 500 : next);
+  }
+
+  void _toggleDirect() {
+    setState(() => _direct = !_direct);
+    if (!_direct) _onOuter();
   }
 
   void _calc() {
@@ -701,6 +781,16 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     final rm = (w == null || r == null) ? null : epleyOneRm(Units.fromDisplay(w, widget.unit), r);
     if (rm == null) {
       setState(() => _calcBad = true);
+      return;
+    }
+    if (_rmMode) {
+      // 1RM 칸에 추정 1RM을 넣으면 작업 무게는 _onRm이 계산한다.
+      _rm.text = Units.format(Units.fromDisplay((Units.toDisplay(rm, widget.unit) * 2).roundToDouble() / 2, widget.unit), widget.unit, withUnit: false);
+      setState(() {
+        _calcOpen = false;
+        _calcBad = false;
+        _calcNote = null;
+      });
       return;
     }
     // 1RM(횟수 1) 또는 든 무게·횟수 → 추정 1RM → 프로그램 비율(서버 percent, 없으면 TM 0.9·작업 0.8).
@@ -784,7 +874,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               final sug = s.suggestedKg;
               final v = _kg();
               final rm = s.oneRmKg;
-              if (s.needs != SuggestNeeds.E1RM && rm != null && v != null && v >= rm * 0.97) {
+              if (!_rmMode && s.needs != SuggestNeeds.E1RM && rm != null && v != null && v >= rm * 0.97) {
                 return Text(
                   l.programStartNearOneRm(Units.format(rm, widget.unit), (s.percentOrDefault * 100).round()),
                   key: Key('start-near1rm-$id'),
@@ -814,8 +904,10 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                   if (d.path.endsWith('/${s.key}')) d.message,
               ];
               final required = widget.submitted.value && !s.canSkip && _kg() == null;
+              final rmMode = _rmMode;
+              final targetLabel = s.needs == SuggestNeeds.TM ? l.progStartTmField : l.progStartWorkingField;
               return LabeledStepField(
-                label: switch (s.needs) {
+                label: rmMode ? l.progStartRmField : switch (s.needs) {
                   SuggestNeeds.TM => l.progStartTmField,
                   SuggestNeeds.WORKING => l.progStartWorkingField,
                   SuggestNeeds.E1RM => l.progStartE1rmField,
@@ -823,6 +915,11 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                 error: errors.isNotEmpty ? errors.join('\n') : (required ? l.programStartRequired : null),
                 helper: s.isDerived
                     ? l.programStartDerivedPending
+                    : rmMode
+                    ? _joinOrNull([
+                        if (_kg() case final v?) l.progStartRmResult(targetLabel, Units.format(v, widget.unit), (_pct * 100).round()),
+                        if (s.optional) l.progStartOptionalHint,
+                      ])
                     : _joinOrNull([
                         if (s.needs == SuggestNeeds.WORKING) l.progStartWorkingHint,
                         if (s.needs == SuggestNeeds.TM) l.progStartTmHint((s.percentOrDefault * 100).round()),
@@ -832,7 +929,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                   centered: true,
                   fieldKey: ValueKey('start-$id'),
                   stepKey: (c) => Key('start-$c-$id'),
-                  controller: widget.controller,
+                  controller: rmMode ? _rm : widget.controller,
                   unit: widget.unit,
                   focusNode: widget.focus,
                   onStep: _step,
@@ -846,16 +943,28 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               );
             },
           ),
-          // 제안이 있어도 늘 보인다: 1RM을 시작 무게 칸에 그대로 넣는 실수를 막는 길(2026-12-01 사용자 104kg 사례).
+          // 1RM 모르면 든 무게·횟수로 추정. 1RM 입력/직접 입력 전환(TM·작업 무게만).
           if (!s.isDerived) ...[
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                key: Key('start-calc-$id'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: () => setState(() => _calcOpen = !_calcOpen),
-                child: Text(l.programStartCalcLink),
-              ),
+            Wrap(
+              children: [
+                TextButton(
+                  key: Key('start-calc-$id'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => setState(() => _calcOpen = !_calcOpen),
+                  child: Text(_rmMode || s.needs == SuggestNeeds.E1RM ? l.programStartCalcRmLink : l.programStartCalcLink),
+                ),
+                if (s.needs != SuggestNeeds.E1RM)
+                  TextButton(
+                    key: Key('start-direct-$id'),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: _toggleDirect,
+                    child: Text(
+                      _direct
+                          ? l.progStartRmLink
+                          : l.progStartDirectLink(s.needs == SuggestNeeds.TM ? l.progStartTmField : l.progStartWorkingField),
+                    ),
+                  ),
+              ],
             ),
             if (_calcOpen)
               Wrap(
@@ -889,7 +998,8 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                     onPressed: _calc,
                     child: Text(l.programStartCalcOk),
                   ),
-                  Text(l.programStartCalcOneRmTip, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+                  if (!_rmMode && s.needs != SuggestNeeds.E1RM)
+                    Text(l.programStartCalcOneRmTip, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
                   if (_calcBad)
                     Text(l.programStartCalcInvalid, style: theme.textTheme.bodySmall?.copyWith(color: c.warn)),
                 ],

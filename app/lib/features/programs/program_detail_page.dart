@@ -10,6 +10,7 @@ import '../../core/routes.dart';
 import '../../core/ui/bottom_action_bar.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
+import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../program_editor/program_editor.dart';
 import '../../core/ui/row_menu.dart';
@@ -46,6 +47,8 @@ class ProgramDetailPage extends ConsumerWidget {
         data: (v) {
           final def = v.program.definition;
           final theme = Theme.of(context);
+          final sugs = ref.watch(programSuggestProvider(programId)).value ?? const <SuggestItem>[];
+          final minStep = ref.watch(settingsProvider.select((s) => s.minStepKg));
           final rules = programRuleEntries(
             l,
             def,
@@ -106,6 +109,7 @@ class ProgramDetailPage extends ConsumerWidget {
                         index: i,
                         liftName: (k) => v.lifts[k]?.name(context) ?? k,
                         unitOfLift: (k) => units[liftExerciseId(def, k)] ?? WeightUnit.KG,
+                        estimateKg: (k, load) => _estimate(sugs, k, load, units[liftExerciseId(def, k)] ?? WeightUnit.KG, minStep),
                       ),
                     ],
                   ],
@@ -190,4 +194,19 @@ class ProgramDetailPage extends ConsumerWidget {
           : null,
     );
   }
+}
+
+/// 작업 무게·TM 비율 세트의 예상 무게: 내 1RM 기반 제안(작업 무게·TM) × 세트 비율, 원판 단위 반올림.
+/// 제안이 없으면(1RM 기록 없음) null.
+double? _estimate(List<SuggestItem> sugs, String liftKey, Map<String, Object?> load, WeightUnit unit, double minStep) {
+  final needs = switch (load['type']) {
+    'WORKING' => SuggestNeeds.WORKING,
+    'PERCENT_TM' => SuggestNeeds.TM,
+    _ => null,
+  };
+  if (needs == null) return null;
+  final base = sugs.where((x) => x.key == liftKey && x.needs == needs).firstOrNull?.suggestedKg;
+  if (base == null) return null;
+  final ratio = load['value'] is num ? (load['value'] as num).toDouble() : 1.0;
+  return Units.roundPlate(base * ratio, unit, minStepKg: minStep);
 }

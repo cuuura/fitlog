@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart' show WeightUnit;
 import '../../core/theme.dart';
+import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../program_editor/editor_common.dart' show setSummary;
 import '../program_editor/program_definition.dart' show Json;
@@ -16,7 +17,11 @@ class ProgramDayView extends StatelessWidget {
     required this.index,
     required this.liftName,
     required this.unitOfLift,
+    this.estimateKg,
   });
+
+  /// 세트 하나의 예상 무게(kg). 작업 무게·TM 비율 세트에서 사용자 1RM 기반 제안이 있을 때만 값. 없으면 null.
+  final double? Function(String liftKey, Map<String, Object?> load)? estimateKg;
 
   final Map<String, Object?> day;
   final int index;
@@ -53,6 +58,7 @@ class ProgramDayView extends StatelessWidget {
           ex: ex.cast<String, Object?>(),
           name: liftName(ex['lift'] as String? ?? ''),
           unit: unitOfLift(ex['lift'] as String? ?? ''),
+          estimate: estimateKg == null ? null : (load) => estimateKg!(ex['lift'] as String? ?? '', load),
           l: l,
           c: c,
         ),
@@ -63,7 +69,8 @@ class ProgramDayView extends StatelessWidget {
 }
 
 class _Exercise extends StatelessWidget {
-  const _Exercise({super.key, required this.ex, required this.name, required this.unit, required this.l, required this.c});
+  const _Exercise({super.key, required this.ex, required this.name, required this.unit, this.estimate, required this.l, required this.c});
+  final double? Function(Map<String, Object?> load)? estimate;
   final Map<String, Object?> ex;
   final String name;
   final WeightUnit unit;
@@ -120,7 +127,7 @@ class _Exercise extends StatelessWidget {
                   ),
                   Expanded(
                     child: Text(
-                      setSummary(l, Map<String, dynamic>.from(s)..remove('warmup'), unit),
+                      _line(s),
                       style: AppNum.table(context).copyWith(fontSize: 14),
                     ),
                   ),
@@ -131,6 +138,13 @@ class _Exercise extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _line(Map<String, Object?> s) {
+    final text = setSummary(l, Map<String, dynamic>.from(s)..remove('warmup'), unit);
+    final load = s['load'];
+    final kg = load is Map && estimate != null ? estimate!(load.cast<String, Object?>()) : null;
+    return kg == null ? text : '$text · 약 ${Units.format(kg, unit)}';
   }
 
   static int _count(Map s) => s['count'] is num ? (s['count'] as num).toInt().clamp(1, 99) : 1;

@@ -1,3 +1,4 @@
+import 'package:fitlog/features/program_editor/editor_common.dart' show fmtPercent;
 import 'package:fitlog/core/api/api_client.dart';
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/api/program_dto.dart';
@@ -495,6 +496,25 @@ void main() {
     await tester.tap(find.byKey(const Key('program-start')));
     await tester.pumpAndSettle();
     expect(find.text('프로그램 시작'), findsOneWidget);
+  });
+
+  testWidgets('상세: 내 1RM 제안이 있으면 작업 무게·TM 세트에 예상 무게, 비율은 정수로', (tester) async {
+    final env = _Env();
+    env.programs.suggestions['p-tpl'] = const [
+      SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.WORKING, oneRmKg: 104, suggestedKg: 82.5),
+      SuggestItem(key: 'bench', exerciseId: 'ex-bench', needs: SuggestNeeds.TM, oneRmKg: 100, suggestedKg: 90),
+    ];
+    await env.pump(tester, Routes.programDetail('p-tpl'));
+    expect(find.text('5×5 · 작업 무게 · 약 82.5 kg'), findsOneWidget);
+    // 90 × 0.65 = 58.5 → 2.5 단위 57.5(가까운 값, 반이면 아래)
+    expect(find.text('1×8 · TM 65% · 약 57.5 kg'), findsOneWidget);
+    expect(find.text('3×4 · TM 85% · 약 77.5 kg'), findsOneWidget);
+  });
+
+  test('비율 표시: 0.5 단위는 그대로, 아니면 정수로 반올림', () {
+    expect(fmtPercent(0.857143), '86');
+    expect(fmtPercent(0.625), '62.5');
+    expect(fmtPercent(0.85), '85');
   });
 
   group('인스턴스 상세', () {

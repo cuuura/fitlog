@@ -56,6 +56,15 @@ class StartView {
   final List<RunningProgram> running;
 }
 
+/// 프로그램 상세에서 '약 N kg' 예상 무게를 보이려고 읽는 제안값. 실패하면 빈 목록(부가 정보).
+final programSuggestProvider = FutureProvider.autoDispose.family<List<SuggestItem>, String>((ref, id) async {
+  try {
+    return await ref.watch(programRepositoryProvider).suggest(id);
+  } catch (_) {
+    return const [];
+  }
+});
+
 final startViewProvider = FutureProvider.autoDispose.family<StartView, String>((ref, id) async {
   final repo = ref.watch(programRepositoryProvider);
   final p = await repo.getProgram(id);

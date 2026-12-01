@@ -4143,7 +4143,12 @@
   "@planDate": {"placeholders": {"month": {"type": "int"}, "day": {"type": "int"}, "weekday": {"type": "String"}}},
   "programStartCalcOneRmTip": "Know your 1RM? Enter it with 1 rep",
   "programStartCalcDone": "Filled from 1RM ≈ {oneRm} × {pct}%",
-  "programStartNearOneRm": "This is almost your 1RM ({oneRm}). This field is usually {pct}% of 1RM. If you entered your 1RM, use 'Calculate from 1RM or a lift' below",
+  "programStartNearOneRm": "This is almost your 1RM ({oneRm}). This field is usually {pct}% of 1RM. If you entered your 1RM, tap 'Enter 1RM instead'",
   "progStartWorkingHint": "The weight for your first working set (not your 1RM)",
-  "progStartTmHint": "Usually {pct}% of your 1RM (not your 1RM)"
+  "progStartTmHint": "Usually {pct}% of your 1RM (not your 1RM)",
+  "progStartRmField": "1RM",
+  "progStartRmResult": "→ Starts at {field} {value} ({pct}% of 1RM)",
+  "progStartRmLink": "Enter 1RM instead",
+  "progStartDirectLink": "Enter {field} directly",
+  "programStartCalcRmLink": "Estimate 1RM from a lift"
 }

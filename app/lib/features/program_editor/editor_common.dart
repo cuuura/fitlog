@@ -71,6 +71,13 @@ class LiftNames {
 String keyNameOf(Exercise e) => (e.nameEn?.isNotEmpty ?? false) ? e.nameEn! : e.primaryMuscle.name;
 
 /// 세트 한 줄 요약: "3×5 · TM의 85% · AMRAP".
+/// 비율(0.857143) → 퍼센트 글자. 0.5 단위로 딱 떨어지면 그대로(62.5), 아니면 정수로 반올림(86).
+String fmtPercent(num ratio) {
+  final x = ratio * 100;
+  final half = (x * 2).roundToDouble() / 2;
+  return fmtNum((x - half).abs() < 0.01 ? half : x.roundToDouble());
+}
+
 String setSummary(AppLocalizations l, Json set, WeightUnit unit) {
   final count = set['count'] is num ? (set['count'] as num).toInt() : 1;
   final reps = set['reps'] is num ? fmtNum(set['reps'] as num) : '?';
@@ -78,12 +85,13 @@ String setSummary(AppLocalizations l, Json set, WeightUnit unit) {
   final parts = <String>['$count×$reps$max'];
   final load = set['load'];
   if (load is Map) {
-    String pct(Object? v) => v is num ? '${fmtNum(v * 100)}%' : '';
+    // AI가 만든 6/7(85.7143%) 같은 값은 정수로, 62.5% 같은 0.5 단위는 그대로 보인다.
+    String pct(Object? v) => v is num ? '${fmtPercent(v)}%' : '';
     switch (load['type']) {
       case 'PERCENT_TM':
         parts.add('TM ${pct(load['value'])}');
       case 'WORKING':
-        parts.add(load['value'] is num && load['value'] != 1 ? '작업 무게 ${pct(load['value'])}' : '작업 무게');
+        parts.add(load['value'] is num && load['value'] != 1 ? '작업 무게의 ${pct(load['value'])}' : '작업 무게');
       case 'FIXED':
         parts.add(load['kg'] is num ? Units.formatProgram((load['kg'] as num).toDouble(), unit, withUnit: false) + Units.unitName(unit) : '?');
       case 'BODYWEIGHT':

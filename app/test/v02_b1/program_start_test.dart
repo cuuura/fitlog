@@ -180,6 +180,13 @@ class _Env {
 Finder _field(String id) => find.byKey(ValueKey('start-$id'));
 String _text(WidgetTester t, String id) => t.widget<TextField>(_field(id)).controller!.text;
 
+/// TM·작업 무게 칸은 기본이 1RM 입력이라, 정확한 무게를 넣는 테스트는 '직접 입력'으로 바꾼다(토글이라 한 번만).
+Future<void> _direct(WidgetTester tester, String id) async {
+  await tester.ensureVisible(find.byKey(ValueKey('start-direct-$id')));
+  await tester.tap(find.byKey(ValueKey('start-direct-$id')));
+  await tester.pump();
+}
+
 Future<void> _submit(WidgetTester tester) async {
   await tester.ensureVisible(find.byKey(const Key('start-submit')));
   await tester.tap(find.byKey(const Key('start-submit')));
@@ -212,7 +219,8 @@ void main() {
     testWidgets('제안 미리 채움, 출처 칩·근거, 빈 필수칸이 있어도 버튼은 눌리고 그 칸을 보여 준다', (tester) async {
       final env = _Env();
       await env.pump(tester, Routes.programStart('p-tpl'));
-      expect(_text(tester, 'TM:squat'), '100');
+      // 기본은 1RM 칸: 측정 1RM(120)이 미리 채워진다. 제안 시작 무게(100)는 직접 입력으로 바꾸면 보인다.
+      expect(_text(tester, 'TM:squat'), '120');
       expect(find.byKey(const Key('start-source-TM:squat')), findsOneWidget);
       expect(find.textContaining('최근 측정 1RM 120 kg'), findsOneWidget);
       expect(find.text('1개 입력 필요'), findsOneWidget);
@@ -225,8 +233,8 @@ void main() {
       // 빠진 칸으로 초점이 간다
       final focus = tester.widget<TextField>(_field('WORKING:bench')).focusNode!;
       expect(focus.hasFocus, isTrue);
-      // 입력하면 요약·칩만 바뀐다
-      await tester.enterText(_field('WORKING:bench'), '60');
+      // 입력하면 요약·칩만 바뀐다(1RM 칸에 넣으면 시작 무게는 1RM×80%)
+      await tester.enterText(_field('WORKING:bench'), '75');
       await tester.pump();
       expect(find.text('2개 준비됨'), findsOneWidget);
     });
@@ -245,6 +253,15 @@ void main() {
     testWidgets('+5/-5 · +0.5/+1 즉시 가감, 제안대로·10% 가볍게', (tester) async {
       final env = _Env(rounding: 5);
       await env.pump(tester, Routes.programStart('p-tpl'));
+      // 기본(1RM 칸)에서는 가감이 1RM 칸에 적용된다
+      await tester.tap(find.byKey(const Key('start-p5-TM:squat')));
+      await tester.pump();
+      expect(_text(tester, 'TM:squat'), '125');
+      await _direct(tester, 'TM:squat');
+      // 직접 입력: 시작 무게(제안 100)에 적용
+      await tester.tap(find.text('제안대로'));
+      await tester.pump();
+      expect(_text(tester, 'TM:squat'), '100');
       await tester.tap(find.byKey(const Key('start-p5-TM:squat')));
       await tester.pump();
       expect(_text(tester, 'TM:squat'), '105');
@@ -268,6 +285,7 @@ void main() {
     testWidgets('제안과 40% 넘게 다르면 확인 문구', (tester) async {
       final env = _Env();
       await env.pump(tester, Routes.programStart('p-tpl'));
+      await _direct(tester, 'TM:squat');
       await tester.enterText(_field('TM:squat'), '140');
       await tester.pump();
       expect(find.byKey(const Key('start-far-TM:squat')), findsNothing);
@@ -284,13 +302,33 @@ void main() {
       expect(find.byKey(const Key('start-far-TM:squat')), findsNothing);
     });
 
-    testWidgets('1RM을 시작 무게 칸에 넣으면 경고하고, 제안이 있어도 1RM(횟수 1)으로 계산할 수 있다', (tester) async {
+    testWidgets('1RM 칸(기본)에 1RM을 넣으면 1RM×80%가 결과 줄에 보이고 그 값으로 시작한다', (tester) async {
       final env = _Env();
       env.programs.suggestions['p-tpl'] = const [
         SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.TM, oneRmKg: 120, oneRmSource: OneRmSource.MEASURED, suggestedKg: 110),
         SuggestItem(key: 'bench', exerciseId: 'ex-bench', needs: SuggestNeeds.WORKING, oneRmKg: 104, oneRmSource: OneRmSource.MEASURED, suggestedKg: 82.5, percent: 0.8),
       ];
       await env.pump(tester, Routes.programStart('p-tpl'));
+      // 기본(1RM 칸): 1RM이 미리 채워지고 결과 줄에 시작 무게가 보인다
+      expect(_text(tester, 'WORKING:bench'), '104');
+      await tester.enterText(_field('WORKING:bench'), '104');
+      await tester.pump();
+      // 104 × 0.8 = 83.2 → 2.5 단위 82.5
+      expect(find.text('→ 시작 무게 82.5 kg (1RM의 80%)로 시작해요'), findsOneWidget);
+      expect(find.byKey(const Key('start-near1rm-WORKING:bench')), findsNothing);
+      await _submit(tester);
+      expect(env.programs.instances.values.single.state.working, {'bench': 82.5});
+    });
+
+    testWidgets('직접 입력에 1RM을 넣으면 경고하고, 제안이 있어도 1RM(횟수 1)으로 계산할 수 있다', (tester) async {
+      final env = _Env();
+      env.programs.suggestions['p-tpl'] = const [
+        SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.TM, oneRmKg: 120, oneRmSource: OneRmSource.MEASURED, suggestedKg: 110),
+        SuggestItem(key: 'bench', exerciseId: 'ex-bench', needs: SuggestNeeds.WORKING, oneRmKg: 104, oneRmSource: OneRmSource.MEASURED, suggestedKg: 82.5, percent: 0.8),
+      ];
+      await env.pump(tester, Routes.programStart('p-tpl'));
+      await _direct(tester, 'WORKING:bench');
+      await _direct(tester, 'TM:squat');
       expect(find.text('첫 본세트에 실제로 들 무게예요(1RM 아님)'), findsOneWidget);
       expect(find.text('보통 1RM의 90%예요(1RM 아님)'), findsOneWidget);
       await tester.enterText(_field('WORKING:bench'), '104');
@@ -322,15 +360,29 @@ void main() {
       await tester.enterText(find.byKey(const Key('start-calc-r-WORKING:bench')), '5');
       await tester.tap(find.byKey(const Key('start-calc-ok-WORKING:bench')));
       await tester.pumpAndSettle();
-      // 60×(1+5/30)=70 → 작업 무게는 엔진 기본 80%인 56 → 2.5 단위 55
-      expect(_text(tester, 'WORKING:bench'), '55');
-      expect(find.text('1RM 약 70 kg × 80%로 넣었어요'), findsOneWidget);
+      // 기본(1RM 칸): 60×(1+5/30)=70이 1RM 칸에 들어가고, 시작 무게는 70×80%=56 → 2.5 단위 55
+      expect(_text(tester, 'WORKING:bench'), '70');
+      expect(find.text('→ 시작 무게 55 kg (1RM의 80%)로 시작해요'), findsOneWidget);
 
       await tester.enterText(_field('WORKING:bench'), '');
       await tester.pump();
       await tester.tap(find.byKey(const Key('start-fill-bar')));
       await tester.pump();
+      // 빈 봉 20 kg가 시작 무게로 들어가고 1RM 칸은 역산(20/0.8=25)
+      expect(_text(tester, 'WORKING:bench'), '25');
+
+      // 직접 입력: 같은 계산이 1RM×80%를 시작 무게 칸에 넣고 근거 문구를 보인다
+      await _direct(tester, 'WORKING:bench');
       expect(_text(tester, 'WORKING:bench'), '20');
+      await tester.ensureVisible(find.byKey(const Key('start-calc-WORKING:bench')));
+      await tester.tap(find.byKey(const Key('start-calc-WORKING:bench')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('start-calc-w-WORKING:bench')), '60');
+      await tester.enterText(find.byKey(const Key('start-calc-r-WORKING:bench')), '5');
+      await tester.tap(find.byKey(const Key('start-calc-ok-WORKING:bench')));
+      await tester.pumpAndSettle();
+      expect(_text(tester, 'WORKING:bench'), '55');
+      expect(find.text('1RM 약 70 kg × 80%로 넣었어요'), findsOneWidget);
     });
 
     testWidgets('optional 칸은 접힌 묶음에 있고 비워도 시작되며 요청에서 빠진다', (tester) async {
@@ -351,6 +403,8 @@ void main() {
     testWidgets('kg로 저장하고 인스턴스 화면으로 이동', (tester) async {
       final env = _Env();
       await env.pump(tester, Routes.programStart('p-tpl'));
+      await _direct(tester, 'TM:squat');
+      await _direct(tester, 'WORKING:bench');
       await tester.enterText(_field('WORKING:bench'), '60');
       await tester.pump();
       await _submit(tester);
@@ -362,9 +416,26 @@ void main() {
       expect(find.byKey(const Key('instance-menu')), findsOneWidget);
     });
 
+    testWidgets('1RM을 넣으면 TM·작업 무게는 1RM×비율을 원판 단위로 반올림해 저장', (tester) async {
+      final env = _Env();
+      await env.pump(tester, Routes.programStart('p-tpl'));
+      await tester.enterText(_field('TM:squat'), '120');
+      await tester.enterText(_field('WORKING:bench'), '104');
+      await tester.pump();
+      // 120×0.9=108 → 107.5, 104×0.8=83.2 → 82.5
+      expect(find.text('→ 기준 무게 107.5 kg (1RM의 90%)로 시작해요'), findsOneWidget);
+      expect(find.text('→ 시작 무게 82.5 kg (1RM의 80%)로 시작해요'), findsOneWidget);
+      await _submit(tester);
+      final i = env.programs.instances.values.single;
+      expect(i.state.tm, {'squat': 107.5});
+      expect(i.state.working, {'bench': 82.5});
+    });
+
     testWidgets('lb 입력은 kg로 변환해 저장', (tester) async {
       final env = _Env(settings: const Settings(exerciseUnits: {'ex-squat': WeightUnit.LB, 'ex-bench': WeightUnit.LB}));
       await env.pump(tester, Routes.programStart('p-tpl'));
+      await _direct(tester, 'TM:squat');
+      await _direct(tester, 'WORKING:bench');
       expect(_text(tester, 'TM:squat'), '220.5');
       await tester.enterText(_field('TM:squat'), '225');
       await tester.enterText(_field('WORKING:bench'), '135');
@@ -398,6 +469,7 @@ void main() {
         details: [(path: '/working/bench', message: '너무 가벼워요')],
       );
       await env.pump(tester, Routes.programStart('p-tpl'));
+      await _direct(tester, 'WORKING:bench');
       await tester.enterText(_field('WORKING:bench'), '1');
       await tester.pump();
       await _submit(tester);

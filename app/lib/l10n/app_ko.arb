@@ -4239,7 +4239,7 @@
       }
     }
   },
-  "programStartNearOneRm": "1RM({oneRm})과 거의 같아요. 이 칸은 보통 1RM의 {pct}%예요. 1RM을 넣었다면 아래 '1RM이나 든 무게로 계산'을 쓰세요",
+  "programStartNearOneRm": "1RM({oneRm})과 거의 같아요. 이 칸은 보통 1RM의 {pct}%예요. 1RM을 넣었다면 '1RM으로 입력'을 누르세요",
   "@programStartNearOneRm": {
     "placeholders": {
       "oneRm": {
@@ -4258,5 +4258,30 @@
         "type": "int"
       }
     }
-  }
+  },
+  "progStartRmField": "1RM",
+  "progStartRmResult": "→ {field} {value} (1RM의 {pct}%)로 시작해요",
+  "@progStartRmResult": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "progStartRmLink": "1RM으로 입력",
+  "progStartDirectLink": "{field} 직접 입력",
+  "@progStartDirectLink": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "programStartCalcRmLink": "든 무게·횟수로 1RM 계산"
 }
