@@ -145,35 +145,46 @@ class _SideNav extends ConsumerWidget {
             const SizedBox(height: 12),
             const Align(alignment: Alignment.centerLeft, child: SyncStatusIndicator()),
             const SizedBox(height: 4),
-            InkWell(
-              key: const Key('web-nav-account'),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              onTap: () => context.go(Routes.settings),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 14,
-                      backgroundColor: c.accentSoft,
-                      child: Text(
-                        name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-                        style: TextStyle(color: c.accentStrong, fontWeight: FontWeight.w700, fontSize: 13),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    key: const Key('web-nav-account'),
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    onTap: () => context.go(Routes.me),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 14,
+                            backgroundColor: c.accentSoft,
+                            child: Text(
+                              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                              style: TextStyle(color: c.accentStrong, fontWeight: FontWeight.w700, fontSize: 13),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              name.isEmpty ? l.webMy : name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        name.isEmpty ? l.webSettings : name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    Icon(Icons.settings_outlined, size: 18, color: c.fg2),
-                  ],
+                  ),
                 ),
-              ),
+                IconButton(
+                  key: const Key('web-nav-settings'),
+                  tooltip: l.webSettings,
+                  icon: Icon(Icons.settings_outlined, size: 18, color: c.fg2),
+                  onPressed: () => context.go(Routes.settings),
+                ),
+              ],
             ),
           ],
         ),
@@ -260,6 +271,13 @@ class _TopBanner extends ConsumerWidget {
                   style: TextButton.styleFrom(visualDensity: VisualDensity.compact, foregroundColor: c.accentStrong),
                   onPressed: () => openAppDownload(ref),
                   child: Text(l.webBannerAction),
+                ),
+                IconButton(
+                  key: const Key('web-banner-me'),
+                  tooltip: l.webMy,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.person_outline, size: 18, color: c.accentStrong),
+                  onPressed: () => context.go(Routes.me),
                 ),
                 IconButton(
                   key: const Key('web-banner-settings'),

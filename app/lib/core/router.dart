@@ -19,7 +19,6 @@ import '../features/history/history_page.dart';
 import '../features/history/session_edit_page.dart';
 import '../features/first_setup/first_setup_host.dart';
 import '../features/first_setup/first_setup_page.dart';
-import '../features/me/big3_page.dart';
 import '../features/me/me_page.dart';
 import '../features/locations/locations_page.dart';
 import '../features/stats/muscle_volume_page.dart';
@@ -46,6 +45,7 @@ import '../features/progress/exercise_progress_page.dart';
 import '../features/progress/session_comparison_page.dart';
 import '../features/analysis/analysis_dashboard_page.dart';
 import '../features/analysis/analysis_detail_page.dart';
+import '../features/web/big3/web_big3_page.dart';
 import '../features/web/plan/web_plan_page.dart';
 import '../features/web/web_history_page.dart';
 import '../features/web/web_mode.dart';
@@ -118,7 +118,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ];
   final meRoutes = <RouteBase>[
     GoRoute(path: Routes.me, builder: (_, _) => const MePage()),
-    GoRoute(path: Routes.big3, builder: (_, _) => const Big3Page()),
+    GoRoute(path: Routes.big3, builder: (_, _) => const Big3Entry()),
     GoRoute(path: Routes.locations, builder: (_, _) => const LocationsPage()),
     GoRoute(path: Routes.summary, builder: (_, _) => const SummaryPage()),
     GoRoute(path: Routes.muscleVolume, builder: (_, _) => const MuscleVolumePage()),
