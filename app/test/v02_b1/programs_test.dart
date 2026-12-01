@@ -9,6 +9,7 @@ import 'package:fitlog/core/ui/row_menu.dart';
 import 'package:fitlog/data/memory/memory_repositories.dart';
 import 'package:fitlog/data/providers.dart';
 import 'package:fitlog/features/programs/instance_detail_page.dart';
+import 'package:fitlog/features/programs/planned_session_page.dart';
 import 'package:fitlog/features/programs/program_detail_page.dart';
 import 'package:fitlog/features/programs/program_start_page.dart';
 import 'package:fitlog/features/programs/programs_page.dart';
@@ -97,6 +98,52 @@ PlannedWorkout _pw(String inst, int seq, String day) => PlannedWorkout(
   ],
 );
 
+
+PlannedSet _ps(String key, int reps, double? kg, {bool warm = false, bool amrap = false, int? max, int? rest, double? rpe}) =>
+    PlannedSet(
+      plannedSetKey: key,
+      targetReps: reps,
+      targetRepsMax: max,
+      targetWeightKg: kg,
+      isAmrap: amrap,
+      isWarmup: warm,
+      restSec: rest,
+      targetRpe: rpe,
+    );
+
+/// 세트 표 확인용: 벤치(워밍업 1 + 100kg×5 다섯 세트), 스쿼트(AMRAP 포함).
+PlannedWorkout _rich(String inst, int seq, String day, {DateTime? date}) => PlannedWorkout(
+  instanceId: inst,
+  planSeq: seq,
+  dayIndex: seq - 1,
+  dayKey: day,
+  dayName: 'Workout $day',
+  week: 1,
+  cycle: 1,
+  scheduledDate: date,
+  exercises: [
+    PlannedExercise(
+      key: 'bench',
+      exerciseId: 'ex-bench',
+      accessory: false,
+      sets: [
+        _ps('$day$seq.b.w', 5, 45.36, warm: true, rest: 90),
+        for (var i = 0; i < 5; i++) _ps('$day$seq.b.$i', 5, 90.72, rest: 150),
+      ],
+    ),
+    PlannedExercise(
+      key: 'squat',
+      exerciseId: 'ex-squat',
+      accessory: true,
+      sets: [
+        _ps('$day$seq.s.0', 3, 87.5),
+        _ps('$day$seq.s.1', 6, 100, max: 8),
+        _ps('$day$seq.s.2', 3, 112.5, amrap: true),
+      ],
+    ),
+  ],
+);
+
 Instance _inst(String id, {InstanceStatus status = InstanceStatus.ACTIVE, int seq = 0}) => Instance(
   id: id,
   programId: 'p-tpl',
@@ -177,6 +224,7 @@ class _Env {
 
   final Settings settings;
   final programs = _FailingRepo();
+  final sessions = MemorySessionRepository();
   late final MemoryPlanCache cache;
   final exercises = MemoryExerciseRepository(seed: [_ex('ex-squat', '스쿼트'), _ex('ex-bench', '벤치프레스')]);
 
@@ -186,15 +234,20 @@ class _Env {
     programRepositoryProvider.overrideWithValue(programs),
     planCacheProvider.overrideWithValue(cache),
     exerciseRepositoryProvider.overrideWithValue(exercises),
-    sessionRepositoryProvider.overrideWithValue(MemorySessionRepository()),
+    sessionRepositoryProvider.overrideWithValue(sessions),
     scheduledWorkoutRepositoryProvider.overrideWithValue(MemoryScheduledWorkoutRepository()),
     syncServiceProvider.overrideWithValue(NoopSyncService()),
     clockProvider.overrideWithValue(() => DateTime.utc(2026, 11, 26, 3)),
     deviceTimezoneProvider.overrideWithValue(() async => 'Asia/Seoul'),
   ];
 
-  Future<void> pump(WidgetTester tester, String initial, {List<RouteBase> extraRoutes = const []}) async {
-    tester.view.physicalSize = const Size(800, 1600);
+  Future<void> pump(
+    WidgetTester tester,
+    String initial, {
+    List<RouteBase> extraRoutes = const [],
+    Size size = const Size(800, 1600),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final router = GoRouter(
@@ -206,6 +259,14 @@ class _Env {
         GoRoute(path: '/programs/:id', builder: (_, s) => ProgramDetailPage(programId: s.pathParameters['id']!)),
         GoRoute(path: '/programs/:id/start', builder: (_, s) => ProgramStartPage(programId: s.pathParameters['id']!)),
         GoRoute(path: '/instances/:id', builder: (_, s) => InstanceDetailPage(instanceId: s.pathParameters['id']!)),
+        GoRoute(
+          path: '/instances/:id/plan/:planSeq',
+          builder: (_, s) => PlannedSessionPage(
+            instanceId: s.pathParameters['id']!,
+            planSeq: int.parse(s.pathParameters['planSeq']!),
+          ),
+        ),
+        GoRoute(path: Routes.session, builder: (_, _) => const Scaffold(body: Text('session-page'))),
         GoRoute(
           path: Routes.pickExercise,
           builder: (c, _) => Scaffold(
@@ -449,8 +510,153 @@ void main() {
       await env.pump(tester, Routes.instanceDetail('i1'));
       expect(find.text('2주차 · 1사이클'), findsOneWidget);
       expect(find.textContaining('TM 100 kg · 작업 90 kg'), findsOneWidget);
-      expect(find.textContaining('Workout A'), findsWidgets);
-      expect(find.textContaining('100 kg 5×5'), findsWidgets);
+      // 현재 회차는 세트 표로 펼치고, 다음 회차는 한 줄 목록에 이름만(현재는 목록에서 빠진다).
+      expect(find.text('현재 회차'), findsOneWidget);
+      expect(find.text('Workout A'), findsNWidgets(3), reason: '현재 카드 제목 + 3번째 회차 목록 줄 + 보조운동 요일 제목');
+      expect(find.byKey(const Key('plan-unit-1-squat')), findsOneWidget);
+      expect(find.text('kg'), findsOneWidget);
+      expect(find.text('1–5'), findsOneWidget);
+      expect(find.text('100'), findsOneWidget);
+    });
+
+
+    group('현재·다음 회차', () {
+      _Env rich({Settings settings = const Settings(), DateTime? today}) {
+        final env = _Env(settings: settings);
+        env.programs.instances['i1'] = _inst('i1');
+        env.programs.plans['i1'] = [
+          _rich('i1', 1, 'A', date: today),
+          _rich('i1', 2, 'B'),
+          _rich('i1', 3, 'C'),
+        ];
+        return env;
+      }
+
+      testWidgets('현재 카드: 종목 단위 머리글(lb)과 세트 줄(워밍업·묶음·범위·AMRAP)', (tester) async {
+        final env = rich(
+          settings: const Settings(exerciseUnits: {'ex-bench': WeightUnit.LB}),
+          today: DateTime(2026, 11, 26),
+        );
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        final card = find.byKey(const Key('plan-current-1'));
+        expect(card, findsOneWidget);
+        expect(find.descendant(of: card, matching: find.text('Workout A')), findsOneWidget);
+        expect(find.byKey(const Key('plan-today-chip')), findsOneWidget);
+        expect(find.descendant(of: card, matching: find.text('오늘')), findsOneWidget);
+        expect(find.text('1주차 · 11월 26일 (목) · 2종목 · 9세트 · 약 26분'), findsOneWidget);
+        expect(tester.widget<Text>(find.byKey(const Key('plan-unit-1-bench'))).data, 'lb');
+        expect(tester.widget<Text>(find.byKey(const Key('plan-unit-1-squat'))).data, 'kg');
+        expect(find.text('W1'), findsOneWidget);
+        expect(find.text('200'), findsOneWidget, reason: '90.72kg 는 lb 종목에서 200으로');
+        expect(find.text('100'), findsWidgets, reason: '45.36kg 워밍업 = 100lb');
+        expect(find.text('1–5'), findsOneWidget, reason: '같은 다섯 세트는 한 줄');
+        expect(find.text('6–8'), findsOneWidget);
+        expect(find.text('3+'), findsOneWidget);
+        expect(find.text('보조'), findsOneWidget);
+        expect(find.byKey(const Key('plan-rest-1-bench')), findsOneWidget);
+        expect(tester.widget<Text>(find.byKey(const Key('plan-rest-1-bench'))).data, '2:30');
+        // 시작 전: 시작 버튼, 완료 열 없음
+        expect(find.byKey(const Key('instance-start')), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, '시작'), findsOneWidget);
+        expect(find.byKey(const Key('instance-continue')), findsNothing);
+        expect(find.byIcon(Icons.check), findsNothing);
+      });
+
+      testWidgets('다음 회차 목록은 현재 회차를 뺀 한 줄씩', (tester) async {
+        final env = rich();
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        expect(find.byKey(const Key('plan-next-1')), findsNothing);
+        expect(find.byKey(const Key('plan-next-2')), findsOneWidget);
+        expect(find.byKey(const Key('plan-next-3')), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const Key('plan-next-2')), matching: find.text('Workout B')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: find.byKey(const Key('plan-next-2')), matching: find.text('2종목 · 9세트 · 약 26분')),
+          findsOneWidget,
+        );
+        // 목록 줄에는 세트 표가 없다(현재 회차 하나만 펼침).
+        expect(find.byKey(const Key('plan-ex-2-bench')), findsNothing);
+      });
+
+      testWidgets('폰: 다음 회차 줄을 누르면 회차 화면(세트 표), 바로 다음이 아니면 건너뛰기 없음', (tester) async {
+        final env = rich();
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        await tester.ensureVisible(find.byKey(const Key('plan-next-2')));
+        await tester.tap(find.byKey(const Key('plan-next-2')));
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: find.byType(AppBar), matching: find.text('Workout B')), findsOneWidget);
+        expect(find.byKey(const Key('plan-ex-2-bench')), findsOneWidget);
+        expect(find.byKey(const Key('plan-unit-2-bench')), findsOneWidget);
+        expect(find.text('1–5'), findsOneWidget);
+        expect(find.text('3+'), findsOneWidget);
+        expect(find.byKey(const Key('plan-skip')), findsNothing);
+      });
+
+      testWidgets('회차 화면: 건너뛸 수 있는 바로 다음 회차에만 건너뛰기 버튼', (tester) async {
+        final env = rich();
+        await env.pump(tester, '/instances/i1/plan/1');
+        expect(find.byKey(const Key('plan-ex-1-bench')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('plan-skip')));
+        await tester.pumpAndSettle();
+        expect(find.text('다음 회차를 건너뛸까요?'), findsOneWidget);
+        await tester.tap(find.text('다음 회차 건너뛰기').last);
+        await tester.pumpAndSettle();
+        expect(env.programs.plans['i1']!.first.planSeq, 2);
+      });
+
+      testWidgets('운동 중: 완료 세트는 실제 기록과 ✓, 진행 막대, 이어서 운동', (tester) async {
+        final env = rich(today: DateTime(2026, 11, 26));
+        final s = await env.sessions.startSession(tz: 'Asia/Seoul', plan: env.programs.plans['i1']!.first);
+        final bench = s.exercises.firstWhere((e) => e.liftKey == 'bench');
+        // 워밍업과 첫 본 세트를 실제 값으로 완료
+        await env.sessions.updateSet(
+          bench.sets[0].copyWith(completedAt: () => DateTime.utc(2026, 11, 26, 3, 5)),
+        );
+        await env.sessions.updateSet(
+          bench.sets[1].copyWith(
+            weightKg: () => 92,
+            reps: () => 7,
+            completedAt: () => DateTime.utc(2026, 11, 26, 3, 9),
+          ),
+        );
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        expect(find.text('2/9세트 완료 · 운동 중'), findsOneWidget);
+        expect(find.byKey(const Key('plan-progress-bar')), findsOneWidget);
+        expect(find.byIcon(Icons.check), findsNWidgets(2));
+        expect(find.byKey(const Key('plan-check-1-bench-0')), findsOneWidget);
+        expect(find.byKey(const Key('plan-check-1-bench-1')), findsOneWidget);
+        // 줄을 합치지 않고, 완료 세트는 실제 값(92 kg × 7)
+        expect(find.text('92'), findsOneWidget);
+        expect(find.text('7'), findsOneWidget);
+        expect(find.byKey(const Key('plan-row-1-bench-5')), findsOneWidget);
+        expect(find.text('1–5'), findsNothing);
+        expect(find.byKey(const Key('instance-start')), findsNothing);
+        await tester.ensureVisible(find.byKey(const Key('instance-continue')));
+        expect(find.widgetWithText(FilledButton, '이어서 운동'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('instance-continue')));
+        await tester.pumpAndSettle();
+        expect(find.text('session-page'), findsOneWidget);
+      });
+
+      testWidgets('넓은 화면(1280×900): 왼쪽 현재 카드, 오른쪽 다음 목록과 펼친 표', (tester) async {
+        final env = rich();
+        await env.pump(tester, Routes.instanceDetail('i1'), size: const Size(1280, 900));
+        final cur = tester.getRect(find.byKey(const Key('plan-current-1')));
+        final list = tester.getRect(find.byKey(const Key('plan-next-2')));
+        expect(cur.right <= list.left, isTrue, reason: '현재 카드와 다음 목록이 좌우로 나란히');
+        // 첫 다음 회차가 기본으로 펼쳐지고(화면 이동 없음), 다른 줄을 누르면 바뀐다.
+        expect(find.byKey(const Key('plan-selected-2')), findsOneWidget);
+        expect(find.byKey(const Key('plan-ex-2-bench')), findsOneWidget);
+        await tester.ensureVisible(find.byKey(const Key('plan-next-3')));
+        await tester.tap(find.byKey(const Key('plan-next-3')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('plan-selected-3')), findsOneWidget);
+        expect(find.byKey(const Key('plan-selected-2')), findsNothing);
+        expect(find.byKey(const Key('plan-ex-3-bench')), findsOneWidget);
+        expect(find.byType(InstanceDetailPage), findsOneWidget);
+      });
     });
 
     testWidgets('상태 버튼 줄과 맨 아래 삭제 버튼 없이 ⋮ 메뉴로 모았다', (tester) async {
@@ -493,8 +699,8 @@ void main() {
     testWidgets('다음 회차 건너뛰기는 확인 후 planSeq=seq+1로', (tester) async {
       final env = withInstance();
       await env.pump(tester, Routes.instanceDetail('i1'));
-      await tester.ensureVisible(find.text('다음 회차 건너뛰기'));
-      await tester.tap(find.text('다음 회차 건너뛰기'));
+      await tester.ensureVisible(find.byKey(const Key('instance-skip')));
+      await tester.tap(find.byKey(const Key('instance-skip')));
       await tester.pumpAndSettle();
       expect(find.text('다음 회차를 건너뛸까요?'), findsOneWidget);
       await tester.tap(find.text('다음 회차 건너뛰기').last);

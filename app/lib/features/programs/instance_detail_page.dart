@@ -20,8 +20,11 @@ import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
-import '../session/current_set.dart' show repsRangeText;
+import '../session/session_controller.dart' show activeSessionProvider;
 import '../session/start_program_flow.dart';
+import '../web/plan/web_plan_widgets.dart' show kWebWideBreakpoint;
+import '../../core/clock.dart';
+import 'planned_session_view.dart';
 import '../program_editor/program_editor.dart';
 import 'finished_section.dart' show finishedPeriodText, finishedResultText;
 import 'program_common.dart';
@@ -29,37 +32,97 @@ import 'slot_ui.dart';
 import 'program_phase.dart';
 import 'programs_providers.dart';
 
+/// 계획 캐시·화면을 갱신한다.
+Future<void> refreshInstance(WidgetRef ref, String instanceId) async {
+  await ref.read(planCacheProvider).refresh(instanceId: instanceId);
+  ref.invalidate(instanceViewProvider(instanceId));
+  ref.invalidate(instanceListProvider);
+  ref.invalidate(finishedInstanceListProvider);
+}
+
+/// 변경을 실행하고 계획 캐시·화면을 갱신한다. 실패하면 스낵바.
+Future<void> runInstanceAction(
+  BuildContext context,
+  WidgetRef ref,
+  String instanceId,
+  Future<void> Function() action,
+) async {
+  final l = AppLocalizations.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await action();
+    await refreshInstance(ref, instanceId);
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(errorMessage(l, e, fallback: l.instanceActionFailed))));
+  }
+}
+
+/// 슬롯 lift면 그 슬롯(라벨). 정의(인스턴스 사본 우선)나 계획에 슬롯이 있으면 슬롯이다.
+SlotDef? slotOfLift(InstanceView view, String liftKey) {
+  for (final s in programSlots(view.instance.definition ?? view.program.definition)) {
+    if (s.key == liftKey) return s;
+  }
+  for (final w in view.plan) {
+    for (final e in w.exercises) {
+      if (e.key == liftKey && e.slot != null) return SlotDef(key: liftKey, label: e.slot!.label, dayName: '');
+    }
+  }
+  return null;
+}
+
+/// 종목 키 '종목 바꾸기'/'고르기': 종목을 고르면 프로그램의 그 종목을 바꾼다(PRG-7, 온라인).
+Future<void> swapLiftFlow(BuildContext context, WidgetRef ref, InstanceView view, String liftKey) async {
+  final inst = view.instance;
+  final slot = slotOfLift(view, liftKey);
+  if (slot != null) {
+    final r = await chooseSlot(context, ref, instanceId: inst.id, liftKey: liftKey, label: slot.label);
+    if (r == SlotResult.chosen) await refreshInstance(ref, inst.id);
+    return;
+  }
+  final messenger = ScaffoldMessenger.of(context);
+  final l = AppLocalizations.of(context);
+  final exerciseId = await context.push<String>(Routes.pickExercise);
+  if (exerciseId == null || !context.mounted) return;
+  try {
+    await ref.read(programRepositoryProvider).swapLift(inst.id, liftKey, exerciseId);
+    await refreshInstance(ref, inst.id);
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(slotErrorMessage(l, e))));
+  }
+}
+
+/// 이 회차 건너뛰기(확인 후). 서버는 다음 회차(seq+1)만 건너뛸 수 있다. 건너뛰었으면 true.
+Future<bool> skipPlannedWorkout(BuildContext context, WidgetRef ref, InstanceView view, PlannedWorkout w) async {
+  final l = AppLocalizations.of(context);
+  final inst = view.instance;
+  final fixed = inst.skipPolicy == SkipPolicy.FIXED_DATE;
+  final ok = await confirmAction(
+    context,
+    title: l.instanceSkipConfirmTitle,
+    body: fixed ? l.instanceSkipConfirmFixed(w.dayName) : l.instanceSkipConfirmShift(w.dayName),
+    action: l.instanceSkipNext,
+  );
+  if (!ok || !context.mounted) return false;
+  var done = false;
+  await runInstanceAction(context, ref, inst.id, () async {
+    await ref.read(programRepositoryProvider).skip(inst.id, (inst.state.seq ?? 0) + 1);
+    done = true;
+  });
+  return done;
+}
+
+/// 이 회차가 서버 기준 '다음 회차'(건너뛸 수 있는 회차)인가.
+bool isSkippablePlan(InstanceView view, PlannedWorkout w) =>
+    view.instance.status == InstanceStatus.ACTIVE && w.planSeq == (view.instance.state.seq ?? 0) + 1;
+
 class InstanceDetailPage extends ConsumerWidget {
   const InstanceDetailPage({super.key, required this.instanceId});
   final String instanceId;
 
-  /// 계획 캐시·화면을 갱신한다.
-  Future<void> _refresh(WidgetRef ref) async {
-    await ref.read(planCacheProvider).refresh(instanceId: instanceId);
-    ref.invalidate(instanceViewProvider(instanceId));
-    ref.invalidate(instanceListProvider);
-    ref.invalidate(finishedInstanceListProvider);
-  }
+  Future<void> _refresh(WidgetRef ref) => refreshInstance(ref, instanceId);
 
-  /// 변경을 실행하고 계획 캐시·화면을 갱신한다. 실패하면 스낵바.
-  Future<void> _run(
-    BuildContext context,
-    WidgetRef ref,
-    Future<void> Function() action,
-  ) async {
-    final l = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await action();
-      await _refresh(ref);
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(errorMessage(l, e, fallback: l.instanceActionFailed)),
-        ),
-      );
-    }
-  }
+  Future<void> _run(BuildContext context, WidgetRef ref, Future<void> Function() action) =>
+      runInstanceAction(context, ref, instanceId, action);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -210,26 +273,6 @@ class _Body extends ConsumerWidget {
         .patchInstance(inst.id, InstancePatch(status: s));
   });
 
-  Future<void> _skipNext(BuildContext context, WidgetRef ref) async {
-    final l = AppLocalizations.of(context);
-    final next = view.plan.firstOrNull;
-    if (next == null) return;
-    final fixed = inst.skipPolicy == SkipPolicy.FIXED_DATE;
-    final ok = await confirmAction(
-      context,
-      title: l.instanceSkipConfirmTitle,
-      body: fixed
-          ? l.instanceSkipConfirmFixed(next.dayName)
-          : l.instanceSkipConfirmShift(next.dayName),
-      action: l.instanceSkipNext,
-    );
-    if (!ok) return;
-    final planSeq = (inst.state.seq ?? 0) + 1;
-    await run(() async {
-      await ref.read(programRepositoryProvider).skip(inst.id, planSeq);
-    });
-  }
-
   Future<void> _adjust(BuildContext context, WidgetRef ref) async {
     final repo = ref.read(programRepositoryProvider);
     await showFormSheet<bool>(
@@ -253,38 +296,10 @@ class _Body extends ConsumerWidget {
     );
   }
 
-  /// 종목 키 행 ⋮ '종목 바꾸기': 종목을 고르면 프로그램의 그 종목을 바꾼다(PRG-7, 온라인).
-  Future<void> _swapLift(BuildContext context, WidgetRef ref, String liftKey) async {
-    final slot = _slotOf(liftKey);
-    if (slot != null) {
-      final r = await chooseSlot(context, ref, instanceId: inst.id, liftKey: liftKey, label: slot.label);
-      if (r == SlotResult.chosen) await refresh();
-      return;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    final l = AppLocalizations.of(context);
-    final exerciseId = await context.push<String>(Routes.pickExercise);
-    if (exerciseId == null || !context.mounted) return;
-    try {
-      await ref.read(programRepositoryProvider).swapLift(inst.id, liftKey, exerciseId);
-      await refresh();
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(slotErrorMessage(l, e))));
-    }
-  }
+  Future<void> _swapLift(BuildContext context, WidgetRef ref, String liftKey) =>
+      swapLiftFlow(context, ref, view, liftKey);
 
-  /// 슬롯 lift면 그 슬롯(라벨). 정의(인스턴스 사본 우선)나 계획에 슬롯이 있으면 슬롯이다.
-  SlotDef? _slotOf(String liftKey) {
-    for (final s in programSlots(inst.definition ?? view.program.definition)) {
-      if (s.key == liftKey) return s;
-    }
-    for (final w in view.plan) {
-      for (final e in w.exercises) {
-        if (e.key == liftKey && e.slot != null) return SlotDef(key: liftKey, label: e.slot!.label, dayName: '');
-      }
-    }
-    return null;
-  }
+  SlotDef? _slotOf(String liftKey) => slotOfLift(view, liftKey);
 
   List<Map<String, Object?>> get _days => programDays(view.program.definition);
 
@@ -463,14 +478,48 @@ class _Body extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => LayoutBuilder(
+    builder: (context, box) => _buildBody(context, ref, box.maxWidth >= kWebWideBreakpoint - 48),
+  );
+
+  Widget _buildBody(BuildContext context, WidgetRef ref, bool wide) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final units = ref.watch(settingsProvider.select((s) => s.exerciseUnits));
     WeightUnit unitOf(String? id) => id == null ? WeightUnit.KG : (units[id] ?? WeightUnit.KG);
     final st = inst.state;
     final fixedOk = programHasWeekdays(view.program.definition);
-    final next = view.plan.firstOrNull;
+    final plans = view.plan;
+    final active = ref.watch(activeSessionProvider).value;
+    final runningHere = active != null && active.isActive && active.programInstanceId == inst.id;
+    final nowLocal = ref.watch(clockProvider)().toLocal();
+    // 현재 회차: 진행 중인 회차 > 오늘 예정 > 가장 가까운 다음 회차.
+    PlannedWorkout? current;
+    if (runningHere) current = plans.where((w) => w.planSeq == active.planSeq).firstOrNull;
+    current ??= plans.where((w) => planIsToday(w, nowLocal)).firstOrNull ?? plans.firstOrNull;
+    final upcoming = [
+      for (final w in plans)
+        if (w.planSeq != current?.planSeq) w,
+    ];
+    final running = runningHere && current != null && current.planSeq == active.planSeq;
+    final currentSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.planCurrentSection, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (current == null)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(l.instanceNoNext))
+        else
+          _CurrentCard(
+            view: view,
+            plan: current,
+            session: running ? active : null,
+            today: planIsToday(current, nowLocal),
+            nameOf: (id) => id == null ? null : view.exerciseNames[id]?.name(context),
+          ),
+      ],
+    );
+    final nextSection = _NextSessions(view: view, upcoming: upcoming, wide: wide, session: running ? active : null);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -514,81 +563,26 @@ class _Body extends ConsumerWidget {
             ),
           ),
         ],
-        if (next != null && inst.status == InstanceStatus.ACTIVE) ...[
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              key: const Key('instance-start'),
-              onPressed: () => startProgramFlow(
-                context,
-                ref,
-                instanceId: inst.id,
-                programName: inst.name,
-              ),
-              child: Text(
-                '${l.instanceStartToday} · ${next.dayName} · ${l.instanceProgress(next.week, next.cycle)}',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: 24),
-        Text(l.instanceNextSection, style: theme.textTheme.titleMedium),
-        if (view.plan.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(l.instanceNoNext),
-          ),
-        for (final w in view.plan)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
+        const SizedBox(height: 16),
+        if (wide)
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1240),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    [
-                      w.dayName,
-                      l.instanceProgress(w.week, w.cycle),
-                      if (w.scheduledDate != null) formatDate(w.scheduledDate!),
-                    ].join(' · '),
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  for (final e in w.exercises)
-                    if (e.exerciseId == null)
-                      Row(
-                        key: Key('plan-unchosen-${w.planSeq}-${e.key}'),
-                        children: [
-                          Expanded(child: Text(l.slotUnchosenHint(plannedTitle(l, e, null)), style: theme.textTheme.bodySmall)),
-                          if (inst.status == InstanceStatus.ACTIVE)
-                            TextButton(
-                              key: Key('plan-choose-${w.planSeq}-${e.key}'),
-                              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                              onPressed: () => _swapLift(context, ref, e.key),
-                              child: Text(l.slotChoose),
-                            ),
-                        ],
-                      )
-                    else
-                      Text(
-                        '${plannedTitle(l, e, view.exerciseNames[e.exerciseId]?.name(context))}'
-                        '${e.accessory ? ' (${l.instanceAccessories})' : ''}  ${_planSummary(l, e, unitOf(e.exerciseId))}',
-                        style: theme.textTheme.bodySmall,
-                      ),
+                  Expanded(child: currentSection),
+                  const SizedBox(width: 16),
+                  Expanded(child: nextSection),
                 ],
               ),
             ),
-          ),
-        if (next != null && inst.status == InstanceStatus.ACTIVE)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => _skipNext(context, ref),
-              icon: const Icon(Icons.skip_next),
-              label: Text(l.instanceSkipNext),
-            ),
-          ),
+          )
+        else ...[
+          currentSection,
+          const SizedBox(height: 16),
+          nextSection,
+        ],
         const SizedBox(height: 16),
         Text(l.instanceSkipPolicy, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
@@ -765,35 +759,6 @@ class _Body extends ConsumerWidget {
         ],
       ],
     );
-  }
-
-  /// "100 kg 5×5" / "60 kg ×8, ×6". 무게가 같고 횟수가 같으면 묶는다.
-  String _planSummary(AppLocalizations l, PlannedExercise e, WeightUnit unit) {
-    final sets = [
-      for (final s in e.sets)
-        if (!s.isWarmup) s,
-    ];
-    if (sets.isEmpty) return '';
-    // 시간 세트·총 반복은 횟수 표기 대신 목표 문구로.
-    if (sets.any((s) => s.isTimed || s.totalReps != null)) return summarizePlannedSets(sets, unit, l);
-    final w0 = sets.first.targetWeightKg;
-    final r0 = sets.first.targetReps;
-    final m0 = sets.first.targetRepsMax;
-    final uniform = sets.every(
-      (s) =>
-          s.targetWeightKg == w0 &&
-          s.targetReps == r0 &&
-          s.targetRepsMax == m0 &&
-          !s.isAmrap,
-    );
-    final weight = w0 == null ? '' : '${Units.format(w0, unit)} ';
-    if (uniform) return '$weight${sets.length}×${repsRangeText(r0, m0)}';
-    return sets
-        .map(
-          (s) =>
-              '${s.targetWeightKg == null ? '' : '${Units.format(s.targetWeightKg!, unit, withUnit: false)}×'}${s.isAmrap ? '${s.targetReps}+' : repsRangeText(s.targetReps, s.targetRepsMax)}',
-        )
-        .join(', ');
   }
 }
 
@@ -1071,6 +1036,234 @@ class AccessorySheetState extends State<AccessorySheet> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 미리 쓰는 '아직 안 골랐어요' 줄(+고르기 버튼). 현재 회차 카드·다음 회차 표시가 같이 쓴다.
+Widget planUnchosenRow(BuildContext context, WidgetRef ref, InstanceView view, PlannedWorkout w, PlannedExercise e) {
+  final l = AppLocalizations.of(context);
+  return Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Row(
+      key: Key('plan-unchosen-${w.planSeq}-${e.key}'),
+      children: [
+        Expanded(
+          child: Text(l.slotUnchosenHint(plannedTitle(l, e, null)), style: Theme.of(context).textTheme.bodySmall),
+        ),
+        if (view.instance.status == InstanceStatus.ACTIVE)
+          TextButton(
+            key: Key('plan-choose-${w.planSeq}-${e.key}'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => swapLiftFlow(context, ref, view, e.key),
+            child: Text(l.slotChoose),
+          ),
+      ],
+    ),
+  );
+}
+
+/// 현재 회차 카드: 제목·오늘 칩·메타·(진행 막대)·종목별 세트 표·아래 버튼(시작/이어서 운동).
+class _CurrentCard extends ConsumerWidget {
+  const _CurrentCard({
+    required this.view,
+    required this.plan,
+    required this.session,
+    required this.today,
+    required this.nameOf,
+  });
+  final InstanceView view;
+  final PlannedWorkout plan;
+
+  /// 이 회차가 운동 중이면 그 세션.
+  final Session? session;
+  final bool today;
+  final String? Function(String? exerciseId) nameOf;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+    final inst = view.instance;
+    final defaultRest = ref.watch(settingsProvider.select((s) => s.defaultRestSec));
+    final running = session != null;
+    final prog = planProgress(plan, session);
+    return Container(
+      key: Key('plan-current-${plan.planSeq}'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: running ? c.accentSoft : c.surface2,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Flexible(child: Text(plan.dayName, style: theme.textTheme.titleMedium)),
+              if (today) ...[const SizedBox(width: 8), const TodayChip(key: Key('plan-today-chip'))],
+            ],
+          ),
+          Text(
+            planMetaText(l, plan, defaultRest),
+            key: const Key('plan-current-meta'),
+            style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
+          ),
+          if (running) ...[
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                key: const Key('plan-progress-bar'),
+                value: prog.total == 0 ? 0 : prog.done / prog.total,
+                minHeight: 6,
+                backgroundColor: c.surface3,
+                color: c.accent,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l.planProgress(prog.done, prog.total),
+              key: const Key('plan-progress-text'),
+              style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
+            ),
+          ],
+          PlannedSessionView(
+            plan: plan,
+            nameOf: nameOf,
+            session: session,
+            unchosenBuilder: (ctx, e) => planUnchosenRow(ctx, ref, view, plan, e),
+          ),
+          if (inst.status == InstanceStatus.ACTIVE) ...[
+            const SizedBox(height: 12),
+            FilledButton(
+              key: Key(running ? 'instance-continue' : 'instance-start'),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: running
+                  ? () => context.push(Routes.session)
+                  : () => startProgramFlow(context, ref, instanceId: inst.id, programName: inst.name),
+              child: Text(running ? l.planContinue : l.planStart),
+            ),
+            if (!running && isSkippablePlan(view, plan))
+              TextButton.icon(
+                key: const Key('instance-skip'),
+                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                onPressed: () => skipPlannedWorkout(context, ref, view, plan),
+                icon: const Icon(Icons.skip_next),
+                label: Text(l.planSkipThis),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 다음 회차 목록(한 줄씩). 폰은 누르면 회차 화면, 넓은 웹은 목록 아래에 펼친다.
+class _NextSessions extends ConsumerStatefulWidget {
+  const _NextSessions({required this.view, required this.upcoming, required this.wide, required this.session});
+  final InstanceView view;
+  final List<PlannedWorkout> upcoming;
+  final bool wide;
+  final Session? session;
+
+  @override
+  ConsumerState<_NextSessions> createState() => _NextSessionsState();
+}
+
+class _NextSessionsState extends ConsumerState<_NextSessions> {
+  int? _selectedSeq;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+    final view = widget.view;
+    final upcoming = widget.upcoming;
+    final selected = widget.wide && upcoming.isNotEmpty
+        ? (upcoming.where((w) => w.planSeq == _selectedSeq).firstOrNull ?? upcoming.first)
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.instanceNextSection, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        if (view.plan.isEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(l.instanceNoNext))
+        else if (upcoming.isNotEmpty)
+          Container(
+            decoration: BoxDecoration(color: c.surface2, borderRadius: BorderRadius.circular(AppRadius.md)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final (i, w) in upcoming.indexed) ...[
+                  if (i > 0) Divider(height: 1, color: c.line),
+                  PlannedSessionRow(
+                    key: Key('plan-next-${w.planSeq}'),
+                    plan: w,
+                    selected: selected?.planSeq == w.planSeq,
+                    onTap: () {
+                      if (widget.wide) {
+                        setState(() => _selectedSeq = w.planSeq);
+                      } else {
+                        context.push(Routes.instancePlan(view.instance.id, w.planSeq));
+                      }
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        if (selected != null) _SelectedPlan(view: view, plan: selected, session: widget.session),
+      ],
+    );
+  }
+}
+
+/// 넓은 웹: 고른 다음 회차를 목록 아래에 펼친다(화면 이동 없음).
+class _SelectedPlan extends ConsumerWidget {
+  const _SelectedPlan({required this.view, required this.plan, required this.session});
+  final InstanceView view;
+  final PlannedWorkout plan;
+  final Session? session;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+    final defaultRest = ref.watch(settingsProvider.select((s) => s.defaultRestSec));
+    return Container(
+      key: Key('plan-selected-${plan.planSeq}'),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.surface2,
+        border: Border.all(color: c.accent),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(plan.dayName, style: theme.textTheme.titleMedium),
+          Text(planMetaText(l, plan, defaultRest), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+          PlannedSessionView(
+            plan: plan,
+            nameOf: (id) => id == null ? null : view.exerciseNames[id]?.name(context),
+            unchosenBuilder: (ctx, e) => planUnchosenRow(ctx, ref, view, plan, e),
+          ),
+          if (isSkippablePlan(view, plan))
+            TextButton.icon(
+              key: const Key('plan-skip'),
+              style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: () => skipPlannedWorkout(context, ref, view, plan),
+              icon: const Icon(Icons.skip_next),
+              label: Text(l.planSkipThis),
+            ),
+        ],
+      ),
     );
   }
 }
