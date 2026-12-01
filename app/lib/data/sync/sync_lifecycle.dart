@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_controller.dart';
+import '../../core/settings/settings_controller.dart';
 import '../providers.dart';
 
 /// 네트워크 상태 스트림. 테스트는 override한다.
@@ -30,9 +31,11 @@ class _SyncLifecycleState extends ConsumerState<SyncLifecycle> {
 
   bool get _signedIn => ref.read(authControllerProvider) == AuthStatus.signedIn;
 
-  void _trigger({bool refreshExercises = false}) {
+  void _trigger({bool refreshExercises = false, bool refreshSettings = true}) {
     if (!_signedIn) return;
     unawaited(ref.read(syncServiceProvider).syncNow());
+    // AI(MCP/JSON 가져오기)가 바꾼 운동별 단위 등 서버 설정을 다시 맞춘다.
+    if (refreshSettings) unawaited(ref.read(settingsProvider.notifier).refreshFromServer());
     if (refreshExercises) unawaited(ref.read(exerciseRepositoryProvider).refreshFromServer());
   }
 
@@ -62,7 +65,7 @@ class _SyncLifecycleState extends ConsumerState<SyncLifecycle> {
   Widget build(BuildContext context) {
     // 로그인이 끝나면(또는 계정이 바뀌면) 바로 한 번 맞춘다.
     ref.listen(authControllerProvider, (prev, next) {
-      if (next == AuthStatus.signedIn && prev != AuthStatus.signedIn) _trigger(refreshExercises: true);
+      if (next == AuthStatus.signedIn && prev != AuthStatus.signedIn) _trigger(refreshExercises: true, refreshSettings: false); // 설정은 SettingsController가 로그인 때 직접 갱신
     });
     return widget.child;
   }

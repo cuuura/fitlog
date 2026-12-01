@@ -72,12 +72,14 @@ internal class WritePlan {
     val replacedBodies = mutableListOf<Old>()
     val oneRms = mutableListOf<WOneRm>()
     val replacedOneRms = mutableListOf<Old>()
+    /** 바뀌는 종목별 단위(최종 종목 id → KG|LB). 이미 같은 값이면 넣지 않는다 */
+    val unitPatch = linkedMapOf<UUID, String>()
     val scheduled = mutableListOf<WScheduled>()
     val replacedScheduled = mutableListOf<Old>()
 
     fun isEmpty() = exercises.isEmpty() && programs.isEmpty() && replacedPrograms.isEmpty() && instances.isEmpty() &&
         sessions.isEmpty() && replacedSessions.isEmpty() && bodies.isEmpty() && replacedBodies.isEmpty() &&
-        scheduled.isEmpty() && replacedScheduled.isEmpty() && oneRms.isEmpty() && replacedOneRms.isEmpty()
+        scheduled.isEmpty() && replacedScheduled.isEmpty() && oneRms.isEmpty() && replacedOneRms.isEmpty() && unitPatch.isEmpty()
 }
 
 // ---------------------------------------------------------------- 해시·결정적 id

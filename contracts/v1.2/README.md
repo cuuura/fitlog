@@ -7,6 +7,7 @@
 | `edit.md` | 전체 계약(엔진 CUSTOM 규칙, 프로그램·인스턴스 편집 API, 종목 교체, 순서 기억, 슈퍼세트·드롭세트, CSV 가져오기, AI 분석 도구, 앱 화면, 작업 분할) |
 | `db/V7__v1_2_edit.sql` | DB 변경. 서버 `resources/db/migration`에 같은 파일 |
 | `weight-unit.md` | 무게 단위 kg·lb 일관 계산, 최소(반올림) 단위 기능 제거(roundingKg 는 선택·자동), 무게 ± 버튼, MCP 안내 |
+| `ai-exercise-unit.md` | AI(MCP·JSON 가져오기)가 종목 단위(KG|LB)를 지정: `exercises[].unit`, 최상위 `exerciseUnits`, MCP `create_exercise.unit`·`set_exercise_units` |
 | `templates-filters.md` | 템플릿 2종 추가·Rippler T3 총 반복, 프로그램 추가 시트 기간·장소 기구 필터, ProgramSummary 선택 필드 `equipment` |
 | `program.schema.json` | v1.1 스키마 + 이번 필드(서버 WP A1이 작성, 서버 resources 사본과 같아야 함) |
 

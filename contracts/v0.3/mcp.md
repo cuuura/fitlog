@@ -51,7 +51,8 @@ Claude·ChatGPT·Gemini가 사람 개입 없이 연결할 수 있게 MCP 인증 
 | `start_program` | `program`(id·templateKey), `startDate`, `tm?`, `working?`, `skipPolicy?` | 묶음 `{startPrograms:[...]}`. 값이 모자라면 `INSTANCE_NEEDS_VALUE` 충돌과 제안값 반환 |
 | `log_session` | `session`(import.schema.json session), `resolutions?`, `onConflict?` | 묶음 `{sessions:[...]}` |
 | `log_body_weight` | `measuredAt`, `weightKg` | 묶음 `{bodyMeasurements:[...]}` |
-| `create_exercise` | import.schema.json exercise | 묶음 `{exercises:[...]}` |
+| `create_exercise` | import.schema.json exercise(`unit?: KG\|LB` 포함) | 묶음 `{exercises:[...]}` |
+| `set_exercise_units` | `units`: `{종목id: KG\|LB\|null}` | 종목별 표시 단위 지정(merge-patch, null=KG). 보이는 종목만. 결과 `exerciseUnits` 전체. `../v1.2/ai-exercise-unit.md` |
 | `adjust_program_instance` | `instanceId`, `tm?`, `working?`, `status?: ACTIVE\|PAUSED` | v0.2 PATCH와 같음. `FINISHED`·삭제는 불가 |
 | `request_deletion` | `entity: session\|program\|program_instance\|exercise\|body_measurement`, `id`, `reason` | **삭제 요청만 만든다**. 상태 PENDING. 사용자가 앱에서 승인하면 실행 |
 
@@ -72,3 +73,5 @@ Claude·ChatGPT·Gemini가 사람 개입 없이 연결할 수 있게 MCP 인증 
 > v1.0 추가: 도구 `schedule_workout`, `list_scheduled_workouts`, `skip_scheduled_workout`과 `request_deletion` entity `scheduled_workout`은 `../v1.0/scheduled-workout.md` §9.
 
 > v1.2 추가: 도구 `get_program_analysis`(읽기), `update_program`, `edit_program_instance`(쓰기)는 `../v1.2/edit.md` §7. 바꾸는 도구의 설명에는 "바꿀 내용을 사용자에게 먼저 보여 주고 동의를 받은 뒤 호출"이 들어 있다.
+
+> v1.2 추가: 도구 `set_exercise_units`(쓰기)와 `create_exercise.unit`, 묶음의 `exercises[].unit`·`exerciseUnits` 는 `../v1.2/ai-exercise-unit.md`. lb 로 말한 종목은 무게를 kg 로 바꿔 넣고 단위를 LB 로 지정한다.

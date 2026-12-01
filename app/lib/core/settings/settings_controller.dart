@@ -59,6 +59,8 @@ class SettingsController extends Notifier<Settings> {
 
   /// 서버 값으로 갱신. 그 사이 사용자가 바꾼 값이 있으면 덮어쓰지 않는다. 실패는 무시한다(캐시 유지).
   Future<void> refreshFromServer() async {
+    // 저장 중인 사용자 변경이 있으면 끝난 뒤에 읽는다(서버의 옛 값이 낙관적 값을 덮지 않게).
+    await _queue;
     final rev = _rev;
     try {
       final s = await ref.read(apiClientProvider).getSettings();

@@ -1,5 +1,6 @@
 package com.fitlog.importing
 
+import com.fitlog.account.patchExerciseUnits
 import com.fitlog.body.BodyMeasurement
 import com.fitlog.body.softDeleteMeasurementRow
 import com.fitlog.body.upsertMeasurementRow
@@ -294,6 +295,11 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     }
     hook?.invoke("oneRms")
 
+    // ---- 종목별 단위(설정). 같은 트랜잭션이라 가져오기가 실패하면 함께 롤백된다. 되돌리기(revert)는 이 값을 건드리지 않는다
+    if (p.unitPatch.isNotEmpty()) {
+        patchExerciseUnits(uid, p.unitPatch.entries.associate { (id, u) -> id.toString() to (if (u == "KG") null else u) })
+    }
+
     replayInstances(ProgramEngine, uid, affected)
 
     ImportItems.batchInsert(items) { i ->
@@ -312,6 +318,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     put("sessions", p.sessions.size)
     put("bodyMeasurements", p.bodies.size)
     put("oneRmMeasurements", p.oneRms.size)
+    put("exerciseUnits", p.unitPatch.size)
     put("scheduledWorkouts", p.scheduled.size)
     put(
         "replaced",

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/repositories.dart';
 import '../core/api/api_providers.dart';
+import '../core/settings/settings_controller.dart';
 import 'local/local_providers.dart';
 import 'plan_cache/plan_cache_providers.dart';
 import 'remote/remote_repositories.dart';
@@ -30,6 +31,7 @@ final planCacheProvider = Provider<PlanCache>((ref) => ref.watch(planCacheImplPr
 Future<void> _afterServerChange(Ref ref) async {
   await ref.read(syncServiceProvider).syncNow();
   await ref.read(planCacheProvider).refresh();
+  await ref.read(settingsProvider.notifier).refreshFromServer(); // 가져온 묶음의 운동별 단위 반영(실패는 내부에서 무시)
 }
 
 final importRepositoryProvider = Provider<ImportRepository>(

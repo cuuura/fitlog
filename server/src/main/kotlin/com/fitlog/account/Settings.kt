@@ -149,14 +149,28 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
     )
 }
 
+/** 저장된 종목별 단위에 키별 병합(null 이면 삭제=KG)을 적용한 결과. 쓰지는 않는다 */
+internal fun Transaction.mergedExerciseUnits(userId: UUID, patch: Map<String, String?>): Map<String, String> {
+    val cur = parseExerciseUnits(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseUnits]).toMutableMap()
+    patch.forEach { (k, v) -> if (v == null) cur.remove(k) else cur[k] = v }
+    return cur
+}
+
+/** 종목별 단위를 병합해 저장하고 병합 결과 전체를 돌려준다(MCP·가져오기 공용). 호출자가 사용자 락을 잡을 것 */
+internal fun Transaction.patchExerciseUnits(userId: UUID, patch: Map<String, String?>): Map<String, String> {
+    ensureSettings(userId)
+    val merged = mergedExerciseUnits(userId, patch)
+    UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
+        it[exerciseUnits] = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), merged)
+        it[updatedAt] = Times.now()
+    }
+    return merged
+}
+
 internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
     ensureSettings(userId)
     if (s.currentLocationId.present) s.currentLocationId.value?.let { requireOwnLocation(userId, it, "currentLocationId") }
-    val merged = s.exerciseUnits?.let { patch ->
-        val cur = parseExerciseUnits(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseUnits]).toMutableMap()
-        patch.forEach { (k, v) -> if (v == null) cur.remove(k) else cur[k] = v }
-        cur
-    }
+    val merged = s.exerciseUnits?.let { mergedExerciseUnits(userId, it) }
     UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
         s.weightUnit?.let { v -> it[weightUnit] = v }
         s.defaultRestSec?.let { v -> it[defaultRestSec] = v }

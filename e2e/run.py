@@ -48,7 +48,7 @@ EXPECTED_READ_TOOLS = [
 EXPECTED_WRITE_TOOLS = [
     "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm",
     "create_exercise", "adjust_program_instance", "request_deletion",
-    "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance",
+    "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units",
 ]
 EXPECTED_TOOLS = EXPECTED_READ_TOOLS + EXPECTED_WRITE_TOOLS
 
@@ -1267,8 +1267,15 @@ def build_call_cases(R, cc):
     cases["list_deletion_requests"] = lambda: {"status": "PENDING"}
     cases["search"] = lambda: {"query": "스쿼트"}
     cases["fetch"] = lambda: {"id": f"session:{cc.session_id}"}
+    # v1.2 ai-exercise-unit: exercises[].unit 과 최상위 exerciseUnits 로 종목 단위(LB)를 함께 지정한다
+    cc.import_unit_ex_id = str(uuid.uuid4())
+    cc.import_unit_top_id = str(uuid.uuid4())
     cases["import_bundle"] = lambda: {"bundle": {"schemaVersion": 1, "note": "e2e", "bodyMeasurements": [
-        {"measuredAt": (datetime.now(timezone.utc) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ"), "weightKg": 81.2}]}}
+        {"measuredAt": (datetime.now(timezone.utc) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ"), "weightKg": 81.2}],
+        "exercises": [
+            {"id": cc.import_unit_ex_id, "nameKo": f"E2E 가져오기 머신 {suffix}", "type": "MACHINE", "primaryMuscle": "BACK", "unit": "LB"},
+            {"id": cc.import_unit_top_id, "nameKo": f"E2E 가져오기 레버 {suffix}", "type": "MACHINE", "primaryMuscle": "CHEST"}],
+        "exerciseUnits": {cc.import_unit_top_id: "LB"}}}
     cases["create_program"] = lambda: {"definition": cc.new_definition}
     # 맨몸 사다리 템플릿: 사다리·시간 세트·총 반복(코어 슬롯)을 한 번에 쓴다. slotChoices 로 코어 종목(크런치)을 고른다
     cases["start_program"] = lambda: {"program": {"templateKey": "bodyweight-ladder-3day"}, "startDate": today,
@@ -1285,7 +1292,8 @@ def build_call_cases(R, cc):
     cases["get_strength_summary"] = lambda: {}
     cases["recommend_accessories"] = lambda: {"instanceId": cc.instance_id, "limit": 5}
     cases["get_fatigue"] = lambda: {"instanceId": cc.instance_id}
-    cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS"}
+    cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS", "unit": "LB"}
+    cases["set_exercise_units"] = lambda: {"units": {cc.exercise_id: "LB"}}
     cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
 
@@ -1309,7 +1317,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1359,9 +1367,28 @@ def mcp_tools(R):
             sc = tool_ok(R, b["access"], sid, name, args)
             if name == "create_exercise":
                 expect(sc.get("status") == "SAVED", f"create_exercise status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                # unit: LB 가 get_profile.exerciseUnits 에 반영된다
+                found = tool_ok(R, b["access"], sid, "search_exercises", {"query": args["nameKo"], "limit": 5})
+                ex = next((e for e in found.get("exercises", []) if e.get("nameKo") == args["nameKo"]), None)
+                expect(ex, f"create_exercise 로 만든 종목을 검색에서 못 찾음: {json.dumps(found, ensure_ascii=False)[:300]}")
+                units = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseUnits", {})
+                expect(units.get(ex["id"]) == "LB", f"create_exercise unit=LB 가 get_profile.exerciseUnits 에 없음: {units}")
             if name in ("create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "import_bundle"):
                 expect(sc.get("status") == "SAVED", f"{name}: status={sc.get('status')} (SAVED 기대) {json.dumps(sc, ensure_ascii=False)[:400]}")
                 expect(sc.get("importBatchId"), f"{name}: importBatchId 없음")
+            if name == "import_bundle":
+                units = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseUnits", {})
+                expect(units.get(cc.import_unit_ex_id) == "LB", f"exercises[].unit=LB 가 반영되지 않음: {units}")
+                expect(units.get(cc.import_unit_top_id) == "LB", f"최상위 exerciseUnits LB 가 반영되지 않음: {units}")
+            if name == "set_exercise_units":
+                expect(sc.get("exerciseUnits", {}).get(cc.exercise_id) == "LB", f"set_exercise_units 결과에 LB 없음: {sc}")
+                units = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseUnits", {})
+                expect(units.get(cc.exercise_id) == "LB", f"get_profile.exerciseUnits 에 LB 가 없음: {units}")
+                # null 로 KG(기본)로 되돌린다
+                back = tool_ok(R, b["access"], sid, "set_exercise_units", {"units": {cc.exercise_id: None}})
+                expect(cc.exercise_id not in back.get("exerciseUnits", {}), f"null 로 되돌렸는데 남아 있음: {back}")
+                units = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseUnits", {})
+                expect(cc.exercise_id not in units, f"get_profile.exerciseUnits 에 남아 있음: {units}")
             if name == "start_program":
                 # slotChoices 가 정의 사본에 들어가 계획에 종목이 나오고, 사다리·시간 세트·총 반복 필드가 계획에 실려 온다
                 lst = api(R, "GET", "/v1/program-instances?status=ACTIVE", R.need("app_access")).json()
@@ -1463,7 +1490,7 @@ def mcp_tools(R):
 
     def make_bad(name):
         def f():
-            use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout")
+            use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout", "set_exercise_units")
             a = R.need("mcp_f" if use_f else "mcp_a")
             sid = R.need("mcp_f_sid" if use_f else "mcp_sid")
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})

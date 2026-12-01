@@ -15,7 +15,13 @@
     "sessions": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/session" } },
     "bodyMeasurements": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/body" } },
     "scheduledWorkouts": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/scheduledWorkout" }, "description": "앞으로 할 하루짜리 운동 계획(v1.0 scheduled-workout.md). 이미 한 운동은 sessions" },
-    "oneRmMeasurements": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/oneRm" }, "description": "1RM 기록(v1.0 body-strength.md). 종목은 exerciseId 또는 exerciseName 중 하나" }
+    "oneRmMeasurements": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/oneRm" }, "description": "1RM 기록(v1.0 body-strength.md). 종목은 exerciseId 또는 exerciseName 중 하나" },
+    "exerciseUnits": {
+      "type": "object",
+      "propertyNames": { "format": "uuid" },
+      "additionalProperties": { "enum": ["KG", "LB"] },
+      "description": "종목별 표시 단위(v1.2 ai-exercise-unit.md). 키는 보이는 종목(기본·내 종목) 또는 이 묶음 exercises[].id 의 UUID. 값은 항상 kg 이고 단위는 표시용"
+    }
   },
   "$defs": {
     "uuid": { "type": "string", "format": "uuid" },
@@ -35,7 +41,8 @@
         "nameEn": { "type": "string", "maxLength": 60 },
         "type": { "enum": ["BARBELL", "DUMBBELL", "MACHINE", "BODYWEIGHT", "BAND", "CARDIO"] },
         "primaryMuscle": { "enum": ["CHEST", "BACK", "LATS", "TRAPS", "SHOULDERS", "REAR_DELTS", "BICEPS", "TRICEPS", "FOREARMS", "QUADS", "HAMSTRINGS", "GLUTES", "CALVES", "ADDUCTORS", "ABS", "OBLIQUES", "LOWER_BACK", "FULL_BODY", "CARDIO"] },
-        "secondaryMuscles": { "type": "array", "items": { "type": "string" } }
+        "secondaryMuscles": { "type": "array", "items": { "type": "string" } },
+        "unit": { "enum": ["KG", "LB"], "description": "이 종목의 표시 단위(v1.2). 사용자가 lb 로 말한 종목은 LB. 무게 값은 항상 kg" }
       }
     },
     "program": {

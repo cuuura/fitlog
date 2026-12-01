@@ -1,5 +1,6 @@
 package com.fitlog.mcp
 
+import com.fitlog.account.patchExerciseUnits
 import com.fitlog.core.AppJson
 import com.fitlog.core.DeletionRequests
 import com.fitlog.core.Exercises
@@ -44,6 +45,8 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
@@ -51,6 +54,7 @@ import java.time.ZoneId
 import java.util.UUID
 
 private val idS = S.str("UUID", format = "uuid")
+internal const val UNIT_DESC = "이 종목의 표시 단위. 사용자가 lb 로 말한 종목(기구 등)은 LB — 무게 값은 항상 kg 로 바꿔 넣음"
 internal val noteS = S.str("이력 화면에 표시할 설명(최대 500자)")
 internal val onConflictS = S.str("ASK(기본): 충돌이 남으면 저장하지 않고 목록 반환 / SKIP_ALL: 충돌 항목을 건너뛰고 저장", enum = listOf("ASK", "SKIP_ALL"))
 internal val resolutionsS = S.map(
@@ -251,7 +255,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
         description = "import 스키마(exercises, programs, startPrograms, sessions, bodyMeasurements)의 묶음을 가져옵니다. 충돌이 없으면 바로 저장, 있으면 저장하지 않고 충돌 목록을 돌려줍니다. / Import a bundle; saves immediately if no conflicts, otherwise returns the conflicts without saving.",
         write = true,
         input = S.obj(
-            "bundle" to S.anyObj("import.schema.json 형식 (schemaVersion: 1 필수). 스키마: /v1/public/schema/import.json"),
+            "bundle" to S.anyObj("import.schema.json 형식 (schemaVersion: 1 필수). 스키마: /v1/public/schema/import.json. 사용자가 lb 로 말한 종목은 무게를 kg 로 바꾸고 exercises[].unit 또는 exerciseUnits{종목id: LB} 로 단위 지정"),
             "resolutions" to resolutionsS, "onConflict" to onConflictS,
             required = listOf("bundle"),
         ),
@@ -260,7 +264,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "create_program", title = "프로그램 만들기",
-        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. / Validate and save a program definition as my program.",
+        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. / Validate and save a program definition as my program.",
         write = true,
         input = S.obj(
             "definition" to S.anyObj("program.schema.json 형식. 스키마: /v1/public/schema/program.json"),
@@ -316,7 +320,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "log_session", title = "운동 기록 추가",
-        description = "이미 한 운동 세션 한 건(종목·세트)을 기록합니다. 종목은 id 또는 이름으로 지정합니다. exercises·sets 배열 순서가 수행 순서입니다. 앞으로 할 하루짜리 운동 계획은 schedule_workout, 여러 주 반복 규칙은 create_program 을 쓰세요. / Log one workout session that was already done; exercises by id or name. For a future one-day plan use schedule_workout; for a multi-week program use create_program.",
+        description = "이미 한 운동 세션 한 건(종목·세트)을 기록합니다. 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 set_exercise_units 로 LB 지정하세요. 종목은 id 또는 이름으로 지정합니다. exercises·sets 배열 순서가 수행 순서입니다. 앞으로 할 하루짜리 운동 계획은 schedule_workout, 여러 주 반복 규칙은 create_program 을 쓰세요. / Log one workout session that was already done; exercises by id or name. For a future one-day plan use schedule_workout; for a multi-week program use create_program.",
         write = true,
         input = S.obj(
             "session" to S.anyObj("import.schema.json 의 session: startedAt, exercises[{exercise:{id|name}, supersetGroup?(1~8자, 같은 값끼리 슈퍼세트), sets[{weightKg, reps, setType?(NORMAL|DROP|FAILURE), isWarmup?,...}]}] ..."),
@@ -331,7 +335,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "schedule_workout", title = "예정 운동 추가",
-        description = "앞으로 할 하루짜리 운동 계획(날짜·제목·종목별 세트 목표)을 예정 운동으로 저장합니다. 사용자가 그날 앱에서 눌러 시작하면 목표가 채워진 세션이 열립니다. items·sets 배열 순서가 수행 순서입니다. 이미 한 운동 기록은 log_session, 여러 주 반복 규칙은 create_program 을 쓰세요. 같은 날 같은 제목이 있으면 SCHEDULED_DUPLICATE 충돌(SKIP/KEEP_BOTH/REPLACE)로 알려줍니다. 예: 벨트 스쿼트 80kg×12 → {targetWeightKg:80,targetReps:12}, 12~15회 → targetReps 12 + targetRepsMax 15. / Save a future one-day workout plan (date, title, per-exercise set targets) as a scheduled workout the user can start in the app. Use log_session for workouts already done and create_program for multi-week programs.",
+        description = "앞으로 할 하루짜리 운동 계획(날짜·제목·종목별 세트 목표)을 예정 운동으로 저장합니다. lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. 사용자가 그날 앱에서 눌러 시작하면 목표가 채워진 세션이 열립니다. items·sets 배열 순서가 수행 순서입니다. 이미 한 운동 기록은 log_session, 여러 주 반복 규칙은 create_program 을 쓰세요. 같은 날 같은 제목이 있으면 SCHEDULED_DUPLICATE 충돌(SKIP/KEEP_BOTH/REPLACE)로 알려줍니다. 예: 벨트 스쿼트 80kg×12 → {targetWeightKg:80,targetReps:12}, 12~15회 → targetReps 12 + targetRepsMax 15. / Save a future one-day workout plan (date, title, per-exercise set targets) as a scheduled workout the user can start in the app. Use log_session for workouts already done and create_program for multi-week programs.",
         write = true,
         input = S.obj(
             "workout" to S.obj(
@@ -421,11 +425,12 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "create_exercise", title = "종목 만들기",
-        description = "내 종목을 하나 만듭니다. 같은 이름이 있으면 충돌로 알려줍니다. / Create a custom exercise; a same-name exercise is reported as a conflict.",
+        description = "내 종목을 하나 만듭니다. 같은 이름이 있으면 충돌로 알려줍니다. 사용자가 lb 로 쓰는 종목(기구 등)이면 unit: LB 를 함께 주세요. / Create a custom exercise; a same-name exercise is reported as a conflict. Pass unit: LB if the user works in lb for it.",
         write = true,
         input = S.obj(
             "id" to idS, "nameKo" to S.str(), "nameEn" to S.str(), "type" to S.str(enum = EXERCISE_TYPES.toList()),
             "primaryMuscle" to S.str(enum = MUSCLES.toList()), "secondaryMuscles" to S.arr(S.str(enum = MUSCLES.toList())),
+            "unit" to S.str(UNIT_DESC, enum = listOf("KG", "LB")),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("nameKo", "type", "primaryMuscle"),
         ),
@@ -433,6 +438,50 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
         run = { ctx, a ->
             val ex = JsonObject(a.o.filterKeys { it !in setOf("onConflict", "resolutions", "note") })
             importBundle(ctx, a, bundleOf(a, "exercises" to JsonArray(listOf(ex))))
+        },
+    ),
+    Tool(
+        name = "set_exercise_units", title = "종목 단위 지정",
+        description = "종목별 표시 단위(KG|LB)를 지정합니다. 사용자가 lb 로 말한 종목은 무게를 kg 로 바꿔 기록하고 이 도구로 LB 를 지정하세요. 값이 null 이면 KG(기본)로 되돌립니다. 보이는 종목(기본·내 종목)만 가능하며 기록된 무게(kg)는 바뀌지 않습니다. / Set per-exercise display units (KG|LB); null resets to KG. Weights stay in kg.",
+        write = true,
+        input = S.obj(
+            "units" to S.map(S.str(enum = listOf("KG", "LB")), "종목 id → KG|LB (null 이면 KG 로 되돌림). 병합(merge-patch): 적지 않은 종목은 그대로"),
+            required = listOf("units"),
+        ),
+        output = S.obj(
+            "exerciseUnits" to S.map(S.str(enum = listOf("KG", "LB")), "변경 뒤 전체 종목별 단위(없는 종목은 KG)"),
+            "message" to S.str(), required = listOf("exerciseUnits"),
+        ),
+        idempotent = true,
+        run = { ctx, a ->
+            val units = a.obj("units", required = true)!!
+            if (units.isEmpty()) validation("units must not be empty", "units")
+            if (units.size > 200) validation("units must have at most 200 entries", "units")
+            val patch = linkedMapOf<UUID, String?>()
+            units.forEach { (k, v) ->
+                val id = Ids.parse(k, "units.$k")
+                patch[id] = if (v is kotlinx.serialization.json.JsonNull) null else {
+                    val u = (v as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    if (u != "KG" && u != "LB") validation("units value must be KG or LB (or null)", "units.$k")
+                    u
+                }
+            }
+            val (merged, names) = dbQuery {
+                lockUser(ctx.userId)
+                val rows = Exercises.selectAll().where {
+                    (Exercises.id inList patch.keys.toList()) and Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq ctx.userId))
+                }.associate { it[Exercises.id] to it[Exercises.nameKo] }
+                patch.keys.firstOrNull { it !in rows }?.let { validation("unknown exercise (must be a built-in or your own exercise)", "units.$it") }
+                patchExerciseUnits(ctx.userId, patch.mapKeys { it.key.toString() }) to rows
+            }
+            val text = patch.entries.joinToString(", ") { (id, u) -> "${names[id] ?: id} → ${(u ?: "KG").lowercase()}" }
+            ToolOutput(
+                "종목 단위를 지정했습니다: $text.",
+                buildJsonObject {
+                    put("exerciseUnits", buildJsonObject { merged.toSortedMap().forEach { (k, v) -> put(k, v) } })
+                    put("message", "종목 단위를 지정했습니다. 앱은 다시 불러올 때 반영됩니다.")
+                },
+            )
         },
     ),
     Tool(

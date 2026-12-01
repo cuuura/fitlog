@@ -334,6 +334,9 @@ class McpToolsTest {
             val exj = exb.bundle.jsonObject["exercises"]!!.jsonArray[0].jsonObject
             assertEquals("케이블 컬", exj["nameKo"]!!.jsonPrimitive.content)
             assertFalse(exj.containsKey("onConflict"))
+            ctx.call("create_exercise", """{"nameKo":"레그 프레스","type":"MACHINE","primaryMuscle":"QUADS","unit":"LB"}""")
+            assertEquals("LB", importer.calls.last().second.bundle.jsonObject["exercises"]!!.jsonArray[0].jsonObject["unit"]!!.jsonPrimitive.content)
+            importer.calls.removeAt(importer.calls.size - 1)
             assertEquals("ASK", exb.onConflict)
             importer.calls.clear()
 
@@ -508,5 +511,40 @@ class McpToolsTest {
         other.call("request_deletion", """{"entity":"session","id":"$sid","reason":"내 것"}""")
         assertEquals(1, other.call("list_deletion_requests").sc()["count"]!!.jsonPrimitive.int)
         assertEquals(0, ctx.call("list_deletion_requests").sc()["count"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun set_exercise_units_merges_validates_and_shows_in_profile() = a2Test {
+        val ctx = plainClient().ctx()
+        val other = plainClient().ctx()
+        val bench = "019b76da-4000-7000-8000-000000000003"
+        val mine = insertExercise(ctx.conn.userId, "MACHINE").toString()
+        val foreign = insertExercise(other.conn.userId, "MACHINE").toString()
+
+        val r = ctx.call("set_exercise_units", """{"units":{"$bench":"LB","$mine":"LB"}}""")
+        assertFalse(r.isError(), r.toString())
+        assertEquals(mapOf(bench to "LB", mine to "LB"), r.sc()["exerciseUnits"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content })
+        assertTrue(r.text().contains("lb"), r.text())
+        assertEquals("LB", ctx.call("get_profile").sc()["exerciseUnits"]!!.jsonObject[bench]!!.jsonPrimitive.content)
+
+        // 병합: null 은 KG 로 되돌린다(키 삭제), 적지 않은 종목은 그대로
+        val back = ctx.call("set_exercise_units", """{"units":{"$bench":null}}""")
+        assertEquals(mapOf(mine to "LB"), back.sc()["exerciseUnits"]!!.jsonObject.mapValues { it.value.jsonPrimitive.content })
+
+        // 검증 오류: 보이지 않는 종목, 잘못된 id·값, 빈 객체. 아무것도 바뀌지 않는다
+        for (bad in listOf(
+            """{"units":{"$foreign":"LB"}}""", """{"units":{"${UUID.randomUUID()}":"LB"}}""", """{"units":{"nope":"LB"}}""",
+            """{"units":{"$bench":"STONE"}}""", """{"units":{}}""", """{}""", """{"units":{"$bench":"LB","$foreign":"LB"}}""",
+        )) assertTrue(ctx.call("set_exercise_units", bad).isError(), bad)
+        assertEquals(setOf(mine), ctx.call("get_profile").sc()["exerciseUnits"]!!.jsonObject.keys)
+        assertEquals(emptySet(), other.call("get_profile").sc()["exerciseUnits"]!!.jsonObject.keys)
+    }
+
+    @Test
+    fun read_only_connection_cannot_set_exercise_units() = a2Test {
+        val ctx = plainClient().ctx(write = false)
+        val r = ctx.call("set_exercise_units", """{"units":{"019b76da-4000-7000-8000-000000000003":"LB"}}""")
+        assertTrue(r.isError())
+        assertTrue(r.text().contains("권한"), r.text())
     }
 }

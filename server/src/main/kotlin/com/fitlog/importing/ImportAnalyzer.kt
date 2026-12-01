@@ -1,5 +1,6 @@
 package com.fitlog.importing
 
+import com.fitlog.account.parseExerciseUnits
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppJson
 import com.fitlog.core.BodyMeasurements
@@ -110,6 +111,8 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
     private val bundleEx = mutableMapOf<String, ExRow>()
     private val bundleExIds = mutableMapOf<UUID, ExRow>()
     private val skippedBundleExIds = mutableSetOf<UUID>()
+    /** exercises[].unit 으로 지정된 (최종 종목 id → 단위) */
+    private val bundleUnits = linkedMapOf<UUID, String>()
     private val unknownMemo = mutableMapOf<String, ExRes>()
 
     /** 다른 사용자 행과 겹쳐 바꾼 id (원래 id 문자열 -> 새 id 문자열) */
@@ -160,6 +163,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         }
 
         exercises()
+        exerciseUnits()
         programs()
         startPrograms()
         scheduledWorkouts()
@@ -302,6 +306,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 Out.UNCHANGED -> {
                     count("exercises", "UNCHANGED")
                     registerBundleEx(ExRow(c.id, uid, e.nameKo, e.nameEn, e.type))
+                    e.unit?.let { bundleUnits[c.id] = it }
                 }
                 Out.SKIP -> {
                     count("exercises", "SKIP")
@@ -318,12 +323,37 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     if (reuse != null) {
                         count("exercises", "UNCHANGED")
                         registerBundleEx(reuse)
+                        e.unit?.let { bundleUnits[reuse.id] = it }
                     } else {
                         plan.exercises += WExercise(c.id, e.nameKo, e.nameEn, e.type, e.primaryMuscle, e.secondary, c.inPlace)
                         count("exercises", kindWhat(c))
                         registerBundleEx(ExRow(c.id, uid, e.nameKo, e.nameEn, e.type))
+                        e.unit?.let { bundleUnits[c.id] = it }
                     }
                 }
+            }
+        }
+    }
+
+    /** 종목별 단위(v1.2): exercises[].unit 과 최상위 exerciseUnits 를 합쳐, 지금 값과 다른 것만 plan.unitPatch 에 넣는다 */
+    private fun exerciseUnits() {
+        val want = linkedMapOf<UUID, String>()
+        want += bundleUnits
+        for ((key, unit) in bundle.exerciseUnits) {
+            val rid = remap[key.toString()]?.let { UUID.fromString(it) } ?: key
+            when {
+                bundleExIds.containsKey(rid) || visible.any { it.id == rid } -> want[rid] = unit
+                rid in skippedBundleExIds -> {}
+                else -> err("/exerciseUnits/$key", "unknown exercise (must be a built-in, your own, or one defined in this bundle)")
+            }
+        }
+        if (want.isEmpty()) return
+        val cur = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
+            ?.let { parseExerciseUnits(it[UserSettingsTable.exerciseUnits]) }.orEmpty()
+        for ((id, unit) in want) {
+            if ((cur[id.toString()] ?: "KG") != unit) {
+                plan.unitPatch[id] = unit
+                count("exerciseUnits", unit)
             }
         }
     }

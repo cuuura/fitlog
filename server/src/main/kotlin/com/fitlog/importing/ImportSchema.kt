@@ -34,7 +34,7 @@ internal sealed interface PProgRef {
 
 internal class PExercise(
     val ptr: String, val id: UUID?, val nameKo: String, val nameEn: String?, val type: String,
-    val primaryMuscle: String, val secondary: List<String>,
+    val primaryMuscle: String, val secondary: List<String>, val unit: String? = null,
 )
 
 internal class PProgram(val ptr: String, val index: Int, val id: UUID?, val ref: String?, val definition: JsonElement)
@@ -93,9 +93,12 @@ internal class ParsedBundle(
     val bodies: List<PBody>,
     val scheduled: List<PScheduled> = emptyList(),
     val oneRms: List<POneRm> = emptyList(),
+    /** v1.2: 종목 id → KG|LB (ptr 은 /exerciseUnits/<id>) */
+    val exerciseUnits: Map<UUID, String> = emptyMap(),
 )
 
 internal val EXERCISE_TYPE_NAMES = listOf("BARBELL", "DUMBBELL", "MACHINE", "BODYWEIGHT", "BAND", "CARDIO")
+internal val UNIT_NAMES = listOf("KG", "LB")
 internal val MUSCLE_NAMES = listOf(
     "CHEST", "BACK", "LATS", "TRAPS", "SHOULDERS", "REAR_DELTS", "BICEPS", "TRICEPS", "FOREARMS",
     "QUADS", "HAMSTRINGS", "GLUTES", "CALVES", "ADDUCTORS", "ABS", "OBLIQUES", "LOWER_BACK", "FULL_BODY", "CARDIO",
@@ -235,7 +238,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
 
     fun bundle(root: JsonElement): ParsedBundle {
         val o = obj(root, "") ?: return ParsedBundle(null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
-        keys(o, "", setOf("schemaVersion", "note", "exercises", "programs", "startPrograms", "sessions", "bodyMeasurements", "scheduledWorkouts", "oneRmMeasurements"), setOf("schemaVersion"))
+        keys(o, "", setOf("schemaVersion", "note", "exercises", "programs", "startPrograms", "sessions", "bodyMeasurements", "scheduledWorkouts", "oneRmMeasurements", "exerciseUnits"), setOf("schemaVersion"))
         if ("schemaVersion" in o) {
             val b = decimal(o["schemaVersion"])
             if (b == null || b.compareTo(BigDecimal.ONE) != 0) err("/schemaVersion", "must be 1")
@@ -250,18 +253,33 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         val sets = sessions.sumOf { s -> s.exercises.sumOf { it.sets.size } }
         if (sets > ImportSchema.MAX_SETS_TOTAL) err("/sessions", "too many sets (max ${ImportSchema.MAX_SETS_TOTAL} per bundle)")
         val oneRms = arr(o, "oneRmMeasurements", "", 0, ImportSchema.MAX_ONE_RMS)?.mapIndexedNotNull { i, el -> oneRm(el, "/oneRmMeasurements/$i") }.orEmpty()
-        return ParsedBundle(note, exercises, programs, starts, sessions, bodies, scheduled, oneRms)
+        return ParsedBundle(note, exercises, programs, starts, sessions, bodies, scheduled, oneRms, exerciseUnits(o))
+    }
+
+    fun exerciseUnits(o: JsonObject): Map<UUID, String> {
+        val el = o["exerciseUnits"] ?: return emptyMap()
+        val m = obj(el, "/exerciseUnits") ?: return emptyMap()
+        val out = linkedMapOf<UUID, String>()
+        for ((k, v) in m) {
+            val p = "/exerciseUnits/${escPtr(k)}"
+            if (!UUID_RE.matches(k)) { err(p, "key must be an exercise id (UUID)"); continue }
+            val u = prim(v)?.takeIf { it.isString }?.content
+            if (u == null || u !in UNIT_NAMES) { err(p, "must be one of ${UNIT_NAMES.joinToString(", ")}"); continue }
+            out[UUID.fromString(k)] = u
+        }
+        return out
     }
 
     fun exercise(el: JsonElement, path: String): PExercise? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "nameKo", "nameEn", "type", "primaryMuscle", "secondaryMuscles"), setOf("nameKo", "type", "primaryMuscle"))
+        keys(o, path, setOf("id", "nameKo", "nameEn", "type", "primaryMuscle", "secondaryMuscles", "unit"), setOf("nameKo", "type", "primaryMuscle"))
         val id = uuid(o, "id", path)
         val ko = str(o, "nameKo", path, 1, 60)
         val en = str(o, "nameEn", path, 0, 60)
         val type = enum(o, "type", path, EXERCISE_TYPE_NAMES)
         val muscle = enum(o, "primaryMuscle", path, MUSCLE_NAMES)
+        val unit = enum(o, "unit", path, UNIT_NAMES)
         val secondary = mutableListOf<String>()
         arr(o, "secondaryMuscles", path)?.forEachIndexed { i, m ->
             val s = prim(m)?.takeIf { it.isString }?.content
@@ -272,7 +290,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
             }
         }
         if (errors.size > before || ko == null || type == null || muscle == null) return null
-        return PExercise(path, id, ko.trim(), en?.trim()?.ifEmpty { null }, type, muscle, secondary.distinct().filter { it != muscle })
+        return PExercise(path, id, ko.trim(), en?.trim()?.ifEmpty { null }, type, muscle, secondary.distinct().filter { it != muscle }, unit)
     }
 
     fun program(el: JsonElement, path: String, index: Int): PProgram? {
