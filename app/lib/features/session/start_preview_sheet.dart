@@ -20,12 +20,24 @@ const kPreviewSetSeconds = 40;
 const kPreviewMuscleBars = 5;
 
 class PreviewSet {
-  const PreviewSet({this.isWarmup = false, this.restSec, this.weightKg});
+  const PreviewSet({
+    this.isWarmup = false,
+    this.restSec,
+    this.weightKg,
+    this.tooHeavy = false,
+    this.maxKgForReps,
+    this.reps,
+  });
   final bool isWarmup;
 
   /// 이 세트 뒤 휴식(초). 없으면 설정의 기본 휴식을 쓴다.
   final int? restSec;
   final double? weightKg;
+
+  /// 1RM 기준으로 이 횟수에 너무 무거운 세트와 그 한계(kg)·목표 횟수.
+  final bool tooHeavy;
+  final double? maxKgForReps;
+  final int? reps;
 }
 
 class PreviewExercise {
@@ -49,6 +61,17 @@ class PreviewExercise {
       if (best == null || s.weightKg! > best) best = s.weightKg;
     }
     return best;
+  }
+
+  /// 너무 무거운 본세트 중 한계가 가장 낮은 것(없으면 null).
+  PreviewSet? get heaviestWarning {
+    PreviewSet? w;
+    for (final s in sets) {
+      if (!s.tooHeavy || s.isWarmup) continue;
+      final m = s.maxKgForReps;
+      if (w == null || (m != null && (w.maxKgForReps == null || m < w.maxKgForReps!))) w = s;
+    }
+    return w;
   }
 }
 
@@ -116,6 +139,9 @@ StartPreviewData previewFromPlan(
                 isWarmup: s.isWarmup,
                 restSec: s.restSec,
                 weightKg: s.targetWeightKg,
+                tooHeavy: s.tooHeavy,
+                maxKgForReps: s.maxKgForReps,
+                reps: s.targetReps,
               ),
           ],
         ),
@@ -385,23 +411,49 @@ class _ExerciseLine extends ConsumerWidget {
     final unit = ref.watch(exerciseUnitProvider(item.exerciseId));
     final top = item.topWeightKg;
     final n = item.workSets;
+    final heavy = item.heaviestWarning;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        key: Key('preview-exercise-$index'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(flex: 3, child: Text(item.name, style: text.bodyMedium)),
-          const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
-            child: Text(
-              top == null
-                  ? l.startPreviewSets(n)
-                  : l.startPreviewSetsWeight(n, Units.format(top, unit)),
-              textAlign: TextAlign.end,
-              style: text.bodySmall?.copyWith(color: c.fg2),
-            ),
+          Row(
+            key: Key('preview-exercise-$index'),
+            children: [
+              Expanded(flex: 3, child: Text(item.name, style: text.bodyMedium)),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  top == null
+                      ? l.startPreviewSets(n)
+                      : l.startPreviewSetsWeight(n, Units.format(top, unit)),
+                  textAlign: TextAlign.end,
+                  style: text.bodySmall?.copyWith(color: c.fg2),
+                ),
+              ),
+            ],
           ),
+          if (heavy != null)
+            Row(
+              key: Key('preview-tooheavy-$index'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(Icons.warning_amber_rounded, size: 14, color: c.warn),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    heavy.maxKgForReps == null || heavy.reps == null
+                        ? l.planTooHeavyNoMax
+                        : l.planTooHeavy(heavy.reps!, Units.format(heavy.maxKgForReps!, unit)),
+                    style: text.bodySmall?.copyWith(color: c.warn),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );

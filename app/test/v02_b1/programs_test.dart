@@ -860,5 +860,154 @@ void main() {
       expect(env.programs.instances, isEmpty);
       expect(find.text('내 5x5'), findsNothing);
     });
+
+    group('1RM 기준 시작 무게(v1.2)', () {
+      PlannedWorkout heavyPlan() => PlannedWorkout(
+        instanceId: 'i1',
+        planSeq: 1,
+        dayIndex: 0,
+        dayKey: 'A',
+        dayName: 'Workout A',
+        week: 1,
+        cycle: 1,
+        exercises: [
+          PlannedExercise(
+            key: 'squat',
+            exerciseId: 'ex-squat',
+            accessory: false,
+            sets: const [
+              PlannedSet(
+                plannedSetKey: 'A1.s.0',
+                targetReps: 8,
+                targetWeightKg: 100,
+                isAmrap: false,
+                isWarmup: false,
+                tooHeavy: true,
+                maxKgForReps: 82.5,
+                targetRir: 3,
+              ),
+              PlannedSet(
+                plannedSetKey: 'A1.s.1',
+                targetReps: 8,
+                targetWeightKg: 75,
+                isAmrap: false,
+                isWarmup: false,
+                targetRir: 3,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      test('PlannedSet DTO는 새 필드가 없어도 읽고, 있으면 읽는다', () {
+        final old = PlannedSet.fromJson({'plannedSetKey': 'k', 'targetReps': 5});
+        expect(old.tooHeavy, isFalse);
+        expect(old.maxKgForReps, isNull);
+        expect(old.targetRir, isNull);
+        final n = PlannedSet.fromJson({
+          'plannedSetKey': 'k',
+          'targetReps': 8,
+          'tooHeavy': true,
+          'maxKgForReps': 82,
+          'targetRir': 3,
+        });
+        expect(n.tooHeavy, isTrue);
+        expect(n.maxKgForReps, 82.0);
+        expect(n.targetRir, 3);
+      });
+
+      testWidgets('현재 회차: tooHeavy 세트에 경고 아이콘·한계 문구, RIR 열', (tester) async {
+        final env = _Env();
+        env.programs.instances['i1'] = _inst('i1');
+        env.programs.plans['i1'] = [heavyPlan()];
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        expect(find.byKey(const Key('plan-tooheavy-1-squat')), findsOneWidget);
+        expect(find.text('1RM 기준 8회로는 약 82.5 kg까지예요'), findsOneWidget);
+        // 같은 무게·횟수여도 tooHeavy가 다르면 줄을 합치지 않는다.
+        expect(find.byKey(const Key('plan-heavy-1-squat-0')), findsOneWidget);
+        expect(find.byKey(const Key('plan-heavy-1-squat-1')), findsNothing);
+        expect(find.byKey(const Key('plan-row-1-squat-1')), findsOneWidget);
+        expect(find.text('RIR'), findsOneWidget);
+        expect(find.text('3'), findsNWidgets(2));
+      });
+
+      testWidgets('320dp 폭에서도 경고·RIR 줄이 넘치지 않는다', (tester) async {
+        tester.view.physicalSize = const Size(320 * 3, 640 * 3);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        final env = _Env();
+        env.programs.instances['i1'] = _inst('i1');
+        env.programs.plans['i1'] = [heavyPlan()];
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        expect(find.byKey(const Key('plan-tooheavy-1-squat')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('조정 시트: 내 1RM으로 다시 계산이 제안값 있는 줄을 채운다', (tester) async {
+        final env = _Env();
+        env.programs.instances['i1'] = _inst('i1');
+        env.programs.plans['i1'] = [_pw('i1', 1, 'A')];
+        env.programs.suggestions['p-tpl'] = const [
+          SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.TM, oneRmKg: 120, suggestedKg: 107.5, percent: 0.9),
+          SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.WORKING, oneRmKg: 120, suggestedKg: 87.5, percent: 0.73),
+        ];
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        final adjust = find.text('TM·작업 무게 조정');
+        await tester.ensureVisible(adjust);
+        await tester.tap(adjust);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('adjust-recalc')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('sheet-submit')));
+        await tester.pumpAndSettle();
+        final st = env.programs.instances['i1']!.state;
+        expect(st.tm['squat'], 107.5);
+        expect(st.working['squat'], 87.5);
+      });
+
+      testWidgets('조정 시트: 1RM으로 계산은 1RM × 비율을 원판 단위로 채우고 안내를 보인다', (tester) async {
+        final env = _Env();
+        env.programs.instances['i1'] = _inst('i1');
+        env.programs.plans['i1'] = [_pw('i1', 1, 'A')];
+        env.programs.suggestions['p-tpl'] = const [
+          SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.TM, oneRmKg: 120, suggestedKg: 107.5, percent: 0.9),
+          SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.WORKING, oneRmKg: 104, suggestedKg: 75, percent: 0.732),
+        ];
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        final adjust = find.text('TM·작업 무게 조정');
+        await tester.ensureVisible(adjust);
+        await tester.tap(adjust);
+        await tester.pumpAndSettle();
+        // 줄 순서: TM 먼저, 작업 무게 다음.
+        await tester.tap(find.byKey(const ValueKey('adjust-rm-squat')).last);
+        await tester.pumpAndSettle();
+        // 알려진 1RM으로 미리 채워지되 값 칸은 그대로.
+        expect(find.widgetWithText(TextField, '104'), findsOneWidget);
+        expect(tester.widget<TextField>(find.byKey(const ValueKey('adjust-working-squat'))).controller!.text, '90');
+        await tester.enterText(find.byKey(const ValueKey('adjust-rm-field-squat')), '104');
+        await tester.pumpAndSettle();
+        // 104 × 0.732 = 76.1 → 75
+        expect(tester.widget<TextField>(find.byKey(const ValueKey('adjust-working-squat'))).controller!.text, '75');
+        expect(find.text('→ 75 kg (1RM의 73%)'), findsOneWidget);
+      });
+
+      testWidgets('조정 시트: 값이 1RM의 97% 이상이면 경고', (tester) async {
+        final env = _Env();
+        env.programs.instances['i1'] = _inst('i1');
+        env.programs.plans['i1'] = [_pw('i1', 1, 'A')];
+        env.programs.suggestions['p-tpl'] = const [
+          SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.WORKING, oneRmKg: 104, percent: 0.75),
+        ];
+        await env.pump(tester, Routes.instanceDetail('i1'));
+        final adjust = find.text('TM·작업 무게 조정');
+        await tester.ensureVisible(adjust);
+        await tester.tap(adjust);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('adjust-near1rm-squat')), findsNothing);
+        await tester.enterText(find.byKey(const ValueKey('adjust-working-squat')), '104');
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('adjust-near1rm-squat')), findsOneWidget);
+      });
+    });
   });
 }

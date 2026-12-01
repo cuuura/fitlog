@@ -4150,5 +4150,12 @@
   "progStartRmResult": "→ Starts at {field} {value} ({pct}% of 1RM)",
   "progStartRmLink": "Enter 1RM instead",
   "progStartDirectLink": "Enter {field} directly",
-  "programStartCalcRmLink": "Estimate 1RM from a lift"
+  "programStartCalcRmLink": "Estimate 1RM from a lift",
+  "planColRir": "RIR",
+  "planTooHeavy": "Based on your 1RM, {reps} reps allows about {max}",
+  "planTooHeavyNoMax": "Too heavy for this many reps based on your 1RM",
+  "adjustRecalc": "Recalculate from my 1RM",
+  "adjustRmLink": "Calculate from 1RM",
+  "adjustRmResult": "→ {value} ({pct}% of 1RM)",
+  "adjustNearOneRm": "This is almost your 1RM ({oneRm}). This field is usually {pct}% of 1RM. If you entered your 1RM, tap 'Calculate from 1RM'"
 }

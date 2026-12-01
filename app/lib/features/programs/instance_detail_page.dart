@@ -278,6 +278,7 @@ class _Body extends ConsumerWidget {
     await showFormSheet<bool>(
       context,
       builder: (_) => _AdjustSheet(
+        programId: inst.programId,
         state: inst.state,
         unitOf: (k) => ref.read(exerciseUnitProvider(view.lifts[k]?.exerciseId)),
         nameOf: (k) => _liftName(context, k),
@@ -762,13 +763,15 @@ class _Body extends ConsumerWidget {
   }
 }
 
-class _AdjustSheet extends StatefulWidget {
+class _AdjustSheet extends ConsumerStatefulWidget {
   const _AdjustSheet({
+    required this.programId,
     required this.state,
     required this.unitOf,
     required this.nameOf,
     required this.save,
   });
+  final String programId;
   final InstanceState state;
 
   /// 종목 키 → 그 종목의 표시 단위.
@@ -784,10 +787,10 @@ class _AdjustSheet extends StatefulWidget {
   save;
 
   @override
-  State<_AdjustSheet> createState() => _AdjustSheetState();
+  ConsumerState<_AdjustSheet> createState() => _AdjustSheetState();
 }
 
-class _AdjustSheetState extends State<_AdjustSheet> {
+class _AdjustSheetState extends ConsumerState<_AdjustSheet> {
   final Map<String, TextEditingController> _tm = {};
   final Map<String, TextEditingController> _working = {};
   final Map<String, TextEditingController> _e1rm = {};
@@ -807,6 +810,20 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       _working[e.key] = TextEditingController(
         text: Units.format(e.value, widget.unitOf(e.key), withUnit: false),
       );
+    }
+  }
+
+  /// 제안이 있는 줄(키·종류가 맞는 TM/작업 무게/E1RM)을 제안값으로 한 번에 채운다.
+  void _recalc(List<SuggestItem> items) {
+    for (final it in items) {
+      final kg = it.suggestedKg;
+      if (kg == null) continue;
+      final ctrl = switch (it.needs) {
+        SuggestNeeds.TM => _tm[it.key],
+        SuggestNeeds.WORKING => _working[it.key],
+        SuggestNeeds.E1RM => _e1rm[it.key],
+      };
+      ctrl?.text = Units.format(kg, widget.unitOf(it.key), withUnit: false);
     }
   }
 
@@ -844,6 +861,14 @@ class _AdjustSheetState extends State<_AdjustSheet> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final items = ref.watch(programSuggestProvider(widget.programId)).value ?? const <SuggestItem>[];
+    SuggestItem? sugOf(String key, SuggestNeeds needs) {
+      for (final it in items) {
+        if (it.key == key && it.needs == needs) return it;
+      }
+      return null;
+    }
+
     Widget field(
       String keyPrefix,
       String key,
@@ -860,6 +885,16 @@ class _AdjustSheetState extends State<_AdjustSheet> {
         decoration: const InputDecoration(border: OutlineInputBorder()),
       ),
     );
+    // TM·작업 무게 줄: 값 칸 + 1RM 계산 도우미 + 1RM에 가까우면 경고.
+    Widget rmField(String keyPrefix, String key, String label, TextEditingController c, SuggestNeeds needs) =>
+        _AdjustRmHelper(
+          key: ValueKey('adjust-helper-$key-${needs.name}'),
+          rmKey: key,
+          controller: c,
+          unit: widget.unitOf(key),
+          item: sugOf(key, needs),
+          field: field(keyPrefix, key, label, c),
+        );
     return FormSheet<bool>(
       title: l.instanceAdjust,
       submitLabel: l.commonSave,
@@ -868,17 +903,174 @@ class _AdjustSheetState extends State<_AdjustSheet> {
       onSubmit: _submit,
       children: [
         Text(l.instanceAdjustHelp),
+        if (items.any((it) => it.suggestedKg != null))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const ValueKey('adjust-recalc'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => setState(() => _recalc(items)),
+              icon: const Icon(Icons.calculate_outlined),
+              label: Text(l.adjustRecalc),
+            ),
+          ),
         for (final e in _tm.entries)
-          field('adjust-tm', e.key, '${widget.nameOf(e.key)} · TM', e.value),
+          rmField('adjust-tm', e.key, '${widget.nameOf(e.key)} · TM', e.value, SuggestNeeds.TM),
         for (final e in _working.entries)
-          field(
+          rmField(
             'adjust-working',
             e.key,
             '${widget.nameOf(e.key)} · ${l.programStartWorking}',
             e.value,
+            SuggestNeeds.WORKING,
           ),
         for (final e in _e1rm.entries)
           field('adjust-e1rm', e.key, '${widget.nameOf(e.key)} · ${l.progStartE1rmField}', e.value),
+      ],
+    );
+  }
+}
+
+/// 조정 시트의 TM·작업 무게 줄 아래 1RM 도우미: '1RM으로 계산'을 누르면 1RM 칸이 열리고,
+/// 1RM을 입력하면 값 칸이 1RM × 프로그램 비율(원판 단위)로 채워진다. 값이 1RM 근처면 경고한다.
+class _AdjustRmHelper extends ConsumerStatefulWidget {
+  const _AdjustRmHelper({
+    super.key,
+    required this.rmKey,
+    required this.controller,
+    required this.unit,
+    required this.item,
+    required this.field,
+  });
+  final String rmKey;
+  final TextEditingController controller;
+  final WeightUnit unit;
+  final SuggestItem? item;
+  final Widget field;
+
+  @override
+  ConsumerState<_AdjustRmHelper> createState() => _AdjustRmHelperState();
+}
+
+class _AdjustRmHelperState extends ConsumerState<_AdjustRmHelper> {
+  final _rm = TextEditingController();
+  bool _open = false;
+  bool _sync = false;
+
+  double get _pct => widget.item?.percentOrDefault ?? 0.9;
+
+  double? _kgOf(TextEditingController c) {
+    final v = parseNumber(c.text);
+    return v == null || v <= 0 ? null : Units.fromDisplay(v, widget.unit);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _rm.addListener(_onRm);
+  }
+
+  @override
+  void dispose() {
+    _rm.dispose();
+    super.dispose();
+  }
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    final rm = widget.item?.oneRmKg;
+    if (_open && rm != null && _rm.text.isEmpty) {
+      // 알려진 1RM으로 채우되 값 칸은 바꾸지 않는다(입력을 고칠 때부터 계산).
+      _sync = true;
+      _rm.text = Units.format(rm, widget.unit, withUnit: false);
+      _sync = false;
+    }
+  }
+
+  void _onRm() {
+    if (_sync) return;
+    final rm = _kgOf(_rm);
+    if (rm == null) {
+      setState(() {});
+      return;
+    }
+    final minStep = ref.read(settingsProvider).minStepKg;
+    widget.controller.text = Units.format(
+      Units.roundPlate(rm * _pct, widget.unit, minStepKg: minStep),
+      widget.unit,
+      withUnit: false,
+    );
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+    final pct = (_pct * 100).round();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.field,
+        ListenableBuilder(
+          listenable: widget.controller,
+          builder: (context, _) {
+            final rm = widget.item?.oneRmKg;
+            final v = _kgOf(widget.controller);
+            if (rm == null || v == null || v < rm * 0.97) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                key: ValueKey('adjust-near1rm-${widget.rmKey}'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(Icons.warning_amber_rounded, size: 14, color: c.warn),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      l.adjustNearOneRm(Units.format(rm, widget.unit), pct),
+                      style: theme.textTheme.bodySmall?.copyWith(color: c.warn),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: ValueKey('adjust-rm-${widget.rmKey}'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: _toggle,
+            child: Text(l.adjustRmLink),
+          ),
+        ),
+        if (_open)
+          LabeledStepField(
+            label: '${l.progStartRmField} (${Units.unitName(widget.unit)})',
+            helper: _kgOf(_rm) == null
+                ? null
+                : l.adjustRmResult(
+                    Units.format(
+                      Units.roundPlate(_kgOf(_rm)! * _pct, widget.unit, minStepKg: ref.read(settingsProvider).minStepKg),
+                      widget.unit,
+                    ),
+                    pct,
+                  ),
+            child: WeightStepField(
+              centered: true,
+              fieldKey: ValueKey('adjust-rm-field-${widget.rmKey}'),
+              stepKey: (s) => ValueKey('adjust-rm-field-${widget.rmKey}-$s'),
+              controller: _rm,
+              unit: widget.unit,
+              decoration: const InputDecoration(border: OutlineInputBorder()),
+            ),
+          ),
       ],
     );
   }

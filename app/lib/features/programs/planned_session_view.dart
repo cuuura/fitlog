@@ -24,12 +24,20 @@ class PlanRow {
     required this.weight,
     required this.reps,
     this.rpe,
+    this.rir,
+    this.tooHeavy = false,
     this.warmup = false,
     this.amrap = false,
     this.done = false,
   });
   final String label, weight, reps;
   final String? rpe;
+
+  /// 목표 여유 횟수(RIR). 없으면 null.
+  final String? rir;
+
+  /// 1RM 기준으로 이 횟수에 너무 무거운 세트(경고 아이콘).
+  final bool tooHeavy;
   final bool warmup, amrap, done;
 }
 
@@ -68,6 +76,8 @@ List<PlanRow> planRows(
         weight: last.weight,
         reps: last.reps,
         rpe: last.rpe,
+        rir: last.rir,
+        tooHeavy: last.tooHeavy,
         amrap: last.amrap,
       ),
     );
@@ -78,6 +88,8 @@ List<PlanRow> planRows(
     final s = e.sets[i];
     final n = ord[i];
     final rpe = s.targetRpe == null ? null : _num(s.targetRpe!);
+    final rir = s.targetRir == null ? null : '${s.targetRir}';
+    final heavy = s.tooHeavy && !s.isWarmup;
     if (actual != null) {
       final a = actual[s.plannedSetKey];
       final done = a?.completedAt != null;
@@ -97,6 +109,8 @@ List<PlanRow> planRows(
           weight: weight,
           reps: reps,
           rpe: rpe,
+          rir: rir,
+          tooHeavy: heavy && !done,
           warmup: s.isWarmup,
           amrap: s.isAmrap && !done,
           done: done,
@@ -109,10 +123,12 @@ List<PlanRow> planRows(
       weight: weightOf(s.targetWeightKg),
       reps: planRepsCell(l, s),
       rpe: rpe,
+      rir: rir,
+      tooHeavy: heavy,
       warmup: s.isWarmup,
       amrap: s.isAmrap,
     );
-    final key = s.isWarmup ? null : '${row.weight}|${row.reps}|${row.rpe}|${row.amrap}';
+    final key = s.isWarmup ? null : '${row.weight}|${row.reps}|${row.rpe}|${row.rir}|${row.tooHeavy}|${row.amrap}';
     if (key != null && key == prevKey) {
       endNo = n;
       continue; // 직전 줄과 같다: 줄을 늘리지 않고 번호 범위만 넓힌다.
@@ -269,6 +285,14 @@ class _ExerciseBlock extends StatelessWidget {
     }
     final rows = planRows(l, e, unit, bodyweight: bodyweight, actual: actual);
     final showRpe = rows.any((r) => r.rpe != null);
+    final showRir = rows.any((r) => r.rir != null);
+    // 너무 무거운 세트 중 한계가 가장 낮은 것 하나로 종목 아래 한 줄 안내.
+    PlannedSet? heavySet;
+    for (final s in e.sets) {
+      if (!s.tooHeavy || s.isWarmup) continue;
+      final m = s.maxKgForReps;
+      if (heavySet == null || (m != null && (heavySet.maxKgForReps == null || m < heavySet.maxKgForReps!))) heavySet = s;
+    }
     final running = session != null;
     final restSec = e.sets.where((s) => !s.isWarmup).map((s) => s.restSec).whereType<int>().firstOrNull ?? defaultRestSec;
     final head = theme.textTheme.labelMedium?.copyWith(color: c.fg2);
@@ -313,6 +337,28 @@ class _ExerciseBlock extends StatelessWidget {
               Text(formatRestSec(restSec), key: Key('plan-rest-$k'), style: AppNum.style(context, 13, weight: FontWeight.w500, color: c.fg2)),
             ],
           ),
+          if (heavySet != null) ...[
+            const SizedBox(height: 2),
+            Row(
+              key: Key('plan-tooheavy-$k'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(Icons.warning_amber_rounded, size: 14, color: c.warn),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    heavySet.maxKgForReps == null
+                        ? l.planTooHeavyNoMax
+                        : l.planTooHeavy(heavySet.targetReps, Units.format(heavySet.maxKgForReps!, unit)),
+                    style: theme.textTheme.bodySmall?.copyWith(color: c.warn),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 4),
           Row(
             children: [
@@ -328,6 +374,7 @@ class _ExerciseBlock extends StatelessWidget {
               ),
               Expanded(flex: 3, child: Text(l.planColReps, textAlign: TextAlign.end, style: head)),
               if (showRpe) Expanded(flex: 2, child: Text(l.planColRpe, textAlign: TextAlign.end, style: head)),
+              if (showRir) Expanded(flex: 2, child: Text(l.planColRir, textAlign: TextAlign.end, style: head)),
               if (running) const SizedBox(width: _checkW),
             ],
           ),
@@ -344,9 +391,30 @@ class _ExerciseBlock extends StatelessWidget {
                         ? Align(alignment: Alignment.centerLeft, child: tag(r.label))
                         : Text(r.label, style: AppNum.style(context, 16)),
                   ),
-                  cell(r.weight, 3, style: r.warmup ? AppNum.table(context, color: c.fg2) : null),
+                  if (r.tooHeavy)
+                    Expanded(
+                      flex: 3,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Icon(Icons.warning_amber_rounded, size: 14, color: c.warn, key: Key('plan-heavy-$k-$i')),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              r.weight,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppNum.table(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    cell(r.weight, 3, style: r.warmup ? AppNum.table(context, color: c.fg2) : null),
                   cell(r.reps, 3, accent: r.amrap, style: r.warmup ? AppNum.table(context, color: c.fg2) : null),
                   if (showRpe) cell(r.rpe ?? '–', 2, style: AppNum.table(context, color: c.fg2)),
+                  if (showRir) cell(r.rir ?? '–', 2, style: AppNum.table(context, color: c.fg2)),
                   if (running)
                     SizedBox(
                       width: _checkW,

@@ -720,6 +720,15 @@ class PlannedSet {
 
   /// v1.2 2차: RPE 하중이면 목표 RPE(없으면 null).
   final double? targetRpe;
+
+  /// v1.2 4차: 1RM 기준으로 이 횟수에 너무 무거운 세트면 true(없으면 false).
+  final bool tooHeavy;
+
+  /// v1.2 4차: 그 횟수로 가능한 최대 추정 무게(kg). 없으면 null.
+  final double? maxKgForReps;
+
+  /// v1.2 4차: 목표 여유 횟수(RIR). 없으면 null.
+  final int? targetRir;
   const PlannedSet({
     required this.plannedSetKey,
     required this.targetReps,
@@ -733,6 +742,9 @@ class PlannedSet {
     this.restSec,
     this.setType,
     this.targetRpe,
+    this.tooHeavy = false,
+    this.maxKgForReps,
+    this.targetRir,
   });
 
   bool get isDrop => setType == 'DROP';
@@ -751,6 +763,9 @@ class PlannedSet {
     restSec: j['restSec'] as int?,
     setType: j['setType'] as String?,
     targetRpe: _num(j['targetRpe']),
+    tooHeavy: j['tooHeavy'] as bool? ?? false,
+    maxKgForReps: _num(j['maxKgForReps']),
+    targetRir: (j['targetRir'] as num?)?.toInt(),
   );
   Map<String, Object?> toJson() => {
     'plannedSetKey': plannedSetKey,
@@ -765,6 +780,9 @@ class PlannedSet {
     'restSec': ?restSec,
     'setType': ?setType,
     'targetRpe': ?targetRpe,
+    if (tooHeavy) 'tooHeavy': true,
+    'maxKgForReps': ?maxKgForReps,
+    'targetRir': ?targetRir,
   };
 }
 

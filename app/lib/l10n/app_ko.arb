@@ -4283,5 +4283,42 @@
       }
     }
   },
-  "programStartCalcRmLink": "든 무게·횟수로 1RM 계산"
+  "programStartCalcRmLink": "든 무게·횟수로 1RM 계산",
+  "planColRir": "RIR",
+  "planTooHeavy": "1RM 기준 {reps}회로는 약 {max}까지예요",
+  "@planTooHeavy": {
+    "placeholders": {
+      "reps": {
+        "type": "int"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "planTooHeavyNoMax": "1RM 기준으로는 이 횟수에 너무 무거워요",
+  "adjustRecalc": "내 1RM으로 다시 계산",
+  "adjustRmLink": "1RM으로 계산",
+  "adjustRmResult": "→ {value} (1RM의 {pct}%)",
+  "@adjustRmResult": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "adjustNearOneRm": "1RM({oneRm})과 거의 같아요. 이 칸은 보통 1RM의 {pct}%예요. 1RM을 넣었다면 '1RM으로 계산'을 누르세요",
+  "@adjustNearOneRm": {
+    "placeholders": {
+      "oneRm": {
+        "type": "String"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  }
 }
