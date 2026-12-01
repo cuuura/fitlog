@@ -3921,5 +3921,36 @@
   "meBodyChartTitle": "{metric} trend",
   "@meBodyChartTitle": {"placeholders": {"metric": {"type": "String"}}},
   "meBodyChartEmpty": "Not enough entries to draw a chart yet",
-  "meBodyChartAdd": "Add entry"
+  "meBodyChartAdd": "Add entry",
+  "sessionLineSets": "{done}/{total} sets",
+  "@sessionLineSets": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "schedSaveAs": "Save as scheduled workout",
+  "schedSaveAsDate": "Date",
+  "schedSaveAsDefaultTitle": "Workout {date}",
+  "@schedSaveAsDefaultTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "schedSaveAsDone": "Saved as a scheduled workout on {date}.",
+  "@schedSaveAsDone": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "schedSaveAsOpen": "Open",
+  "schedSaveAsEmpty": "No exercises to save."
 }

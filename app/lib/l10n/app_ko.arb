@@ -4007,5 +4007,36 @@
   "meBodyChartTitle": "{metric} 추이",
   "@meBodyChartTitle": {"placeholders": {"metric": {"type": "String"}}},
   "meBodyChartEmpty": "그래프를 그릴 기록이 아직 부족해요",
-  "meBodyChartAdd": "기록 추가"
+  "meBodyChartAdd": "기록 추가",
+  "sessionLineSets": "{done}/{total}세트",
+  "@sessionLineSets": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "schedSaveAs": "예정 운동으로 저장",
+  "schedSaveAsDate": "날짜",
+  "schedSaveAsDefaultTitle": "{date} 운동",
+  "@schedSaveAsDefaultTitle": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "schedSaveAsDone": "{date} 예정 운동으로 저장했어요.",
+  "@schedSaveAsDone": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "schedSaveAsOpen": "열기",
+  "schedSaveAsEmpty": "저장할 종목이 없어요."
 }

@@ -10,6 +10,7 @@ import '../../core/ui/confirm.dart';
 import '../../core/ui/row_menu.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../scheduled/save_as_scheduled.dart';
 import '../source_badge/source_badge.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
@@ -76,11 +77,16 @@ class SessionDetailPage extends ConsumerWidget {
           RowMenu<String>(
             items: [
               RowMenuItem(value: 'edit', label: l.commonEdit, key: const Key('detail-edit')),
+              RowMenuItem(value: 'sched', label: l.schedSaveAs, key: const Key('detail-save-sched')),
               RowMenuItem(value: 'delete', label: l.commonDelete, destructive: true, key: const Key('detail-delete')),
             ],
             onSelected: (v) async {
               if (v == 'edit') {
                 context.push(Routes.sessionEdit(s.id));
+                return;
+              }
+              if (v == 'sched') {
+                await saveSessionAsScheduled(context, ref, s, defaultTitle: s.planDayKey);
                 return;
               }
               final ok = await confirmDeleteSession(
