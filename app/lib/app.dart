@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/api/server_wake.dart';
+import 'core/monday_first.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'core/reminders/reminder_service.dart';
@@ -21,7 +22,7 @@ class FitlogApp extends ConsumerWidget {
         themeMode: ThemeMode.system,
         routerConfig: ref.watch(routerProvider),
         builder: (context, child) => ServerWakingBanner(wake: ref.watch(serverWakeProvider), child: child ?? const SizedBox.shrink()),
-        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
       ),
     ));
