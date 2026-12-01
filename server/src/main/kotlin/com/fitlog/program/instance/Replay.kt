@@ -207,13 +207,14 @@ private fun Transaction.fillAutoSkips(
     engine: ProgramCalculator, ctx: InstanceCtx, data: ReplayData, settings: EngineSettings,
 ) {
     val today = InstanceClock.today(ctx.tz)
+    val overrides = planDateOverrides(ctx.id) // 옮긴 날짜가 있으면 그 날짜가 예정일(plan-move.md)
     repeat(MAX_AUTO_SKIPS) {
         val state = engine.replay(ctx.definition, ctx.initial, data.events(), settings)
         val dayIndex = state.nextDayIndex
         val weekday = weekdayOf(ctx.definition.days.getOrNull(dayIndex)?.weekday) ?: return
         val seq = state.seq + 1
         val from = data.lastDate()?.plusDays(1) ?: ctx.startDate
-        val sched = nextOnOrAfter(from, weekday)
+        val sched = overrides[seq] ?: nextOnOrAfter(from, weekday)
         if (!sched.isBefore(today)) return
         val linked = WorkoutSessions.selectAll().where {
             (WorkoutSessions.programInstanceId eq ctx.id) and (WorkoutSessions.planSeq eq seq) and WorkoutSessions.deletedAt.isNull()

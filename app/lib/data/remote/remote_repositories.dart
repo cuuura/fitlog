@@ -67,6 +67,11 @@ class RemoteProgramRepository implements ProgramRepository {
   @override
   Future<Instance> skip(String instanceId, int planSeq) => _notify(instanceId, api.skip(instanceId, planSeq));
   @override
+  Future<PlannedWorkout> movePlanDate(String instanceId, int planSeq, DateTime date) =>
+      _notify(instanceId, api.movePlanDate(instanceId, planSeq, date));
+  @override
+  Future<void> clearPlanDate(String instanceId, int planSeq) => _notify(instanceId, api.clearPlanDate(instanceId, planSeq));
+  @override
   Future<List<Accessory>> accessories(String instanceId) => api.getAccessories(instanceId);
   @override
   Future<List<Accessory>> putAccessories(String instanceId, List<Accessory> list) =>

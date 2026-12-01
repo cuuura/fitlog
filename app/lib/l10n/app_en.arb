@@ -3847,5 +3847,13 @@
   "webBig3StrengthCardTitle": "Big 3 1RM tests",
   "webBig3StrengthCardSmall": "Tested first, estimate if none",
   "webBig3ViewAll": "View all",
-  "webMy": "MY"
+  "webMy": "MY",
+  "webPlanMoveDragHint": "Drag scheduled workouts and program days to move them",
+  "webPlanMoveMovedChip": "Moved",
+  "webPlanMoveRestore": "Move back",
+  "webPlanMoveRestored": "Moved back to the original date",
+  "webPlanMoveOriginal": "Originally {date}",
+  "@webPlanMoveOriginal": {"placeholders": {"date": {"type": "String"}}},
+  "webPlanMovePast": "You can't move it to a day before today",
+  "webPlanMoveRangeHint": "The program plan only shows 12 weeks from today"
 }

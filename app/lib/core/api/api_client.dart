@@ -395,6 +395,17 @@ class ApiClient {
         PlannedWorkout.fromJson(j),
     ],
   );
+  /// v1.5 plan-move.md: 프로그램 회차 하나의 예정 날짜를 [date]로 옮긴다(웹 전용 사용).
+  Future<PlannedWorkout> movePlanDate(String instanceId, int planSeq, DateTime date) => _call(
+    () async => PlannedWorkout.fromJson(
+      _map(await dio.put('/v1/program-instances/$instanceId/plan/$planSeq/date', data: {'date': formatDate(date)})),
+    ),
+  );
+
+  /// v1.5: 옮긴 날짜를 되돌린다(옮기지 않았어도 성공).
+  Future<void> clearPlanDate(String instanceId, int planSeq) =>
+      _call(() async => dio.delete('/v1/program-instances/$instanceId/plan/$planSeq/date'));
+
   Future<Instance> skip(String instanceId, int planSeq) => _call(
     () async =>
         Instance.fromJson(_map(await dio.post('/v1/program-instances/$instanceId/skip', data: {'planSeq': planSeq}))),

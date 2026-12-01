@@ -34,7 +34,7 @@ class WebWeekPage extends ConsumerWidget {
     final today = ref.watch(webTodayProvider);
     final days = weekDays(today);
     final range = (from: dayKey(days.first), to: dayKey(days.last));
-    final plansAsync = ref.watch(webInstancePlansProvider);
+    final plansAsync = ref.watch(webInstancePlansProvider(kWebWeekHorizonDays));
     final views = ref.watch(scheduledViewsProvider(range));
     final sessions =
         ref.watch(calendarRangeProvider((first: days.first, last: days.last))).value ?? const <DateTime, List<SessionSummary>>{};
@@ -323,6 +323,7 @@ class _ItemRow extends ConsumerWidget {
       children: [
         WebChip(label, tone: tone),
         if (entry?.estimated ?? false) WebChip(l.webWeekStatusEstimated, dashed: true),
+        if (entry?.moved ?? false) WebChip(l.webPlanMoveMovedChip, tone: WebTone.amber),
         if (verdict != null)
           WebChip(verdict ? l.webWeekVerdictSuccess : l.webWeekVerdictFail, tone: verdict ? WebTone.green : WebTone.fail),
       ],

@@ -11,7 +11,7 @@ import '../plan/web_plan_data.dart';
 /// 진행 중 프로그램들의 전신 피로도 중 가장 높은 것(GET program-instances/{id}/fatigue).
 /// 진행 중 프로그램이 없으면 null. 모두 못 읽으면 오류.
 final webFatigueProvider = FutureProvider.autoDispose<FatigueResult?>((ref) async {
-  final plans = await ref.watch(webInstancePlansProvider.future);
+  final plans = await ref.watch(webInstancePlansProvider(kWebWeekHorizonDays).future);
   if (plans.isEmpty) return null;
   final repo = ref.watch(programRepositoryProvider);
   FatigueResult? best;

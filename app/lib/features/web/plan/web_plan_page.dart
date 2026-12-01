@@ -32,11 +32,26 @@ class _WebPlanPageState extends ConsumerState<WebPlanPage> {
   DateTime? _month; // 그 달 1일
   DateTime? _selected;
 
+  /// 새 기간을 받아 오는 동안 칸이 비지 않도록 마지막으로 받은 계획을 들고 있는다.
+  List<WebInstancePlan> _lastPlans = const [];
+
+  /// 달력이 다음 달로 갈 수 있는가: 그 달 1일이 계획이 닿는 12주(오늘+84일) 안이어야 한다.
+  bool _canGoNext(DateTime today, DateTime month) =>
+      !DateTime(month.year, month.month + 1, 1).isAfter(today.add(const Duration(days: kWebPlanMaxDays)));
+
+  /// 달력 칸 끝 날짜까지 덮는 기간(일). 4주 단위로 올려 달을 옮길 때마다 다시 받지 않게 한다(28·56·84).
+  int _horizonDays(DateTime today, DateTime gridLast) {
+    final days = gridLast.difference(today).inDays;
+    final steps = (days / 28).ceil().clamp(1, kWebPlanMaxDays ~/ 28);
+    return steps * 28;
+  }
+
   DateTime _defaultSelection(DateTime month, DateTime today) =>
       today.year == month.year && today.month == month.month ? today : DateTime(month.year, month.month, 1);
 
   void _goMonth(DateTime today, int delta) {
     final m = _month ?? DateTime(today.year, today.month, 1);
+    if (delta > 0 && !_canGoNext(today, m)) return;
     final next = DateTime(m.year, m.month + delta, 1);
     setState(() {
       _month = next;
@@ -49,7 +64,74 @@ class _WebPlanPageState extends ConsumerState<WebPlanPage> {
     _selected = today;
   });
 
+  /// 프로그램 회차 하나를 [to] 날로 옮긴다(서버 plan-move). 되돌리기는 이전 상태(옮긴 적 있으면 그 날짜, 없으면 원래대로).
+  Future<void> _moveProgram(WebPlanEntry e, DateTime to, DateTime today) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final inst = e.instance;
+    final planned = e.planned;
+    if (inst == null || planned == null || dayKey(to) == dayKey(e.date)) return;
+    if (to.isBefore(today)) {
+      messenger.showSnackBar(SnackBar(content: Text(l.webPlanMovePast)));
+      return;
+    }
+    final repo = ref.read(programRepositoryProvider);
+    final wasMoved = e.moved;
+    final before = e.date;
+    try {
+      await repo.movePlanDate(inst.id, planned.planSeq, to);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.schedActionError)));
+      return;
+    }
+    ref.invalidate(webInstancePlansProvider);
+    if (!mounted) return;
+    setState(() => _selected = to);
+    showUndoSnack(
+      messenger,
+      l,
+      message: l.webPlanMoved('${to.month}/${to.day}'),
+      onUndo: () async {
+        if (wasMoved) {
+          await repo.movePlanDate(inst.id, planned.planSeq, before);
+        } else {
+          await repo.clearPlanDate(inst.id, planned.planSeq);
+        }
+        ref.invalidate(webInstancePlansProvider);
+      },
+    );
+  }
+
+  /// 옮긴 회차를 원래 날짜로 되돌린다.
+  Future<void> _restoreProgram(WebPlanEntry e) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final inst = e.instance;
+    final planned = e.planned;
+    if (inst == null || planned == null || !e.moved) return;
+    final repo = ref.read(programRepositoryProvider);
+    final moved = e.date;
+    try {
+      await repo.clearPlanDate(inst.id, planned.planSeq);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.schedActionError)));
+      return;
+    }
+    ref.invalidate(webInstancePlansProvider);
+    if (!mounted) return;
+    showUndoSnack(
+      messenger,
+      l,
+      message: l.webPlanMoveRestored,
+      onUndo: () async {
+        await repo.movePlanDate(inst.id, planned.planSeq, moved);
+        ref.invalidate(webInstancePlansProvider);
+      },
+    );
+  }
+
   Future<void> _move(WebPlanEntry e, DateTime to) async {
+    if (e.isProgram) return _moveProgram(e, to, ref.read(webTodayProvider));
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final w = e.scheduled?.workout;
@@ -76,11 +158,14 @@ class _WebPlanPageState extends ConsumerState<WebPlanPage> {
 
   Future<void> _pickDate(WebPlanEntry e, DateTime today) async {
     final cur = e.date;
+    final program = e.isProgram; // 프로그램 회차는 오늘부터 1년 안(서버 범위)
+    final first = program ? today : DateTime(today.year - 1, 1, 1);
+    final last = program ? today.add(const Duration(days: 365)) : DateTime(today.year + 2, 12, 31);
     final picked = await showDatePicker(
       context: context,
-      initialDate: cur,
-      firstDate: DateTime(today.year - 1, 1, 1),
-      lastDate: DateTime(today.year + 2, 12, 31),
+      initialDate: cur.isBefore(first) ? first : (cur.isAfter(last) ? last : cur),
+      firstDate: first,
+      lastDate: last,
     );
     if (picked != null) await _move(e, dateOnly(picked));
   }
@@ -117,8 +202,9 @@ class _WebPlanPageState extends ConsumerState<WebPlanPage> {
     final grid = monthGrid(month.year, month.month);
     final range = (from: dayKey(grid.first), to: dayKey(grid.last));
 
-    final plansAsync = ref.watch(webInstancePlansProvider);
-    final plans = plansAsync.value ?? const <WebInstancePlan>[];
+    final plansAsync = ref.watch(webInstancePlansProvider(_horizonDays(today, grid.last)));
+    final plans = plansAsync.value ?? _lastPlans;
+    if (plansAsync.hasValue) _lastPlans = plansAsync.value!;
     final views = ref.watch(scheduledViewsProvider(range));
     final sessions =
         ref.watch(calendarRangeProvider((first: grid.first, last: grid.last))).value ?? const <DateTime, List<SessionSummary>>{};
@@ -157,8 +243,8 @@ class _WebPlanPageState extends ConsumerState<WebPlanPage> {
         OutlinedButton(key: const Key('web-plan-today'), onPressed: () => _goThisMonth(today), child: Text(l.webPlanThisMonth)),
         IconButton.outlined(
           key: const Key('web-plan-next'),
-          tooltip: l.webPlanNextMonth,
-          onPressed: () => _goMonth(today, 1),
+          tooltip: _canGoNext(today, month) ? l.webPlanNextMonth : l.webPlanMoveRangeHint,
+          onPressed: _canGoNext(today, month) ? () => _goMonth(today, 1) : null,
           icon: const Icon(Icons.chevron_right),
         ),
         FilledButton(
@@ -182,7 +268,7 @@ class _WebPlanPageState extends ConsumerState<WebPlanPage> {
         ],
         WebCard(
           title: l.webPlanMonth(month.year, month.month),
-          subtitle: l.webPlanDragHint,
+          subtitle: l.webPlanMoveDragHint,
           child: _MonthGrid(
             grid: grid,
             month: month,
@@ -208,6 +294,7 @@ class _WebPlanPageState extends ConsumerState<WebPlanPage> {
           sessions: freeSessions[selected] ?? const [],
           names: names,
           onMove: (e) => _pickDate(e, today),
+          onRestore: _restoreProgram,
           onSkipProgram: _skipProgram,
         ),
         const SizedBox(height: 16),
@@ -288,6 +375,7 @@ class _MonthGrid extends StatelessWidget {
                         date: grid[r * 7 + k],
                         inMonth: grid[r * 7 + k].month == month.month,
                         isToday: grid[r * 7 + k] == today,
+                        isPast: grid[r * 7 + k].isBefore(today),
                         isSelected: grid[r * 7 + k] == selected,
                         wide: wide,
                         entries: byDay[grid[r * 7 + k]] ?? const [],
@@ -311,6 +399,7 @@ class _DayCell extends StatelessWidget {
     required this.date,
     required this.inMonth,
     required this.isToday,
+    required this.isPast,
     required this.isSelected,
     required this.wide,
     required this.entries,
@@ -322,6 +411,9 @@ class _DayCell extends StatelessWidget {
   final DateTime date;
   final bool inMonth;
   final bool isToday;
+
+  /// 오늘 이전 칸(프로그램 회차는 여기로 옮길 수 없다).
+  final bool isPast;
   final bool isSelected;
   final bool wide;
   final List<WebPlanEntry> entries;
@@ -330,7 +422,8 @@ class _DayCell extends StatelessWidget {
   final ValueChanged<DateTime> onSelect;
   final Future<void> Function(WebPlanEntry, DateTime) onDrop;
 
-  bool _draggable(WebPlanEntry e) => e.scheduled?.status == ScheduledStatus.PLANNED;
+  // 예정 운동은 아직 안 한 것, 프로그램 회차는 계획에 남은 것(끝낸 회차는 계획에서 빠진다)을 끌 수 있다.
+  bool _draggable(WebPlanEntry e) => e.isProgram || e.scheduled?.status == ScheduledStatus.PLANNED;
 
   Widget _chip(BuildContext context, WebPlanEntry e) {
     final String text;
@@ -342,14 +435,18 @@ class _DayCell extends StatelessWidget {
     }
     final skipped = e.status == ScheduledStatus.SKIPPED;
     final done = e.status == ScheduledStatus.DONE;
+    final l = AppLocalizations.of(context);
     final chip = SizedBox(
       width: double.infinity,
       child: Align(
         alignment: Alignment.centerLeft,
-        child: WebChip(
-          text,
-          tone: done ? WebTone.green : (e.isDeload ? WebTone.amber : (e.isProgram ? WebTone.green : WebTone.ai)),
-          dashed: e.estimated || skipped,
+        child: Tooltip(
+          message: e.moved ? l.webPlanMoveMovedChip : '',
+          child: WebChip(
+            e.moved ? '↪ $text' : text,
+            tone: done ? WebTone.green : (e.isDeload ? WebTone.amber : (e.isProgram ? WebTone.green : WebTone.ai)),
+            dashed: e.estimated || skipped,
+          ),
         ),
       ),
     );
@@ -406,7 +503,7 @@ class _DayCell extends StatelessWidget {
     }
 
     final cell = DragTarget<WebPlanEntry>(
-      onWillAcceptWithDetails: (d) => dayKey(d.data.date) != dayKey(date),
+      onWillAcceptWithDetails: (d) => dayKey(d.data.date) != dayKey(date) && !(d.data.isProgram && isPast),
       onAcceptWithDetails: (d) => onDrop(d.data, date),
       builder: (context, cand, _) {
         final hot = cand.isNotEmpty;
@@ -459,6 +556,7 @@ class _DayPanel extends ConsumerWidget {
     required this.sessions,
     required this.names,
     required this.onMove,
+    required this.onRestore,
     required this.onSkipProgram,
   });
   final DateTime date;
@@ -467,6 +565,7 @@ class _DayPanel extends ConsumerWidget {
   final List<SessionSummary> sessions;
   final WebNames names;
   final void Function(WebPlanEntry) onMove;
+  final Future<void> Function(WebPlanEntry) onRestore;
   final Future<void> Function(WebPlanEntry) onSkipProgram;
 
   @override
@@ -484,7 +583,7 @@ class _DayPanel extends ConsumerWidget {
           if (empty) Text(l.webPlanNothing, key: const Key('web-plan-nothing'), style: TextStyle(color: c.fg2)),
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0) const Divider(height: 24),
-            _EntryBlock(entry: entries[i], names: names, onMove: onMove, onSkipProgram: onSkipProgram),
+            _EntryBlock(entry: entries[i], names: names, onMove: onMove, onRestore: onRestore, onSkipProgram: onSkipProgram),
           ],
           for (final s in sessions) ...[
             if (entries.isNotEmpty || s != sessions.first) const Divider(height: 24),
@@ -505,10 +604,17 @@ class _DayPanel extends ConsumerWidget {
 }
 
 class _EntryBlock extends ConsumerWidget {
-  const _EntryBlock({required this.entry, required this.names, required this.onMove, required this.onSkipProgram});
+  const _EntryBlock({
+    required this.entry,
+    required this.names,
+    required this.onMove,
+    required this.onRestore,
+    required this.onSkipProgram,
+  });
   final WebPlanEntry entry;
   final WebNames names;
   final void Function(WebPlanEntry) onMove;
+  final Future<void> Function(WebPlanEntry) onRestore;
   final Future<void> Function(WebPlanEntry) onSkipProgram;
 
   @override
@@ -571,6 +677,18 @@ class _EntryBlock extends ConsumerWidget {
         ));
       }
       actions.add(OutlinedButton(
+        key: Key('web-plan-move-${e.id}'),
+        onPressed: () => onMove(e),
+        child: Text(l.webPlanMoveDay),
+      ));
+      if (e.moved) {
+        actions.add(OutlinedButton(
+          key: Key('web-plan-restore-${e.id}'),
+          onPressed: () => onRestore(e),
+          child: Text(l.webPlanMoveRestore),
+        ));
+      }
+      actions.add(OutlinedButton(
         key: Key('web-plan-edit-program-${e.instance!.id}'),
         onPressed: () => context.push(Routes.programEditorFor(instanceId: e.instance!.id)),
         child: Text(l.webPlanEditProgram),
@@ -589,8 +707,18 @@ class _EntryBlock extends ConsumerWidget {
             Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
             WebChip(label, tone: tone),
             if (e.estimated) WebChip(l.webWeekStatusEstimated, dashed: true),
+            if (e.moved) WebChip(l.webPlanMoveMovedChip, key: Key('web-plan-moved-${e.id}'), tone: WebTone.amber),
           ],
         ),
+        if (e.moved && e.planned?.originalDate != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              l.webPlanMoveOriginal('${e.planned!.originalDate!.month}/${e.planned!.originalDate!.day}'),
+              key: Key('web-plan-original-${e.id}'),
+              style: TextStyle(fontSize: 12, color: c.fg2),
+            ),
+          ),
         if (e.estimated)
           Padding(
             padding: const EdgeInsets.only(top: 4),

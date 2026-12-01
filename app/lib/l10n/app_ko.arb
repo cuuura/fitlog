@@ -3933,5 +3933,13 @@
   "webBig3StrengthCardTitle": "3대 1RM 측정 기록",
   "webBig3StrengthCardSmall": "측정 우선 · 없으면 추정",
   "webBig3ViewAll": "전체 보기",
-  "webMy": "MY"
+  "webMy": "MY",
+  "webPlanMoveDragHint": "예정 운동과 프로그램 회차는 끌어서 날짜 옮기기",
+  "webPlanMoveMovedChip": "옮김",
+  "webPlanMoveRestore": "원래대로",
+  "webPlanMoveRestored": "원래 날짜로 되돌렸어요",
+  "webPlanMoveOriginal": "원래 {date}",
+  "@webPlanMoveOriginal": {"placeholders": {"date": {"type": "String"}}},
+  "webPlanMovePast": "오늘 이전 날로는 옮길 수 없어요",
+  "webPlanMoveRangeHint": "프로그램 계획은 오늘부터 12주까지만 볼 수 있어요"
 }

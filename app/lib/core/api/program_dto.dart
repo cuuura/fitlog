@@ -854,6 +854,12 @@ class PlannedWorkout {
   final int cycle;
   final DateTime? scheduledDate;
 
+  /// v1.5: 사용자가 이 회차의 날짜를 옮겼으면 true(scheduledDate가 옮긴 날짜). plan-move.md.
+  final bool moved;
+
+  /// v1.5: 옮겼고 FIXED_DATE일 때만, 옮기기 전 예정일.
+  final DateTime? originalDate;
+
   /// true = 첫 회차(확정). false = 모두 성공 가정 예상치(오프라인 캐시용).
   final bool confirmed;
 
@@ -873,6 +879,8 @@ class PlannedWorkout {
     required this.week,
     required this.cycle,
     this.scheduledDate,
+    this.moved = false,
+    this.originalDate,
     this.confirmed = false,
     this.estimatedMinutes,
     required this.exercises,
@@ -889,6 +897,8 @@ class PlannedWorkout {
     week: j['week'] as int,
     cycle: j['cycle'] as int,
     scheduledDate: _date(j['scheduledDate']),
+    moved: j['moved'] as bool? ?? false,
+    originalDate: _date(j['originalDate']),
     confirmed: j['confirmed'] as bool? ?? false,
     estimatedMinutes: j['estimatedMinutes'] is num ? (j['estimatedMinutes'] as num).toInt() : null,
     exercises: [for (final e in (j['exercises'] as List? ?? const [])) PlannedExercise.fromJson((e as Map).cast())],
@@ -904,6 +914,8 @@ class PlannedWorkout {
     'week': week,
     'cycle': cycle,
     if (scheduledDate != null) 'scheduledDate': formatDate(scheduledDate!),
+    if (moved) 'moved': true,
+    if (originalDate != null) 'originalDate': formatDate(originalDate!),
     'confirmed': confirmed,
     'estimatedMinutes': ?estimatedMinutes,
     'exercises': [for (final e in exercises) e.toJson()],
@@ -921,6 +933,8 @@ class PlannedWorkout {
     week: week,
     cycle: cycle,
     scheduledDate: scheduledDate,
+    moved: moved,
+    originalDate: originalDate,
     confirmed: false,
     estimatedMinutes: estimatedMinutes,
     exercises: exercises,
