@@ -265,7 +265,7 @@ object ProgramSkips : Table("program_skip") {
     override val primaryKey = PrimaryKey(id)
 }
 
-/** V16 (v1.5 plan-move): 회차 하나의 예정 날짜 덮어쓰기. (instance_id, plan_seq) 가 키 */
+/** V17 (v1.5 plan-move): 회차 하나의 예정 날짜 덮어쓰기. (instance_id, plan_seq) 가 키 */
 object ProgramPlanDates : Table("program_plan_date") {
     val instanceId = uuid("instance_id")
     val planSeq = integer("plan_seq")

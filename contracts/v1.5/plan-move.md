@@ -2,7 +2,7 @@
 
 2026-12-01 작성. 웹 계획 달력(`features/web/plan`)이 쓴다. 안드로이드 앱은 이 API 를 호출하지 않는다(8절).
 공통 규칙은 `contracts/v0.1/conventions.md`(에러 형식, 인증), 계획·예정일 규칙은 `contracts/v0.2/engine.md`·`contracts/v1.1/program-start-ext.md`(FIXED_DATE 예정일)를 따른다.
-DB: V16 = `program_plan_date` 한 테이블. 동기화 대상 아님(온라인 전용).
+DB: V17 = `program_plan_date` 한 테이블. 동기화 대상 아님(온라인 전용).
 
 ## 1. 계획 조회 상한 (D1)
 
