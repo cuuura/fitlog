@@ -89,6 +89,14 @@ data class AppConfig(
     /** 웹 앱 빌드 결과물 폴더. 있으면 같은 서버가 / 에서 웹을 서빙한다(ops/WebStatic.kt). null 이면 끔 */
     val webStaticDir: String? = null,
 ) {
+    /** Google ID 토큰 audience: GOOGLE_CLIENT_IDS ∪ GOOGLE_WEB_CLIENT_ID (공백 제거·중복 제거) */
+    val googleAudience: List<String>
+        get() = (googleClientIds + listOfNotNull(googleWebClientId)).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    /** 앱(serverClientId)·웹(GIS clientId)이 쓸 공개용 클라이언트 ID */
+    val googlePublicClientId: String?
+        get() = googleWebClientId?.trim()?.takeIf { it.isNotEmpty() } ?: googleClientIds.map { it.trim() }.firstOrNull { it.isNotEmpty() }
+
     /** /mcp 요청 추적 기록을 쌓고 /health/mcp-trace 로 보여줄지 */
     val mcpTraceEnabled: Boolean get() = mcpTrace ?: passwordLogin.enabled
 

@@ -88,7 +88,7 @@ private val verifierCache = java.util.concurrent.ConcurrentHashMap<List<String>,
 fun Route.authRoutes(config: AppConfig) {
     val access = AccessTokens(config.jwt)
     val verifier: GoogleIdTokenVerifier = config.googleVerifier
-        ?: verifierCache.getOrPut(config.googleClientIds) { GoogleIdTokenVerifierImpl(config.googleClientIds) }
+        ?: verifierCache.getOrPut(config.googleAudience) { GoogleIdTokenVerifierImpl(config.googleAudience) }
 
     fun tokens(userId: UUID, refresh: String, isNew: Boolean) =
         AuthTokens(access.issue(userId), refresh, access.ttlSec, isNew)

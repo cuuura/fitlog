@@ -229,7 +229,17 @@ void main() {
     });
 
     testWidgets('password 켜짐 -> Google과 로그인 폼, 가입 토글 없음', (tester) async {
-      await pump(tester, _server(methods: {'google': true, 'password': true, 'passwordSignup': false}));
+      await pump(
+        tester,
+        _server(
+          methods: {
+            'google': true,
+            'password': true,
+            'passwordSignup': false,
+            'googleClientId': 'srv.apps.googleusercontent.com',
+          },
+        ),
+      );
       expect(find.byKey(const Key('googleSignIn')), findsOneWidget);
       expect(find.byKey(const Key('pwUsername')), findsOneWidget);
       expect(find.byKey(const Key('pwPassword')), findsOneWidget);

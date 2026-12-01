@@ -13,8 +13,10 @@
 ### `GET /v1/auth/methods`
 항상 200. 앱이 로그인 화면에 무엇을 보여줄지 정한다.
 ```json
-{ "google": true, "password": false, "passwordSignup": false }
+{ "google": true, "password": false, "passwordSignup": false, "googleClientId": "123-abc.apps.googleusercontent.com" }
 ```
+- `google` = Google 로그인 사용 가능 여부. 서버에 audience(`GOOGLE_WEB_CLIENT_ID` ∪ `GOOGLE_CLIENT_IDS`)가 하나라도 설정돼 있을 때 true
+- `googleClientId` = 공개용 클라이언트 ID(`GOOGLE_WEB_CLIENT_ID`, 없으면 `GOOGLE_CLIENT_IDS` 첫 값). 없으면 null. Android 앱의 `serverClientId`, 웹 GIS `clientId` 로 쓴다(공개값)
 - `password` = `PASSWORD_LOGIN_ENABLED`, `passwordSignup` = 로그인이 켜져 있고 가입 코드가 설정됨
 
 ### `POST /v1/auth/password/register`

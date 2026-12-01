@@ -9,8 +9,9 @@ import 'google_id_token_source.dart';
 /// 웹 Google 로그인 버튼. 버튼을 누르면 Google이 [GoogleSignIn.authenticationEvents]로 로그인 이벤트를 보내고,
 /// 거기서 ID 토큰을 꺼내 [onIdToken]으로 넘긴다(서버로 보내는 일은 호출한 쪽이 한다).
 class GoogleWebSignInButton extends StatefulWidget {
-  const GoogleWebSignInButton({super.key, required this.onIdToken, required this.onError});
+  const GoogleWebSignInButton({super.key, required this.clientId, required this.onIdToken, required this.onError});
 
+  final String clientId;
   final void Function(String idToken) onIdToken;
   final void Function(Object error) onError;
 
@@ -25,7 +26,7 @@ class _GoogleWebSignInButtonState extends State<GoogleWebSignInButton> {
   @override
   void initState() {
     super.initState();
-    _init = ensureGoogleSignInInitialized().then((_) {
+    _init = ensureGoogleSignInInitialized(widget.clientId).then((_) {
       if (!mounted) return;
       _sub = GoogleSignIn.instance.authenticationEvents.listen(
         (e) {
