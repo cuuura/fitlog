@@ -12,9 +12,16 @@ class FixedAuthStatus extends AuthController {
 
 class FixedSettings extends SettingsController {
   final Settings initial;
-  FixedSettings([this.initial = const Settings()]);
+
+  /// 있으면 [refreshFromServer]가 이 값으로 바꾼다(서버에만 값이 있는 새 기기 흉내). 없으면 아무것도 안 한다.
+  final Settings? server;
+  FixedSettings([this.initial = const Settings(), this.server]);
   @override
   Settings build() => initial;
+  @override
+  Future<void> refreshFromServer() async {
+    if (server != null) state = server!;
+  }
   @override
   Future<void> update(Settings next) async => state = next;
   @override

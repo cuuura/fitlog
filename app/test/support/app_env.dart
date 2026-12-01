@@ -8,6 +8,7 @@ import 'package:fitlog/core/router.dart';
 import 'package:fitlog/core/settings/settings_controller.dart';
 import 'package:fitlog/core/theme.dart';
 import 'package:fitlog/data/memory/memory_repositories.dart';
+import 'package:fitlog/domain/repositories.dart' show SyncService;
 import 'package:fitlog/data/providers.dart';
 import 'package:fitlog/features/session/session_controller.dart' show deviceTimezoneProvider;
 import 'package:fitlog/l10n/gen/app_localizations.dart';
@@ -52,6 +53,10 @@ class AppEnv {
   final stats = MemoryStatsRepository();
   final locations = MemoryLocationRepository();
   final deletions = MemoryDeletionRequestRepository();
+
+  /// 서버에만 있는 설정(새 기기 흉내). [FixedSettings.refreshFromServer]가 이 값으로 바꾼다.
+  Settings? serverSettings;
+  SyncService sync = NoopSyncService();
   late ProviderContainer container;
   late GoRouter router;
 
@@ -69,10 +74,10 @@ class AppEnv {
     deletionRequestRepositoryProvider.overrideWithValue(deletions),
     aiConnectionRepositoryProvider.overrideWithValue(MemoryAiConnectionRepository()),
     exportRepositoryProvider.overrideWithValue(MemoryExportRepository()),
-    syncServiceProvider.overrideWithValue(NoopSyncService()),
+    syncServiceProvider.overrideWithValue(sync),
     clockProvider.overrideWithValue(() => now),
     deviceTimezoneProvider.overrideWithValue(() async => 'Asia/Seoul'),
-    settingsProvider.overrideWith(() => FixedSettings(settings)),
+    settingsProvider.overrideWith(() => FixedSettings(settings, serverSettings)),
     authControllerProvider.overrideWith(() => FixedAuthStatus(AuthStatus.signedIn)),
   ];
 

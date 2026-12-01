@@ -10,6 +10,8 @@ import 'package:fitlog/core/settings/settings_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:fitlog/data/memory/memory_repositories.dart' show NoopSyncService;
+
 import '../support/app_env.dart';
 
 final _sq = big3Lifts[0].id, _bn = big3Lifts[1].id;
@@ -239,6 +241,37 @@ void main() {
       expect(find.byKey(const Key('first-setup-skip')), findsNothing);
     });
 
+    testWidgets('새 기기(웹): 로컬은 비었어도 서버 설정에 키가 있으면 안 띄운다', (t) async {
+      final e = _env()..serverSettings = const Settings(heightCm: 172);
+      await e.pump(t);
+      e.container.read(firstSetupPendingProvider.notifier).set(true);
+      await settle(t);
+      expect(find.byKey(const Key('first-setup-skip')), findsNothing);
+    });
+
+    testWidgets('새 기기(웹): 동기화로 내려받은 체중이 있으면 안 띄운다', (t) async {
+      final e = _env();
+      e.sync = _PullBodySync(e);
+      await e.pump(t);
+      e.container.read(firstSetupPendingProvider.notifier).set(true);
+      await settle(t);
+      expect(find.byKey(const Key('first-setup-skip')), findsNothing);
+    });
+
+    testWidgets('새 기기(웹): 서버 기록에 실측 1RM이 있으면 안 띄운다', (t) async {
+      final e = _env();
+      e.records.recordsByExercise[_bn] = ExerciseRecords(
+        exerciseId: _bn,
+        formula: 'EPLEY',
+        oneRmKg: 100,
+        oneRmSource: OneRmSource.MEASURED,
+      );
+      await e.pump(t);
+      e.container.read(firstSetupPendingProvider.notifier).set(true);
+      await settle(t);
+      expect(find.byKey(const Key('first-setup-skip')), findsNothing);
+    });
+
     testWidgets('입력하고 저장하면 키·체중·1RM(실측)이 저장된다', (t) async {
       final e = _env();
       await e.pump(t);
@@ -291,4 +324,12 @@ void main() {
       expect(find.descendant(of: find.byKey(const Key('records-current-source')), matching: find.text('환산')), findsOneWidget);
     });
   });
+}
+
+/// 동기화(내려받기)를 하면 서버에 있던 체중 기록이 로컬에 생기는 대역.
+class _PullBodySync extends NoopSyncService {
+  _PullBodySync(this.e);
+  final AppEnv e;
+  @override
+  Future<void> syncNow() => e.body.add(BodyMeasurement(id: 'srv-1', measuredAt: e.now, weightKg: 70));
 }
