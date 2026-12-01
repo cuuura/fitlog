@@ -66,7 +66,7 @@ Future<void> _startAndPick(WidgetTester t) async {
   await t.tap(find.byKey(const Key('readiness-energy-3')));
   await t.tap(find.byKey(const Key('readiness-soreness-2')));
   await t.pump();
-  await t.tap(find.byKey(const Key('readiness-submit')));
+  await t.tap(find.byKey(const Key('preview-start')));
   await _settle(t);
 }
 
@@ -74,12 +74,14 @@ Future<List<WorkoutSet>> _sets(Harness h) async =>
     [for (final e in (await h.sessions.watchActiveSession().first)!.exercises) ...e.sets];
 
 void main() {
-  testWidgets('설정이 꺼져 있으면 시트도 피로도 호출도 없다', (t) async {
+  testWidgets('설정이 꺼져 있으면 미리보기에 컨디션 칸이 없고 피로도 호출도 없다', (t) async {
     final h = await _setup(readiness: false);
     await h.pump(t);
     await t.tap(find.byKey(const Key('plan-start-i1')));
     await _settle(t);
-    expect(find.byKey(const Key('readiness-submit')), findsNothing);
+    expect(find.byKey(const Key('readiness-sleep-4')), findsNothing);
+    await t.tap(find.byKey(const Key('preview-start')));
+    await _settle(t);
     expect(find.byKey(const Key('deload-banner')), findsNothing);
     expect(h.programs.fatigueCalls, isEmpty);
     expect((await h.sessions.watchActiveSession().first)!.readiness, isNull);
@@ -95,12 +97,12 @@ void main() {
     expect(find.text('근육통'), findsOneWidget);
     expect(find.text('5 없음'), findsOneWidget);
     expect(find.text('5 좋음'), findsNWidgets(2));
-    expect(find.byKey(const Key('readiness-skip')), findsOneWidget);
+    expect(find.byKey(const Key('preview-start')), findsOneWidget); // 컨디션은 미리보기 시트 안에 붙는다
     await t.tap(find.byKey(const Key('readiness-sleep-4')));
     await t.tap(find.byKey(const Key('readiness-energy-3')));
     await t.tap(find.byKey(const Key('readiness-soreness-2')));
     await t.pump();
-    await t.tap(find.byKey(const Key('readiness-submit')));
+    await t.tap(find.byKey(const Key('preview-start')));
     await _settle(t);
     final s = (await h.sessions.watchActiveSession().first)!;
     expect(s.readiness, const Readiness(sleep: 4, energy: 3, soreness: 2));
@@ -115,7 +117,7 @@ void main() {
     await h.pump(t);
     await t.tap(find.byKey(const Key('plan-start-i1')));
     await _settle(t);
-    await t.tap(find.byKey(const Key('readiness-skip')));
+    await t.tap(find.byKey(const Key('preview-start')));
     await _settle(t);
     expect((await h.sessions.watchActiveSession().first)!.readiness, isNull);
     final c = h.programs.fatigueCalls.single;

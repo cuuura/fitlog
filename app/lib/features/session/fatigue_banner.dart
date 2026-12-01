@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
-import '../../core/ui/form_sheet.dart';
 import '../../data/providers.dart';
 import '../../domain/repositories.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -61,59 +60,52 @@ Future<void> checkFatigue(WidgetRef ref, Session session, Readiness? readiness) 
   }
 }
 
-/// 컨디션 시트. 값을 고르면 Readiness, 건너뛰면 빈 Readiness, 그냥 닫으면 null(시작 취소).
-Future<Readiness?> showReadinessSheet(BuildContext context) =>
-    showFormSheet<Readiness>(context, builder: (_) => const _ReadinessSheet());
-
-class _ReadinessSheet extends StatefulWidget {
-  const _ReadinessSheet();
-  @override
-  State<_ReadinessSheet> createState() => _ReadinessSheetState();
-}
-
-class _ReadinessSheetState extends State<_ReadinessSheet> {
-  int? _sleep;
-  int? _energy;
-  int? _soreness;
+/// 컨디션 입력 칸(수면·컨디션·근육통, 각 1~5, 모두 선택). 시작 전 미리보기 시트 안에 들어간다.
+class ReadinessFields extends StatelessWidget {
+  const ReadinessFields({
+    super.key,
+    required this.value,
+    required this.onSleep,
+    required this.onEnergy,
+    required this.onSoreness,
+  });
+  final Readiness value;
+  final ValueChanged<int?> onSleep;
+  final ValueChanged<int?> onEnergy;
+  final ValueChanged<int?> onSoreness;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return FormSheet<Readiness>(
-      title: l.readinessTitle,
-      submitLabel: l.readinessSubmit,
-      submitKey: const Key('readiness-submit'),
-      onSubmit: () async => Readiness(sleep: _sleep, energy: _energy, soreness: _soreness),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _ChipRow(
           keyPrefix: 'readiness-sleep',
           label: l.readinessSleep,
           low: l.readinessBad,
           high: l.readinessGood,
-          value: _sleep,
-          onChanged: (v) => setState(() => _sleep = v),
+          value: value.sleep,
+          onChanged: onSleep,
         ),
+        const SizedBox(height: 12),
         _ChipRow(
           keyPrefix: 'readiness-energy',
           label: l.readinessEnergy,
           low: l.readinessBad,
           high: l.readinessGood,
-          value: _energy,
-          onChanged: (v) => setState(() => _energy = v),
+          value: value.energy,
+          onChanged: onEnergy,
         ),
+        const SizedBox(height: 12),
         // 근육통은 5가 "없음"이다(5가 가장 좋음).
         _ChipRow(
           keyPrefix: 'readiness-soreness',
           label: l.readinessSoreness,
           low: l.readinessSevere,
           high: l.readinessNone,
-          value: _soreness,
-          onChanged: (v) => setState(() => _soreness = v),
-        ),
-        TextButton(
-          key: const Key('readiness-skip'),
-          onPressed: () => Navigator.pop(context, const Readiness()),
-          child: Text(l.readinessSkip),
+          value: value.soreness,
+          onChanged: onSoreness,
         ),
       ],
     );

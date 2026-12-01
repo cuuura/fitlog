@@ -129,6 +129,8 @@ void main() {
       expect(find.byKey(const ValueKey('slot-skip')), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('slot-skip')));
       await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
+      await _settle(t);
       final s = await _active(h);
       expect(s.exercises.map((e) => e.exerciseId), [squat.id]);
       expect(h.programs.swapCalls, isEmpty);
@@ -151,6 +153,8 @@ void main() {
       await _settle(t);
       await t.tap(find.byKey(const ValueKey('slot-cand-ex-pullup')));
       await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
+      await _settle(t);
       expect(h.programs.swapCalls.single.exerciseId, 'ex-pullup');
       expect(await _active(h), isNotNull);
     });
@@ -172,6 +176,8 @@ void main() {
         ),
       );
       await t.tap(find.byKey(const Key('plan-start-i1')));
+      await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
       await _settle(t);
       final s = await _active(h);
       final se = s.exercises.single;
@@ -208,6 +214,8 @@ void main() {
         ),
       );
       await t.tap(find.byKey(const Key('plan-start-i1')));
+      await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
       await _settle(t);
       final first = (await _active(h)).exercises.single.sets.first;
       expect(first.reps, isNull);
@@ -248,6 +256,8 @@ void main() {
       );
       await t.tap(find.byKey(const Key('plan-start-i1')));
       await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
+      await _settle(t);
       final first = (await _active(h)).exercises.single.sets.first;
       final now = DateTime.utc(2026, 11, 26, 9);
       await h.sessions.updateSet(first.copyWith(durationSec: () => 30, completedAt: () => now));
@@ -272,6 +282,8 @@ void main() {
       await h.planCache.refresh();
       await h.pump(t);
       await t.tap(find.byKey(const Key('plan-start-i1')));
+      await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
       await _settle(t);
       final s = await _active(h);
       expect(find.text('풀업 · 2/3단계'), findsOneWidget);
@@ -299,6 +311,8 @@ void main() {
       await h.planCache.refresh();
       await h.pump(t);
       await t.tap(find.byKey(const Key('plan-start-i1')));
+      await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
       await _settle(t);
       await _active(h);
       // 재시작 흉내: 메모리 캐시를 비우고 provider 를 다시 만든다. 화면은 저장소에서 다시 읽는다.
@@ -329,6 +343,8 @@ void main() {
       await h.planCache.refresh();
       await h.pump(t);
       await t.tap(find.byKey(const Key('plan-start-i1')));
+      await _settle(t);
+      await t.tap(find.byKey(const Key('preview-start')));
       await _settle(t);
       await _active(h);
       h.programs.plans['i1'] = [_plan(seq: 2, exercises: [push(1)])];

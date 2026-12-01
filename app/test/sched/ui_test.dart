@@ -87,6 +87,8 @@ void main() {
 
       await t.tap(start);
       await settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
+    await settle(t);
       final s = await active(h);
       expect(s.scheduledWorkoutId, 'sw1');
       expect(s.programInstanceId, isNull);

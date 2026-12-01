@@ -65,6 +65,8 @@ Future<void> _start(Harness h, WidgetTester t, PlannedWorkout plan, {Instance? i
   await h.pump(t);
   await t.tap(find.byKey(const Key('plan-start-i1')));
   await _settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
+    await _settle(t);
 }
 
 void main() {

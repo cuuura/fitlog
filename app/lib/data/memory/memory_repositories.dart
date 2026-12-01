@@ -126,6 +126,7 @@ class MemorySessionRepository implements SessionRepository {
     planSeq: s.planSeq,
     planDayKey: s.planDayKey,
     scheduledWorkoutId: s.scheduledWorkoutId,
+    readiness: s.readiness,
   );
 
   SessionExercise _copySe(

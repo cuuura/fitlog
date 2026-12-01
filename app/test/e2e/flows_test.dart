@@ -92,6 +92,8 @@ void main() {
     expect(find.byKey(const Key('plan-main-weight-i1')), findsOneWidget);
     await t.tap(find.byKey(const Key('plan-start-i1')));
     await settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
+    await settle(t);
 
     final s = await active(e);
     expect(s.programInstanceId, 'i1');
