@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/dto.dart';
+import '../../core/muscle_sets.dart';
 import '../../data/providers.dart';
 import '../session/session_controller.dart' show recentSessionsProvider;
 import '../../core/api/program_dto.dart';
@@ -17,23 +18,13 @@ int daysSince(DateTime lastEnded, DateTime today) {
 /// 오늘 계획 종목들의 주동근 상위 [limit]개. 세트 수 가중: 주동근 1, 보조 0.5(워밍업 세트 제외).
 /// 같은 점수면 먼저 나온 근육이 앞. 종목을 모르거나 아직 안 고른 슬롯은 건너뛴다.
 List<Muscle> topMuscles(List<PlannedExercise> plan, Map<String, Exercise> exercises, {int limit = 3}) {
-  final score = <Muscle, double>{};
+  final items = <MuscleSetItem>[];
   for (final p in plan) {
     final ex = p.exerciseId == null ? null : exercises[p.exerciseId];
     if (ex == null) continue;
-    final n = p.sets.where((s) => !s.isWarmup).length;
-    if (n == 0) continue;
-    score[ex.primaryMuscle] = (score[ex.primaryMuscle] ?? 0) + n;
-    for (final m in ex.secondaryMuscles.toSet()) {
-      score[m] = (score[m] ?? 0) + n * 0.5;
-    }
+    items.add(muscleSetItem(ex, p.sets.where((s) => !s.isWarmup).length));
   }
-  final order = score.keys.toList();
-  final sorted = [...order]..sort((a, b) {
-    final c = score[b]!.compareTo(score[a]!);
-    return c != 0 ? c : order.indexOf(a).compareTo(order.indexOf(b));
-  });
-  return sorted.take(limit).toList();
+  return [for (final e in topMuscleSets(muscleSets(items), limit: limit)) e.key];
 }
 
 /// 이 프로그램 인스턴스로 끝낸 가장 최근 세션의 종료 시각. 세션이 바뀌면(recent 스트림) 다시 읽는다.

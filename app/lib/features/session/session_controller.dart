@@ -230,9 +230,9 @@ class SessionController {
   /// 예정 운동 시작(scheduled-workout.md §5). 로컬에서 세션을 만든다(오프라인 가능).
   /// 진행 중 세션이 있으면 저장소가 그것을 돌려준다(호출 쪽이 먼저 걸러야 한다, start_scheduled_flow.dart).
   /// 목표 무게가 없는 세트는 프로그램 시작과 같이 지난 기록으로 채운다.
-  Future<Session> startScheduled(ScheduledWorkout w) async {
+  Future<Session> startScheduled(ScheduledWorkout w, {Readiness? readiness}) async {
     final tz = await _ref.read(deviceTimezoneProvider)();
-    final session = await _repo.startSession(tz: tz, scheduled: w);
+    final session = await _repo.startSession(tz: tz, scheduled: w, readiness: readiness);
     if (session.scheduledWorkoutId == w.id) await _fillMissingWeights(session);
     return session;
   }

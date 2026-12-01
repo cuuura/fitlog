@@ -25,6 +25,7 @@ import '../session/plan_logic.dart';
 import '../session/session_controller.dart';
 import '../session/session_format.dart';
 import 'plan_card_info.dart';
+import 'recovery_card.dart';
 import '../programs/program_add_sheet.dart';
 import '../programs/program_phase.dart' show instanceProgressText;
 import '../programs/slot_ui.dart';
@@ -125,6 +126,7 @@ class HomePage extends ConsumerWidget {
               ),
             ),
           const WeekStrip(),
+          const RecoveryCard(),
           if (loadFailed)
             _LoadError(
               onRetry: () {

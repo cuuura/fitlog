@@ -155,6 +155,8 @@ void main() {
     await _settle(t);
     await t.tap(find.byKey(const Key('discard-free-confirm')));
     await _settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
+    await _settle(t);
     final s = (await h.sessions.watchActiveSession().first)!;
     expect(s.id, isNot(free.id));
     expect(s.programInstanceId, 'i1');
@@ -197,6 +199,8 @@ void main() {
     await _settle(t);
     expect(find.byKey(const Key('instance-start')), findsOneWidget);
     await t.tap(find.byKey(const Key('instance-start')));
+    await _settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
     await _settle(t);
     final s = (await h.sessions.watchActiveSession().first)!;
     expect(s.programInstanceId, 'i1');

@@ -250,6 +250,8 @@ void main() {
     await t.pump();
     await t.tap(find.byKey(const Key('plan-start-i1')));
     await settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
+    await settle(t);
     noError(t, 'plan session');
 
     final s = await e.sessions.watchActiveSession().first;

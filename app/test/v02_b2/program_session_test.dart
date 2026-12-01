@@ -92,6 +92,8 @@ void main() {
 
       await t.tap(find.byKey(const Key('plan-start-i1')));
       await settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
+    await settle(t);
 
       var s = await active(h);
       expect(s.programInstanceId, 'i1');
@@ -208,6 +210,8 @@ void main() {
     await h.pump(t);
     // 캐시 항목은 확정이 아니라 fromCache로 표시되지만 MemoryPlanCache는 plan 그대로 보여준다.
     await t.tap(find.byKey(const Key('plan-start-i1')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('preview-start')));
     await settle(t);
     await t.tap(find.byKey(const Key('end-session')));
     await settle(t);
