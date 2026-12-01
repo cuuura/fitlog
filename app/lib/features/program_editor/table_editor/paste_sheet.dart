@@ -206,7 +206,7 @@ class _PasteSheetState extends State<PasteSheet> {
           controller: _raw,
           minLines: 12,
           maxLines: 14,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.5),
+          style: const TextStyle(fontFamily: AppTheme.uiFamily, fontSize: 12.5, height: 1.5),
           decoration: InputDecoration(filled: true, fillColor: c.surface2, hintText: l.webGridPasteHint),
           onChanged: (_) => setState(_read),
         ),

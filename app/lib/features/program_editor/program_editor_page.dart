@@ -339,7 +339,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
                   ? const Center(child: CircularProgressIndicator())
                   : ErrorRetry(error: _loadError!, onRetry: _load))
             : (useWideWeb(context, ref) ? _wideBody(context, def) : _body(context, def)),
-        bottomNavigationBar: def == null
+        bottomNavigationBar: def == null || (useWideWeb(context, ref) && _saveError == null)
             ? null
             : BottomActionBar(
                 error: _saveError,
