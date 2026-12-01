@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_web_dto.dart';
+import '../../core/api/dto.dart' show WeightUnit;
+import '../../core/clock.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../export/csv_build.dart';
+import '../export/export_saver.dart';
 import 'analysis_repository.dart';
 import 'analysis_text.dart';
 import 'analysis_widgets.dart';
@@ -23,6 +27,9 @@ class ProgramsView extends ConsumerWidget {
         AnHead(
           title: l.analysisProgramsTitle,
           sub: async.value == null ? null : l.analysisProgramsSub(async.value!.programs.length),
+          actions: [
+            if (async.value != null && async.value!.programs.isNotEmpty) _CsvButton(d: async.value!),
+          ],
         ),
         const SizedBox(height: 16),
         AnAsync<ProgramReview>(
@@ -40,6 +47,91 @@ class ProgramsView extends ConsumerWidget {
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 회고 표 그대로 CSV(UTF-8 BOM). 화면과 같은 글자·단위.
+String programReviewCsv(AppLocalizations l, ProgramReview d, WeightUnit wu) => buildCsv([
+  [
+    l.analysisColProgram,
+    l.analysisColPeriod,
+    l.analysisColAttendance,
+    l.analysisColSetSuccess,
+    l.analysisColBig3,
+    l.analysisColGain,
+    l.analysisColEndFatigue,
+  ],
+  for (final p in d.programs)
+    [
+      p.name,
+      _period(l, p),
+      _pct(p.attendance.rate),
+      _pct(p.setSuccess.rate),
+      _big3(p, wu),
+      _gain(p, wu),
+      _fatigue(l, p),
+    ],
+]);
+
+String _pct(double? r) => r == null ? '–' : fmtPct(r);
+
+String _period(AppLocalizations l, ProgramReviewItem p) {
+  final s = p.startDate == null ? '' : weekShort(p.startDate!);
+  final e = p.endDate == null ? '' : weekShort(p.endDate!);
+  return p.status == ProgramStatus.active || p.endDate == null ? '$s –' : '$s – $e · ${l.analysisWeeksN(p.weeks)}';
+}
+
+String _big3(ProgramReviewItem p, WeightUnit wu) => (p.big3.startKg == null || p.big3.endKg == null)
+    ? '–'
+    : '${fmtKg(p.big3.startKg!, wu, withUnit: false)} → ${fmtKg(p.big3.endKg!, wu, withUnit: false)}';
+
+String _gain(ProgramReviewItem p, WeightUnit wu) =>
+    p.big3.gainPerWeekKg == null ? '–' : '${fmtSigned(Units.toDisplay(p.big3.gainPerWeekKg!, wu))} ${Units.unitName(wu)}';
+
+String _fatigue(AppLocalizations l, ProgramReviewItem p) =>
+    p.endFatigue == null ? '–' : '${p.endFatigue!.score} ${levelText(l, p.endFatigue!.level)}';
+
+class _CsvButton extends ConsumerStatefulWidget {
+  const _CsvButton({required this.d});
+  final ProgramReview d;
+
+  @override
+  ConsumerState<_CsvButton> createState() => _CsvButtonState();
+}
+
+class _CsvButtonState extends ConsumerState<_CsvButton> {
+  bool _failed = false;
+
+  Future<void> _run() async {
+    final l = AppLocalizations.of(context);
+    final wu = analysisUnit(ref, null);
+    final d = ref.read(clockProvider)().toLocal();
+    final ymd = '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
+    try {
+      await ref
+          .read(exportSaverProvider)
+          .save(fileName: 'fitlog-programs-$ymd.csv', content: programReviewCsv(l, widget.d, wu), mimeType: 'text/csv;charset=utf-8');
+      if (mounted) setState(() => _failed = false);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_failed) Padding(padding: const EdgeInsets.only(right: 8), child: Text(l.exportFailed, style: TextStyle(color: AppColors.of(context).fail))),
+        OutlinedButton.icon(
+          key: const Key('programs-csv'),
+          onPressed: _run,
+          icon: const Icon(Icons.download, size: 18),
+          label: Text(l.webTableCsv),
         ),
       ],
     );
@@ -68,12 +160,8 @@ class _Table extends ConsumerWidget {
         );
     Widget h(int i, String t, {bool right = false}) => cell(i, Text(t, style: head), right: right);
 
-    String pct(double? r) => r == null ? '–' : fmtPct(r);
-    String period(ProgramReviewItem p) {
-      final s = p.startDate == null ? '' : weekShort(p.startDate!);
-      final e = p.endDate == null ? '' : weekShort(p.endDate!);
-      return p.status == ProgramStatus.active || p.endDate == null ? '$s –' : '$s – $e · ${l.analysisWeeksN(p.weeks)}';
-    }
+    String pct(double? r) => _pct(r);
+    String period(ProgramReviewItem p) => _period(l, p);
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -113,9 +201,7 @@ class _Table extends ConsumerWidget {
                   cell(
                     4,
                     Text(
-                      (p.big3.startKg == null || p.big3.endKg == null)
-                          ? '–'
-                          : '${fmtKg(p.big3.startKg!, wu, withUnit: false)} → ${fmtKg(p.big3.endKg!, wu, withUnit: false)}',
+                      _big3(p, wu),
                       style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                     ),
                     right: true,
@@ -123,9 +209,7 @@ class _Table extends ConsumerWidget {
                   cell(
                     5,
                     Text(
-                      p.big3.gainPerWeekKg == null
-                          ? '–'
-                          : '${fmtSigned(Units.toDisplay(p.big3.gainPerWeekKg!, wu))} ${Units.unitName(wu)}',
+                      _gain(p, wu),
                       style: AppNum.style(context, 15),
                     ),
                     right: true,
@@ -133,7 +217,7 @@ class _Table extends ConsumerWidget {
                   cell(
                     6,
                     Text(
-                      p.endFatigue == null ? '–' : '${p.endFatigue!.score} ${levelText(l, p.endFatigue!.level)}',
+                      _fatigue(l, p),
                       style: const TextStyle(fontSize: 13),
                     ),
                   ),

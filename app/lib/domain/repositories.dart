@@ -44,6 +44,9 @@ abstract interface class SessionRepository {
   /// startedAt이 [fromUtc, toUtc) 안인 끝난(삭제 안 된) 세션 요약, 시작 시각 오름차순. 달력·주간 표시용.
   Stream<List<SessionSummary>> watchSessionsBetween(DateTime fromUtc, DateTime toUtc);
 
+  /// 끝난(삭제 안 된) 모든 세션과 세트, 시작 시각 오름차순. 웹 기록 표(B3)용. 기록이 수천 개여도 한 번에 읽는다.
+  Stream<List<Session>> watchFinishedSessions();
+
   /// 세션 id -> 그 세션에서 PR이 난 종목 수(0은 키 없음). 로컬 전체 기록으로 계산한다(서버 STA-3/4와 같은 규칙, contracts/v1.2/pr-display.md).
   Stream<Map<String, int>> watchPrCounts(E1rmFormula formula);
 

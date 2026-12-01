@@ -1,0 +1,12 @@
+{
+  "name": "fitlog-web-e2e",
+  "private": true,
+  "type": "module",
+  "description": "웹 앱 자동 점검(Playwright). smoke.mjs 머리말 참고",
+  "scripts": {
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.63.0"
+  }
+}
