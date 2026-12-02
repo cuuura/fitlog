@@ -4505,5 +4505,12 @@
   "big3LevelSexNone": "Sex not set",
   "big3LevelSheetNote": "A bodyweight-based estimate, not an official standard.",
   "big3LevelSheetClose": "Close",
-  "big3LevelSheetMultiple": "{value}x"
+  "big3LevelSheetMultiple": "{value}x",
+  "sessionViewLabel": "View",
+  "sessionViewList": "List",
+  "sessionViewSingle": "One at a time",
+  "sessionExPosition": "{n} / {total}",
+  "@sessionExPosition": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "sessionPrevEx": "Previous exercise",
+  "sessionNextEx": "Next exercise"
 }

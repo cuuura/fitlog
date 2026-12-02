@@ -4693,5 +4693,12 @@
   "big3LevelSheetNote": "체중 대비 추정이며 공식 기준이 아니에요",
   "big3LevelSheetClose": "닫기",
   "big3LevelSheetMultiple": "{value}배",
-  "@big3LevelSheetMultiple": {"placeholders": {"value": {"type": "String"}}}
+  "@big3LevelSheetMultiple": {"placeholders": {"value": {"type": "String"}}},
+  "sessionViewLabel": "보기",
+  "sessionViewList": "목록",
+  "sessionViewSingle": "한 종목씩",
+  "sessionExPosition": "{n} / {total}",
+  "@sessionExPosition": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "sessionPrevEx": "이전 종목",
+  "sessionNextEx": "다음 종목"
 }
