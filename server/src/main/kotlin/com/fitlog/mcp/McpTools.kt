@@ -6,6 +6,7 @@ import com.fitlog.core.AppJson
 import com.fitlog.body.putBodyExt
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.DeletionRequests
+import com.fitlog.exercise.withEffectiveMeanings
 import com.fitlog.core.Exercises
 import com.fitlog.core.Ids
 import com.fitlog.core.ProgramInstances
@@ -221,6 +222,7 @@ private val exerciseOut = S.obj(
     "id" to idS, "nameKo" to S.str(), "nameEn" to S.str(), "type" to S.str(enum = EXERCISE_TYPES.toList()),
     "primaryMuscle" to S.str(), "secondaryMuscles" to S.arr(S.str()), "equipment" to S.arr(S.str(), "필요한 기구 코드(빈 배열=제한 없음)"),
     "builtIn" to S.bool("기본 제공 종목 여부"),
+    "weightMeaning" to S.str("유효 무게 의미(내 덮어쓰기 > 종목 기본값). PER_HAND = weightKg 가 덤벨 한 개 무게, ASSISTED = 보조 무게(숫자를 줄이는 것이 강도를 올리는 것). 없으면 보통", enum = listOf("PER_HAND", "ASSISTED")),
     required = listOf("id", "nameKo", "type", "primaryMuscle", "builtIn"),
 )
 private val programSummaryOut = S.obj(
@@ -285,7 +287,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
         description = "내 단위 설정, 시간대(최근 세션 기준), 최신 체중, 1RM 추정식을 조회합니다. / Get my unit settings, timezone (from latest session), latest body weight and 1RM formula.",
         write = false, input = S.obj(),
         output = S.obj(
-            "weightUnit" to S.str("호환용 전역 단위(더 이상 계산에 쓰지 않음). 종목별 단위는 exerciseUnits"), "exerciseWeightSteps" to S.obj(desc = "종목별 중량 단계 프로필(exerciseId → {unit,mode,step,min,max,segments,values}). 처방은 이 값 중 계산값 이하로 내림. 지정은 set_exercise_weight_steps"), "exerciseUnits" to S.obj(desc = "종목별 표시 단위(exerciseId → KG 또는 LB), 없는 종목은 KG. MCP 값은 항상 kg. LB 종목은 lb 로 바꿔 보여 줄 것(1lb=0.45359237kg), 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 단위를 LB 로 지정할 것(set_exercise_units)"), "timezone" to S.str("IANA 시간대"),
+            "weightUnit" to S.str("호환용 전역 단위(더 이상 계산에 쓰지 않음). 종목별 단위는 exerciseUnits"), "exerciseWeightSteps" to S.obj(desc = "종목별 중량 단계 프로필(exerciseId → {unit,mode,step,min,max,segments,values}). 처방은 이 값 중 계산값 이하로 내림. 지정은 set_exercise_weight_steps"), "exerciseWeightMeanings" to S.obj(desc = "종목별 무게 의미 덮어쓰기(exerciseId → PER_HAND|ASSISTED|NORMAL). 없는 종목은 종목 기본값(덤벨 종목 PER_HAND, 어시스트 머신 ASSISTED). 지정은 set_exercise_units 의 meanings"), "exerciseUnits" to S.obj(desc = "종목별 표시 단위(exerciseId → KG 또는 LB), 없는 종목은 KG. MCP 값은 항상 kg. LB 종목은 lb 로 바꿔 보여 줄 것(1lb=0.45359237kg), 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 단위를 LB 로 지정할 것(set_exercise_units)"), "timezone" to S.str("IANA 시간대"),
             "e1rmFormula" to S.str(), "defaultRestSec" to S.int(), "heightCm" to S.num(), "sex" to S.str(), "birthYear" to S.int(),
             "latestBodyWeight" to S.obj("measuredAt" to S.str(format = "date-time"), "weightKg" to S.num()),
             "currentLocation" to S.obj(
@@ -305,6 +307,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
                 buildJsonObject {
                     put("weightUnit", s.weightUnit ?: "KG")
                     put("exerciseUnits", buildJsonObject { s.exerciseUnits.orEmpty().forEach { (k, v) -> put(k, v) } })
+                    put("exerciseWeightMeanings", buildJsonObject { s.exerciseWeightMeanings.orEmpty().toSortedMap().forEach { (k, v) -> put(k, v) } })
                     put("exerciseWeightSteps", buildJsonObject {
                         s.exerciseWeightSteps.orEmpty().toSortedMap().forEach { (k, v) -> put(k, com.fitlog.core.AppJson.encodeToJsonElement(com.fitlog.engine.WeightStepProfile.serializer(), v)) }
                     })
@@ -358,7 +361,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
             val found = dbQuery {
                 var cond: Op<Boolean> = Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq ctx.userId))
                 if (type != null) cond = cond and (Exercises.type eq type)
-                Exercises.selectAll().where(cond).map { it.toExercise() }
+                withEffectiveMeanings(ctx.userId, Exercises.selectAll().where(cond).map { it.toExercise() })
             }.filter { e -> muscle == null || e.primaryMuscle == muscle || muscle in e.secondaryMuscles }
                 .filter { e -> q == null || normalize(e.nameKo).contains(q) || (e.nameEn != null && normalize(e.nameEn).contains(q)) }
                 .sortedWith(compareBy({ it.nameKo }, { it.id }))
@@ -621,7 +624,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
             "from" to S.str(), "to" to S.str(), "timezone" to S.str(), "sessionCount" to S.int(),
             "exercises" to S.arr(S.obj(
                 "exerciseId" to idS, "name" to S.str(), "sets" to S.int(), "volumeKg" to S.num(),
-                "maxWeightKg" to S.num(), "bestE1rmKg" to S.num(),
+                "maxWeightKg" to S.num("보조(lowerIsBetter) 종목은 가장 낮은 보조 무게"), "bestE1rmKg" to S.num(), "lowerIsBetter" to S.bool("보조(ASSISTED) 종목이면 true: 볼륨 제외·낮을수록 좋음"),
                 required = listOf("exerciseId", "sets", "volumeKg"),
             )),
             "weeks" to S.arr(S.obj("weekStart" to S.str(format = "date"), "sessions" to S.int(), required = listOf("weekStart", "sessions"))),

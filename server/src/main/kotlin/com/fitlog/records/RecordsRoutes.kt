@@ -22,6 +22,7 @@ import com.fitlog.core.notFound
 import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
+import com.fitlog.exercise.isAssisted
 import com.fitlog.program.instance.engineSettings
 import com.fitlog.program.instance.visiblePrograms
 import com.fitlog.engine.Needs
@@ -96,6 +97,8 @@ data class ExerciseRecords(
     val byReps: List<RepsRecord>,
     /** v1.0: 실측 > 환산 > 기록 추정 > 3대에서 유추 순서로 고른 현재 1RM(3절). 없으면 생략 */
     val currentOneRm: CurrentOneRm? = null,
+    /** 보조(ASSISTED) 종목이면 true: bestWeight·byReps 는 가장 낮은 보조 무게, e1RM 류는 없음(precision-stage3.md 1-2). 아니면 생략 */
+    val lowerIsBetter: Boolean? = null,
 )
 
 @Serializable
@@ -200,6 +203,12 @@ internal fun point(s: DoneSet, formula: E1rmFormula) = RecordPoint(
 /** 가장 무거운 세트. 같으면 횟수 많은 쪽, 그래도 같으면 먼저 한 쪽 */
 internal val heavier = compareByDescending<DoneSet> { it.weightKg }.thenByDescending { it.reps }.thenBy { it.at }.thenBy { it.setId }
 
+/** 보조(ASSISTED) 종목의 최고: 가장 가벼운 보조 무게. 같으면 횟수 많은 쪽, 그래도 같으면 먼저 한 쪽 */
+internal val lighter = compareBy<DoneSet> { it.weightKg }.thenByDescending { it.reps }.thenBy { it.at }.thenBy { it.setId }
+
+/** 보조 종목 기록 점: e1RM 은 없다 */
+internal fun pointNoE1rm(s: DoneSet) = RecordPoint(s.weightKg, s.reps, null, s.sessionId, s.setId, s.at)
+
 internal fun bestEstimated(sets: List<DoneSet>, formula: E1rmFormula): Pair<DoneSet, Double>? =
     sets.mapNotNull { s -> ProgramEngine.estimateOneRm(formula, s.weightKg, s.reps)?.let { s to it } }
         .minWithOrNull(compareByDescending<Pair<DoneSet, Double>> { it.second }.thenBy { it.first.at }.thenBy { it.first.setId })
@@ -245,7 +254,8 @@ internal fun Transaction.programSuggestions(uid: UUID, programId: UUID, extraOwn
             derivedRatio = def.lifts[key]?.derive?.ratio,
             inferredFrom = current?.inferredFrom,
             inferenceRatio = current?.inferenceRatio,
-            percent = percent,
+            // 보조 종목은 비율·제안 무게를 주지 않는다(working 을 직접 입력)
+            percent = if (isAssisted(uid, exerciseId)) null else percent,
         )
     }
 }
@@ -260,14 +270,18 @@ fun Route.recordsRoutes(config: AppConfig) {
             requireVisibleExercise(uid, exerciseId)
             val formula = userFormula(uid)
             val sets = loadDoneSets(uid, listOf(exerciseId))
+            val assisted = isAssisted(uid, exerciseId)
+            val order = if (assisted) lighter else heavier
+            val pt = { s: DoneSet -> if (assisted) pointNoE1rm(s) else point(s, formula) }
             val byReps = (1..10).mapNotNull { r ->
-                sets.filter { it.reps == r }.minWithOrNull(heavier)?.let { RepsRecord(r, point(it, formula)) }
+                sets.filter { it.reps == r }.minWithOrNull(order)?.let { RepsRecord(r, pt(it)) }
             }
             ExerciseRecords(
                 exerciseId = exerciseId,
                 formula = formula.name,
-                bestWeight = sets.minWithOrNull(heavier)?.let { point(it, formula) },
-                bestE1rm = bestEstimated(sets, formula)?.let { point(it.first, formula) },
+                bestWeight = sets.minWithOrNull(order)?.let(pt),
+                bestE1rm = if (assisted) null else bestEstimated(sets, formula)?.let { point(it.first, formula) },
+                lowerIsBetter = if (assisted) true else null,
                 latestMeasured = latestMeasured(uid, exerciseId)?.toOneRm(),
                 byReps = byReps,
                 currentOneRm = currentOneRm(uid, exerciseId, formula),

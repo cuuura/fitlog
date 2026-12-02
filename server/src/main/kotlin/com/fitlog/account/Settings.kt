@@ -47,6 +47,8 @@ data class Settings(
     val minPlateStepKg: Double? = null,
     /** v1.2: 종목별 중량 단계 프로필(exerciseId → 프로필). 조회 응답에는 항상 들어간다 */
     val exerciseWeightSteps: Map<String, WeightStepProfile>? = null,
+    /** AI 처방 3단계: 종목별 무게 의미 덮어쓰기(exerciseId → PER_HAND|ASSISTED|NORMAL). 없는 종목은 종목 기본값. 조회 응답에는 항상 들어간다 */
+    val exerciseWeightMeanings: Map<String, String>? = null,
     /** 기구 2단계: 장소 id → 종목 id → 마지막으로 쓴 기구 id. 읽기 전용(조회 응답에만, PUT 에서는 무시) */
     val lastMachine: Map<String, Map<String, String>>? = null,
 )
@@ -83,6 +85,7 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         readinessCheckEnabled = r[UserSettingsTable.readinessCheckEnabled],
         minPlateStepKg = r[UserSettingsTable.minPlateStepKg]?.toDouble(),
         exerciseWeightSteps = parseExerciseWeightSteps(r[UserSettingsTable.exerciseWeightSteps]),
+        exerciseWeightMeanings = parseExerciseWeightMeanings(r[UserSettingsTable.exerciseWeightMeanings]),
         lastMachine = com.fitlog.location.parseLastMachine(r[UserSettingsTable.lastMachine]),
     )
 }
@@ -106,6 +109,12 @@ internal fun parseWeightStepProfile(e: JsonElement, path: String): WeightStepPro
     WeightStepProfile.validate(p, path)?.let { (field, msg) -> validation(msg, field) }
     return p
 }
+
+/** 종목별 무게 의미 덮어쓰기 값 */
+val WEIGHT_MEANING_OVERRIDES = setOf("PER_HAND", "ASSISTED", "NORMAL")
+
+internal fun parseExerciseWeightMeanings(text: String): Map<String, String> =
+    runCatching { Json.decodeFromString<Map<String, String>>(text) }.getOrDefault(emptyMap())
 
 internal fun parseExerciseUnits(text: String): Map<String, String> =
     runCatching { Json.decodeFromString<Map<String, String>>(text) }.getOrDefault(emptyMap())
@@ -136,6 +145,8 @@ internal class SettingsPatch(
     val minPlateStepKg: Patch<Double> = Patch.absent(),
     /** 키별 병합: 값이 null 이면 그 종목 프로필 삭제 */
     val exerciseWeightSteps: Map<String, WeightStepProfile?>? = null,
+    /** 키별 병합: 값이 null 이면 그 종목 덮어쓰기 삭제(→ 종목 기본값) */
+    val exerciseWeightMeanings: Map<String, String?>? = null,
 ) {
     /** 값 범위 검증용(비움은 제외) */
     fun asSettings() = Settings(
@@ -145,6 +156,7 @@ internal class SettingsPatch(
         readinessCheckEnabled = readinessCheckEnabled,
         minPlateStepKg = minPlateStepKg.value,
         exerciseWeightSteps = exerciseWeightSteps?.filterValues { it != null }?.mapValues { it.value!! },
+        exerciseWeightMeanings = exerciseWeightMeanings?.filterValues { it != null }?.mapValues { it.value!! },
     )
 }
 
@@ -195,6 +207,15 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
                 if (v is JsonNull) null else parseWeightStepProfile(v, "exerciseWeightSteps.$k")
             }
         },
+        exerciseWeightMeanings = o["exerciseWeightMeanings"]?.let { e ->
+            val obj = e as? JsonObject ?: validation("exerciseWeightMeanings must be an object", "exerciseWeightMeanings")
+            obj.mapValues { (k, v) ->
+                if (runCatching { UUID.fromString(k) }.isFailure) validation("exerciseWeightMeanings key must be an exercise id (UUID)", "exerciseWeightMeanings")
+                if (v is JsonNull) null else v.asString("exerciseWeightMeanings.$k").also {
+                    if (it !in WEIGHT_MEANING_OVERRIDES) validation("exerciseWeightMeanings.$k must be PER_HAND, ASSISTED or NORMAL", "exerciseWeightMeanings.$k")
+                }
+            }
+        },
     )
 }
 
@@ -235,6 +256,27 @@ internal fun Transaction.patchExerciseWeightSteps(userId: UUID, patch: Map<Strin
     return merged
 }
 
+/** 종목별 무게 의미 덮어쓰기에 키별 병합(null 이면 삭제)을 적용한 결과. 쓰지는 않는다 */
+internal fun Transaction.mergedExerciseWeightMeanings(userId: UUID, patch: Map<String, String?>): Map<String, String> {
+    val cur = parseExerciseWeightMeanings(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseWeightMeanings]).toMutableMap()
+    patch.forEach { (k, v) -> if (v == null) cur.remove(k) else cur[k] = v }
+    return cur
+}
+
+private fun encodeWeightMeanings(m: Map<String, String>): String =
+    Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), m)
+
+/** 종목별 무게 의미를 병합해 저장하고 병합 결과 전체를 돌려준다(MCP 공용). 호출자가 사용자 락을 잡을 것 */
+internal fun Transaction.patchExerciseWeightMeanings(userId: UUID, patch: Map<String, String?>): Map<String, String> {
+    ensureSettings(userId)
+    val merged = mergedExerciseWeightMeanings(userId, patch)
+    UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
+        it[exerciseWeightMeanings] = encodeWeightMeanings(merged)
+        it[updatedAt] = Times.now()
+    }
+    return merged
+}
+
 internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
     ensureSettings(userId)
     if (s.currentLocationId.present) s.currentLocationId.value?.let { requireOwnLocation(userId, it, "currentLocationId") }
@@ -243,6 +285,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         // unit 을 비운 프로필은 같은 요청이 바꾼 단위까지 반영한 표시 단위로 채운다
         mergedExerciseWeightSteps(userId, patch, merged ?: parseExerciseUnits(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseUnits]))
     }
+    val mergedMeanings = s.exerciseWeightMeanings?.let { mergedExerciseWeightMeanings(userId, it) }
     UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
         s.weightUnit?.let { v -> it[weightUnit] = v }
         s.defaultRestSec?.let { v -> it[defaultRestSec] = v }
@@ -257,6 +300,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         if (s.currentLocationId.present) it[currentLocationId] = s.currentLocationId.value
         if (merged != null) it[exerciseUnits] = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), merged)
         if (mergedSteps != null) it[exerciseWeightSteps] = encodeWeightSteps(mergedSteps)
+        if (mergedMeanings != null) it[exerciseWeightMeanings] = encodeWeightMeanings(mergedMeanings)
         it[updatedAt] = Times.now()
     }
 }

@@ -48,6 +48,8 @@ internal sealed interface PProgRef {
 internal class PExercise(
     val ptr: String, val id: UUID?, val nameKo: String, val nameEn: String?, val type: String,
     val primaryMuscle: String, val secondary: List<String>, val unit: String? = null,
+    /** PER_HAND | ASSISTED, 보통(NORMAL·생략)이면 null */
+    val weightMeaning: String? = null,
 )
 
 internal class PProgram(val ptr: String, val index: Int, val id: UUID?, val ref: String?, val definition: JsonElement)
@@ -350,13 +352,14 @@ private class Run(val errors: MutableList<ErrorDetail>, val lenientRefs: Boolean
     fun exercise(el: JsonElement, path: String): PExercise? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "nameKo", "nameEn", "type", "primaryMuscle", "secondaryMuscles", "unit"), setOf("nameKo", "type", "primaryMuscle"))
+        keys(o, path, setOf("id", "nameKo", "nameEn", "type", "primaryMuscle", "secondaryMuscles", "unit", "weightMeaning"), setOf("nameKo", "type", "primaryMuscle"))
         val id = uuid(o, "id", path)
         val ko = str(o, "nameKo", path, 1, 60)
         val en = str(o, "nameEn", path, 0, 60)
         val type = enum(o, "type", path, EXERCISE_TYPE_NAMES)
         val muscle = enum(o, "primaryMuscle", path, MUSCLE_NAMES)
         val unit = enum(o, "unit", path, UNIT_NAMES)
+        val meaning = enum(o, "weightMeaning", path, listOf("PER_HAND", "ASSISTED", "NORMAL"))?.takeIf { it != "NORMAL" }
         val secondary = mutableListOf<String>()
         arr(o, "secondaryMuscles", path)?.forEachIndexed { i, m ->
             val s = prim(m)?.takeIf { it.isString }?.content
@@ -367,7 +370,7 @@ private class Run(val errors: MutableList<ErrorDetail>, val lenientRefs: Boolean
             }
         }
         if (errors.size > before || ko == null || type == null || muscle == null) return null
-        return PExercise(path, id, ko.trim(), en?.trim()?.ifEmpty { null }, type, muscle, secondary.distinct().filter { it != muscle }, unit)
+        return PExercise(path, id, ko.trim(), en?.trim()?.ifEmpty { null }, type, muscle, secondary.distinct().filter { it != muscle }, unit, meaning)
     }
 
     fun program(el: JsonElement, path: String, index: Int): PProgram? {

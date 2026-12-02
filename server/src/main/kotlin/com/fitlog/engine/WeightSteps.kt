@@ -91,6 +91,100 @@ data class WeightStepProfile(
         return kg(v)
     }
 
+    /**
+     * raw(kg) 이상 중 가장 작은 유효 무게(kg). 최댓값을 넘으면 최댓값, raw 가 최솟값보다 작으면 최솟값.
+     * 보조(ASSISTED) 종목의 올림(보조를 더 주는 쪽이 안전, precision-stage3.md 1-2). 허용 오차 0.01kg, 결과는 소수 둘째 자리
+     */
+    fun ceilValidKg(rawKg: Double): Double {
+        val x = rawKg / factor - TOL_KG / factor
+        val low = lowestU()
+        if (x <= low) return kg(low)
+        val v: Double = when (mode) {
+            StepMode.STEP -> {
+                val base = min ?: 0.0
+                val c = h(base + ceil((x - base) / step!! - EPS) * step)
+                if (max != null && c > max + EPS) max else maxOf(c, low)
+            }
+            StepMode.SEGMENTS -> {
+                var found: Double? = null
+                for (s in segments!!) {
+                    val lo = max(s.from, min ?: s.from)
+                    val hi = min(s.to, max ?: Double.MAX_VALUE)
+                    if (x > hi + EPS || lo > hi + EPS) continue
+                    val start = max(x, lo)
+                    val c = h(s.from + ceil((start - s.from) / s.step - EPS).coerceAtLeast(0.0) * s.step)
+                    if (c <= hi + EPS) { found = c; break }
+                }
+                found ?: floorValidKg(1e9) / factor
+            }
+            StepMode.LIST -> values!!.filter { it >= x - EPS }.minOrNull() ?: values!!.max()
+        }
+        return kg(v)
+    }
+
+    /**
+     * [fromKg] 에서 유효 무게 [n] 칸 위(up)·아래(!up)로 옮긴 값(kg). 먼저 현재 값을 유효 값으로 맞춘다(올릴 때 내림, 내릴 때 올림).
+     * 끝(최댓값·최솟값)에서는 더 못 가고 그 값에 머문다. stepUp(증량 조건) 계산용
+     */
+    fun stepKg(fromKg: Double, n: Int, up: Boolean): Double {
+        var cur = if (up) floorValidKg(fromKg) else ceilValidKg(fromKg)
+        repeat(n.coerceAtLeast(0)) { cur = if (up) nextUpKg(cur) else nextDownKg(cur) }
+        return cur
+    }
+
+    /** 유효 값 [curKg] 바로 위 유효 값(kg). 최댓값이면 그대로 */
+    private fun nextUpKg(curKg: Double): Double {
+        val x = curKg / factor
+        val v: Double? = when (mode) {
+            StepMode.STEP -> {
+                val base = min ?: 0.0
+                val c = h(base + (floor((x - base) / step!! + EPS) + 1) * step)
+                c.takeIf { max == null || it <= max + EPS }
+            }
+            StepMode.SEGMENTS -> {
+                var f: Double? = null
+                for (s in segments!!) {
+                    val lo = max(s.from, min ?: s.from)
+                    val hi = min(s.to, max ?: Double.MAX_VALUE)
+                    if (lo > hi + EPS) continue
+                    val c = if (x < lo - EPS) h(s.from + ceil((lo - s.from) / s.step - EPS).coerceAtLeast(0.0) * s.step)
+                    else h(s.from + (floor((x - s.from) / s.step + EPS) + 1) * s.step)
+                    if (c <= hi + EPS && c > x + EPS) { f = c; break }
+                }
+                f
+            }
+            StepMode.LIST -> values!!.filter { it > x + EPS }.minOrNull()
+        }
+        return if (v == null) curKg else kg(v)
+    }
+
+    /** 유효 값 [curKg] 바로 아래 유효 값(kg). 최솟값이면 그대로 */
+    private fun nextDownKg(curKg: Double): Double {
+        val x = curKg / factor
+        val low = lowestU()
+        val v: Double? = when (mode) {
+            StepMode.STEP -> {
+                val base = min ?: 0.0
+                val c = h(base + (ceil((x - base) / step!! - EPS) - 1) * step)
+                c.takeIf { it >= low - EPS }
+            }
+            StepMode.SEGMENTS -> {
+                var f: Double? = null
+                for (s in segments!!.reversed()) {
+                    val lo = max(s.from, min ?: s.from)
+                    val hi = min(s.to, max ?: Double.MAX_VALUE)
+                    if (lo > hi + EPS) continue
+                    val c = if (x > hi + EPS) h(s.from + floor((hi - s.from) / s.step + EPS) * s.step)
+                    else h(s.from + (ceil((x - s.from) / s.step - EPS) - 1) * s.step)
+                    if (c >= lo - EPS && c < x - EPS) { f = c; break }
+                }
+                f
+            }
+            StepMode.LIST -> values!!.filter { it < x - EPS }.maxOrNull()
+        }
+        return if (v == null) curKg else kg(v)
+    }
+
     /** 앞에서 n 개의 유효 값(프로필 단위, 오름차순) */
     fun previewValues(n: Int): List<Double> {
         val out = ArrayList<Double>(n)

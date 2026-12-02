@@ -463,14 +463,15 @@ private class Run(val resolver: ExerciseResolver) {
         val type = enum(o, "type", path, ruleTypes) ?: return null
         when (type) {
             "LINEAR" -> {
-                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent", "incrementSec"), setOf("type", "incrementKg"))
+                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent", "incrementSec", "stepUp"), setOf("type", "incrementKg"))
                 val inc = num(o, "incrementKg", path)
                 val f = int(o, "failuresBeforeDeload", path, min = 1)
                 val d = num(o, "deloadPercent", path, 0.0, 0.5)
                 val sec = int(o, "incrementSec", path, 1, 300)
+                val up = int(o, "stepUp", path, 1, 3)
                 val ok = inc != null && (!o.containsKey("failuresBeforeDeload") || f != null) && (!o.containsKey("deloadPercent") || d != null) &&
-                    (!o.containsKey("incrementSec") || sec != null)
-                return if (ok) Rule.Linear(inc!!, f ?: 3, d ?: 0.1, sec ?: 5) else null
+                    (!o.containsKey("incrementSec") || sec != null) && (!o.containsKey("stepUp") || up != null)
+                return if (ok) Rule.Linear(inc!!, f ?: 3, d ?: 0.1, sec ?: 5, up) else null
             }
             "AMRAP_TABLE" -> {
                 checkKeys(o, path, setOf("type", "table", "applyAt", "failuresBeforeDeload", "deloadPercent"), setOf("type", "table"))
@@ -485,14 +486,15 @@ private class Run(val resolver: ExerciseResolver) {
                 } else null
             }
             "DOUBLE" -> {
-                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent", "incrementSec"), setOf("type", "incrementKg"))
+                checkKeys(o, path, setOf("type", "incrementKg", "failuresBeforeDeload", "deloadPercent", "incrementSec", "stepUp"), setOf("type", "incrementKg"))
                 val inc = num(o, "incrementKg", path)
                 val f = int(o, "failuresBeforeDeload", path, min = 1)
                 val d = num(o, "deloadPercent", path, 0.0, 0.5)
                 val sec = int(o, "incrementSec", path, 1, 300)
+                val up = int(o, "stepUp", path, 1, 3)
                 val ok = inc != null && (!o.containsKey("failuresBeforeDeload") || f != null) && (!o.containsKey("deloadPercent") || d != null) &&
-                    (!o.containsKey("incrementSec") || sec != null)
-                return if (ok) Rule.Double(inc!!, f ?: 3, d ?: 0.1, sec ?: 5) else null
+                    (!o.containsKey("incrementSec") || sec != null) && (!o.containsKey("stepUp") || up != null)
+                return if (ok) Rule.Double(inc!!, f ?: 3, d ?: 0.1, sec ?: 5, up) else null
             }
             "CYCLE" -> {
                 checkKeys(o, path, setOf("type", "incrementKg", "deloadPercent"), setOf("type", "incrementKg"))
@@ -562,8 +564,10 @@ private class Run(val resolver: ExerciseResolver) {
 
     private fun customSuccess(el: JsonElement, path: String): CustomSuccess? {
         val o = obj(el, path) ?: return null
-        checkKeys(o, path, setOf("when", "afterConsecutive", "method", "amount"), emptySet())
+        checkKeys(o, path, setOf("when", "afterConsecutive", "method", "amount", "requireRir", "stepUp"), emptySet())
         val before = errors.size
+        val requireRir = bool(o, "requireRir", path)
+        val stepUp = int(o, "stepUp", path, 1, 3)
         val whenV = enumKey(o, "when", path, SuccessWhen.entries.map { it.name })
         val after = int(o, "afterConsecutive", path, 1, 10)
         val method = enum(o, "method", path, SuccessMethod.entries.map { it.name })
@@ -582,7 +586,8 @@ private class Run(val resolver: ExerciseResolver) {
         }
         if (amount == null && "amount" !in o) err(path, "missing required property 'amount'")
         if (errors.size > before || amount == null) return null
-        return CustomSuccess(whenC, after ?: 1, m, amount)
+        if (stepUp != null && m != SuccessMethod.ADD_KG) { err("$path/stepUp", "stepUp is only for method ADD_KG"); return null }
+        return CustomSuccess(whenC, after ?: 1, m, amount, requireRir ?: false, stepUp)
     }
 
     private fun customFailure(el: JsonElement, path: String): CustomFailure? {

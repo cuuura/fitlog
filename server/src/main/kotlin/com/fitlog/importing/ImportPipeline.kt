@@ -130,6 +130,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[type] = w.type
             it[primaryMuscle] = w.primaryMuscle
             it[secondaryMuscles] = w.secondary
+            w.weightMeaning?.let { m -> it[weightMeaning] = m }
             it[deletedAt] = null
             it[updatedAt] = now
             it[serverSeq] = ChangeSeq.next
@@ -144,6 +145,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[type] = w.type
             it[primaryMuscle] = w.primaryMuscle
             it[secondaryMuscles] = w.secondary
+            it[weightMeaning] = w.weightMeaning
             it[createdAt] = now
             it[updatedAt] = now
             it[serverSeq] = ChangeSeq.next

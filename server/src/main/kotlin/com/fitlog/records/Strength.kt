@@ -14,6 +14,7 @@ import com.fitlog.core.dbQuery
 import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
+import com.fitlog.exercise.isAssisted
 import com.fitlog.engine.Needs
 import com.fitlog.engine.startPercent
 import com.fitlog.engine.ProgramDefinition
@@ -65,6 +66,7 @@ private fun BigDecimal.d2(): Double = setScale(2, RoundingMode.HALF_UP).toDouble
 internal fun Transaction.currentOneRm(
     uid: UUID, exerciseId: UUID, formula: E1rmFormula, now: Instant = Times.now(), allowInfer: Boolean = true,
 ): CurrentOneRm? {
+    if (isAssisted(uid, exerciseId)) return null
     val rows = OneRmMeasurements.selectAll().where {
         (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId eq exerciseId) and OneRmMeasurements.deletedAt.isNull()
     }.orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC, OneRmMeasurements.createdAt to SortOrder.DESC).toList()

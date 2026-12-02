@@ -44,6 +44,10 @@ internal fun convertOneRm(
             errors[key] = "1RM must be a number between 0 and 9999.99"
             continue
         }
+        if (def.lifts[key]?.exercise?.id?.let { it in settings.assistedExerciseIds } == true) {
+            errors[key] = "보조 종목은 1RM 대신 working(보조 무게)을 주세요 / assisted exercises take working (assistance weight) instead of a 1RM"
+            continue
+        }
         val lb = def.lifts[key]?.exercise?.id?.let { it in settings.lbExerciseIds } ?: false
         fun converted(n: Needs) = roundSuggestion(kg * startPercent(def, key, n, settings.e1rmFormula), def, lb, settings.minStepKg,
             if (n == Needs.WORKING) def.lifts[key]?.exercise?.id?.let { settings.weightSteps[it] } else null)

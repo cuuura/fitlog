@@ -318,9 +318,9 @@ object ProgramEngine : ProgramCalculator {
     private class WeightRes(val weight: Double?, val raw: Double? = null)
 
     /** 중량 단계 프로필이 있는 종목: raw(kg) 를 프로필에서 내림(바벨 하한 무시). 바뀐 경우에만 raw 를 함께 돌려준다 */
-    private fun stepped(profile: WeightStepProfile?, raw: Double, normal: () -> Double): WeightRes {
+    private fun stepped(profile: WeightStepProfile?, raw: Double, assisted: Boolean = false, normal: () -> Double): WeightRes {
         if (profile == null || raw <= 0.0) return WeightRes(normal())
-        val w = profile.floorValidKg(raw)
+        val w = if (assisted) profile.ceilValidKg(raw) else profile.floorValidKg(raw)
         val r = r2(raw)
         return WeightRes(w, if (kotlin.math.abs(r - w) > 0.004) r else null)
     }
@@ -332,6 +332,10 @@ object ProgramEngine : ProgramCalculator {
         val barbell = exerciseId != null && exerciseId in settings.barbellExerciseIds
         val unit = unitOf(settings, exerciseId)
         val profile = exerciseId?.let { settings.weightSteps[it] }
+        // 보조(ASSISTED) 종목은 위로 올림(보조를 더 주는 쪽이 안전)
+        val assisted = exerciseId != null && exerciseId in settings.assistedExerciseIds
+        fun round(raw: Double, step: Double, bar: Double): Double =
+            if (assisted) roundWeightCeil(raw, step, bar, barbell, unit) else roundWeight(raw, step, bar, barbell, unit)
         val step = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.roundingKg!!) else p.roundingKg!!
         val bar = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.barKg) else p.barKg
         val add = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(addKg) else addKg
@@ -340,20 +344,20 @@ object ProgramEngine : ProgramCalculator {
                 val key = stateKey(p, de.lift, load.of)
                 val base = checkNotNull(s.tm[key]) { "missing tm for key: $key" }
                 val raw = base * load.value + add
-                stepped(profile, raw) { roundWeight(raw, step, bar, barbell, unit) }
+                stepped(profile, raw, assisted) { round(raw, step, bar) }
             }
             is Load.Working -> {
                 val key = stateKey(p, de.lift, load.of)
                 val base = s.working[key]
                     ?: if (mayStartEmpty(p, key)) return WeightRes(null) else error("missing working for key: $key")
                 val raw = base * load.value + add
-                stepped(profile, raw) { roundWeight(raw, step, bar, barbell, unit) }
+                stepped(profile, raw, assisted) { round(raw, step, bar) }
             }
             is Load.Rpe -> {
                 val key = stateKey(p, de.lift, load.of)
                 val base = checkNotNull(s.e1rm[key]) { "missing e1rm for key: $key" }
                 val raw = base * RpeTable.pct(reps, load.targetRpe()) + add
-                stepped(profile, raw) { roundWeight(raw, step, bar, barbell, unit) }
+                stepped(profile, raw, assisted) { round(raw, step, bar) }
             }
             is Load.Fixed -> WeightRes(if (unit == WeightUnit.LB) r2(WeightUnits.lbFriendly(load.kg) + WeightUnits.lbFriendly(addKg)) else load.kg + addKg)
             Load.Bodyweight -> WeightRes(0.0)
@@ -375,7 +379,7 @@ object ProgramEngine : ProgramCalculator {
 
     // ------------------------------------------------------------ 이벤트 적용
 
-    private class M(s: ProgramState) {
+    private class M(s: ProgramState, val assisted: Set<String> = emptySet(), val profiles: Map<String, WeightStepProfile> = emptyMap()) {
         val tm = s.tm.toMutableMap()
         val working = s.working.toMutableMap()
         val stage = s.stage.toMutableMap()
@@ -395,6 +399,20 @@ object ProgramEngine : ProgramCalculator {
         val ladderTarget = s.ladderTarget.toMutableMap()
         val durationAdd = s.durationAdd.toMutableMap()
 
+        /**
+         * 성공 증량 한 번을 적용한 값. 보조(ASSISTED) 키는 반대로 빼고(0 아래로 안 감), 중량 단계 프로필이 있고 stepUp 이 있으면
+         * incrementKg 대신 지금 무게에서 유효 값 stepUp 칸 위(보조면 아래)로 옮긴다
+         */
+        fun inc(key: String, cur: Double, amount: Double, stepUp: Int? = null): Double {
+            val a = key in assisted
+            val prof = profiles[key]
+            if (stepUp != null && prof != null && cur > 0.0) return r2(prof.stepKg(cur, stepUp, up = !a))
+            return if (a) r2(maxOf(0.0, cur - amount)) else r2(cur + amount)
+        }
+
+        /** 디로드(비율 pct 감소)를 적용한 값. 보조 키는 보조를 늘린다(× (1 + pct)) */
+        fun deload(key: String, cur: Double, pct: Double): Double = r2(if (key in assisted) cur * (1 + pct) else cur * (1 - pct))
+
         fun toState() = ProgramState(
             tm, working, stage, failStreak, pending, week, cycle, nextDayIndex, seq, successStreak, periodResult,
             e1rm = e1rm, phase = phase, weeksDone = weeksDone, finished = finished,
@@ -404,7 +422,12 @@ object ProgramEngine : ProgramCalculator {
 
     override fun apply(program0: ProgramDefinition, state: ProgramState, event: ProgramEvent, settings: EngineSettings): ProgramState {
         val program = WeightUnits.effective(program0, settings.lbExerciseIds, settings.minStepKg)
-        val m = M(state)
+        val exIds = program.progression.keys.mapNotNull { k -> program.lifts[k]?.exercise?.id?.let { k to it } }
+        val m = M(
+            state,
+            assisted = exIds.filter { it.second in settings.assistedExerciseIds }.mapTo(HashSet()) { it.first },
+            profiles = exIds.mapNotNull { (k, id) -> settings.weightSteps[id]?.let { k to it } }.toMap(),
+        )
         when (event) {
             is ProgramEvent.Adjusted -> {
                 event.tm.forEach { (k, v) -> m.tm[k] = r2(v) }
@@ -455,6 +478,13 @@ object ProgramEngine : ProgramCalculator {
                 .flatMap { it.sets }.filter { !it.isWarmup && it.setType != "DROP" }.sumOf { it.reps ?: 0 }
         }
         val weights = HashMap<String, Double>()
+        // 기록된 RIR(= 10 − 기록 RPE)이 있는 세트: plannedSetKey -> RIR(같은 키가 여럿이면 가장 낮은 값). requireRir 판정용
+        val rirRecorded = HashMap<String, Double>()
+        for (pe in event.exercises) for (ps in pe.sets) {
+            val key = ps.plannedSetKey ?: continue
+            if (ps.isWarmup || ps.setType == "DROP") continue
+            ps.rpe?.let { rirRecorded.merge(key, 10.0 - it, ::minOf) }
+        }
         // RPE 하중 세트의 기록(무게·횟수가 모두 있는 것): plannedSetKey -> (무게, 횟수, 기록 RPE)
         val recorded = HashMap<String, Triple<Double, Int, Double?>>()
         for (pe in event.exercises) for (ps in pe.sets) {
@@ -496,12 +526,12 @@ object ProgramEngine : ProgramCalculator {
                     val w = m.working[key] ?: firstWeight(key, xs) ?: continue
                     m.working[key] = w
                     if (allOk(xs)) {
-                        m.working[key] = r2(w + rule.incrementKg)
+                        m.working[key] = m.inc(key, w, rule.incrementKg, rule.stepUp)
                         m.failStreak[key] = 0
                     } else {
                         val fs = (m.failStreak[key] ?: 0) + 1
                         if (fs >= rule.failuresBeforeDeload) {
-                            m.working[key] = r2(w * (1 - rule.deloadPercent))
+                            m.working[key] = m.deload(key, w, rule.deloadPercent)
                             m.failStreak[key] = 0
                         } else m.failStreak[key] = fs
                     }
@@ -512,12 +542,12 @@ object ProgramEngine : ProgramCalculator {
                     val w = m.working[key] ?: firstWeight(key, xs) ?: continue
                     m.working[key] = w
                     if (judged.all { (x, si) -> repsOf(x, si) >= (x.sets[si].repsMax ?: x.sets[si].reps) }) {
-                        m.working[key] = r2(w + rule.incrementKg)
+                        m.working[key] = m.inc(key, w, rule.incrementKg, rule.stepUp)
                         m.failStreak[key] = 0
                     } else if (judged.any { (x, si) -> repsOf(x, si) < x.sets[si].reps }) {
                         val fs = (m.failStreak[key] ?: 0) + 1
                         if (fs >= rule.failuresBeforeDeload) {
-                            m.working[key] = r2(w * (1 - rule.deloadPercent))
+                            m.working[key] = m.deload(key, w, rule.deloadPercent)
                             m.failStreak[key] = 0
                         } else m.failStreak[key] = fs
                     } else m.failStreak[key] = 0
@@ -526,14 +556,14 @@ object ProgramEngine : ProgramCalculator {
                     val w = m.working[key] ?: firstWeight(key, xs) ?: continue
                     m.working[key] = w
                     if (allOk(xs)) {
-                        m.working[key] = r2(w + rule.incrementKg)
+                        m.working[key] = m.inc(key, w, rule.incrementKg)
                     } else {
                         val cur = (m.stage[key] ?: 0).coerceIn(0, rule.stages.lastIndex)
                         if (cur < rule.stages.lastIndex) {
                             m.stage[key] = cur + 1
                         } else {
                             m.stage[key] = 0
-                            m.working[key] = r2(w * (1 - rule.deloadPercent))
+                            m.working[key] = m.deload(key, w, rule.deloadPercent)
                         }
                     }
                 }
@@ -551,16 +581,16 @@ object ProgramEngine : ProgramCalculator {
                     m.failStreak[key] = fs
                     if (rule.applyAt == ApplyAt.SESSION) {
                         val tm = m.tm[key] ?: continue
-                        var next = tm + (m.pending[key] ?: 0.0)
+                        var next = m.inc(key, tm, m.pending[key] ?: 0.0)
                         m.pending.remove(key)
                         if (fs >= rule.failuresBeforeDeload) {
-                            next *= (1 - rule.deloadPercent)
+                            next = m.deload(key, next, rule.deloadPercent)
                             m.failStreak[key] = 0
                         }
                         m.tm[key] = r2(next)
                     }
                 }
-                is Rule.Custom -> judgeCustom(key, rule, xs, settings, m, day.key, ::repsOf, weights, ::firstWeight)
+                is Rule.Custom -> judgeCustom(key, rule, xs, settings, m, day.key, ::repsOf, weights, ::firstWeight, rirRecorded)
                 is Rule.Cycle -> {
                     // 사이클의 마지막 주는 제외하고 AMRAP 세트 목표 미달을 센다
                     val cw = periodWeeks(p, s.phase)
@@ -740,10 +770,10 @@ object ProgramEngine : ProgramCalculator {
             if (rule is Rule.Custom && rule.applyAt == CustomApplyAt.WEEK_END) { customPeriodEnd(key, rule, m); continue }
             if (rule !is Rule.AmrapTable || rule.applyAt != ApplyAt.WEEK_END) continue
             val tm = m.tm[key] ?: continue
-            var next = tm + (m.pending[key] ?: 0.0)
+            var next = m.inc(key, tm, m.pending[key] ?: 0.0)
             m.pending.remove(key)
             if ((m.failStreak[key] ?: 0) >= rule.failuresBeforeDeload) {
-                next *= (1 - rule.deloadPercent)
+                next = m.deload(key, next, rule.deloadPercent)
                 m.failStreak[key] = 0
             }
             m.tm[key] = r2(next)
@@ -756,7 +786,7 @@ object ProgramEngine : ProgramCalculator {
             if (rule !is Rule.Cycle) continue
             val tm = m.tm[key] ?: continue
             val missed = (m.failStreak[key] ?: 0) > 0
-            m.tm[key] = r2(if (missed) tm * (1 - rule.deloadPercent) else tm + rule.incrementKg)
+            m.tm[key] = if (missed) m.deload(key, tm, rule.deloadPercent) else m.inc(key, tm, rule.incrementKg)
             m.failStreak[key] = 0
         }
     }
@@ -766,6 +796,7 @@ object ProgramEngine : ProgramCalculator {
     private fun judgeCustom(
         key: String, rule: Rule.Custom, xs: List<XEx>, settings: EngineSettings, m: M,
         dayKey: String, repsOf: (XEx, Int) -> Int, weights: Map<String, Double>, firstWeight: (String, List<XEx>) -> Double?,
+        rirRecorded: Map<String, Double> = emptyMap(),
     ) {
         val judged = xs.flatMap { x -> x.sets.indices.filter { !x.sets[it].warmup && !x.sets[it].excluded }.map { x to it } }
         if (judged.isEmpty()) return
@@ -792,7 +823,13 @@ object ProgramEngine : ProgramCalculator {
             }
         }
         var e1rm: Double? = null
-        var effectiveSuccess = success
+        // requireRir: RIR 을 기록한 세트는 RIR >= 목표 rir. 목표가 없거나 RIR 을 안 적은 세트는 조건 없음(횟수로만 판정)
+        val rirOk = !rule.success.requireRir || judged.all { (x, si) ->
+            val target = x.sets[si].rir
+            val got = rirRecorded["$dayKey.${x.index}.$si"]
+            target == null || got == null || got + 1e-9 >= target
+        }
+        var effectiveSuccess = success && rirOk
         if (rule.success.method == SuccessMethod.E1RM) {
             e1rm = judged.mapNotNull { (x, si) ->
                 val w = weights["$dayKey.${x.index}.$si"] ?: x.sets[si].weight
@@ -839,9 +876,11 @@ object ProgramEngine : ProgramCalculator {
                     m.successStreak[key] = 0
                     map[key] = when (rule.success.method) {
                         SuccessMethod.ADD_KG ->
-                            if (rule.success.whenCond == SuccessWhen.AMRAP_REPS) r2(cur + (m.pending.remove(key) ?: 0.0)) else r2(cur + rule.success.amount)
-                        SuccessMethod.ADD_PERCENT -> r2(cur * (1 + rule.success.amount))
-                        SuccessMethod.E1RM -> e1rm?.let { r2(it * rule.success.amount) }?.takeIf { it > cur } ?: cur
+                            if (rule.success.whenCond == SuccessWhen.AMRAP_REPS) m.inc(key, cur, m.pending.remove(key) ?: 0.0)
+                            else m.inc(key, cur, rule.success.amount, rule.success.stepUp)
+                        SuccessMethod.ADD_PERCENT -> r2(if (key in m.assisted) cur * (1 - rule.success.amount) else cur * (1 + rule.success.amount))
+                        // 보조 종목은 e1rm 을 쓰지 않는다(1RM 제외, precision-stage3.md 1-2)
+                        SuccessMethod.E1RM -> if (key in m.assisted) cur else e1rm?.let { r2(it * rule.success.amount) }?.takeIf { it > cur } ?: cur
                     }
                 } else m.successStreak[key] = n
             }
@@ -851,9 +890,10 @@ object ProgramEngine : ProgramCalculator {
                 val n = (m.failStreak[key] ?: 0) + 1
                 if (f != null && n >= f.afterConsecutive) {
                     m.failStreak[key] = 0
+                    val a = key in m.assisted
                     map[key] = when (f.method) {
-                        FailureMethod.MULTIPLY -> r2(cur * f.amount)
-                        FailureMethod.SUBTRACT_KG -> r2(cur - f.amount)
+                        FailureMethod.MULTIPLY -> r2(if (a) cur * (2.0 - f.amount) else cur * f.amount)
+                        FailureMethod.SUBTRACT_KG -> r2(if (a) cur + f.amount else cur - f.amount)
                         FailureMethod.NONE -> cur
                     }
                 } else m.failStreak[key] = n
@@ -873,7 +913,7 @@ object ProgramEngine : ProgramCalculator {
             val map = if (rule.target == CustomTarget.TM) m.tm else m.working
             val cur = map[key]
             val add = m.pending.remove(key) ?: 0.0
-            if (cur != null) map[key] = r2(cur + add)
+            if (cur != null) map[key] = m.inc(key, cur, add)
             customApplyResult(key, rule, if (result == "FAIL") "FAIL" else "HOLD", null, m)
         } else {
             customApplyResult(key, rule, result, null, m)
@@ -899,6 +939,22 @@ object ProgramEngine : ProgramCalculator {
         // 가장 가까운 배수, 동률은 내림(양수에서 HALF_DOWN)
         val q = x.divide(step, 12, RoundingMode.HALF_UP).setScale(0, RoundingMode.HALF_DOWN)
         var result = q.multiply(step).toDouble()
+        if (barbell && barKg != null && result < barKg) result = barKg
+        return result
+    }
+
+    /** 위로 올림 반올림(보조 종목). step 의 배수 중 raw 이상 가장 작은 값. LB 종목은 lb 격자 */
+    internal fun roundWeightCeil(kg: Double, roundingKg: Double, barKg: Double?, barbell: Boolean, unit: WeightUnit = WeightUnit.KG): Double {
+        var result = if (unit == WeightUnit.LB) {
+            val lb = BigDecimal(WeightUnits.toLb(kg)).setScale(6, RoundingMode.HALF_UP)
+            val stepLb = BigDecimal(WeightUnits.toLb(roundingKg)).setScale(6, RoundingMode.HALF_UP)
+            val q = lb.divide(stepLb, 12, RoundingMode.HALF_UP).setScale(0, RoundingMode.CEILING)
+            BigDecimal(WeightUnits.toKg(q.multiply(stepLb).toDouble())).setScale(2, RoundingMode.HALF_UP).toDouble()
+        } else {
+            val x = BigDecimal(kg.toString()).setScale(6, RoundingMode.HALF_UP)
+            val step = BigDecimal(roundingKg.toString())
+            x.divide(step, 12, RoundingMode.HALF_UP).setScale(0, RoundingMode.CEILING).multiply(step).toDouble()
+        }
         if (barbell && barKg != null && result < barKg) result = barKg
         return result
     }
