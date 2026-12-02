@@ -4676,5 +4676,22 @@
   "muscleMapRecoverySemantics": "근육 지도, 회복이 더 필요한 부위: {list}",
   "@muscleMapRecoverySemantics": {"placeholders": {"list": {"type": "String"}}},
   "muscleMapNote": "진할수록 세트가 많아요",
-  "muscleMapRecoveryNote": "진할수록 회복이 더 필요해요"
+  "muscleMapRecoveryNote": "진할수록 회복이 더 필요해요",
+  "big3LevelNovice": "입문",
+  "big3LevelBeginner": "초급",
+  "big3LevelIntermediate": "중급",
+  "big3LevelAdvanced": "상급",
+  "big3LevelElite": "최상급",
+  "big3LevelBadge": "{level} · 체중의 {value}배",
+  "@big3LevelBadge": {"placeholders": {"level": {"type": "String"}, "value": {"type": "String"}}},
+  "big3LevelNext": "{level}까지 +{kg} kg",
+  "@big3LevelNext": {"placeholders": {"level": {"type": "String"}, "kg": {"type": "String"}}},
+  "big3LevelTop": "가장 높은 단계예요",
+  "big3LevelSheetTitle": "3대 수준 기준",
+  "big3LevelSheetHint": "3대 합계 ÷ 체중이 아래 배수 이상이면 그 단계예요.",
+  "big3LevelSexNone": "성별 미입력",
+  "big3LevelSheetNote": "체중 대비 추정이며 공식 기준이 아니에요",
+  "big3LevelSheetClose": "닫기",
+  "big3LevelSheetMultiple": "{value}배",
+  "@big3LevelSheetMultiple": {"placeholders": {"value": {"type": "String"}}}
 }

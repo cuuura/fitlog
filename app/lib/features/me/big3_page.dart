@@ -20,6 +20,7 @@ import '../records/exercise_records_page.dart' show exerciseRecordsProvider, for
 import '../records/one_rm_sheet.dart';
 import '../session/session_controller.dart' show exerciseMapProvider;
 import '../session/session_format.dart';
+import 'big3_level_badge.dart';
 import 'big3_logic.dart';
 
 /// 3대 종목의 현재 1RM(측정 우선·없으면 추정). 한 종목이라도 못 불러오면 오류.
@@ -194,6 +195,8 @@ class _Big3PageState extends ConsumerState<Big3Page> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              if (total != null)
+                Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 0), child: Big3LevelBadge(totalKg: total.kg)),
             ],
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
