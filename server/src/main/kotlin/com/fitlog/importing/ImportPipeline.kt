@@ -31,7 +31,6 @@ import com.fitlog.engine.PlannedDay
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.ProgramState
-import com.fitlog.program.history.ChangeActor
 import com.fitlog.program.history.ChangeKind
 import com.fitlog.program.history.recordInstanceChange
 import com.fitlog.program.history.startValuesJson

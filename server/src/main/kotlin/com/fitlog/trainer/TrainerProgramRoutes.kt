@@ -100,10 +100,6 @@ internal fun Transaction.validateForMember(trainerId: UUID, memberId: UUID, defi
     return def
 }
 
-/** program-history.md 0절: 트레이너 변경 주체(label = 표시 이름, 없으면 id) */
-internal fun Transaction.trainerActor(trainerId: UUID): ChangeActor =
-    ChangeActor.trainer(assignedByOf(trainerId)?.displayName ?: trainerId.toString())
-
 /** contracts/v2.0/trainer.md 3.4. authenticate 블록 안에서 /v1 아래에 등록한다 */
 fun Route.trainerProgramRoutes(config: AppConfig) {
     post("/trainer/members/{m}/programs") {

@@ -194,4 +194,30 @@ class McpProgramHistoryTest {
         assertEquals("Claude Test", rows[0][ProgramRevisions.actorLabel])
         assertEquals(1, Json.parseToJsonElement(c.get("/v1/programs/${created["id"]!!.jsonPrimitive.content}") { auth(s.ctx.conn.userId) }.bodyAsText()).jsonObject["revision"]!!.jsonPrimitive.int)
     }
+
+    @Test
+    fun history_tools_program_branch_lists_and_restores() = a2Test {
+        val c = plainClient()
+        val s = c.setup()
+        val up = s.ctx.call("update_program", """{"programId":"${s.pid}","definition":${s.def.withName("AI 수정")}}""")
+        assertFalse(up.isError(), up.toString())
+        val hist = s.ctx.call("get_change_history", """{"programId":"${s.pid}"}""")
+        assertFalse(hist.isError(), hist.toString())
+        assertTrue(hist.toString().contains("AI 수정"), hist.toString())
+        // 틀린 expectedRevision → REVISION_CONFLICT, 저장 안 됨
+        val bad = s.ctx.call("restore_change", """{"programId":"${s.pid}","revision":1,"expectedRevision":1}""")
+        assertTrue(bad.isError(), bad.toString())
+        assertEquals("REVISION_CONFLICT", bad.sc()["error"]!!.jsonPrimitive.content)
+        assertEquals(2, snapshots(s.pid).size)
+        // revision 1 로 되돌리기 + 진행 중 인스턴스 적용
+        val r = s.ctx.call("restore_change", """{"programId":"${s.pid}","revision":1,"expectedRevision":2,"applyToInstances":true}""")
+        assertFalse(r.isError(), r.toString())
+        val rows = snapshots(s.pid)
+        assertEquals(3, rows.size)
+        assertEquals(1, rows[2][ProgramRevisions.restoredFrom])
+        assertEquals("AI", rows[2][ProgramRevisions.actor])
+        val inst = Json.parseToJsonElement(c.get("/v1/program-instances/${s.iid}") { auth(s.ctx.conn.userId) }.bodyAsText()).jsonObject
+        assertEquals(3, inst["definitionRevision"]!!.jsonPrimitive.int)
+        assertFalse(inst["stale"]!!.jsonPrimitive.boolean)
+    }
 }
