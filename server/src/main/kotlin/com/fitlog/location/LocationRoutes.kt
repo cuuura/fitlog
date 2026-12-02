@@ -1,5 +1,6 @@
 package com.fitlog.location
 
+import com.fitlog.account.ensureSettings
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
@@ -83,6 +84,10 @@ data class Location(
     @Serializable(with = InstantSerializer::class) val createdAt: Instant,
     @Serializable(with = InstantSerializer::class) val updatedAt: Instant,
 )
+
+/** POST /locations/{id}/copy 본문 */
+@Serializable
+data class LocationCopyInput(val name: String, val makeCurrent: Boolean = false)
 
 const val MAX_LOCATIONS = 10
 
@@ -193,6 +198,20 @@ internal fun Transaction.createLocation(uid: UUID, input: LocationInput, place: 
     return loadLocation(uid, id)
 }
 
+/**
+ * 장소 복제(contracts/v1.2/location-uses-bundle2-3.md 2-1): 지도 위치·주소는 비우고, 원판·덤벨·장비·기구(새 id)를 복사한다.
+ * 기구의 종목 연결·단계·빈 무게는 그대로. 기본 장소 표시(isDefault)는 복사하지 않는다. 장소 개수 한도는 createLocation 이 검사한다.
+ * 사용자 락은 호출자가 잡는다
+ */
+internal fun Transaction.copyLocation(uid: UUID, sourceId: UUID, name: String): Location {
+    val src = loadLocation(uid, sourceId)
+    val input = LocationInput(
+        name = name, isDefault = false, barKg = src.barKg, plates = src.plates, dumbbells = src.dumbbells, equipment = src.equipment,
+    ).validated()
+    val machines = src.machines.map { it.copy(id = Ids.newId().toString(), locationId = null, updatedAt = null) }
+    return createLocation(uid, input, null, machines)
+}
+
 /** 장소를 갱신한다. 이름 등 기본 필드는 전체 교체, place·machines 는 null 이면 그대로. 사용자 락은 호출자가 잡는다 */
 internal fun Transaction.replaceLocation(uid: UUID, id: UUID, input: LocationInput, place: PlaceVals?, machines: List<Machine>?): Location {
     loadLocation(uid, id)
@@ -262,6 +281,25 @@ fun Route.locationRoutes(config: AppConfig) {
         val saved = dbQuery {
             lockUser(uid)
             createLocation(uid, input, place, machines)
+        }
+        call.respond(HttpStatusCode.Created, saved)
+    }
+
+    post("/locations/{id}/copy") {
+        val uid = call.userId
+        val id = Ids.parse(call.parameters["id"])
+        val body = call.receive<LocationCopyInput>()
+        val saved = dbQuery {
+            lockUser(uid)
+            val copy = copyLocation(uid, id, body.name)
+            if (body.makeCurrent) {
+                ensureSettings(uid)
+                UserSettingsTable.update({ UserSettingsTable.userId eq uid }) {
+                    it[currentLocationId] = copy.id
+                    it[updatedAt] = Times.now()
+                }
+            }
+            copy
         }
         call.respond(HttpStatusCode.Created, saved)
     }

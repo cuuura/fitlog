@@ -14,7 +14,8 @@ import com.fitlog.core.forbidden
 import com.fitlog.core.lockUser
 import com.fitlog.core.notFound
 import com.fitlog.core.userId
-import com.fitlog.location.loadLocation
+import com.fitlog.location.LocationAvailability
+import com.fitlog.location.locationAvailability
 import com.fitlog.core.validation
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
@@ -67,6 +68,10 @@ data class Exercise(
     @Serializable(with = UUIDSerializer::class) val importBatchId: UUID? = null,
     /** v1.1: 필요한 기구 코드. 빈 배열 = 제한 없음(장소 필터에서 항상 보임) */
     val equipment: List<String> = emptyList(),
+    /** v1.2 장소 확장 묶음 2: 현재(또는 locationId) 장소 기준 규칙 A. "MACHINE" | "EQUIPMENT" | 생략(모름). 목록·검색 응답에만 */
+    val atLocation: String? = null,
+    /** 그 장소에서 이 종목에 연결된 기구 이름(최대 3) */
+    val machineNames: List<String>? = null,
 )
 
 /** v1.1 기구 코드 (종목·장소 공용) */
@@ -142,9 +147,11 @@ fun Route.exerciseRoutes(config: AppConfig) {
                 (Exercises.ownerId.isNull() or (Exercises.ownerId eq uid))
             if (type != null) cond = cond and (Exercises.type eq type)
             // v1.1 EXR-4: 장소가 있고 그 장소에 기구가 지정돼 있으면 필요한 기구가 모두 장소에 있는 종목만
-            val available = locationId?.let { loadLocation(uid, it).equipment }?.takeIf { it.isNotEmpty() }
+            // 장소는 인자 > 설정의 현재 장소. 인자 장소가 내 것이 아니면 404. 거르는 것은 인자가 있을 때만
+            val avail = locationAvailability(uid, locationId)
             Exercises.selectAll().where(cond).map { it.toExercise() }
-                .filter { e -> available == null || available.containsAll(e.equipment) }
+                .filter { e -> locationId == null || avail == null || avail.possible(e.id, e.equipment) }
+                .map { e -> avail?.let { e.copy(atLocation = it.at(e.id, e.equipment), machineNames = it.machineNames(e.id)) } ?: e }
         }
         val result = list
             .filter { e -> muscle == null || e.primaryMuscle == muscle || muscle in e.secondaryMuscles }
@@ -152,7 +159,7 @@ fun Route.exerciseRoutes(config: AppConfig) {
                 q == null || normalizeForSearch(e.nameKo).contains(q) ||
                     (e.nameEn != null && normalizeForSearch(e.nameEn).contains(q))
             }
-            .sortedWith(compareBy<Exercise> { it.nameKo }.thenBy { it.id })
+            .sortedWith(compareBy<Exercise> { LocationAvailability.rank(it.atLocation) }.thenBy { it.nameKo }.thenBy { it.id })
         call.respond(result)
     }
 

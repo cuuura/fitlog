@@ -1505,6 +1505,17 @@ def mcp_tools(R):
                 expect("weightSteps" not in ms["라잉 레그컬"] and ms["라잉 레그컬"]["note"] == "3번 줄" and cc.exercise_id in ms["라잉 레그컬"]["exerciseIds"], f"병합 결과: {ms['라잉 레그컬']}")
                 rm = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "removeMachines": ["케이블 크로스오버"]})
                 expect([m["name"] for m in rm["location"]["machines"]] == ["라잉 레그컬", "핀 레그컬"], f"removeMachines 결과: {rm['location']['machines']}")
+                # 장소 확장 묶음 2·3: 이 장소 기준 search_exercises atLocation, copyFromLocationId 복제
+                se = tool_ok(R, conn["access"], sid, "search_exercises", {"query": "스쿼트", "limit": 100, "locationId": loc["id"]})
+                hit = next((e for e in se["exercises"] if e["id"] == cc.exercise_id), None)
+                expect(hit and hit.get("atLocation") == "MACHINE" and "라잉 레그컬" in hit.get("machineNames", []) and se["exercises"][0].get("atLocation") == "MACHINE",
+                       f"search_exercises atLocation/machineNames: {json.dumps(hit, ensure_ascii=False)}")
+                cp = tool_ok(R, conn["access"], sid, "save_location", {"copyFromLocationId": loc["id"], "name": "e2e 복제 짐"})
+                cl = cp["location"]
+                expect(cp["created"] and cl["id"] != loc["id"] and "address" not in cl and not cp.get("isCurrent"), f"copyFromLocationId 결과: {json.dumps(cp, ensure_ascii=False)[:300]}")
+                expect([m["name"] for m in cl["machines"]] == ["라잉 레그컬", "핀 레그컬"] and not ({m["id"] for m in cl["machines"]} & {m["id"] for m in rm["location"]["machines"]})
+                       and all(cc.exercise_id in m["exerciseIds"] for m in cl["machines"]), f"복제 기구(새 id·연결 유지): {cl['machines']}")
+                expect(len(api(R, "GET", "/v1/locations", R.need("app_access")).json()) >= 2, "복제 뒤 장소 목록")
                 # REST 로도 보인다
                 rest = api(R, "GET", "/v1/locations", R.need("app_access")).json()
                 mine = next((l for l in rest if l["id"] == loc["id"]), None)

@@ -38,7 +38,7 @@ internal val ANALYSIS_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "recommend_accessories", title = "보조운동 추천",
-        description = "최근 7일 부위별 세트 수가 주간 목표에 모자란 근육의 보조운동을 추천합니다(REST /v1/recommendations/accessories와 같음). 장소를 주면 그 장소 기구로 할 수 있는 종목만, 프로그램 인스턴스를 주면 이미 정의에 있는 종목은 뺍니다. / Recommend accessory exercises for muscles below the weekly set target, optionally filtered by gym location equipment and excluding exercises already in a program instance.",
+        description = "최근 7일 부위별 세트 수가 주간 목표에 모자란 근육의 보조운동을 추천합니다(REST /v1/recommendations/accessories와 같음). 장소(생략하면 현재 장소)에 맞는 종목만 남기고 각 항목에 atLocation(MACHINE=이 헬스장에 기구 있음, EQUIPMENT=장비 있음)·machineNames 를 붙여 동점이면 먼저 보여줍니다, 프로그램 인스턴스를 주면 이미 정의에 있는 종목은 뺍니다. / Recommend accessory exercises for muscles below the weekly set target, optionally filtered by gym location equipment and excluding exercises already in a program instance.",
         write = false,
         input = S.obj(
             "instanceId" to S.str("프로그램 인스턴스 id(선택)", format = "uuid"),
@@ -50,6 +50,8 @@ internal val ANALYSIS_TOOLS: List<Tool> = listOf(
                 S.obj(
                     "exerciseId" to idS, "nameKo" to S.str(), "muscle" to S.str(), "reason" to S.str(),
                     "deficitSets" to S.num("목표 대비 부족 세트 수"), "relatedLift" to S.str("관련 본운동 키(있을 때)"),
+                    "atLocation" to S.str("그 장소에서 가능한 정도. MACHINE=이 헬스장에 연결된 기구가 있음, EQUIPMENT=장비로 가능, 생략=모름", enum = listOf("MACHINE", "EQUIPMENT")),
+                    "machineNames" to S.arr(S.str(), "그 장소에서 이 종목에 연결된 기구 이름(최대 3)"),
                     required = listOf("exerciseId", "nameKo", "muscle", "reason", "deficitSets"),
                 ),
             ),
@@ -63,7 +65,13 @@ internal val ANALYSIS_TOOLS: List<Tool> = listOf(
             val rec = dbQuery { accessoryRecommendations(ctx.userId, instanceId, locationId, limit) }
             ToolOutput(
                 if (rec.items.isEmpty()) "추천할 보조운동이 없습니다(주간 목표를 채웠거나 후보가 없음)."
-                else "보조운동 ${rec.items.size}개: " + rec.items.joinToString(", ") { "${it.nameKo}(${it.reason})" },
+                else "보조운동 ${rec.items.size}개: " + rec.items.joinToString(", ") {
+                    "${it.nameKo}(${it.reason}" + when (it.atLocation) {
+                        "MACHINE" -> ", 이 헬스장에 있음: ${it.machineNames.orEmpty().joinToString("·")})"
+                        "EQUIPMENT" -> ", 이 헬스장 장비로 가능)"
+                        else -> ")"
+                    }
+                },
                 JsonObject(mapOf("items" to AppJson.encodeToJsonElement(rec.items), "count" to JsonPrimitive(rec.items.size))),
             )
         },
