@@ -284,8 +284,8 @@ class RecordsApiTest {
         val ohp = insertExercise(null)
         val pid = insertProgram(null, squat, bench, ohp)
 
-        // squat: 측정 1RM 200 (세트 기록이 더 커도 측정 우선)
-        assertEquals(HttpStatusCode.Created, c.postOneRm(uid, squat, oneRmJson(kg = "200", at = "2026-01-01T00:00:00Z")).status)
+        // squat: 측정 1RM 200(30일 전) (세트 기록이 더 커도 측정 우선. 180일 넘게 오래된 실측은 최근 추정에 밀린다: precision-stage3.md 2절)
+        assertEquals(HttpStatusCode.Created, c.postOneRm(uid, squat, oneRmJson(kg = "200", at = Instant.now().minus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString())).status)
         val recent = Instant.now().minus(10, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString()
         c.session(uid, squat, listOf(done("250", "1", at = recent)))
         // bench: 최근 90일 세트 추정 (100×5 → 116.67, 오래된 120×5 는 제외)
