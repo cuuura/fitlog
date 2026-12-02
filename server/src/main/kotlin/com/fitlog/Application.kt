@@ -30,6 +30,8 @@ import com.fitlog.security.Bucket
 import com.fitlog.security.installRateLimits
 import com.fitlog.security.withRateLimit
 import com.fitlog.location.locationRoutes
+import com.fitlog.place.mapPickerRoutes
+import com.fitlog.place.placeRoutes
 import com.fitlog.recommend.recommendRoutes
 import com.fitlog.stats.statsRoutes
 import com.fitlog.trainer.feedbackRoutes
@@ -80,6 +82,7 @@ fun Application.module(config: AppConfig) {
     routing {
         get("/health") { call.respondText("ok") }
         opsRoutes(config)
+        mapPickerRoutes(config)
         // v0.3 원격 MCP·OAuth (자체 인증)
         withRateLimit(config, Bucket.AUTH) { oauthRoutes(config) }
         withRateLimit(config, Bucket.MCP) { mcpRoutes(config) }
@@ -107,6 +110,7 @@ fun Application.module(config: AppConfig) {
                     statsRoutes(config)
                     // v1.1
                     locationRoutes(config)
+                    placeRoutes(config)
                     recommendRoutes(config)
                     // v1.5
                     analysisRoutes(config)

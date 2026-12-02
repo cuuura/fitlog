@@ -96,6 +96,12 @@ data class AppConfig(
     val adminUsernames: Set<String> = emptySet(),
     /** v2.0: false 면 트레이너 기능은 관리자만 켠다(env TRAINER_SELF_ENABLE, 기본 true) */
     val trainerSelfEnable: Boolean = true,
+    /** 카카오 로컬 API REST 키(env KAKAO_REST_API_KEY, 비밀). 없으면 장소 검색 꺼짐 */
+    val kakaoRestApiKey: String? = null,
+    /** 카카오 지도 JS 키(env KAKAO_JS_KEY, 공개 키). 없으면 /map-picker 가 404 */
+    val kakaoJsKey: String? = null,
+    /** null 이면 place 패키지의 카카오 구현. 테스트에서 가짜 주입용 */
+    val placeSearchClientOverride: com.fitlog.place.PlaceSearchClient? = null,
 ) {
     /** Google ID 토큰 audience: GOOGLE_CLIENT_IDS ∪ GOOGLE_WEB_CLIENT_ID (공백 제거·중복 제거) */
     val googleAudience: List<String>
@@ -109,6 +115,11 @@ data class AppConfig(
     val mcpTraceEnabled: Boolean get() = mcpTrace ?: passwordLogin.enabled
 
     val engine: com.fitlog.engine.ProgramCalculator get() = calculator ?: com.fitlog.engine.ProgramEngine
+    /** 장소 검색 클라이언트. REST 키가 없으면 null(꺼짐) */
+    val placeSearchClient: com.fitlog.place.PlaceSearchClient? by lazy {
+        kakaoRestApiKey?.takeIf { it.isNotBlank() }?.let { placeSearchClientOverride ?: com.fitlog.place.KakaoPlaceSearchClient(it) }
+    }
+
     val importer: com.fitlog.importing.Importer get() = importerOverride ?: com.fitlog.importing.ImportPipeline
 
     companion object {
@@ -156,6 +167,8 @@ data class AppConfig(
             webStaticDir = env.v("WEB_STATIC_DIR"),
             adminUsernames = parseAdminUsernames(env.v("ADMIN_USERNAMES")),
             trainerSelfEnable = env.v("TRAINER_SELF_ENABLE")?.toBoolean() ?: true,
+            kakaoRestApiKey = env.v("KAKAO_REST_API_KEY"),
+            kakaoJsKey = env.v("KAKAO_JS_KEY"),
         ).also { require(it.jwt.secret.length >= 32) { "JWT_SECRET must be at least 32 characters" } }
     }
 }
