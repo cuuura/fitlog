@@ -24,6 +24,7 @@ import com.fitlog.location.parsePlace
 import com.fitlog.location.placeVals
 import com.fitlog.location.replaceLocation
 import com.fitlog.location.validated
+import com.fitlog.place.searchPlaces
 import com.fitlog.engine.WeightStepProfile
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -282,6 +283,70 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                     put("created", created)
                     put("isCurrent", isCurrent)
                     put("message", if (isCurrent) "저장했습니다. 현재 장소이므로 처방 무게가 이 장소의 기구 단계를 따릅니다." else "저장했습니다. 현재 장소로 지정하려면 makeCurrent=true 로 다시 부르거나 앱에서 장소를 바꾸세요.")
+                },
+            )
+        },
+    ),
+)
+
+private val placeItemS = S.obj(
+    "provider" to S.str("항상 KAKAO"), "placeId" to S.str(), "name" to S.str(), "address" to S.str("도로명 없으면 지번"),
+    "phone" to S.str(), "lat" to S.num(), "lng" to S.num(), "distanceM" to S.int("near 가 있을 때 거리(m)"),
+    "category" to S.str(), "placeUrl" to S.str(),
+    required = listOf("provider", "placeId", "name", "address", "lat", "lng"),
+)
+
+private fun placeText(i: Int, p: com.fitlog.place.PlaceItem): String = buildString {
+    append("${i + 1}. ${p.name} · ${p.address}")
+    p.distanceM?.let { append(" · ${it}m") }
+    p.phone?.let { append(" · $it") }
+}
+
+/** 카카오 장소 검색(contracts/v1.2/gym-map.md 3절). 결과는 저장하지 않고, 사용자가 고른 것만 save_location 으로 */
+internal val PLACE_TOOLS: List<Tool> = listOf(
+    Tool(
+        name = "search_gyms", title = "헬스장 찾기",
+        description = "사용자가 다니는 헬스장 이름·지역으로 찾을 때. 결과에서 사용자가 고른 것만 save_location 의 place(provider KAKAO, placeId, address, lat, lng)로 저장. 결과를 지어내지 말 것. / Search gyms by name or area (Kakao local search, Korea). Only save the one the user picks via save_location place (provider KAKAO, placeId, address, lat, lng). Never invent results.",
+        write = false,
+        input = S.obj(
+            "query" to S.str("헬스장 이름·지역(0~50자). 비우면 near 주변 헬스장"),
+            "near" to S.obj("lat" to S.num(min = -90.0, max = 90.0), "lng" to S.num(min = -180.0, max = 180.0), required = listOf("lat", "lng"), desc = "기준 좌표"),
+            "radiusM" to S.int("near 기준 반경 m(1~20000, 기본 3000)", min = 1, max = 20000),
+        ),
+        output = S.obj(
+            "items" to S.arr(placeItemS, "최대 15개"),
+            "isEnd" to S.bool("마지막 페이지인지"),
+            required = listOf("items"),
+        ),
+        run = { ctx, a ->
+            val near = a.obj("near")
+            val nearLat = near?.let { Args(it).num("lat", required = true) }
+            val nearLng = near?.let { Args(it).num("lng", required = true) }
+            val res = try {
+                searchPlaces(ctx.config, a.str("query", max = 50), nearLat, nearLng, a.int("radiusM", 1, 20000), null)
+            } catch (e: com.fitlog.core.ApiException) {
+                if (e.code == com.fitlog.core.ErrorCode.PLACE_SEARCH_NOT_CONFIGURED) {
+                    throw ToolBlocked(
+                        "헬스장 검색이 이 서버에 설정되어 있지 않습니다(PLACE_SEARCH_NOT_CONFIGURED). 사용자에게 이름·주소를 직접 물어 save_location 에 넣으세요. / Gym search is not configured on this server.",
+                        buildJsonObject { put("error", "PLACE_SEARCH_NOT_CONFIGURED") },
+                        "PLACE_SEARCH_NOT_CONFIGURED",
+                    )
+                }
+                if (e.code == com.fitlog.core.ErrorCode.PLACE_SEARCH_FAILED) {
+                    throw ToolBlocked(
+                        "장소 검색 서비스 호출에 실패했습니다(PLACE_SEARCH_FAILED). 잠시 뒤 다시 시도하세요. / Place search provider failed; retry later.",
+                        buildJsonObject { put("error", "PLACE_SEARCH_FAILED") },
+                        "PLACE_SEARCH_FAILED",
+                    )
+                }
+                throw e
+            }
+            val items = res.items.take(15)
+            ToolOutput(
+                if (items.isEmpty()) "검색 결과가 없습니다." else items.mapIndexed { i, p -> placeText(i, p) }.joinToString("\n"),
+                buildJsonObject {
+                    put("items", AppJson.encodeToJsonElement(ListSerializer(com.fitlog.place.PlaceItem.serializer()), items))
+                    put("isEnd", res.isEnd)
                 },
             )
         },

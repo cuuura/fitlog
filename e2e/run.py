@@ -46,6 +46,7 @@ EXPECTED_READ_TOOLS = [
     "search", "fetch",  # OpenAI(ChatGPT) 커넥터 호환 읽기 도구
     "get_change_history", "preview_program",  # v1.2 2단계(program-history.md 4절)
     "list_locations",  # v1.2 헬스장 보유 기구(gym-equipment.md 5절)
+    "search_gyms",  # v1.2 카카오 장소 검색(gym-map.md 3절). 키가 없는 서버에선 PLACE_SEARCH_NOT_CONFIGURED 가 정상
 ]
 EXPECTED_WRITE_TOOLS = [
     "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm",
@@ -1342,6 +1343,7 @@ def build_call_cases(R, cc):
     cases["list_scheduled_workouts"] = lambda: {"from": tomorrow, "to": tomorrow}
     cases["skip_scheduled_workout"] = lambda: {"id": cc.scheduled_id, "skipped": True}
     cases["list_locations"] = lambda: {}
+    cases["search_gyms"] = lambda: {"query": "헬스장", "near": {"lat": 37.5665, "lng": 126.978}, "radiusM": 3000}
     # 새로 만들기 → 기구 upsert(단계 포함) → 같은 이름으로 수정 → removeMachines 는 호출 뒤 검증에서 이어서 한다
     cases["save_location"] = lambda: {"name": "e2e 짐박스", "makeCurrent": True, "place": {"address": "서울 강남구 e2e로 1"},
                                       "machines": [{"name": "라잉 레그컬", "kind": "PIN", "exerciseIds": [cc.exercise_id],
@@ -1353,7 +1355,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "search_gyms", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1423,6 +1425,25 @@ def mcp_tools(R):
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             missing_req = [k for k in schema.get("required", []) if k not in args]
             expect(not missing_req, f"e2e 호출 사례가 inputSchema 필수 인자 {missing_req} 를 빠뜨림")
+            if name == "search_gyms":
+                # 카카오 키가 없는 환경에선 PLACE_SEARCH_NOT_CONFIGURED 오류가 정상, 키가 있으면 items 배열을 돌려준다
+                r, j = mcp_call_tool(R, conn["access"], sid, name, args)
+                expect_status(r, 200, "search_gyms 호출")
+                res = j["result"]
+                if res.get("isError") is True:
+                    err = (res.get("structuredContent") or {}).get("error")
+                    expect(err in ("PLACE_SEARCH_NOT_CONFIGURED", "PLACE_SEARCH_FAILED"), f"search_gyms 오류 코드: {res}")
+                    if err == "PLACE_SEARCH_NOT_CONFIGURED":
+                        cfg = api(R, "GET", "/v1/places/config", R.need("app_access"))
+                        expect_status(cfg, 200, "places/config")
+                        expect(cfg.json() == {"search": False, "map": cfg.json().get("map")}, f"places/config: {cfg.json()}")
+                        s503 = api(R, "GET", "/v1/places/search?query=%ED%97%AC%EC%8A%A4", R.need("app_access"))
+                        expect_status(s503, 503, "키 없는 places/search")
+                        expect(s503.json()["error"]["code"] == "PLACE_SEARCH_NOT_CONFIGURED", f"places/search 오류: {s503.text[:200]}")
+                else:
+                    expect(isinstance(res.get("structuredContent", {}).get("items"), list), f"search_gyms items 없음: {res}")
+                state[name] = res.get("structuredContent")
+                return
             sc = tool_ok(R, conn["access"], sid, name, args)
             if name == "create_exercise":
                 expect(sc.get("status") == "SAVED", f"create_exercise status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:300]}")
