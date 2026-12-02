@@ -9,11 +9,15 @@ import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../sync_status/sync_status_indicator.dart';
+import '../trainer/trainer_providers.dart' show trainerEnabledProvider;
 import 'app_download_button.dart';
 import 'web_mode.dart';
 
 /// 웹 목적지 개수. 라우터의 앞쪽 가지 5개가 여기에 대응한다(그 뒤 가지는 설정·MY 하위 화면).
 const webNavCount = 5;
+
+/// v2.0 트레이너 '회원' 가지의 인덱스(내비 목적지 5개 + MY 가지 뒤). 트레이너 모드일 때만 내비에 나온다.
+const webMembersBranch = 6;
 
 class _Dest {
   const _Dest(this.key, this.icon, this.selectedIcon);
@@ -43,12 +47,13 @@ class WebShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= webWideBreakpoint;
     final idx = navigationShell.currentIndex;
+    final trainer = ref.watch(trainerEnabledProvider);
     final content = _WebContentFrame(child: navigationShell);
     if (wide) {
       return Scaffold(
         body: Row(
           children: [
-            _SideNav(selected: idx < webNavCount ? idx : -1, onSelect: _go),
+            _SideNav(selected: idx < webNavCount ? idx : (idx == webMembersBranch ? webNavCount : -1), onSelect: _go),
             VerticalDivider(width: 1, thickness: 1, color: AppColors.of(context).line),
             Expanded(child: content),
           ],
@@ -66,8 +71,8 @@ class WebShell extends ConsumerWidget {
       ),
       bottomNavigationBar: NavigationBar(
         key: const Key('web-bottom-nav'),
-        selectedIndex: idx.clamp(0, webNavCount - 1),
-        onDestinationSelected: _go,
+        selectedIndex: (trainer && idx == webMembersBranch) ? webNavCount : idx.clamp(0, webNavCount - 1),
+        onDestinationSelected: (i) => _go(i == webNavCount ? webMembersBranch : i),
         destinations: [
           for (var i = 0; i < webNavCount; i++)
             NavigationDestination(
@@ -75,6 +80,13 @@ class WebShell extends ConsumerWidget {
               icon: Icon(_dests[i].icon),
               selectedIcon: Icon(_dests[i].selectedIcon),
               label: labels[i],
+            ),
+          if (trainer)
+            NavigationDestination(
+              key: const Key('web-nav-members'),
+              icon: const Icon(Icons.groups_outlined),
+              selectedIcon: const Icon(Icons.groups),
+              label: l.trainerNavMembers,
             ),
         ],
       ),
@@ -139,6 +151,14 @@ class _SideNav extends ConsumerWidget {
                 label: labels[i],
                 selected: selected == i,
                 onTap: () => onSelect(i),
+              ),
+            if (ref.watch(trainerEnabledProvider))
+              _SideItem(
+                key: const Key('web-nav-members'),
+                icon: selected == webNavCount ? Icons.groups : Icons.groups_outlined,
+                label: l.trainerNavMembers,
+                selected: selected == webNavCount,
+                onTap: () => onSelect(webMembersBranch),
               ),
             if (me != null && me.isAdmin)
               _SideItem(

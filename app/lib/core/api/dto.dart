@@ -162,6 +162,12 @@ class Me {
 
   /// 임시 비밀번호로 로그인한 상태. 새 비밀번호를 정하기 전에는 다른 화면을 쓸 수 없다.
   final bool mustChangePassword;
+
+  /// v2.0 트레이너 모드(contracts/v2.0/trainer.md 3.1). 구버전 서버는 둘 다 false(숨김).
+  final bool trainerEnabled;
+
+  /// false면 설정의 트레이너 모드 켜기를 숨긴다(관리자만 켤 수 있음).
+  final bool trainerSelfEnable;
   final LoginKind? _loginKind;
   final String? _username;
   const Me({
@@ -174,6 +180,8 @@ class Me {
     String? username,
     this.isAdmin = false,
     this.mustChangePassword = false,
+    this.trainerEnabled = false,
+    this.trainerSelfEnable = false,
   }) : _loginKind = loginKind, // ignore: prefer_initializing_formals
        _username = username; // ignore: prefer_initializing_formals
 
@@ -190,6 +198,23 @@ class Me {
     username: j['username'] as String?,
     isAdmin: j['isAdmin'] as bool? ?? false,
     mustChangePassword: j['mustChangePassword'] as bool? ?? false,
+    trainerEnabled: j['trainerEnabled'] as bool? ?? false,
+    trainerSelfEnable: j['trainerSelfEnable'] as bool? ?? false,
+  );
+
+  /// 트레이너 모드만 바꾼 사본.
+  Me withTrainerEnabled(bool enabled) => Me(
+    id: id,
+    email: email,
+    displayName: displayName,
+    role: role,
+    consentsRequired: consentsRequired,
+    loginKind: _loginKind,
+    username: _username,
+    isAdmin: isAdmin,
+    mustChangePassword: mustChangePassword,
+    trainerEnabled: enabled,
+    trainerSelfEnable: trainerSelfEnable,
   );
 
   static const passwordEmailSuffix = _passwordEmailSuffix;

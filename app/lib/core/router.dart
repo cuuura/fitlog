@@ -54,6 +54,10 @@ import '../features/web/plan/web_plan_page.dart';
 import '../features/web/web_history_page.dart';
 import '../features/web/web_mode.dart';
 import '../features/web/week/web_week_page.dart';
+import '../features/trainer/member_detail_page.dart';
+import '../features/trainer/members_page.dart';
+import '../features/trainer/my_trainers_page.dart';
+import '../features/trainer/invites_page.dart';
 
 /// 로그인 상태에 따른 이동. null이면 그대로 둔다.
 String? authRedirect(AuthStatus status, String location, {String home = Routes.home}) {
@@ -148,6 +152,25 @@ final routerProvider = Provider<GoRouter>((ref) {
     GoRoute(path: Routes.aiConnect, builder: (_, _) => const AiConnectPage()),
     GoRoute(path: Routes.export, builder: (_, _) => const ExportPage()),
     GoRoute(path: Routes.csvImport, builder: (_, _) => const CsvImportPage()),
+    GoRoute(path: Routes.myTrainers, builder: (_, _) => const MyTrainersPage()),
+  ];
+  // v2.0 트레이너 '회원' 탭(마지막 가지). 트레이너 모드가 꺼져 있으면 내비에 안 보이고 화면도 안내만 보인다.
+  final memberRoutes = <RouteBase>[
+    GoRoute(path: Routes.members, builder: (_, _) => const MembersPage()),
+    GoRoute(path: Routes.memberInvites, builder: (_, _) => const InvitesPage()),
+    GoRoute(path: '/members/:id', builder: (_, s) => MemberDetailPage(memberId: s.pathParameters['id']!)),
+    GoRoute(
+      path: '/members/:id/sessions/:sid',
+      builder: (_, s) => SessionDetailPage(sessionId: s.pathParameters['sid']!, memberId: s.pathParameters['id']),
+    ),
+    GoRoute(
+      path: '/members/:id/programs/:pid/start',
+      builder: (_, s) => ProgramStartPage(programId: s.pathParameters['pid']!, memberId: s.pathParameters['id']),
+    ),
+    GoRoute(
+      path: '/members/:id/instances/:iid/edit',
+      builder: (_, s) => ProgramEditorPage(instanceId: s.pathParameters['iid'], memberId: s.pathParameters['id']),
+    ),
   ];
   final branches = web
       ? [
@@ -173,6 +196,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           StatefulShellBranch(routes: meRoutes),
+          StatefulShellBranch(routes: memberRoutes),
         ]
       : [
           StatefulShellBranch(routes: [
@@ -185,6 +209,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ]),
           StatefulShellBranch(routes: programRoutes),
           StatefulShellBranch(routes: meRoutes),
+          StatefulShellBranch(routes: memberRoutes),
         ];
   return GoRouter(
     initialLocation: web ? Routes.week : Routes.home,

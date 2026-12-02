@@ -1,6 +1,7 @@
 // ignore_for_file: constant_identifier_names
 // contracts/v0.2/openapi.yaml 스키마를 손으로 옮긴 DTO(프로그램·인스턴스·계획·기록). 트랙 리드 소유.
 // 프로그램 정의(program.schema.json)는 앱이 해석하지 않고 Map 그대로 다룬다(계산은 서버에서만).
+import 'trainer_dto.dart' show UserRef;
 
 DateTime? _dt(Object? v) => v == null ? null : DateTime.parse(v as String).toUtc();
 double? _num(Object? v) => v == null ? null : (v as num).toDouble();
@@ -145,6 +146,9 @@ class ProgramSummary {
 
   /// v1.2 4차: 필요한 기구 코드(슬롯 제외). 옛 서버는 보내지 않으므로 null = 모름(필터에서 가능으로 본다).
   final List<String>? equipment;
+
+  /// v2.0: 트레이너가 배정한 프로그램이면 그 트레이너. 없으면 null.
+  final UserRef? assignedBy;
   const ProgramSummary({
     required this.id,
     this.templateKey,
@@ -164,6 +168,7 @@ class ProgramSummary {
     this.totalWeeks,
     this.phaseCount,
     this.equipment,
+    this.assignedBy,
   });
 
   factory ProgramSummary.fromJson(Map<String, Object?> j) => ProgramSummary(
@@ -185,6 +190,7 @@ class ProgramSummary {
     totalWeeks: j['totalWeeks'] is num ? (j['totalWeeks'] as num).toInt() : null,
     phaseCount: j['phaseCount'] is num ? (j['phaseCount'] as num).toInt() : null,
     equipment: j['equipment'] is List ? [for (final e in j['equipment'] as List) if (e is String) e] : null,
+    assignedBy: UserRef.tryParse(j['assignedBy']),
   );
 }
 
@@ -229,6 +235,7 @@ class Program extends ProgramSummary {
     super.totalWeeks,
     super.phaseCount,
     super.equipment,
+    super.assignedBy,
     required this.definition,
     this.activeInstanceIds = const [],
   });
@@ -254,6 +261,7 @@ class Program extends ProgramSummary {
       totalWeeks: s.totalWeeks,
       phaseCount: s.phaseCount,
       equipment: s.equipment,
+      assignedBy: s.assignedBy,
       definition: (j['definition'] as Map).cast<String, Object?>(),
       activeInstanceIds: j['activeInstanceIds'] is List
           ? [for (final e in j['activeInstanceIds'] as List) if (e is String) e]
@@ -561,6 +569,9 @@ class Instance {
 
   /// v1.2 W1: 끝난(FINISHED) 인스턴스의 종목별 시작→끝 값·완료 회차. 구버전 서버·진행 중이면 null.
   final InstanceResult? result;
+
+  /// v2.0: 트레이너가 배정했으면 그 트레이너.
+  final UserRef? assignedBy;
   const Instance({
     required this.id,
     required this.programId,
@@ -580,6 +591,7 @@ class Instance {
     this.nextInstanceId,
     this.nextError,
     this.result,
+    this.assignedBy,
   });
 
   factory Instance.fromJson(Map<String, Object?> j) => Instance(
@@ -604,6 +616,7 @@ class Instance {
     nextInstanceId: j['nextInstanceId'] as String?,
     nextError: j['nextError'] as String?,
     result: j['result'] is Map ? InstanceResult.fromJson((j['result'] as Map).cast()) : null,
+    assignedBy: UserRef.tryParse(j['assignedBy']),
   );
   Map<String, Object?> toJson() => {
     'id': id,
