@@ -29,6 +29,13 @@ import com.fitlog.program.history.restoreProgramRevision
 import com.fitlog.program.history.revertInstanceChange
 import com.fitlog.program.history.summarized
 import com.fitlog.program.instance.InstanceClock
+import com.fitlog.program.instance.WeekdayException
+import com.fitlog.program.instance.annotateMachines
+import com.fitlog.program.instance.applyWeekdays
+import com.fitlog.program.instance.nextOnOrAfter
+import com.fitlog.program.instance.requireWeekdays
+import com.fitlog.program.instance.weekdayOf
+import com.fitlog.location.machineContext
 import com.fitlog.program.instance.annotateFeasibility
 import com.fitlog.program.instance.convertOneRm
 import com.fitlog.program.instance.engineSettings
@@ -57,6 +64,8 @@ import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.selectAll
 import java.util.UUID
+import java.time.LocalDate
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.math.abs
 
 /*
@@ -156,7 +165,7 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "preview_program", title = "프로그램 미리보기",
-        description = "프로그램을 저장·시작하지 않고 앞으로 count(1~12, 기본 6)회차의 세트별 처방을 미리 계산합니다. programId(내 프로그램·템플릿), templateKey, definition(저장 전 정의) 중 하나와 oneRm·tm·working(start_program 과 같은 뜻), startDate 를 주세요. 아무것도 저장하지 않습니다. 세트의 tooHeavy 는 현재 1RM 기준 너무 무거움, wouldBlock 은 start_program 등이 저장을 막을 세트입니다(violations 에 요약). missingInputs 는 값이 모자란 키와 제안값입니다. scenario(ALL_SUCCESS·ALL_FAIL·FAIL_EVERY+failEvery 2~6)를 주면 매 회차 결과를 가정해 다음 회차 무게를 계산하고 세션마다 projected·events(INCREASE/HOLD/DELOAD/STAGE_CHANGE)를 돌려줍니다. start_program·update_program 전에 전체 회차를 확인할 때 쓰세요. / Preview the next count (1-12, default 6) sessions of a program without saving anything: pass one of programId, templateKey or an unsaved definition, plus oneRm/tm/working like start_program. tooHeavy marks sets too heavy for the current 1RM; wouldBlock marks sets the start/adjust/edit guard would refuse. Optional scenario (ALL_SUCCESS, ALL_FAIL, FAIL_EVERY with failEvery 2-6) assumes each session's outcome and projects later weights; sessions then carry projected and events (INCREASE/HOLD/DELOAD/STAGE_CHANGE). Use before start_program or update_program.",
+        description = "프로그램을 저장·시작하지 않고 앞으로 count(1~60, 기본 6)회차의 세트별 처방을 미리 계산합니다. fromSession(1부터, 기본 1, 최대 200)으로 뒤쪽 회차를 이어서 볼 수 있고 page.nextFromSession 이 다음 시작 회차입니다(회차 번호는 항상 절대값). skipPolicy(SHIFT 기본|FIXED_DATE)와 weekdays(날 키→MON..SUN, start_program 과 같음)를 주면 시작했을 때와 같은 날짜로 계산합니다: FIXED_DATE 는 세션마다 scheduledDate, SHIFT 는 estimatedDate(밀림 정책이라 실제 날짜는 운동한 날에 따라 바뀜, 추정)를 돌려주고 schedule 에 첫·마지막 날짜와 요일 배치를 담습니다. 종목의 기구(machine)·rawWeightKg·stepSource·stepLabel 은 locationId(생략=현재 장소) 기준 실제 계획과 같게 보정됩니다. programId(내 프로그램·템플릿), templateKey, definition(저장 전 정의) 중 하나와 oneRm·tm·working(start_program 과 같은 뜻), startDate 를 주세요. 아무것도 저장하지 않습니다. 세트의 tooHeavy 는 현재 1RM 기준 너무 무거움, wouldBlock 은 start_program 등이 저장을 막을 세트입니다(violations 에 요약). missingInputs 는 값이 모자란 키와 제안값입니다. scenario(ALL_SUCCESS·ALL_FAIL·FAIL_EVERY+failEvery 2~6)를 주면 매 회차 결과를 가정해 다음 회차 무게를 계산하고 세션마다 projected·events(INCREASE/HOLD/DELOAD/STAGE_CHANGE)를 돌려줍니다. start_program·update_program 전에 전체 회차를 확인할 때 쓰세요. / Preview the next count (1-60, default 6; fromSession 1-200 pages further, see page.nextFromSession; session numbers are absolute) sessions of a program without saving anything: pass one of programId, templateKey or an unsaved definition, plus oneRm/tm/working like start_program. tooHeavy marks sets too heavy for the current 1RM; wouldBlock marks sets the start/adjust/edit guard would refuse. Optional scenario (ALL_SUCCESS, ALL_FAIL, FAIL_EVERY with failEvery 2-6) assumes each session's outcome and projects later weights; sessions then carry projected and events (INCREASE/HOLD/DELOAD/STAGE_CHANGE). Use before start_program or update_program.",
         write = false,
         input = S.obj(
             "programId" to idS, "templateKey" to S.str("예: stronglifts-5x5"),
@@ -166,7 +175,10 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
             "working" to S.map(S.num(min = 0.0), "리프트 키 → 작업 무게(kg)"),
             "e1rm" to S.map(S.num(min = 0.0), "리프트 키 → 기준 1RM(kg, RPE 하중용)"),
             "startDate" to S.str("YYYY-MM-DD. 기본 오늘", format = "date"),
-            "count" to S.int("미리 볼 회차 수. 기본 6, 1~12", 1, 12),
+            "count" to S.int("미리 볼 회차 수. 기본 6, 1~60", 1, 60),
+            "fromSession" to S.int("이 회차(1부터)부터 count 개를 돌려줌. 기본 1, 최대 200. 시뮬레이션은 항상 1회차부터라 시나리오 상태는 정확함", 1, 200),
+            "skipPolicy" to S.str("SHIFT(기본) | FIXED_DATE. FIXED_DATE 는 모든 날에 요일이 있어야 함", enum = listOf("SHIFT", "FIXED_DATE")),
+            "weekdays" to S.map(S.str(enum = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")), "날 키(A·B…) → 요일. start_program 과 같음. 안 준 날은 프로그램 그대로"),
             "scenario" to S.str("HOLD(기본: 결과를 가정하지 않은 계획) | ALL_SUCCESS | ALL_FAIL | FAIL_EVERY", enum = listOf("HOLD", "ALL_SUCCESS", "ALL_FAIL", "FAIL_EVERY")),
             "failEvery" to S.int("scenario FAIL_EVERY 일 때 n 회차마다 실패(2~6)", 2, 6),
             "locationId" to S.str("이 장소 기준으로 못 하는 종목(locationCheck)을 확인. 생략=현재 장소", format = "uuid"),
@@ -179,7 +191,8 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
                         mapOf(
                             "type" to JsonPrimitive("object"),
                             "properties" to JsonObject(props + mapOf(
-                                "session" to S.int("회차 번호(1부터)"), "scheduledDate" to S.str(format = "date"),
+                                "session" to S.int("회차 번호(1부터, 절대값)"), "scheduledDate" to S.str(format = "date"),
+                                "estimatedDate" to S.str("SHIFT 전용 추정 날짜. SHIFT 는 밀림 정책이라 실제 날짜는 운동한 날에 따라 바뀜(모든 날에 요일이 있으면 다음 해당 요일, 없으면 시작일 + 회차 × round(7/주당 일수)일)", format = "date"),
                                 "wouldBlock" to S.bool("이 회차에 저장을 막을 세트가 있으면 true"),
                                 "projected" to S.bool("시나리오로 가정한 결과에 따라 달라지는 회차(첫 회차 제외)면 true"),
                                 "events" to S.arr(S.anyObj("kind(INCREASE|HOLD|DELOAD|STAGE_CHANGE), key, field, before, after"), "그 회차 뒤 엔진이 한 일(시나리오 지정 시)"),
@@ -189,6 +202,8 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
                 ),
                 "count 개 회차(nextSession 모양)",
             ),
+            "schedule" to S.anyObj("skipPolicy, firstDate, lastDate, weekdays(날 키→요일)"),
+            "page" to S.anyObj("fromSession, count, returned, nextFromSession(더 있을 때만)"),
             "violations" to S.arr(S.anyObj("session, exercise, setIndex, weightKg, reps, oneRmKg, oneRmSource, oneRmAgeDays, confidence, maxKgForReps"), "wouldBlock 세트 요약"),
             "warnings" to warningsS, "programWarnings" to S.arr(S.anyObj("path, message")),
             "basis" to basisS,
@@ -291,13 +306,23 @@ private fun revisionConflict(current: Int, expected: Int) = ToolBlocked(
 // ---------------------------------------------------------------- preview_program
 
 private const val PREVIEW_MAX_VIOLATIONS = 30
+private const val PREVIEW_MAX_COUNT = 60
+private const val PREVIEW_MAX_FROM = 200
 
 private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
     val programId = if (a.has("programId")) a.uuid("programId") else null
     val templateKey = a.str("templateKey", max = 100)
     val defEl = a.obj("definition")
     if (listOfNotNull(programId, templateKey, defEl).size != 1) validation("exactly one of programId, templateKey or definition is required", "programId")
-    val count = a.int("count", 1, 12, 6)!!
+    val count = a.int("count", 1, PREVIEW_MAX_COUNT, 6)!!
+    val fromSession = a.int("fromSession", 1, PREVIEW_MAX_FROM, 1)!!
+    val skipPolicy = when (val sp = a.str("skipPolicy")) {
+        null -> SkipPolicy.SHIFT
+        else -> SkipPolicy.entries.firstOrNull { it.name == sp.uppercase() } ?: validation("skipPolicy must be SHIFT or FIXED_DATE", "skipPolicy")
+    }
+    val weekdays: Map<String, String> = a.obj("weekdays")?.mapValues { (k, v) ->
+        (v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: validation("weekday must be a string", "weekdays.$k")
+    } ?: emptyMap()
     val startDate = a.str("startDate")?.let { parseDate(it, "startDate") }
     val oneRm = a.numMap("oneRm")
     val tm = a.numMap("tm")
@@ -311,14 +336,21 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
     return dbQuery {
         // 쓰기 없음: lockUser 도 하지 않는다
         val uid = ctx.userId
-        val def: ProgramDefinition = inline ?: run {
+        val baseDef: ProgramDefinition = inline ?: run {
             val row = Programs.selectAll().where {
                 (if (programId != null) Programs.id eq programId else Programs.templateKey eq templateKey!!) and
                     Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
             }.firstOrNull() ?: notFound("program not found")
             AppJson.decodeFromString(row[Programs.definition])
         }
-        val settings = engineSettings(uid, def)
+        val def: ProgramDefinition = try {
+            applyWeekdays(baseDef, weekdays)
+        } catch (e: WeekdayException) {
+            validation(e.message ?: "invalid weekdays", e.field)
+        }
+        if (skipPolicy == SkipPolicy.FIXED_DATE) requireWeekdays(def)
+        val settings = engineSettings(uid, def, locationId)
+        val machines = machineContext(uid, locationId)
         val needs = ProgramEngine.requiredInputs(def)
         val e1rmKeys = ProgramEngine.requiredE1rm(def)
         val conv = convertOneRm(def, settings, oneRm, tm, working, e1rm)
@@ -375,9 +407,27 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
         }
         val tz = userTz(uid)
         val today = InstanceClock.today(tz)
-        val rows = planRows(ctx.config.engine, def, SkipPolicy.SHIFT, startDate ?: today, initial, count, null, settings, today = today, scenario = scenario, failEvery = failEvery)
+        val start = startDate ?: today
+        // 시뮬레이션은 항상 1회차부터(시나리오 상태가 이어져야 하므로). fromSession 앞은 버린다
+        val allRows = planRows(ctx.config.engine, def, skipPolicy, start, initial, fromSession + count - 1, null, settings, today = today, scenario = scenario, failEvery = failEvery)
+        // SHIFT 의 추정 날짜: 모든 날에 요일이 있으면 다음 해당 요일, 아니면 start + i * round(7 / 주당 일수)
+        val dayWd = def.days.map { weekdayOf(it.weekday) }
+        val allWd = dayWd.isNotEmpty() && dayWd.all { it != null }
+        val daysPerWeek = def.days.size.coerceIn(1, 7)
+        val gap = Math.round(7.0 / daysPerWeek).toLong().coerceAtLeast(1)
+        var prevEst: LocalDate? = null
+        val estimates: List<LocalDate> = allRows.mapIndexed { i, r ->
+            if (allWd) {
+                nextOnOrAfter(prevEst?.plusDays(1) ?: start, dayWd[r.day.dayIndex]!!).also { prevEst = it }
+            } else start.plusDays(i * gap)
+        }
+        val rows = allRows.drop(fromSession - 1)
         val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
-        val annotated = rows.map { it.copy(day = it.day.copy(exercises = annotateFeasibility(it.day.exercises, oneRms, settings))) }
+        // 불가능 처방 검사는 기준 기구 무게로 먼저, 그 뒤에 기구 비율(실제 계획 plannedWorkouts 와 같은 순서)
+        val annotated = rows.map {
+            val checked = annotateFeasibility(it.day.exercises, oneRms, settings)
+            it.copy(day = it.day.copy(exercises = annotateMachines(checked, machines, settings)))
+        }
         val names = exerciseNames(annotated.flatMap { it.day.exercises })
         val lbIds = settings.lbExerciseIds
         // 1단계 차단 대상: tooHeavy 이면서 그 종목 1RM 출처가 신뢰할 수 있는 것
@@ -398,7 +448,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
                     val nm = e.exerciseId?.let { names[it] } ?: e.key
                     warnings += buildJsonObject {
                         put("code", "TOO_HEAVY"); put("liftKey", e.key); put("exercise", nm)
-                        put("message", "$nm ${setToken(s)} 는 현재 1RM 기준 너무 무겁습니다(회차 ${si + 1}).")
+                        put("message", "$nm ${setToken(s)} 는 현재 1RM 기준 너무 무겁습니다(회차 ${fromSession + si}).")
                     }
                 }
                 val cur = e.exerciseId?.let { trusted(it) } ?: return@forEachIndexed
@@ -406,7 +456,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
                     if (s.tooHeavy != true) return@forEachIndexed
                     blocked += ei to setIdx
                     if (violations.size < PREVIEW_MAX_VIOLATIONS) violations += buildJsonObject {
-                        put("session", si + 1)
+                        put("session", fromSession + si)
                         put("exercise", e.exerciseId?.let { names[it] } ?: e.key)
                         put("setIndex", setIdx)
                         s.targetWeightKg?.let { put("weightKg", it) }
@@ -420,8 +470,9 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
             }
             val base = sessionJson(row.day.dayName, row.day.exercises, names, lbIds) { ei, si2 -> (ei to si2) in blocked }
             JsonObject(base + buildMap<String, JsonElement> {
-                put("session", JsonPrimitive(si + 1))
+                put("session", JsonPrimitive(fromSession + si))
                 row.scheduled?.let { put("scheduledDate", JsonPrimitive(it.toString())) }
+                if (skipPolicy == SkipPolicy.SHIFT) put("estimatedDate", JsonPrimitive(estimates[fromSession - 1 + si].toString()))
                 if (blocked.isNotEmpty()) put("wouldBlock", JsonPrimitive(true))
                 if (row.projected) put("projected", JsonPrimitive(true))
                 if (row.events.isNotEmpty()) put("events", AppJson.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(com.fitlog.engine.SimEvent.serializer()), row.events))
@@ -449,6 +500,17 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
             buildJsonObject {
                 put("programName", def.name)
                 put("sessions", JsonArray(sessions))
+                put("schedule", buildJsonObject {
+                    put("skipPolicy", skipPolicy.name)
+                    val dates = sessions.mapNotNull { (it["scheduledDate"] ?: it["estimatedDate"])?.jsonPrimitive?.content }
+                    dates.firstOrNull()?.let { put("firstDate", it) }
+                    dates.lastOrNull()?.let { put("lastDate", it) }
+                    put("weekdays", buildJsonObject { def.days.forEach { d -> d.weekday?.let { put(d.key, it) } } })
+                })
+                put("page", buildJsonObject {
+                    put("fromSession", fromSession); put("count", count); put("returned", sessions.size)
+                    if (allRows.size == fromSession + count - 1 && sessions.size == count) put("nextFromSession", fromSession + count)
+                })
                 if (violations.isNotEmpty()) put("violations", JsonArray(violations))
                 if (warnings.isNotEmpty()) put("warnings", JsonArray(warnings))
                 if (programWarn.isNotEmpty()) put("programWarnings", warnJson)
