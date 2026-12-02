@@ -87,7 +87,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </div>
 <div id="msg" hidden></div>
 <div id="sheet" hidden></div>
-<div id="fatal" hidden><div><p id="fatalText">지도를 불러오지 못했어요.</p><p style="color:var(--sub);font-size:13px">네트워크를 확인하고 다시 열어 주세요.</p></div></div>
+<div id="fatal" hidden><div><p id="fatalText">지도를 불러오지 못했어요.</p><p style="color:var(--sub);font-size:13px">인터넷 연결과 카카오 개발자 설정(JavaScript 키의 SDK 도메인 등록)을 확인해 주세요.</p></div></div>
 <script>
 (function(){
 var CFG = __CFG__;
