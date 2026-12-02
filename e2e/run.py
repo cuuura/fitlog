@@ -1618,6 +1618,24 @@ def mcp_tools(R):
                 expect(all("ratioOverride" not in m for m in clr["location"]["machines"]), f"ratioOverride null 은 지움: {clr['location']['machines']}")
                 lm2 = tool_ok(R, conn["access"], sid, "list_exercise_machines", {"exerciseId": lat_id})
                 expect(all(m.get("ratio", {}).get("source") != "MANUAL" for m in lm2["machines"]), f"지운 뒤 MANUAL 이 남음: {lm2}")
+                # AI 기구 등록 보완: dumbbellRange 펼침·상태, 기구 brand·isoLateral, 점검 목록(reviewItems)·unlinked, 앱의 verify
+                dr = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "dumbbellRange": {"fromKg": 2, "toKg": 40, "stepKg": 2, "extra": [45]},
+                    "machines": [{"name": "e2e TORQUE LINE Low Row", "kind": "PLATE_LOADED", "brand": "Torque", "isoLateral": True}]})
+                dl = dr["location"]
+                expect(len(dl["dumbbells"]) == 21 and dl["dumbbells"][-1] == 45 and dl["dumbbellsStatus"] == "COMPLETE", f"dumbbellRange 펼침: {dl['dumbbells']} {dl.get('dumbbellsStatus')}")
+                tq = next((m for m in dl["machines"] if m["name"] == "e2e TORQUE LINE Low Row"), None)
+                expect(tq and tq.get("brand") == "Torque" and tq.get("isoLateral") is True and tq.get("source") == "AI" and tq.get("verified") is False, f"기구 brand·isoLateral·source: {tq}")
+                codes = {r["code"] for r in dl["reviewItems"]}
+                expect({"MACHINE_UNLINKED", "MACHINES_UNVERIFIED", "ISO_LATERAL_NO_SINGLE"} <= codes, f"reviewItems 코드: {codes}")
+                un = next((u for u in dr["unlinked"] if u["name"] == "e2e TORQUE LINE Low Row"), None)
+                expect(un and un["machineId"] == tq["id"] and un["suggestions"] and "시티드 로우" in un["suggestions"][0]["name"], f"unlinked 후보(시티드 로우): {dr['unlinked']}")
+                bothrange = mcp_call_tool(R, conn["access"], sid, "save_location", {"id": loc["id"], "dumbbells": [10], "dumbbellRange": {"fromKg": 2, "toKg": 4, "stepKg": 2}})
+                expect(bothrange[1].get("result", {}).get("isError") is True, f"dumbbells 와 dumbbellRange 는 같이 못 씀: {bothrange[1]}")
+                rest2 = next(l for l in api(R, "GET", "/v1/locations", R.need("app_access")).json() if l["id"] == loc["id"])
+                expect({r["code"] for r in rest2["reviewItems"]} == codes and rest2["platesAssumed"] == "STANDARD", f"REST reviewItems·platesAssumed: {rest2.get('reviewItems')}")
+                vf = api(R, "POST", f"/v1/locations/{loc['id']}/machines/verify", R.need("app_access"), {"all": True})
+                expect(vf.status == 200 and all(m["verified"] for m in vf.json()["machines"])
+                       and "MACHINES_UNVERIFIED" not in {r["code"] for r in vf.json()["reviewItems"]}, f"machines/verify all: {vf.status} {vf.text[:300]}")
                 # 삭제 요청(gym_location)
                 dq = tool_ok(R, conn["access"], sid, "request_deletion", {"entity": "gym_location", "id": loc["id"], "reason": "e2e 점검용 삭제 요청"})
                 expect(dq["status"] == "PENDING" and dq["request"]["entity"] == "gym_location", f"gym_location 삭제 요청: {dq}")
