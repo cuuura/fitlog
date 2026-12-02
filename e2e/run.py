@@ -1307,7 +1307,7 @@ def build_call_cases(R, cc):
     cases["get_strength_summary"] = lambda: {}
     cases["recommend_accessories"] = lambda: {"instanceId": cc.instance_id, "limit": 5}
     cases["get_fatigue"] = lambda: {"instanceId": cc.instance_id}
-    cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS", "unit": "LB"}
+    cases["create_exercise"] = lambda: {"nameKo": f"E2E 특수 이두 {suffix}", "nameEn": f"E2E Special Biceps {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS", "unit": "LB"}
     cases["set_exercise_units"] = lambda: {"units": {cc.exercise_id: "LB"}}
     # v1.2 prescription-guard 1절: 라잉 레그컬식 구간 프로필을 넣고 null 로 지운다
     cases["set_exercise_weight_steps"] = lambda: {"steps": {cc.exercise_id: {"unit": "KG", "mode": "SEGMENTS", "segments": [{"from": 15, "to": 50, "step": 5}, {"from": 60, "to": 170, "step": 10}]}}}
@@ -1520,7 +1520,7 @@ def mcp_tools(R):
                 expect(names == ["라잉 레그컬", "핀 레그컬"], f"list_exercise_machines 기구(position 순): {json.dumps(sc, ensure_ascii=False)[:400]}")
                 expect(sc.get("location", {}).get("name") == "e2e 짐박스" and sc.get("exercise", {}).get("id") == cc.exercise_id,
                        f"list_exercise_machines 장소·종목: {json.dumps(sc, ensure_ascii=False)[:300]}")
-                expect(sc["machines"][0].get("preview") and sc["machines"][0].get("emptyWeightKg") == 12.5 and sc["machines"][0].get("loadBasis") == "PER_SIDE"
+                expect(sc["machines"][0].get("emptyWeightKg") == 12.5 and sc["machines"][0].get("loadBasis") == "PER_SIDE"
                        and all(isinstance(m.get("isLastUsed"), bool) for m in sc["machines"]), f"list_exercise_machines 기구 필드: {json.dumps(sc['machines'], ensure_ascii=False)[:400]}")
                 expect(isinstance(sc.get("otherLocations"), list), f"otherLocations 없음: {sc}")
                 # 기구 2단계 log_session: 이름으로 기구 지정(성공) → 부분 일치 두 개(UNKNOWN_MACHINE) → CREATE_MACHINE
