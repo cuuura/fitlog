@@ -4468,5 +4468,12 @@
   "@machChangeHintStep": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
   "machChangeSubmit": "Switch",
   "machChangedSnack": "Machine changed.",
-  "machSummaryTitle": "Machines used"
+  "machSummaryTitle": "Machines used",
+  "sessionViewLabel": "View",
+  "sessionViewList": "List",
+  "sessionViewSingle": "One at a time",
+  "sessionExPosition": "{n} / {total}",
+  "@sessionExPosition": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "sessionPrevEx": "Previous exercise",
+  "sessionNextEx": "Next exercise"
 }

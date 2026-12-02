@@ -31,7 +31,9 @@ import 'ref_a_header.dart';
 import 'session_controller.dart';
 import 'session_dock.dart';
 import 'session_format.dart';
+import 'one_exercise_view.dart';
 import 'session_settings_sheet.dart';
+import 'session_view_mode.dart';
 import 'set_row.dart';
 import 'set_table.dart';
 import 'step_note.dart';
@@ -242,7 +244,27 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
           session: session,
           exercises: exercises,
         ),
-        body: ReorderableListView.builder(
+        body: ref.watch(sessionViewModeProvider) == SessionViewMode.single
+            ? OneExerciseView(
+                session: session,
+                exercises: exercises,
+                onAdd: () => _addExercise(session),
+                cardBuilder: (context, se, i) => _ExerciseCard(
+                  key: ValueKey(se.id),
+                  session: session,
+                  se: se,
+                  index: i,
+                  exercise: exercises[se.exerciseId],
+                  expandedSetId: expandedId,
+                  currentSetId: currentId,
+                  reorderable: false,
+                  onSelect: (id) => setState(() {
+                    _pinId = id;
+                    _pinForCurrentId = currentId;
+                  }),
+                ),
+              )
+            : ReorderableListView.builder(
           scrollController: _scroll,
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
           buildDefaultDragHandles: false,
@@ -494,8 +516,10 @@ class _ExerciseCard extends ConsumerWidget {
     required this.currentSetId,
     required this.onSelect,
     this.anchorKey,
+    this.reorderable = true,
   });
   final GlobalKey? anchorKey;
+  final bool reorderable; // false: 순서 끄는 손잡이 없음(한 종목씩 보기)
   final String? expandedSetId;
   final String? currentSetId;
   final void Function(String setId) onSelect;
@@ -572,8 +596,7 @@ class _ExerciseCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ReorderableDelayedDragStartListener(
-                  index: index,
+                _maybeDrag(
                   child: Padding(
                     padding: const EdgeInsets.only(left: 12, right: 4),
                     child: Row(
@@ -736,6 +759,7 @@ class _ExerciseCard extends ConsumerWidget {
                             ),
                           },
                         ),
+                        if (reorderable)
                         ReorderableDragStartListener(
                           index: index,
                           child: Padding(
@@ -857,6 +881,9 @@ class _ExerciseCard extends ConsumerWidget {
       ),
     );
   }
+
+  Widget _maybeDrag({required Widget child}) =>
+      reorderable ? ReorderableDelayedDragStartListener(index: index, child: child) : child;
 
   List<RowMenuItem<_ExAction>> _menuItems(AppLocalizations l) {
     final i = session.exercises.indexWhere((e) => e.id == se.id);

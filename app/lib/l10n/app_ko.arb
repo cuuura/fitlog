@@ -4650,5 +4650,12 @@
   "@machChangeHintStep": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
   "machChangeSubmit": "바꾸기",
   "machChangedSnack": "기구를 바꿨어요.",
-  "machSummaryTitle": "사용한 기구"
+  "machSummaryTitle": "사용한 기구",
+  "sessionViewLabel": "보기",
+  "sessionViewList": "목록",
+  "sessionViewSingle": "한 종목씩",
+  "sessionExPosition": "{n} / {total}",
+  "@sessionExPosition": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "sessionPrevEx": "이전 종목",
+  "sessionNextEx": "다음 종목"
 }
