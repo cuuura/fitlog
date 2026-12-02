@@ -48,12 +48,14 @@ EXPECTED_READ_TOOLS = [
     "list_locations",  # v1.2 헬스장 보유 기구(gym-equipment.md 5절)
     "list_exercise_machines",  # v1.2 기구 2단계(gym-machine-stage2.md 3-1절)
     "search_gyms",  # v1.2 카카오 장소 검색(gym-map.md 3절). 키가 없는 서버에선 PLACE_SEARCH_NOT_CONFIGURED 가 정상
+    "list_merge_requests",  # v1.2 기구 5단계(gym-machine-stage5-merge.md 5절)
 ]
 EXPECTED_WRITE_TOOLS = [
     "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm",
     "create_exercise", "adjust_program_instance", "request_deletion",
     "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units",
     "set_exercise_weight_steps", "restore_change", "save_location",
+    "request_exercise_merge",  # v1.2 기구 5단계: PENDING 요청만 만든다(앱 승인 필요)
 ]
 EXPECTED_TOOLS = EXPECTED_READ_TOOLS + EXPECTED_WRITE_TOOLS
 
@@ -1377,13 +1379,17 @@ def build_call_cases(R, cc):
                                                    # 기구 1단계: 한 종목에 기구 두 개
                                                    {"name": "핀 레그컬", "kind": "PIN", "exerciseIds": [cc.exercise_id]}]}
     cases["request_deletion"] = lambda: {"entity": "session", "id": cc.session_id, "reason": "e2e 점검용 삭제 요청"}
+    # 기구 5단계: 내 종목(기구 이름이 든 예전 종목)을 만들어 기본 종목 id 로 합치자고 요청한다
+    cases["request_exercise_merge"] = lambda: {"fromExerciseName": cc.merge_from_name, "intoExerciseId": cc.exercise_id,
+                                               "reason": "e2e 점검용: 기구별로 따로 만든 종목 정리"}
+    cases["list_merge_requests"] = lambda: {}
     return cases
 
 
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "list_exercise_machines", "search_gyms", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "list_exercise_machines", "search_gyms", "request_exercise_merge", "list_merge_requests", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1482,14 +1488,32 @@ def mcp_tools(R):
             R.ctx["mcp_i"], R.ctx["mcp_i_sid"] = ic, isid
         return R.ctx["mcp_i"], R.ctx["mcp_i_sid"]
 
+    # 기구 5단계 합치기 요청은 쓰기 호출이 여러 번(요청·재요청·잘못된 인자)이라 또 다른 연결(J)로 부른다
+    def j_conn():
+        if "mcp_j" not in R.ctx:
+            jc = oauth_connect(R, {"client_name": "Merges", "redirect_uris": [CLAUDE_REDIRECT], "token_endpoint_auth_method": "none"},
+                               "none", R.need("username"), R.need("password"), CLAUDE_REDIRECT)
+            jsid, _ = mcp_init(R, jc["access"])
+            R.ctx["mcp_j"], R.ctx["mcp_j_sid"] = jc, jsid
+        return R.ctx["mcp_j"], R.ctx["mcp_j_sid"]
+
     def make(name):
         def f():
             sid = R.need("mcp_b_sid")
             conn = b
+            if name == "request_exercise_merge":
+                conn, sid = j_conn()
+                if not getattr(cc, "merge_from_name", None):
+                    cc.merge_from_name = f"e2e MAG 랫풀다운 {secrets.token_hex(3)}"
+                    mk = api(R, "POST", "/v1/exercises", R.need("app_access"), {
+                        "id": str(uuid.uuid4()), "nameKo": cc.merge_from_name, "type": "MACHINE", "primaryMuscle": "LATS", "secondaryMuscles": []})
+                    expect(mk.status == 201, f"합치기 원본 종목 만들기: {mk.status} {mk.text[:200]}")
             if name in ("set_exercise_weight_steps", "restore_change"):
                 conn, sid = g_conn()
             if name == "save_location":
                 conn, sid = h_conn()
+            if name == "list_merge_requests":
+                conn, sid = j_conn()
             args = cases[name]()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             missing_req = [k for k in schema.get("required", []) if k not in args]
@@ -1742,6 +1766,30 @@ def mcp_tools(R):
                 expect(sc.get("plan") or sc.get("workouts") or sc.get("items") or sc, "get_plan 비어 있음")
             if name == "request_deletion":
                 expect(sc["status"] == "PENDING", f"request_deletion status={sc['status']}")
+            if name == "request_exercise_merge":
+                rq = sc["request"]
+                expect(sc["status"] == "PENDING" and sc["created"] is True and rq["status"] == "PENDING" and rq["source"] == "AI"
+                       and rq["from"]["name"] == cc.merge_from_name and rq["into"]["id"] == cc.exercise_id and "sessions" in rq["counts"],
+                       f"request_exercise_merge 결과: {json.dumps(sc, ensure_ascii=False)[:400]}")
+                # DB 는 그대로: 원본 종목이 아직 보인다
+                vis = api(R, "GET", "/v1/exercises?q=" + urllib.parse.quote(cc.merge_from_name), R.need("app_access")).json()
+                expect(any(e["nameKo"] == cc.merge_from_name for e in vis), "승인 전에 원본 종목이 사라짐")
+                again = tool_ok(R, conn["access"], sid, "request_exercise_merge", cases[name]())
+                expect(again["created"] is False and again["request"]["id"] == rq["id"], "같은 원본 재요청은 기존 PENDING 을 돌려줘야 함")
+                cc.merge_request_id = rq["id"]
+            if name == "list_merge_requests":
+                expect(any(x["id"] == cc.merge_request_id and x["status"] == "PENDING" for x in sc.get("requests", [])),
+                       f"list_merge_requests 에 PENDING 요청이 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                # 앱 승인 → DONE → 원본 종목은 숨고 별칭으로 이름이 일치 → 되돌리기
+                ap = api(R, "POST", f"/v1/exercise-merges/{cc.merge_request_id}/approve", R.need("app_access"))
+                expect(ap.status == 200 and ap.json()["status"] == "DONE" and ap.json().get("undoUntil"), f"합치기 승인: {ap.status} {ap.text[:300]}")
+                done = tool_ok(R, conn["access"], sid, "list_merge_requests", {"status": "DONE"})
+                expect(any(x["id"] == cc.merge_request_id for x in done["requests"]), "list_merge_requests status=DONE 에 승인한 요청이 없음")
+                vis2 = api(R, "GET", "/v1/exercises?q=" + urllib.parse.quote(cc.merge_from_name), R.need("app_access")).json()
+                expect(any(e["id"] == cc.exercise_id for e in vis2) and not any(e["nameKo"] == cc.merge_from_name for e in vis2),
+                       "승인 뒤 원본 종목은 숨고 대상 종목이 별칭으로 검색되어야 함")
+                un = api(R, "POST", f"/v1/exercise-merges/{cc.merge_request_id}/undo", R.need("app_access"))
+                expect(un.status == 200 and un.json()["status"] == "UNDONE" and un.json()["skipped"] == 0, f"합치기 되돌리기: {un.status} {un.text[:300]}")
             if name == "list_deletion_requests":
                 expect(sc.get("count", 0) >= 1, "삭제 요청 목록에 방금 만든 요청이 없음")
             if name == "get_program_analysis":
@@ -1809,6 +1857,8 @@ def mcp_tools(R):
                 a, sid = g_conn()
             if name == "save_location":
                 a, sid = h_conn()
+            if name in ("request_exercise_merge", "list_merge_requests"):
+                a, sid = j_conn()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             for label, bad in schema_bad_args(schema):
                 r, j = mcp_call_tool(R, a["access"], sid, name, bad)
