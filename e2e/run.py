@@ -44,12 +44,13 @@ EXPECTED_READ_TOOLS = [
     "get_exercise_progress", "get_training_summary", "get_body_measurements", "list_deletion_requests",
     "list_scheduled_workouts", "get_program_analysis", "get_strength_summary", "recommend_accessories", "get_fatigue",
     "search", "fetch",  # OpenAI(ChatGPT) 커넥터 호환 읽기 도구
+    "get_change_history", "preview_program",  # v1.2 2단계(program-history.md 4절)
 ]
 EXPECTED_WRITE_TOOLS = [
     "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm",
     "create_exercise", "adjust_program_instance", "request_deletion",
     "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units",
-    "set_exercise_weight_steps",
+    "set_exercise_weight_steps", "restore_change",
 ]
 EXPECTED_TOOLS = EXPECTED_READ_TOOLS + EXPECTED_WRITE_TOOLS
 
@@ -312,7 +313,7 @@ def server_consent_version():
 def server_tool_names():
     d = os.path.join(ROOT, "server", "src", "main", "kotlin", "com", "fitlog", "mcp")
     names = []
-    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt", "McpWeightStepTools.kt"):
+    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt", "McpWeightStepTools.kt", "McpHistoryTools.kt"):
         p = os.path.join(d, f)
         if not os.path.exists(p):
             return None
@@ -1312,6 +1313,18 @@ def build_call_cases(R, cc):
                                                   # 스쿼트 1RM(약 117kg) 기준 105kg×5는 한계를 넘어 override 없이는 막힌다(prescription-guard.md 2절)
                                                   "override": {"reason": "e2e: 사용자가 이 무게를 원함"}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
+    # v1.2 2단계(program-history.md 4절): 인스턴스 가지로 호출한다(프로그램 가지는 별도 테스트)
+    cases["get_change_history"] = lambda: {"instanceId": cc.instance_id, "limit": 10}
+    cases["preview_program"] = lambda: {"templateKey": "stronglifts-5x5", "oneRm": {"squat": 100, "bench": 70, "row": 60, "ohp": 45, "deadlift": 120}}
+
+    def restore_args():
+        # adjust_program_instance 사례가 만든 ADJUST 변경(아직 안 되돌린 것)을 되돌린다
+        ch = api(R, "GET", f"/v1/program-instances/{cc.instance_id}/changes", R.need("app_access")).json()
+        adj = next((c for c in ch if c["kind"] == "ADJUST" and not c.get("revertedBy")), None)
+        expect(adj, f"되돌릴 ADJUST 변경이 없음: {[c['kind'] for c in ch]}")
+        # 이전 값도 지금 1RM 기준으로는 무거울 수 있어 override 로 넘긴다(차단 검사 경로는 서버 테스트가 확인)
+        return {"instanceId": cc.instance_id, "changeId": adj["id"], "override": {"reason": "e2e: 사용자가 되돌리기를 원함"}}
+    cases["restore_change"] = restore_args
 
     def own_program_id():
         mine = api(R, "GET", "/v1/programs?source=MINE", R.need("app_access")).json()
@@ -1334,7 +1347,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1387,7 +1400,7 @@ def mcp_tools(R):
         def f():
             sid = R.need("mcp_b_sid")
             conn = b
-            if name == "set_exercise_weight_steps":
+            if name in ("set_exercise_weight_steps", "restore_change"):
                 conn, sid = g_conn()
             args = cases[name]()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
@@ -1506,6 +1519,19 @@ def mcp_tools(R):
                 expect(sc["analysis"]["lifts"] and "adherence" in sc["analysis"], f"get_program_analysis 결과: {json.dumps(sc, ensure_ascii=False)[:300]}")
             if name == "update_program":
                 expect(sc["program"]["name"] == cc.new_definition["name"] and "activeInstanceIds" in sc["program"], f"update_program 결과: {json.dumps(sc, ensure_ascii=False)[:300]}")
+            if name == "get_change_history":
+                kinds = [c["kind"] for c in sc.get("changes", [])]
+                expect("START" in kinds and "ADJUST" in kinds, f"get_change_history 에 START·ADJUST 기대: {kinds}")
+                expect(all("definition" not in (c.get("before") or {}) and "definition" not in (c.get("after") or {}) for c in sc["changes"]),
+                       "get_change_history 응답에 정의 본문이 들어 있음")
+            if name == "preview_program":
+                expect(len(sc.get("sessions", [])) == 6, f"preview_program 기본 6회차 기대: {len(sc.get('sessions', []))}")
+                expect(sc["sessions"][0]["exercises"][0]["sets"][0].get("weightKg") == 80.0, f"preview_program 첫 세트 무게: {json.dumps(sc['sessions'][0], ensure_ascii=False)[:300]}")
+            if name == "restore_change":
+                expect(sc["instance"]["state"]["working"]["squat"] != 105, f"restore_change 뒤 squat 이 되돌려지지 않음: {sc['instance']['state']}")
+                expect(sc.get("revertChangeId") and "증량" in sc.get("message", ""), f"restore_change 응답: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                ch = api(R, "GET", f"/v1/program-instances/{cc.instance_id}/changes", R.need("app_access")).json()
+                expect(any(c["kind"] == "REVERT" and c["actor"] == "AI" for c in ch), f"REVERT(AI) 이력이 없음: {[(c['kind'], c['actor']) for c in ch]}")
             if name == "edit_program_instance":
                 expect(sc["instance"]["state"]["working"]["squat"] == 105, f"edit_program_instance 뒤 상태 유지 기대: {sc['instance']['state']}")
             if name == "adjust_program_instance":
@@ -1550,7 +1576,7 @@ def mcp_tools(R):
             use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout", "set_exercise_units")
             a = R.need("mcp_f" if use_f else "mcp_a")
             sid = R.need("mcp_f_sid" if use_f else "mcp_sid")
-            if name == "set_exercise_weight_steps":
+            if name in ("set_exercise_weight_steps", "restore_change"):
                 a, sid = g_conn()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             for label, bad in schema_bad_args(schema):

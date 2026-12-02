@@ -171,7 +171,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             if (program != null && program[Programs.ownerId] == ctx.memberId && program[Programs.assignedBy] != ctx.trainerId) {
                 throw ApiException(ErrorCode.NOT_ASSIGNED_BY_YOU, "program was not assigned by you")
             }
-            startInstance(config.engine, ctx.memberId, body, assignedBy = ctx.trainerId)
+            startInstance(config.engine, ctx.memberId, body, assignedBy = ctx.trainerId, actor = trainerActor(ctx.trainerId))
         }
         call.respond(HttpStatusCode.Created, out)
     }
@@ -184,7 +184,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             val body = call.receive<PatchInstance>()
             call.respond(dbQuery {
                 requireAssignedInstance(ctx.trainerId, ctx.memberId, id)
-                patchInstance(config.engine, ctx.memberId, id, body)
+                patchInstance(config.engine, ctx.memberId, id, body, trainerActor(ctx.trainerId))
             })
         }
 
@@ -196,7 +196,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
                 requireAssignedInstance(ctx.trainerId, ctx.memberId, id)
                 lockUser(ctx.memberId)
                 val def = validateForMember(ctx.trainerId, ctx.memberId, body.definition)
-                replaceInstanceDefinition(config.engine, ctx.memberId, id, def, body.tm, body.working, body.e1rm)
+                replaceInstanceDefinition(config.engine, ctx.memberId, id, def, body.tm, body.working, body.e1rm, actor = trainerActor(ctx.trainerId))
             })
         }
 
@@ -206,7 +206,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             val body = call.receive<SwapLift>()
             call.respond(dbQuery {
                 requireAssignedInstance(ctx.trainerId, ctx.memberId, id)
-                swapInstanceLift(config.engine, ctx.memberId, id, body)
+                swapInstanceLift(config.engine, ctx.memberId, id, body, trainerActor(ctx.trainerId))
             })
         }
 
