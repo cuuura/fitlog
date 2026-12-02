@@ -165,6 +165,14 @@ class PlateLoadoutApiTest {
     }
 
     @Test
+    fun barbell_without_plates_has_no_warning() = a2Test {
+        val ctx = plainClient().ctx()
+        ctx.location("", platesJson = "[]")
+        val sets = ctx.previewSets(ctx.program(squatEx), 77.5)
+        assertEquals(77.5, sets[1].w()); assertNull(sets[1]["stepWarning"]); assertNull(sets[1]["plateLoadout"])
+    }
+
+    @Test
     fun barbell_with_other_bar_weight() = a2Test {
         val ctx = plainClient().ctx()
         ctx.location("", barKg = 15)

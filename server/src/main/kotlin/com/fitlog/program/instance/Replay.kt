@@ -109,7 +109,8 @@ internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition, lo
     if (mc != null) {
         for ((ex, t) in plateTargets(mc, barbells, lbIds)) {
             if (sources[ex]?.kind == "LOCATION_PLATES") plateSpecs[ex] = plateSpecOf(mc, t)
-            else if (mc.plates.isEmpty() && ex !in steps) platesUnknown += ex
+            // 경고는 원판 기구만(바벨은 원판 미등록이면 지금처럼 조용히 기본 반올림: 모든 바벨 세트에 경고가 붙는 소음 방지)
+            else if (mc.plates.isEmpty() && ex !in steps && t.machineId != null) platesUnknown += ex
         }
     }
     return EngineSettings(formula, barbells, lbIds, minStep, steps, sources, assisted, plateSpecs, platesUnknown)

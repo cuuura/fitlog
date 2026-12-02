@@ -39,7 +39,7 @@ DB 변경 없음. 새 MCP 도구 없음.
 
 ## 3. 응답 (PlannedSet, 엔진 Model.kt 끝에 선택 필드 추가)
 - `plateLoadout?: { perSideKg: [kg...], basis, emptyKg }` — stepSource LOCATION_PLATES 인 세트(보정이 없어도 조합은 줌).
-- `stepWarning?: "PLATES_UNKNOWN"` — 대상(2절 조건) 인데 장소 plates 가 비어 있어 원판 보정을 못 한 세트. 무게는 지금처럼 기본 반올림(구성 가능하다고 단정하지 않음).
+- `stepWarning?: "PLATES_UNKNOWN"` — 원판 기구 대상(2절 조건, 바벨 종목 제외: 바벨은 원판 미등록이면 조용히 기본 반올림)인데 장소 plates 가 비어 있어 원판 보정을 못 한 세트. 무게는 지금처럼 기본 반올림(구성 가능하다고 단정하지 않음).
 - 기존 `rawWeightKg`(보정 전, 바뀐 경우만)·`targetWeightKg`(보정 후)·`stepSource`·`stepLabel`(예: "원판 기준 · 2.5·5·10·20") 그대로.
 - MCP get_plan·preview_program 출력 스키마에 두 필드와 stepSource enum `LOCATION_PLATES`, 설명 한 줄.
 
