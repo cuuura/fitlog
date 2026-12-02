@@ -61,6 +61,15 @@ internal fun Transaction.assistedExerciseIds(uid: UUID, ids: Collection<String>)
 /** 두 무게 중 더 좋은 쪽. 보조(ASSISTED)처럼 lowerIsBetter 면 낮은 쪽. 기록 통계(PR 계산)가 쓰는 작은 도구 */
 fun betterWeight(a: Double, b: Double, lowerIsBetter: Boolean): Double = if (lowerIsBetter) minOf(a, b) else maxOf(a, b)
 
+/** 트랜잭션 안에서 부르는 일반 함수용(Transaction 수신자가 없는 stats 계산): 현재 트랜잭션에서 보조 종목 여부 */
+fun isAssistedNow(uid: UUID, exerciseId: UUID): Boolean =
+    org.jetbrains.exposed.sql.transactions.TransactionManager.current().isAssisted(uid, exerciseId)
+
+/** [ids] 중 보조(ASSISTED) 종목 id. 현재 트랜잭션에서 */
+fun assistedAmongNow(uid: UUID, ids: Collection<UUID>): Set<UUID> =
+    org.jetbrains.exposed.sql.transactions.TransactionManager.current()
+        .effectiveWeightMeanings(uid, ids.toSet()).filterValues { it == WM_ASSISTED }.keys
+
 /** 종목 목록에 내 유효 무게 의미를 채운다(응답용). 행의 기본값은 이미 [Exercise.weightMeaning] 에 들어 있다 */
 internal fun Transaction.withEffectiveMeanings(uid: UUID, list: List<Exercise>): List<Exercise> {
     val overrides = weightMeaningOverrides(uid)

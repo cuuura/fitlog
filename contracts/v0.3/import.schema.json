@@ -308,7 +308,9 @@
         "method": { "enum": ["TESTED", "CALCULATED"] },
         "reps": { "type": "integer", "minimum": 1, "maximum": 10 },
         "sourceWeightKg": { "type": "number", "minimum": 1, "maximum": 500 },
-        "note": { "type": "string", "maxLength": 500 }
+        "note": { "type": "string", "maxLength": 500 },
+        "machine": { "$ref": "#/$defs/nameRef", "description": "v1.2 기구 3단계: 이 1RM 을 잰 기구 {id} 또는 {name}(location 안에서 이름 해석, 못 찾으면 UNKNOWN_MACHINE 충돌). 키가 없으면 기존 값 유지, null 이면 지움" },
+        "location": { "$ref": "#/$defs/nameRef", "description": "기구 이름을 찾을 장소 {id} 또는 {name}. 생략하면 현재 장소" }
       }
     }
   }

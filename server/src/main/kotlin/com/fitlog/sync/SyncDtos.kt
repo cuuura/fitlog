@@ -110,6 +110,9 @@ internal data class OneRmPayload(
     val note: String? = null,
     /** pull 전용(readOnly) */
     val importBatchId: UUID? = null,
+    /** v1.2 기구 3단계: push 에서 키가 없으면 기존 값 유지, null 이면 지움. machineName 은 pull 전용(기구 이름) */
+    val machineId: UUID? = null,
+    val machineName: String? = null,
 )
 
 /** ExerciseInput */

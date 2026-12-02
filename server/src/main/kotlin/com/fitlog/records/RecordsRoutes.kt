@@ -1,5 +1,6 @@
 package com.fitlog.records
 
+import com.fitlog.account.Patch
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
@@ -72,6 +73,9 @@ data class OneRmMeasurement(
     /** 환산일 때 근거: 무게×횟수(1~10) */
     val reps: Int? = null,
     val sourceWeightKg: Double? = null,
+    /** v1.2 기구 3단계: 이 측정에 쓴 기구(소프트 참조). POST·sync 에서 키가 없으면 유지, null 이면 지움. 응답에는 이름도 나온다(지워진 기구 포함) */
+    @Serializable(with = UUIDSerializer::class) val machineId: UUID? = null,
+    val machineName: String? = null,
 )
 
 @Serializable
@@ -82,6 +86,9 @@ data class RecordPoint(
     @Serializable(with = UUIDSerializer::class) val sessionId: UUID,
     @Serializable(with = UUIDSerializer::class) val setId: UUID,
     @Serializable(with = InstantSerializer::class) val achievedAt: Instant,
+    /** v1.2 기구 3단계: 그 세트가 속한 session_exercise 의 기구(없으면 생략) */
+    @Serializable(with = UUIDSerializer::class) val machineId: UUID? = null,
+    val machineName: String? = null,
 )
 
 @Serializable
@@ -99,6 +106,8 @@ data class ExerciseRecords(
     val currentOneRm: CurrentOneRm? = null,
     /** 보조(ASSISTED) 종목이면 true: bestWeight·byReps 는 가장 낮은 보조 무게, e1RM 류는 없음(precision-stage3.md 1-2). 아니면 생략 */
     val lowerIsBetter: Boolean? = null,
+    /** v1.2 기구 3단계: 그 종목 기록에 나온 기구 묶음 전부(기구 미지정 포함, 쿼리 machineId 와 무관). lastAt 최근 순 */
+    val machines: List<MachineRecord> = emptyList(),
 )
 
 @Serializable
@@ -131,13 +140,15 @@ internal class DoneSet(
     val weightKg: Double,
     val reps: Int,
     val at: Instant,
+    val machineId: UUID? = null,
+    val machineName: String? = null,
 )
 
 
 private fun parseFormula(s: String?): E1rmFormula =
     E1rmFormula.entries.firstOrNull { it.name == s } ?: E1rmFormula.EPLEY
 
-private fun ResultRow.toOneRm(): OneRmMeasurement = OneRmMeasurement(
+private fun ResultRow.toOneRm(machineName: String? = null): OneRmMeasurement = OneRmMeasurement(
     id = this[OneRmMeasurements.id],
     exerciseId = this[OneRmMeasurements.exerciseId],
     weightKg = this[OneRmMeasurements.weightKg].toDouble(),
@@ -146,7 +157,15 @@ private fun ResultRow.toOneRm(): OneRmMeasurement = OneRmMeasurement(
     method = this[OneRmMeasurements.method],
     reps = this[OneRmMeasurements.reps],
     sourceWeightKg = this[OneRmMeasurements.sourceWeightKg]?.toDouble(),
+    machineId = this[OneRmMeasurements.machineId],
+    machineName = machineName,
 )
+
+/** 1RM 행들을 응답으로(기구 이름은 gym_machine 에서, 삭제된 기구도). 트랜잭션 안에서 호출 */
+internal fun List<ResultRow>.toOneRms(uid: UUID): List<OneRmMeasurement> {
+    val names = machineNamesOf(uid, mapNotNull { it[OneRmMeasurements.machineId] }.distinct())
+    return map { it.toOneRm(it[OneRmMeasurements.machineId]?.let(names::get)) }
+}
 
 internal fun userFormula(uid: UUID): E1rmFormula =
     parseFormula(
@@ -187,6 +206,8 @@ internal fun loadDoneSets(uid: UUID, exerciseIds: Collection<UUID>, since: Insta
             weightKg = it[WorkoutSets.weightKg]!!.toDouble(),
             reps = it[WorkoutSets.reps]!!,
             at = it[WorkoutSets.completedAt]!!,
+            machineId = it[SessionExercises.machineId],
+            machineName = it[SessionExercises.machineName],
         )
     }
 }
@@ -198,6 +219,8 @@ internal fun point(s: DoneSet, formula: E1rmFormula) = RecordPoint(
     sessionId = s.sessionId,
     setId = s.setId,
     achievedAt = s.at,
+    machineId = s.machineId,
+    machineName = s.machineName,
 )
 
 /** 가장 무거운 세트. 같으면 횟수 많은 쪽, 그래도 같으면 먼저 한 쪽 */
@@ -207,7 +230,7 @@ internal val heavier = compareByDescending<DoneSet> { it.weightKg }.thenByDescen
 internal val lighter = compareBy<DoneSet> { it.weightKg }.thenByDescending { it.reps }.thenBy { it.at }.thenBy { it.setId }
 
 /** 보조 종목 기록 점: e1RM 은 없다 */
-internal fun pointNoE1rm(s: DoneSet) = RecordPoint(s.weightKg, s.reps, null, s.sessionId, s.setId, s.at)
+internal fun pointNoE1rm(s: DoneSet) = point(s, E1rmFormula.EPLEY).copy(e1rmKg = null)
 
 internal fun bestEstimated(sets: List<DoneSet>, formula: E1rmFormula): Pair<DoneSet, Double>? =
     sets.mapNotNull { s -> ProgramEngine.estimateOneRm(formula, s.weightKg, s.reps)?.let { s to it } }
@@ -218,6 +241,35 @@ private fun latestMeasured(uid: UUID, exerciseId: UUID): ResultRow? =
         (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId eq exerciseId) and OneRmMeasurements.deletedAt.isNull()
     }.orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC, OneRmMeasurements.createdAt to SortOrder.DESC)
         .limit(1).singleOrNull()
+
+/**
+ * 종목 기록(REST·MCP 공용). [filter] 가 있으면 그 기구 묶음의 세트만으로 bestWeight·bestE1rm·byReps 를 계산한다.
+ * machines[]·currentOneRm·latestMeasured 는 필터와 무관하다. 트랜잭션 안에서 호출한다
+ */
+internal fun Transaction.exerciseRecords(uid: UUID, exerciseId: UUID, filter: MachineFilter?): ExerciseRecords {
+    requireVisibleExercise(uid, exerciseId)
+    val formula = userFormula(uid)
+    val all = loadDoneSets(uid, listOf(exerciseId))
+    val sets = all.byMachine(filter)
+    // 보조(ASSISTED) 종목: 가장 낮은 보조 무게가 최고, e1RM 없음(precision-stage3.md 1-2)
+    val assisted = isAssisted(uid, exerciseId)
+    val order = if (assisted) lighter else heavier
+    val pt = { s: DoneSet -> if (assisted) pointNoE1rm(s) else point(s, formula) }
+    val byReps = (1..10).mapNotNull { r ->
+        sets.filter { it.reps == r }.minWithOrNull(order)?.let { RepsRecord(r, pt(it)) }
+    }
+    return ExerciseRecords(
+        exerciseId = exerciseId,
+        formula = formula.name,
+        bestWeight = sets.minWithOrNull(order)?.let(pt),
+        bestE1rm = if (assisted) null else bestEstimated(sets, formula)?.let { point(it.first, formula) },
+        lowerIsBetter = if (assisted) true else null,
+        latestMeasured = latestMeasured(uid, exerciseId)?.let { listOf(it).toOneRms(uid).single() },
+        byReps = byReps,
+        currentOneRm = currentOneRm(uid, exerciseId, formula),
+        machines = machineRecords(all, formula, assisted),
+    )
+}
 
 /** A2 소유 (v0.2). 경로는 /v1 아래 상대 경로로 등록한다 */
 /** 프로그램 시작 입력 제안(uid 의 1RM 기준). 트레이너 위임 경로는 uid=회원, extraOwner=트레이너로 부른다 */
@@ -266,27 +318,8 @@ fun Route.recordsRoutes(config: AppConfig) {
     get("/exercises/{id}/records") {
         val uid = call.userId
         val exerciseId = Ids.parse(call.parameters["id"])
-        val body = dbQuery {
-            requireVisibleExercise(uid, exerciseId)
-            val formula = userFormula(uid)
-            val sets = loadDoneSets(uid, listOf(exerciseId))
-            val assisted = isAssisted(uid, exerciseId)
-            val order = if (assisted) lighter else heavier
-            val pt = { s: DoneSet -> if (assisted) pointNoE1rm(s) else point(s, formula) }
-            val byReps = (1..10).mapNotNull { r ->
-                sets.filter { it.reps == r }.minWithOrNull(order)?.let { RepsRecord(r, pt(it)) }
-            }
-            ExerciseRecords(
-                exerciseId = exerciseId,
-                formula = formula.name,
-                bestWeight = sets.minWithOrNull(order)?.let(pt),
-                bestE1rm = if (assisted) null else bestEstimated(sets, formula)?.let { point(it.first, formula) },
-                lowerIsBetter = if (assisted) true else null,
-                latestMeasured = latestMeasured(uid, exerciseId)?.toOneRm(),
-                byReps = byReps,
-                currentOneRm = currentOneRm(uid, exerciseId, formula),
-            )
-        }
+        val filter = parseMachineFilter(call.request.queryParameters["machineId"])
+        val body = dbQuery { exerciseRecords(uid, exerciseId, filter) }
         call.respond(body)
     }
 
@@ -298,7 +331,7 @@ fun Route.recordsRoutes(config: AppConfig) {
             OneRmMeasurements.selectAll().where {
                 (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId eq exerciseId) and OneRmMeasurements.deletedAt.isNull()
             }.orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC, OneRmMeasurements.createdAt to SortOrder.DESC)
-                .map { it.toOneRm() }
+                .toList().toOneRms(uid)
         }
         call.respond(list)
     }
@@ -306,10 +339,13 @@ fun Route.recordsRoutes(config: AppConfig) {
     post("/exercises/{id}/one-rm") {
         val uid = call.userId
         val exerciseId = Ids.parse(call.parameters["id"])
-        val input = call.receive<OneRmMeasurement>()
+        // machineId 는 키가 없으면 유지해야 하므로 원본 JSON 에서 키 유무를 읽는다
+        val raw = call.receive<kotlinx.serialization.json.JsonObject>()
+        val input = decodeOneRmBody(raw)
         if (input.exerciseId != null && input.exerciseId != exerciseId) validation("exerciseId must match path id", "exerciseId")
         val row = normalizeOneRm(
             input.id, exerciseId, input.weightKg, input.measuredAt, input.method, input.reps, input.sourceWeightKg, input.note,
+            machineId = Patch("machineId" in raw, input.machineId),
         )
         val saved = dbQuery {
             lockUser(uid)
@@ -320,7 +356,7 @@ fun Route.recordsRoutes(config: AppConfig) {
                 throw ApiException(ErrorCode.CONFLICT, "one-rm id already in use", "id")
             }
             upsertOneRmRow(uid, row, Times.now())
-            OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq input.id }.single().toOneRm()
+            listOf(OneRmMeasurements.selectAll().where { OneRmMeasurements.id eq input.id }.single()).toOneRms(uid).single()
         }
         call.respond(HttpStatusCode.Created, saved)
     }

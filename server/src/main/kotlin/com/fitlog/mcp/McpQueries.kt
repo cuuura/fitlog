@@ -2,6 +2,7 @@ package com.fitlog.mcp
 
 import com.fitlog.exercise.isAssisted
 import com.fitlog.exercise.effectiveWeightMeanings
+import com.fitlog.records.exerciseRecords
 import com.fitlog.core.AppJson
 import com.fitlog.core.Exercises
 import com.fitlog.core.Ids
@@ -150,74 +151,9 @@ internal fun Transaction.mcpAdjustInstance(
 
 // ---------------------------------------------------------------- 기록(records) — RecordsRoutes 와 같은 판정
 
-private class DoneSet(val setId: UUID, val sessionId: UUID, val exerciseId: UUID, val weightKg: Double, val reps: Int, val at: Instant)
-
-private fun Transaction.loadDoneSets(uid: UUID, exerciseId: UUID): List<DoneSet> {
-    val join = WorkoutSets
-        .join(SessionExercises, JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
-        .join(WorkoutSessions, JoinType.INNER, SessionExercises.sessionId, WorkoutSessions.id)
-    return join.selectAll().where {
-        (WorkoutSessions.userId eq uid) and WorkoutSessions.deletedAt.isNull() and
-            SessionExercises.deletedAt.isNull() and WorkoutSets.deletedAt.isNull() and
-            (SessionExercises.exerciseId eq exerciseId) and
-            (WorkoutSets.isWarmup eq false) and WorkoutSets.completedAt.isNotNull() and
-            WorkoutSets.weightKg.isNotNull() and (WorkoutSets.weightKg greater BigDecimal.ZERO) and
-            WorkoutSets.reps.isNotNull() and (WorkoutSets.reps greaterEq 1)
-    }.map {
-        DoneSet(
-            it[WorkoutSets.id], it[SessionExercises.sessionId], it[SessionExercises.exerciseId],
-            it[WorkoutSets.weightKg]!!.toDouble(), it[WorkoutSets.reps]!!, it[WorkoutSets.completedAt]!!,
-        )
-    }
-}
-
-private fun point(s: DoneSet, formula: E1rmFormula) = RecordPoint(
-    weightKg = s.weightKg, reps = s.reps, e1rmKg = ProgramEngine.estimateOneRm(formula, s.weightKg, s.reps),
-    sessionId = s.sessionId, setId = s.setId, achievedAt = s.at,
-)
-
-private val lighter = compareBy<DoneSet> { it.weightKg }.thenByDescending { it.reps }.thenBy { it.at }.thenBy { it.setId }
-
-private fun pointNoE1rm(s: DoneSet) = RecordPoint(s.weightKg, s.reps, null, s.sessionId, s.setId, s.at)
-
-private val heavier = compareByDescending<DoneSet> { it.weightKg }.thenByDescending { it.reps }.thenBy { it.at }.thenBy { it.setId }
-
-internal fun Transaction.mcpExerciseRecords(uid: UUID, exerciseId: UUID): ExerciseRecords {
-    Exercises.selectAll().where {
-        (Exercises.id eq exerciseId) and Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq uid))
-    }.singleOrNull() ?: notFound("exercise not found")
-    val formula = userFormula(uid)
-    val sets = loadDoneSets(uid, exerciseId)
-    // 보조(ASSISTED) 종목: 가장 낮은 보조 무게가 최고, e1RM 없음(precision-stage3.md 1-2)
-    val assisted = isAssisted(uid, exerciseId)
-    val order = if (assisted) lighter else heavier
-    val pt = { s: DoneSet -> if (assisted) pointNoE1rm(s) else point(s, formula) }
-    val byReps = (1..10).mapNotNull { r ->
-        sets.filter { it.reps == r }.minWithOrNull(order)?.let { RepsRecord(r, pt(it)) }
-    }
-    val bestE1rm = if (assisted) null else sets.mapNotNull { s -> ProgramEngine.estimateOneRm(formula, s.weightKg, s.reps)?.let { s to it } }
-        .minWithOrNull(compareByDescending<Pair<DoneSet, Double>> { it.second }.thenBy { it.first.at }.thenBy { it.first.setId })
-    val measured = OneRmMeasurements.selectAll().where {
-        (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId eq exerciseId) and OneRmMeasurements.deletedAt.isNull()
-    }.orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC, OneRmMeasurements.createdAt to SortOrder.DESC)
-        .limit(1).singleOrNull()?.let {
-            OneRmMeasurement(
-                it[OneRmMeasurements.id], it[OneRmMeasurements.exerciseId], it[OneRmMeasurements.weightKg].toDouble(),
-                it[OneRmMeasurements.measuredAt], it[OneRmMeasurements.note],
-                it[OneRmMeasurements.method], it[OneRmMeasurements.reps], it[OneRmMeasurements.sourceWeightKg]?.toDouble(),
-            )
-        }
-    return ExerciseRecords(
-        exerciseId = exerciseId,
-        formula = formula.name,
-        bestWeight = sets.minWithOrNull(order)?.let(pt),
-        bestE1rm = bestE1rm?.let { point(it.first, formula) },
-        latestMeasured = measured,
-        byReps = byReps,
-        currentOneRm = currentOneRm(uid, exerciseId, formula),
-        lowerIsBetter = if (assisted) true else null,
-    )
-}
+/** 종목 기록(REST 와 같은 판정·공용 함수). [filter] 는 기구 묶음 */
+internal fun Transaction.mcpExerciseRecords(uid: UUID, exerciseId: UUID, filter: com.fitlog.records.MachineFilter? = null): ExerciseRecords =
+    exerciseRecords(uid, exerciseId, filter)
 
 // ---------------------------------------------------------------- 훈련 요약
 

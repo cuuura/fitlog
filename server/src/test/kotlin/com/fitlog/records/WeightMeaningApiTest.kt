@@ -175,4 +175,27 @@ class WeightMeaningApiTest {
         assertEquals(setOf("pull"), out.errors.keys)
         assertTrue("row" in out.working && "pull" !in out.working)
     }
+
+    @Test
+    fun assisted_progress_pr_is_lower_assistance_and_volume_is_zero() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val uid = createUser()
+        val ex = UUID.fromString("019b76da-4000-7000-8000-00000000003b")
+        fun at(day: Int) = "2026-11-${day}T10:05:00Z"
+        suspend fun log(day: Int, w: String) {
+            val sid = newId()
+            val r = c.putSession(uid, sid, sessionJson(id = sid, startedAt = "2026-11-${day}T10:00:00Z", endedAt = "2026-11-${day}T11:00:00Z",
+                exercises = listOf(exJson(exerciseId = ex, sets = listOf(setJson(position = 0, weightKg = w, reps = "8", completed = false, extra = """"completedAt":"${at(day)}"""")))))) 
+            assertEquals(HttpStatusCode.OK, r.status)
+        }
+        log(10, "40"); log(12, "45"); log(14, "30")
+        val prog = parse(c.get("/v1/exercises/$ex/progress?from=2026-11-01T00:00:00Z&to=2026-11-30T00:00:00Z") { auth(uid) }.bodyAsText()).jsonObject
+        assertEquals(true, prog["lowerIsBetter"]!!.jsonPrimitive.content.toBoolean())
+        val pts = prog["points"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf(true, false, true), pts.map { it["isWeightPr"]!!.jsonPrimitive.content.toBoolean() })
+        assertTrue(pts.all { it["isE1rmPr"]!!.jsonPrimitive.content == "false" && it["bestE1rmKg"] == null && it["volumeKg"]!!.jsonPrimitive.double == 0.0 })
+        assertEquals(30.0, prog["bestWeight"]!!.jsonObject["weightKg"]!!.jsonPrimitive.double)
+        assertNull(prog["bestE1rm"])
+    }
 }

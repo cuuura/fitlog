@@ -150,6 +150,16 @@ internal fun muscleSets(sets: List<ASet>): Map<String, Double> {
 
 private fun r2(d: Double) = Math.round(d * 100.0) / 100.0
 
+/** 보조(ASSISTED) 종목 세트는 볼륨 합계에서 뺀다(무게 칸을 비운 사본: 세트 수·근육 수는 그대로, precision-stage3.md 1-2). 현재 트랜잭션에서 */
+internal fun List<ASet>.withoutAssistedVolume(uid: UUID): List<ASet> {
+    val assisted = com.fitlog.exercise.assistedAmongNow(uid, map { it.exerciseId }.distinct())
+    if (assisted.isEmpty()) return this
+    return map {
+        if (it.exerciseId !in assisted) it
+        else ASet(it.sessionId, it.exerciseId, it.type, it.primary, it.secondary, null, null, it.reps, it.durationSec)
+    }
+}
+
 internal fun weeklyVolume(
     sessions: List<ASession>, sets: List<ASet>, bw: BodyWeights, currentMonday: LocalDate, weeks: Int,
 ): WeeklyVolume {
@@ -266,7 +276,7 @@ fun statsWeeklyVolume(uid: UUID, weeksArg: Int?, tzArg: String? = null): WeeklyV
         first.atStartOfDay(zone).toInstant().minus(2, ChronoUnit.DAYS),
         monday.plusWeeks(1).atStartOfDay(zone).toInstant().plus(2, ChronoUnit.DAYS),
     )
-    return weeklyVolume(sessions, loadAnalysisSets(sessions.map { it.id }), loadBodyWeights(uid), monday, weeks)
+    return weeklyVolume(sessions, loadAnalysisSets(sessions.map { it.id }).withoutAssistedVolume(uid), loadBodyWeights(uid), monday, weeks)
 }
 
 // ---------------------------------------------------------------- 기간 요약
@@ -303,22 +313,29 @@ private fun sessionsInRange(uid: UUID, from: LocalDate, to: LocalDate, zone: Zon
         to.plusDays(1).atStartOfDay(zone).toInstant().plus(2, ChronoUnit.DAYS),
     ).filter { localDate(it) in from..to }
 
-/** 기간 안 세션에서 나온 PR 수: 종목마다 세션 단위로 최고 무게 또는 e1RM 이 그때까지의 최고를 넘으면 1 (STA-4 isWeightPr/isE1rmPr 와 같은 기준) */
+/**
+ * 기간 안 세션에서 나온 PR 수: 종목·기구 묶음(machine_id, null 끼리 한 묶음)마다 세션 단위로 최고 무게 또는 e1RM 이
+ * 그때까지 같은 묶음의 최고를 넘으면 1 (STA-4 isWeightPr/isE1rmPr 와 같은 기준, gym-machine-stage3.md 1-4)
+ */
 private fun countPrs(uid: UUID, periodSessions: List<ASession>, formula: E1rmFormula): Int {
     val inPeriod = periodSessions.map { it.id }.toSet()
     if (inPeriod.isEmpty()) return 0
     val last = periodSessions.maxOf { it.startedAt }
     val exIds = loadAnalysisSets(inPeriod).filter { it.reps != null }.map { it.exerciseId }.distinct()
     var prs = 0
-    for ((_, rows) in loadStatSets(uid, exIds, until = last).groupBy { it.set.exerciseId }) {
-        var maxW = Double.NEGATIVE_INFINITY
+    // 보조(ASSISTED) 종목: 더 낮은 보조 무게가 PR, e1RM PR 은 없다(precision-stage3.md 1-2)
+    val assistedIds = com.fitlog.exercise.assistedAmongNow(uid, exIds)
+    for ((exMachine, rows) in loadStatSets(uid, exIds, until = last).groupBy { it.set.exerciseId to it.set.machineId }) {
+        val assisted = exMachine.first in assistedIds
+        var maxW = if (assisted) Double.POSITIVE_INFINITY else Double.NEGATIVE_INFINITY
         var maxE = Double.NEGATIVE_INFINITY
         for ((key, group) in rows.groupBy { it.key() }.toSortedMap(sessionOrder)) {
             val sets = group.map { it.set }
-            val top = sets.maxOf { it.weightKg }
-            val e1 = sets.mapNotNull { ProgramEngine.estimateOneRm(formula, it.weightKg, it.reps) }.maxOrNull()
-            if (key.second in inPeriod && (top > maxW || (e1 != null && e1 > maxE))) prs++
-            if (top > maxW) maxW = top
+            val top = if (assisted) sets.minOf { it.weightKg } else sets.maxOf { it.weightKg }
+            val e1 = if (assisted) null else sets.mapNotNull { ProgramEngine.estimateOneRm(formula, it.weightKg, it.reps) }.maxOrNull()
+            val weightBetter = if (assisted) top < maxW else top > maxW
+            if (key.second in inPeriod && (weightBetter || (e1 != null && e1 > maxE))) prs++
+            if (weightBetter) maxW = top
             if (e1 != null && e1 > maxE) maxE = e1
         }
     }
@@ -360,9 +377,9 @@ fun statsSummary(uid: UUID, periodArg: String?, dateArg: String?, tzArg: String?
     val bw = loadBodyWeights(uid)
     val formula = userFormula(uid)
     val sessions = sessionsInRange(uid, from, to, zone)
-    val totals = totalsOf(sessions, loadAnalysisSets(sessions.map { it.id }), bw)
+    val totals = totalsOf(sessions, loadAnalysisSets(sessions.map { it.id }).withoutAssistedVolume(uid), bw)
     val prev = sessionsInRange(uid, pFrom, pTo, zone)
-    val prevTotals = totalsOf(prev, loadAnalysisSets(prev.map { it.id }), bw)
+    val prevTotals = totalsOf(prev, loadAnalysisSets(prev.map { it.id }).withoutAssistedVolume(uid), bw)
 
     val startI = from.atStartOfDay(zone).toInstant()
     val endI = to.plusDays(1).atStartOfDay(zone).toInstant()

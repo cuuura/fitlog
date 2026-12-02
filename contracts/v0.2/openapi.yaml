@@ -158,7 +158,9 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Accessory' } } } } }
 
   /v1/exercises/{id}/records:
-    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: machineId, in: query, schema: { type: string }, description: 'v1.2 기구 3단계: 기구 id 또는 none(기구 미지정). 주면 bestWeight·bestE1rm·byReps 를 그 묶음 세트로 계산(machines·currentOneRm·latestMeasured 는 그대로). 틀린 값은 400' }
     get:
       tags: [records]
       summary: PR·1RM (STA-2, STA-3). 워밍업 제외, 추정은 1~10회 세트만
@@ -324,6 +326,8 @@ components:
         weightKg: { type: number, exclusiveMinimum: 0 }
         measuredAt: { type: string, format: date-time }
         note: { type: string }
+        machineId: { type: [string, 'null'], format: uuid, description: 'v1.2 기구 3단계: 내 기구(삭제된 기구 허용, 아니면 400 machineId). POST·sync 에서 키가 없으면 유지, null 이면 지움' }
+        machineName: { type: string, readOnly: true, description: '응답 전용: 기구 이름' }
     ExerciseRecords:
       type: object
       required: [exerciseId, formula, byReps]
@@ -333,6 +337,20 @@ components:
         bestWeight: { $ref: '#/components/schemas/RecordPoint' }
         bestE1rm: { $ref: '#/components/schemas/RecordPoint' }
         latestMeasured: { $ref: '#/components/schemas/OneRmMeasurement' }
+        machines:
+          type: array
+          description: 'v1.2 기구 3단계: 그 종목 기록에 나온 기구 묶음 전부(기구 미지정 포함). lastAt 최근 순'
+          items:
+            type: object
+            required: [machineName, lastAt, sessionCount]
+            properties:
+              machineId: { type: string, format: uuid, description: '기구 미지정이면 생략(machineName 은 "기구 미지정")' }
+              machineName: { type: string }
+              locationName: { type: string }
+              bestWeight: { $ref: '#/components/schemas/RecordPoint' }
+              bestE1rm: { $ref: '#/components/schemas/RecordPoint' }
+              lastAt: { type: string, format: date-time }
+              sessionCount: { type: integer }
         byReps:
           type: array
           description: 횟수(1~10)별 최고 무게
@@ -352,3 +370,5 @@ components:
         sessionId: { type: string, format: uuid }
         setId: { type: string, format: uuid }
         achievedAt: { type: string, format: date-time }
+        machineId: { type: string, format: uuid, description: 'v1.2 기구 3단계. 없으면 생략' }
+        machineName: { type: string }

@@ -1551,6 +1551,26 @@ def mcp_tools(R):
                 again = tool_ok(R, b["access"], R.need("mcp_b_sid"), "list_exercise_machines", {"exerciseId": cc.exercise_id})
                 expect("e2e 새 기구" in [m.get("name") for m in again.get("machines", [])] and any(m.get("isLastUsed") for m in again["machines"]),
                        f"CREATE_MACHINE 뒤 목록: {json.dumps(again.get('machines'), ensure_ascii=False)[:400]}")
+                # 기구 3단계: 기구별 기록·추이(get_exercise_records.machines, machineName 필터)와 log_one_rm 의 machine 이름
+                recs = tool_ok(R, b["access"], R.need("mcp_b_sid"), "get_exercise_records", {"exerciseId": cc.exercise_id})["records"]
+                mnames = [m.get("machineName") for m in recs.get("machines", [])]
+                expect("라잉 레그컬" in mnames and "e2e 새 기구" in mnames and "기구 미지정" in mnames,
+                       f"get_exercise_records machines: {json.dumps(recs.get('machines'), ensure_ascii=False)[:500]}")
+                only = tool_ok(R, b["access"], R.need("mcp_b_sid"), "get_exercise_records", {"exerciseId": cc.exercise_id, "machineName": "새 기구"})
+                expect((only["records"].get("bestWeight") or {}).get("machineName") == "e2e 새 기구", f"machineName 필터: {json.dumps(only, ensure_ascii=False)[:400]}")
+                miss = tool_ok(R, b["access"], R.need("mcp_b_sid"), "get_exercise_records", {"exerciseId": cc.exercise_id, "machineName": "없는기구"})
+                expect(miss["records"].get("bestWeight") is None and "라잉 레그컬" in miss.get("note", ""), f"못 찾은 machineName: {json.dumps(miss, ensure_ascii=False)[:400]}")
+                prog = tool_ok(R, b["access"], R.need("mcp_b_sid"), "get_exercise_progress", {"exerciseId": cc.exercise_id, "machineName": "라잉 레그컬", "from": "2020-01-01T00:00:00Z"})
+                expect(len(prog["progress"]["points"]) >= 1 and all(p.get("machineName") == "라잉 레그컬" for p in prog["progress"]["points"]),
+                       f"get_exercise_progress machineName: {json.dumps(prog, ensure_ascii=False)[:400]}")
+                orm = tool_ok(R, ic["access"], isid, "log_one_rm", {"exerciseId": cc.exercise_id, "weightKg": 60, "machine": {"name": "라잉 레그컬"}})
+                expect(orm.get("status") == "SAVED" and (orm.get("resolved") or [{}])[0].get("machine", {}).get("name") == "라잉 레그컬",
+                       f"log_one_rm machine: {json.dumps(orm, ensure_ascii=False)[:400]}")
+                orms = api(R, "GET", f"/v1/exercises/{cc.exercise_id}/one-rm", R.need("app_access")).json()
+                expect(any(o.get("machineName") == "라잉 레그컬" and o.get("machineId") for o in orms), f"REST one-rm 의 machine: {orms}")
+                rrest = api(R, "GET", f"/v1/exercises/{cc.exercise_id}/records?machineId=none", R.need("app_access")).json()
+                expect(all(m.get("machineName") for m in rrest.get("machines", [])) and (rrest.get("bestWeight") or {}).get("machineId") is None,
+                       f"REST records?machineId=none: {json.dumps(rrest, ensure_ascii=False)[:400]}")
                 # 종목 생성 가드: '해머 랫풀다운' 은 새 종목이 아니라 랫 풀다운 + 기구
                 g = tool_ok(R, ic["access"], isid, "create_exercise", {"nameKo": "해머 랫풀다운", "type": "MACHINE", "primaryMuscle": "LATS"})
                 gc = next((c for c in g.get("conflicts", []) if c.get("code") == "EXERCISE_LOOKS_LIKE_MACHINE"), None)

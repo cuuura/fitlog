@@ -36,6 +36,7 @@ import com.fitlog.scheduled.listScheduled
 import com.fitlog.location.loadMachines
 import com.fitlog.session.listSummaries
 import com.fitlog.session.loadSession
+import com.fitlog.records.resolveMachineSel
 import com.fitlog.stats.statsProgress
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -575,40 +576,79 @@ internal val READ_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "get_exercise_records", title = "종목 기록(PR)",
-        description = "종목의 최고 무게, 최고 추정 1RM, 횟수별 기록을 조회합니다. / Get PRs and 1RM estimates for an exercise.",
-        write = false, input = S.obj("exerciseId" to idS, required = listOf("exerciseId")),
-        output = S.obj("records" to S.anyObj("bestWeight, bestE1rm, latestMeasured, byReps"), required = listOf("records")),
+        description = "종목의 최고 무게, 최고 추정 1RM, 횟수별 기록을 조회합니다. 기록·PR 은 기구별이며 records.machines[] 에 기구별 최고가 나옵니다. machineId(또는 none=기구 미지정) 또는 machineName 을 주면 그 기구 기록만으로 계산합니다. 서로 다른 기구의 무게를 비교하거나 합쳐 말하지 마세요. / Get PRs and 1RM estimates for an exercise. Records are per machine (records.machines[]); pass machineId (or 'none') or machineName to restrict to one machine.",
+        write = false,
+        input = S.obj(
+            "exerciseId" to idS,
+            "machineId" to S.str("기구 id 또는 none(기구 미지정). 주면 그 기구 묶음의 기록만"),
+            "machineName" to S.str("기구 이름(장소 무관, 그 종목 기록에 나온 이름. 대소문자 무시 정확 → 부분 일치 하나)"),
+            required = listOf("exerciseId"),
+        ),
+        output = S.obj(
+            "records" to S.anyObj("bestWeight, bestE1rm, latestMeasured, byReps, currentOneRm, machines[]"),
+            "note" to S.str("기구 이름을 못 찾았을 때 후보 이름"),
+            required = listOf("records"),
+        ),
         run = { ctx, a ->
             val id = a.uuid("exerciseId")
-            val r = dbQuery { mcpExerciseRecords(ctx.userId, id) }
+            val mid = a.str("machineId")
+            val mname = a.str("machineName", max = 40)
+            val (r, note) = dbQuery {
+                val sel = resolveMachineSel(ctx.userId, id, mid, mname)
+                mcpExerciseRecords(ctx.userId, id, sel.filter) to sel.note
+            }
+            val head = "최고 무게 ${r.bestWeight?.let { "${it.weightKg}kg x ${it.reps}" } ?: "기록 없음"}" +
+                (r.bestE1rm?.e1rmKg?.let { ", 최고 추정 1RM ${it}kg (${r.formula})" } ?: "")
+            val byMachine = if (r.machines.size > 1 || r.machines.any { it.machineId != null }) {
+                "\n기구별(기구가 다르면 무게를 직접 비교하지 마세요): " + r.machines.joinToString("; ") { m ->
+                    m.machineName + " " + (m.bestWeight?.let { "${it.weightKg}kg x ${it.reps}" } ?: "기록 없음") + " (${m.sessionCount}회)"
+                }
+            } else ""
             ToolOutput(
-                "최고 무게 ${r.bestWeight?.let { "${it.weightKg}kg x ${it.reps}" } ?: "기록 없음"}" +
-                    (r.bestE1rm?.e1rmKg?.let { ", 최고 추정 1RM ${it}kg (${r.formula})" } ?: ""),
-                JsonObject(mapOf("records" to enc(r))),
+                head + byMachine + (note?.let { "\n$it" } ?: ""),
+                JsonObject(mapOf("records" to enc(r)) + (note?.let { mapOf("note" to JsonPrimitive(it)) } ?: emptyMap())),
             )
         },
     ),
     Tool(
         name = "get_exercise_progress", title = "종목 추이(그래프)",
-        description = "종목의 세션별 최고 무게·추정 1RM·볼륨 추이와 PR 여부를 조회합니다(REST /v1/exercises/{id}/progress와 같음). / Get per-session progress points (top weight, e1RM, volume, PR flags) for an exercise.",
+        description = "종목의 세션별 최고 무게·추정 1RM·볼륨 추이와 PR 여부를 조회합니다(REST /v1/exercises/{id}/progress와 같음). 점 하나 = (세션, 기구)이고 PR 은 같은 기구 안에서 판정합니다. machineId(또는 none) 또는 machineName 으로 한 기구만 볼 수 있습니다. / Get per-session progress points (top weight, e1RM, volume, PR flags) for an exercise; one point per (session, machine), PRs judged within the same machine.",
         write = false,
         input = S.obj(
             "exerciseId" to idS,
             "from" to S.str("ISO-8601 시각. 기본 to-180일", format = "date-time"),
             "to" to S.str("ISO-8601 시각. 기본 지금", format = "date-time"),
             "limit" to S.int("기본 100, 최대 500. 최근 것부터 자른 뒤 오름차순", min = 1, max = 500),
+            "machineId" to S.str("기구 id 또는 none(기구 미지정)"),
+            "machineName" to S.str("기구 이름(장소 무관, 그 종목 기록에 나온 이름)"),
             required = listOf("exerciseId"),
         ),
-        output = S.obj("progress" to S.anyObj("exerciseId, formula, points[], bestWeight, bestE1rm"), required = listOf("progress")),
+        output = S.obj(
+            "progress" to S.anyObj("exerciseId, formula, points[] (machineId?, machineName?), bestWeight, bestE1rm"),
+            "note" to S.str("기구 이름을 못 찾았을 때 후보 이름"),
+            required = listOf("progress"),
+        ),
         run = { ctx, a ->
             val id = a.uuid("exerciseId")
             val from = a.str("from")
             val to = a.str("to")
             val limit = a.int("limit", 1, 500)
-            val p = dbQuery { statsProgress(ctx.userId, id, from, to, limit) }
+            val mid = a.str("machineId")
+            val mname = a.str("machineName", max = 40)
+            val (p, note) = dbQuery {
+                val sel = resolveMachineSel(ctx.userId, id, mid, mname)
+                statsProgress(ctx.userId, id, from, to, limit, sel.filter) to sel.note
+            }
+            val perMachine = p.points.groupBy { it.machineName }
+            val text = if (perMachine.keys.any { it != null }) {
+                "추이 ${p.points.size}점. 기구별: " + perMachine.entries.joinToString("; ") { (n, pts) ->
+                    "${n ?: "기구 미지정"} ${pts.size}점, 최근 ${pts.last().topWeightKg}kg x ${pts.last().topReps}" +
+                        (if (pts.any { it.isWeightPr || it.isE1rmPr }) ", PR ${pts.count { it.isWeightPr || it.isE1rmPr }}회" else "")
+                } + " (기구가 다르면 무게를 직접 비교하지 마세요)"
+            } else "추이 ${p.points.size}점" + (p.bestWeight?.let { ", 최고 무게 ${it.weightKg}kg x ${it.reps}" } ?: ", 기록 없음")
             ToolOutput(
-                "추이 ${p.points.size}점" + (p.bestWeight?.let { ", 최고 무게 ${it.weightKg}kg x ${it.reps}" } ?: ", 기록 없음"),
-                JsonObject(mapOf("progress" to enc(p))),
+                text + (note?.let { "\n$it" } ?: ""),
+                JsonObject(mapOf("progress" to enc(p)) + (note?.let { mapOf("note" to JsonPrimitive(it)) } ?: emptyMap())),
             )
         },
     ),
