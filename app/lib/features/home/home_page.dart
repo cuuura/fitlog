@@ -18,6 +18,7 @@ import '../../data/providers.dart';
 import '../../domain/repositories.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../deletion_requests/pending_deletion_banner.dart';
+import '../exercise_merge/merge_banners.dart';
 import '../records/pr_tag.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../scheduled/scheduled_card.dart';
@@ -81,6 +82,7 @@ class HomePage extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const PendingDeletionBanner(),
+          const MergeHomeBanners(), // 종목 합치기 안내·AI 요청
           const FeedbackUnreadChip(), // v2.0 트레이너 새 피드백
           Padding(
             padding: const EdgeInsets.only(bottom: 12),

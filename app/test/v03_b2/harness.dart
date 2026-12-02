@@ -104,6 +104,7 @@ class V03Harness {
     syncServiceProvider.overrideWithValue(NoopSyncService()),
     importRepositoryProvider.overrideWithValue(imports),
     deletionRequestRepositoryProvider.overrideWithValue(deletions),
+    exerciseMergeRepositoryProvider.overrideWithValue(MemoryExerciseMergeRepository()),
     clockProvider.overrideWithValue(() => now),
     deviceTimezoneProvider.overrideWithValue(() async => 'Asia/Seoul'),
     settingsProvider.overrideWith(() => FixedSettings()),

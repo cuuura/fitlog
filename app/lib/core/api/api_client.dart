@@ -7,6 +7,7 @@ import 'analysis_dto.dart';
 import 'csv_import_dto.dart';
 import 'dto.dart';
 import 'history_dto.dart';
+import 'merge_dto.dart';
 import 'muscle_fatigue_dto.dart';
 import 'place_dto.dart';
 import 'program_dto.dart';
@@ -644,6 +645,35 @@ class ApiClient {
       _call(() async => DeletionRequest.fromJson(_map(await dio.post('/v1/deletion-requests/$id/approve'))));
   Future<DeletionRequest> rejectDeletion(String id) =>
       _call(() async => DeletionRequest.fromJson(_map(await dio.post('/v1/deletion-requests/$id/reject'))));
+
+  // ---------- v1.2: 종목 합치기(stage5-merge.md 4절). 400 TYPE_MISMATCH · 409 SESSION_IN_PROGRESS · 410 되돌리기 만료 ----------
+
+  Map<String, Object?> _mergeBody(String intoId, MergeMachine? machine) => {
+    'intoExerciseId': intoId,
+    if (machine != null) 'machine': machine.toJson(),
+  };
+
+  Future<MergePreview> previewExerciseMerge(String fromId, String intoId, {MergeMachine? machine}) => _call(
+    () async => MergePreview.fromJson(
+      _map(await dio.post('/v1/exercises/$fromId/merge/preview', data: _mergeBody(intoId, machine))),
+    ),
+  );
+  Future<ExerciseMerge> mergeExercise(String fromId, String intoId, {MergeMachine? machine}) => _call(
+    () async =>
+        ExerciseMerge.fromJson(_map(await dio.post('/v1/exercises/$fromId/merge', data: _mergeBody(intoId, machine)))),
+  );
+  Future<MergeUndoResult> undoExerciseMerge(String id) =>
+      _call(() async => MergeUndoResult.fromJson(_map(await dio.post('/v1/exercise-merges/$id/undo'))));
+  Future<List<ExerciseMerge>> getExerciseMerges({MergeStatus? status}) => _call(
+    () async => [
+      for (final j in _list(await dio.get('/v1/exercise-merges', queryParameters: {'status': ?status?.name})))
+        ExerciseMerge.fromJson(j),
+    ],
+  );
+  Future<ExerciseMerge> approveExerciseMerge(String id) =>
+      _call(() async => ExerciseMerge.fromJson(_map(await dio.post('/v1/exercise-merges/$id/approve'))));
+  Future<ExerciseMerge> rejectExerciseMerge(String id) =>
+      _call(() async => ExerciseMerge.fromJson(_map(await dio.post('/v1/exercise-merges/$id/reject'))));
 
   // ---------- v0.3: AI 연결 ----------
 

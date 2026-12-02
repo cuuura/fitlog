@@ -15,6 +15,8 @@ import '../features/ai_connect/ai_hub_page.dart';
 import '../features/ai_history/ai_history_detail_page.dart';
 import '../features/ai_history/ai_history_page.dart';
 import '../features/deletion_requests/deletion_requests_page.dart';
+import '../features/exercise_merge/exercise_merge_page.dart';
+import '../features/exercise_merge/merged_exercises_page.dart';
 import '../features/exercise_picker/exercise_picker_page.dart';
 import '../features/export/export_page.dart';
 import '../features/csv_import/csv_import_page.dart';
@@ -154,6 +156,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     GoRoute(path: Routes.deletionRequests, builder: (_, _) => const DeletionRequestsPage()),
     GoRoute(path: Routes.aiConnect, builder: (_, _) => const AiConnectPage()),
     GoRoute(path: Routes.export, builder: (_, _) => const ExportPage()),
+    GoRoute(path: Routes.mergedExercises, builder: (_, _) => const MergedExercisesPage()),
+    GoRoute(
+      path: '/exercise-merge',
+      builder: (_, s) => ExerciseMergePage(
+        fromId: s.uri.queryParameters['from'],
+        intoId: s.uri.queryParameters['into'],
+        locationId: s.uri.queryParameters['locationId'],
+        machineId: s.uri.queryParameters['machineId'],
+      ),
+    ),
     GoRoute(path: Routes.csvImport, builder: (_, _) => const CsvImportPage()),
     GoRoute(path: Routes.myTrainers, builder: (_, _) => const MyTrainersPage()),
   ];

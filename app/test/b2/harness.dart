@@ -104,6 +104,7 @@ class Harness {
     deletionRequestRepositoryProvider.overrideWithValue(
       MemoryDeletionRequestRepository(),
     ),
+    exerciseMergeRepositoryProvider.overrideWithValue(MemoryExerciseMergeRepository()),
     syncServiceProvider.overrideWithValue(NoopSyncService()),
     clockProvider.overrideWithValue(() => now),
     deviceTimezoneProvider.overrideWithValue(() async => 'Asia/Seoul'),

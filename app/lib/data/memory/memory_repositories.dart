@@ -5,6 +5,7 @@ import '../../core/api/ai_dto.dart';
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/api/history_dto.dart';
+import '../../core/api/merge_dto.dart';
 import '../../core/api/place_dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
@@ -1417,6 +1418,88 @@ class MemoryDeletionRequestRepository implements DeletionRequestRepository {
   Future<DeletionRequest> approve(String id) => _decide(id, DeletionStatus.APPROVED);
   @override
   Future<DeletionRequest> reject(String id) => _decide(id, DeletionStatus.REJECTED);
+}
+
+/// 테스트용 합치기 저장소. 미리보기·합치기 결과·오류를 주입하고, 호출을 기록한다.
+class MemoryExerciseMergeRepository implements ExerciseMergeRepository {
+  MergePreview previewResult = const MergePreview(counts: MergeCounts());
+  Object? previewError;
+  Object? mergeError;
+  Object? undoError;
+  int undoSkipped = 0;
+  final List<ExerciseMerge> merges = [];
+  final List<({String from, String into, MergeMachine? machine})> mergeCalls = [];
+  final List<String> undoCalls = [];
+  final List<String> approveCalls = [];
+  final List<String> rejectCalls = [];
+  DateTime Function() now;
+  MemoryExerciseMergeRepository({DateTime Function()? now}) : now = now ?? (() => DateTime.now().toUtc());
+
+  @override
+  Future<MergePreview> preview(String fromId, String intoId, {MergeMachine? machine}) async {
+    if (previewError != null) throw previewError!;
+    return previewResult;
+  }
+
+  @override
+  Future<ExerciseMerge> merge(String fromId, String intoId, {MergeMachine? machine}) async {
+    if (mergeError != null) throw mergeError!;
+    mergeCalls.add((from: fromId, into: intoId, machine: machine));
+    final m = ExerciseMerge(
+      id: 'merge-${merges.length + 1}',
+      from: MergeRef(id: fromId, name: fromId),
+      into: MergeRef(id: intoId, name: intoId),
+      counts: previewResult.counts,
+      status: MergeStatus.DONE,
+      undoUntil: now().add(const Duration(days: 30)),
+      source: 'APP',
+    );
+    merges.add(m);
+    return m;
+  }
+
+  ExerciseMerge _set(String id, MergeStatus st) {
+    final i = merges.indexWhere((m) => m.id == id);
+    final m = merges[i];
+    return merges[i] = ExerciseMerge(
+      id: m.id,
+      from: m.from,
+      into: m.into,
+      machine: m.machine,
+      counts: m.counts,
+      status: st,
+      undoUntil: m.undoUntil,
+      createdAt: m.createdAt,
+      source: m.source,
+      clientName: m.clientName,
+      reason: m.reason,
+    );
+  }
+
+  @override
+  Future<MergeUndoResult> undo(String mergeId) async {
+    if (undoError != null) throw undoError!;
+    undoCalls.add(mergeId);
+    return MergeUndoResult(merge: _set(mergeId, MergeStatus.UNDONE), skipped: undoSkipped);
+  }
+
+  @override
+  Future<List<ExerciseMerge>> list({MergeStatus? status}) async => [
+    for (final m in merges)
+      if (status == null || m.status == status) m,
+  ];
+
+  @override
+  Future<ExerciseMerge> approve(String mergeId) async {
+    approveCalls.add(mergeId);
+    return _set(mergeId, MergeStatus.DONE);
+  }
+
+  @override
+  Future<ExerciseMerge> reject(String mergeId) async {
+    rejectCalls.add(mergeId);
+    return _set(mergeId, MergeStatus.REJECTED);
+  }
 }
 
 class MemoryAiConnectionRepository implements AiConnectionRepository {

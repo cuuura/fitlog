@@ -455,6 +455,13 @@ class ExerciseRecordsPage extends ConsumerWidget {
               icon: const Icon(Icons.show_chart),
               onPressed: () => context.push(Routes.exerciseProgress(exerciseId)),
             ),
+            // 내 종목이면 ⋮ 에서 다른 종목에 합칠 수 있다(기본 제공 종목은 원본이 될 수 없다).
+            if (ex != null && !ex.builtIn && ex.mergedIntoId == null)
+              RowMenu<String>(
+                key: const Key('records-menu'),
+                items: [RowMenuItem(value: 'merge', label: l.mergeAction, key: const Key('records-merge'))],
+                onSelected: (_) => context.push(Routes.exerciseMerge(fromId: exerciseId)),
+              ),
           ],
         ),
         floatingActionButton: FloatingActionButton.extended(

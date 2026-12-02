@@ -196,6 +196,7 @@ void main() {
           overrides: [
             aiConnectionRepositoryProvider.overrideWithValue(repo),
             deletionRequestRepositoryProvider.overrideWithValue(MemoryDeletionRequestRepository()),
+            exerciseMergeRepositoryProvider.overrideWithValue(MemoryExerciseMergeRepository()),
             clockProvider.overrideWithValue(() => DateTime.utc(2026, 11, 27, 12)),
           ],
         ),

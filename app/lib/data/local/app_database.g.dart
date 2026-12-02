@@ -148,6 +148,17 @@ class $ExercisesTable extends Exercises
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _mergedIntoIdMeta = const VerificationMeta(
+    'mergedIntoId',
+  );
+  @override
+  late final GeneratedColumn<String> mergedIntoId = GeneratedColumn<String>(
+    'merged_into_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -163,6 +174,7 @@ class $ExercisesTable extends Exercises
     importBatchId,
     equipment,
     weightMeaning,
+    mergedIntoId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -273,6 +285,15 @@ class $ExercisesTable extends Exercises
         ),
       );
     }
+    if (data.containsKey('merged_into_id')) {
+      context.handle(
+        _mergedIntoIdMeta,
+        mergedIntoId.isAcceptableOrUnknown(
+          data['merged_into_id']!,
+          _mergedIntoIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -334,6 +355,10 @@ class $ExercisesTable extends Exercises
         DriftSqlType.string,
         data['${effectivePrefix}weight_meaning'],
       ),
+      mergedIntoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merged_into_id'],
+      ),
     );
   }
 
@@ -359,6 +384,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
   final String? importBatchId;
   final String equipment;
   final String? weightMeaning;
+  final String? mergedIntoId;
   const ExerciseRow({
     required this.id,
     required this.nameKo,
@@ -373,6 +399,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     this.importBatchId,
     required this.equipment,
     this.weightMeaning,
+    this.mergedIntoId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -399,6 +426,9 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     map['equipment'] = Variable<String>(equipment);
     if (!nullToAbsent || weightMeaning != null) {
       map['weight_meaning'] = Variable<String>(weightMeaning);
+    }
+    if (!nullToAbsent || mergedIntoId != null) {
+      map['merged_into_id'] = Variable<String>(mergedIntoId);
     }
     return map;
   }
@@ -428,6 +458,9 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       weightMeaning: weightMeaning == null && nullToAbsent
           ? const Value.absent()
           : Value(weightMeaning),
+      mergedIntoId: mergedIntoId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mergedIntoId),
     );
   }
 
@@ -450,6 +483,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       importBatchId: serializer.fromJson<String?>(json['importBatchId']),
       equipment: serializer.fromJson<String>(json['equipment']),
       weightMeaning: serializer.fromJson<String?>(json['weightMeaning']),
+      mergedIntoId: serializer.fromJson<String?>(json['mergedIntoId']),
     );
   }
   @override
@@ -469,6 +503,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       'importBatchId': serializer.toJson<String?>(importBatchId),
       'equipment': serializer.toJson<String>(equipment),
       'weightMeaning': serializer.toJson<String?>(weightMeaning),
+      'mergedIntoId': serializer.toJson<String?>(mergedIntoId),
     };
   }
 
@@ -486,6 +521,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     Value<String?> importBatchId = const Value.absent(),
     String? equipment,
     Value<String?> weightMeaning = const Value.absent(),
+    Value<String?> mergedIntoId = const Value.absent(),
   }) => ExerciseRow(
     id: id ?? this.id,
     nameKo: nameKo ?? this.nameKo,
@@ -504,6 +540,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     weightMeaning: weightMeaning.present
         ? weightMeaning.value
         : this.weightMeaning,
+    mergedIntoId: mergedIntoId.present ? mergedIntoId.value : this.mergedIntoId,
   );
   ExerciseRow copyWithCompanion(ExercisesCompanion data) {
     return ExerciseRow(
@@ -528,6 +565,9 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
       weightMeaning: data.weightMeaning.present
           ? data.weightMeaning.value
           : this.weightMeaning,
+      mergedIntoId: data.mergedIntoId.present
+          ? data.mergedIntoId.value
+          : this.mergedIntoId,
     );
   }
 
@@ -546,7 +586,8 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
           ..write('source: $source, ')
           ..write('importBatchId: $importBatchId, ')
           ..write('equipment: $equipment, ')
-          ..write('weightMeaning: $weightMeaning')
+          ..write('weightMeaning: $weightMeaning, ')
+          ..write('mergedIntoId: $mergedIntoId')
           ..write(')'))
         .toString();
   }
@@ -566,6 +607,7 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
     importBatchId,
     equipment,
     weightMeaning,
+    mergedIntoId,
   );
   @override
   bool operator ==(Object other) =>
@@ -583,7 +625,8 @@ class ExerciseRow extends DataClass implements Insertable<ExerciseRow> {
           other.source == this.source &&
           other.importBatchId == this.importBatchId &&
           other.equipment == this.equipment &&
-          other.weightMeaning == this.weightMeaning);
+          other.weightMeaning == this.weightMeaning &&
+          other.mergedIntoId == this.mergedIntoId);
 }
 
 class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
@@ -600,6 +643,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
   final Value<String?> importBatchId;
   final Value<String> equipment;
   final Value<String?> weightMeaning;
+  final Value<String?> mergedIntoId;
   final Value<int> rowid;
   const ExercisesCompanion({
     this.id = const Value.absent(),
@@ -615,6 +659,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     this.importBatchId = const Value.absent(),
     this.equipment = const Value.absent(),
     this.weightMeaning = const Value.absent(),
+    this.mergedIntoId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExercisesCompanion.insert({
@@ -631,6 +676,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     this.importBatchId = const Value.absent(),
     this.equipment = const Value.absent(),
     this.weightMeaning = const Value.absent(),
+    this.mergedIntoId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        nameKo = Value(nameKo),
@@ -651,6 +697,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     Expression<String>? importBatchId,
     Expression<String>? equipment,
     Expression<String>? weightMeaning,
+    Expression<String>? mergedIntoId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -667,6 +714,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
       if (importBatchId != null) 'import_batch_id': importBatchId,
       if (equipment != null) 'equipment': equipment,
       if (weightMeaning != null) 'weight_meaning': weightMeaning,
+      if (mergedIntoId != null) 'merged_into_id': mergedIntoId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -685,6 +733,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     Value<String?>? importBatchId,
     Value<String>? equipment,
     Value<String?>? weightMeaning,
+    Value<String?>? mergedIntoId,
     Value<int>? rowid,
   }) {
     return ExercisesCompanion(
@@ -701,6 +750,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
       importBatchId: importBatchId ?? this.importBatchId,
       equipment: equipment ?? this.equipment,
       weightMeaning: weightMeaning ?? this.weightMeaning,
+      mergedIntoId: mergedIntoId ?? this.mergedIntoId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -747,6 +797,9 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
     if (weightMeaning.present) {
       map['weight_meaning'] = Variable<String>(weightMeaning.value);
     }
+    if (mergedIntoId.present) {
+      map['merged_into_id'] = Variable<String>(mergedIntoId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -769,6 +822,7 @@ class ExercisesCompanion extends UpdateCompanion<ExerciseRow> {
           ..write('importBatchId: $importBatchId, ')
           ..write('equipment: $equipment, ')
           ..write('weightMeaning: $weightMeaning, ')
+          ..write('mergedIntoId: $mergedIntoId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7523,6 +7577,7 @@ typedef $$ExercisesTableCreateCompanionBuilder = ExercisesCompanion Function({
   Value<String?> importBatchId,
   Value<String> equipment,
   Value<String?> weightMeaning,
+  Value<String?> mergedIntoId,
   Value<int> rowid,
 });
 typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
@@ -7539,6 +7594,7 @@ typedef $$ExercisesTableUpdateCompanionBuilder = ExercisesCompanion Function({
   Value<String?> importBatchId,
   Value<String> equipment,
   Value<String?> weightMeaning,
+  Value<String?> mergedIntoId,
   Value<int> rowid,
 });
 
@@ -7613,6 +7669,11 @@ class $$ExercisesTableFilterComposer
 
   ColumnFilters<String> get weightMeaning => $composableBuilder(
     column: $table.weightMeaning,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mergedIntoId => $composableBuilder(
+    column: $table.mergedIntoId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7690,6 +7751,11 @@ class $$ExercisesTableOrderingComposer
     column: $table.weightMeaning,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get mergedIntoId => $composableBuilder(
+    column: $table.mergedIntoId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ExercisesTableAnnotationComposer
@@ -7747,6 +7813,11 @@ class $$ExercisesTableAnnotationComposer
     column: $table.weightMeaning,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get mergedIntoId => $composableBuilder(
+    column: $table.mergedIntoId,
+    builder: (column) => column,
+  );
 }
 
 class $$ExercisesTableTableManager
@@ -7793,6 +7864,7 @@ class $$ExercisesTableTableManager
                 Value<String?> importBatchId = const Value.absent(),
                 Value<String> equipment = const Value.absent(),
                 Value<String?> weightMeaning = const Value.absent(),
+                Value<String?> mergedIntoId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExercisesCompanion(
                 id: id,
@@ -7808,6 +7880,7 @@ class $$ExercisesTableTableManager
                 importBatchId: importBatchId,
                 equipment: equipment,
                 weightMeaning: weightMeaning,
+                mergedIntoId: mergedIntoId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7825,6 +7898,7 @@ class $$ExercisesTableTableManager
                 Value<String?> importBatchId = const Value.absent(),
                 Value<String> equipment = const Value.absent(),
                 Value<String?> weightMeaning = const Value.absent(),
+                Value<String?> mergedIntoId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExercisesCompanion.insert(
                 id: id,
@@ -7840,6 +7914,7 @@ class $$ExercisesTableTableManager
                 importBatchId: importBatchId,
                 equipment: equipment,
                 weightMeaning: weightMeaning,
+                mergedIntoId: mergedIntoId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

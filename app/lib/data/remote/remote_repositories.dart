@@ -9,6 +9,7 @@ import '../../core/api/ai_dto.dart';
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/history_dto.dart';
+import '../../core/api/merge_dto.dart';
 import '../../core/api/place_dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
@@ -316,6 +317,43 @@ class RemoteDeletionRequestRepository implements DeletionRequestRepository {
 
   @override
   Future<DeletionRequest> reject(String id) => api.rejectDeletion(id);
+}
+
+class RemoteExerciseMergeRepository implements ExerciseMergeRepository {
+  final ApiClient api;
+  final AfterServerChange afterChange;
+  RemoteExerciseMergeRepository(this.api, {required this.afterChange});
+
+  @override
+  Future<MergePreview> preview(String fromId, String intoId, {MergeMachine? machine}) =>
+      api.previewExerciseMerge(fromId, intoId, machine: machine);
+
+  @override
+  Future<ExerciseMerge> merge(String fromId, String intoId, {MergeMachine? machine}) async {
+    final r = await api.mergeExercise(fromId, intoId, machine: machine);
+    await afterChange();
+    return r;
+  }
+
+  @override
+  Future<MergeUndoResult> undo(String mergeId) async {
+    final r = await api.undoExerciseMerge(mergeId);
+    await afterChange();
+    return r;
+  }
+
+  @override
+  Future<List<ExerciseMerge>> list({MergeStatus? status}) => api.getExerciseMerges(status: status);
+
+  @override
+  Future<ExerciseMerge> approve(String mergeId) async {
+    final r = await api.approveExerciseMerge(mergeId);
+    await afterChange();
+    return r;
+  }
+
+  @override
+  Future<ExerciseMerge> reject(String mergeId) => api.rejectExerciseMerge(mergeId);
 }
 
 class RemoteAiConnectionRepository implements AiConnectionRepository {

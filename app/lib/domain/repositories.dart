@@ -8,6 +8,7 @@ import '../core/api/ai_dto.dart';
 import '../core/api/analysis_dto.dart';
 import '../core/api/dto.dart';
 import '../core/api/history_dto.dart';
+import '../core/api/merge_dto.dart';
 import '../core/api/place_dto.dart';
 import '../core/api/program_dto.dart';
 import '../core/api/stats_dto.dart';
@@ -353,6 +354,16 @@ abstract interface class DeletionRequestRepository {
   /// 승인하면 서버가 삭제하고, 구현이 동기화를 건다. 409(이미 결정)·410(만료)은 ApiException.
   Future<DeletionRequest> approve(String id);
   Future<DeletionRequest> reject(String id);
+}
+
+/// v1.2 종목 합치기(stage5-merge.md). 온라인 전용. 합치기·되돌리기·승인 뒤에는 구현이 전체 동기화 pull 을 건다.
+abstract interface class ExerciseMergeRepository {
+  Future<MergePreview> preview(String fromId, String intoId, {MergeMachine? machine});
+  Future<ExerciseMerge> merge(String fromId, String intoId, {MergeMachine? machine});
+  Future<MergeUndoResult> undo(String mergeId);
+  Future<List<ExerciseMerge>> list({MergeStatus? status});
+  Future<ExerciseMerge> approve(String mergeId);
+  Future<ExerciseMerge> reject(String mergeId);
 }
 
 /// v0.3 AI 연결(AI-3)과 내보내기(DAT-1, DAT-2).

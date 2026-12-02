@@ -41,6 +41,9 @@ final importRepositoryProvider = Provider<ImportRepository>(
 final deletionRequestRepositoryProvider = Provider<DeletionRequestRepository>(
   (ref) => RemoteDeletionRequestRepository(ref.watch(apiClientProvider), afterChange: () => _afterServerChange(ref)),
 );
+final exerciseMergeRepositoryProvider = Provider<ExerciseMergeRepository>(
+  (ref) => RemoteExerciseMergeRepository(ref.watch(apiClientProvider), afterChange: () => _afterServerChange(ref)),
+);
 final aiConnectionRepositoryProvider = Provider<AiConnectionRepository>(
   (ref) => RemoteAiConnectionRepository(ref.watch(apiClientProvider)),
 );

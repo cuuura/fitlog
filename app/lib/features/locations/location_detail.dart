@@ -1,10 +1,12 @@
 // 운동 장소 상세: 장소 정보(주소·봉·원판·덤벨)와 '보유 기구' 목록(추가·누르면 수정·밀어서 삭제와 되돌리기).
 // 좁은 화면은 [LocationDetailPage]로 따로 열고, 넓은 화면(>= 900)은 목록 오른쪽에 [LocationDetailPane]을 둔다.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
+import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../settings/privacy_link.dart';
 import '../../core/units.dart';
@@ -406,9 +408,20 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
                   key: Key('machine-menu-${m.id}'),
                   items: [
                     RowMenuItem(value: 'edit', label: l.commonEdit, key: Key('machine-edit-${m.id}')),
+                    RowMenuItem(value: 'merge', label: l.mergeMachineAction, key: Key('machine-merge-${m.id}')),
                     RowMenuItem(value: 'delete', label: l.commonDelete, destructive: true, key: Key('machine-delete-${m.id}')),
                   ],
-                  onSelected: (v) => v == 'edit' ? _edit(loc, editing: m) : _delete(loc, m),
+                  onSelected: (v) => switch (v) {
+                    'edit' => _edit(loc, editing: m),
+                    'merge' => context.push(
+                      Routes.exerciseMerge(
+                        locationId: loc.id,
+                        machineId: m.id,
+                        intoId: m.exerciseIds.isEmpty ? null : m.exerciseIds.first,
+                      ),
+                    ),
+                    _ => _delete(loc, m),
+                  },
                 ),
               ],
             ),

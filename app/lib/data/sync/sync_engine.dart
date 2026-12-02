@@ -302,6 +302,13 @@ class SyncEngine implements SyncService {
   // ---------- pull ----------
 
   Future<void> _pull() async {
+    await _pullPages();
+    // 모든 쪽을 받은 뒤, 합쳐진 종목을 가리키는 로컬 행을 대상 id 로 고친다(stage5-merge.md 6절).
+    // 쪽마다 하면 되돌리기 직후 종목 행보다 기록 행이 먼저 와서 잘못 되돌려질 수 있다.
+    await db.rewriteMergedExerciseRefs();
+  }
+
+  Future<void> _pullPages() async {
     var since = await db.getLastServerSeq();
     while (!_disposed) {
       final r = await api.syncPull(since);

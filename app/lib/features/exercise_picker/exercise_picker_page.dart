@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/analysis_dto.dart' show equipmentCodes;
 import '../../core/api/dto.dart';
 import '../../core/ids.dart';
+import '../../core/routes.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
@@ -190,6 +191,7 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                                     key: Key('exercise-menu-${e.id}'),
                                     items: [
                                       RowMenuItem(value: 'edit', label: l.commonEdit, key: const Key('custom-edit')),
+                                      RowMenuItem(value: 'merge', label: l.mergeAction, key: const Key('custom-merge')),
                                       RowMenuItem(
                                         value: 'delete',
                                         label: l.commonDelete,
@@ -197,7 +199,11 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                                         key: const Key('custom-delete'),
                                       ),
                                     ],
-                                    onSelected: (v) => v == 'edit' ? _openForm(editing: e) : _delete(e),
+                                    onSelected: (v) => switch (v) {
+                                      'edit' => _openForm(editing: e),
+                                      'merge' => context.push(Routes.exerciseMerge(fromId: e.id)),
+                                      _ => _delete(e),
+                                    },
                                   ),
                                 ],
                               ),

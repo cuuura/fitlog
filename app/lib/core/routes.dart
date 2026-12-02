@@ -40,6 +40,13 @@ abstract final class Routes {
   static const aiConnect = '/ai/connect'; // B3 MCP 연결 안내·연결된 AI
   static const export = '/export'; // B3 내보내기
 
+  // v1.2 종목 합치기(stage5-merge.md)
+  static const mergedExercises = '/settings/merged-exercises'; // 설정 > 데이터 > 합친 종목(30일 안 되돌리기)
+  static String exerciseMerge({String? fromId, String? intoId, String? locationId, String? machineId}) => Uri(
+    path: '/exercise-merge',
+    queryParameters: {'from': ?fromId, 'into': ?intoId, 'locationId': ?locationId, 'machineId': ?machineId},
+  ).toString();
+
   // v1.2
   static const csvImport = '/import/csv'; // B3 다른 앱(Strong·Hevy) CSV 가져오기
 

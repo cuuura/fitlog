@@ -32,6 +32,7 @@ Exercise exerciseOf(ExerciseRow r) => Exercise(
   updatedAt: r.updatedAt.toUtc(),
   source: r.source == null ? null : SessionSource.values.byName(r.source!),
   importBatchId: r.importBatchId,
+  mergedIntoId: r.mergedIntoId,
 );
 
 WorkoutSet setOf(WorkoutSetRow r) => WorkoutSet(
@@ -291,11 +292,13 @@ ExercisesCompanion exerciseCompanion(Exercise e, {DateTime? updatedAt}) => Exerc
   secondaryMuscles: Value(musclesToText(e.secondaryMuscles)),
   builtIn: Value(e.builtIn),
   updatedAt: Value((updatedAt ?? e.updatedAt).toUtc()),
-  deletedAt: const Value(null),
+  // 합쳐진 종목은 목록에서 숨긴다(기록의 이름 조회용으로 행은 남는다).
+  deletedAt: Value(e.mergedIntoId == null ? null : (updatedAt ?? e.updatedAt).toUtc()),
   source: Value(e.source?.name),
   importBatchId: Value(e.importBatchId),
   equipment: Value(e.equipment.join(',')),
   weightMeaning: Value(e.weightMeaning?.name),
+  mergedIntoId: Value(e.mergedIntoId),
 );
 
 // ---------- 서버 Change를 로컬에 덮어쓰기 ----------
@@ -381,6 +384,30 @@ extension ApplyServerChange on AppDatabase {
   }
 
   /// 소프트 삭제. 세션·종목은 자식도 같이 지운다(서버가 자식 삭제를 따로 보내지 않아도 일관되게).
+  /// 합쳐진 종목(mergedIntoId)을 가리키는 로컬 행을 대상 종목 id 로 고친다(합치기·되돌리기 뒤 pull 직후).
+  /// 서버가 이미 같은 값으로 갖고 있으므로 outbox 를 거치지 않는다. 고친 행 수를 돌려준다.
+  Future<int> rewriteMergedExerciseRefs() async {
+    final merged = await (select(exercises)..where((t) => t.mergedIntoId.isNotNull())).get();
+    var n = 0;
+    for (final ex in merged) {
+      // 대상이 또 합쳐졌으면 끝까지 따라간다(사이클 방지로 10단계까지).
+      var target = ex.mergedIntoId!;
+      for (var i = 0; i < 10; i++) {
+        final t = await (select(exercises)..where((e) => e.id.equals(target))).getSingleOrNull();
+        if (t?.mergedIntoId == null) break;
+        target = t!.mergedIntoId!;
+      }
+      if (target == ex.id) continue;
+      n += await (update(sessionExercises)..where((t) => t.exerciseId.equals(ex.id))).write(
+        SessionExercisesCompanion(exerciseId: Value(target)),
+      );
+      n += await (update(oneRmMeasurements)..where((t) => t.exerciseId.equals(ex.id))).write(
+        OneRmMeasurementsCompanion(exerciseId: Value(target)),
+      );
+    }
+    return n;
+  }
+
   Future<void> _applyDelete(SyncEntity entity, String id, DateTime at) async {
     final del = Value<DateTime?>(at);
     switch (entity) {

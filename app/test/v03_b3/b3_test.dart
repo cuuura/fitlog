@@ -60,6 +60,7 @@ class Env {
     aiConnectionRepositoryProvider.overrideWithValue(aiOverride ?? ai),
     exportRepositoryProvider.overrideWithValue(export),
     deletionRequestRepositoryProvider.overrideWithValue(deletions),
+    exerciseMergeRepositoryProvider.overrideWithValue(MemoryExerciseMergeRepository()),
     exportSaverProvider.overrideWithValue(saver),
   ];
 

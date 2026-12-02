@@ -33,6 +33,9 @@ class Exercises extends Table {
   // v14: 무게 의미(PER_HAND|ASSISTED, null=보통). 서버가 준 유효 값을 그대로 보관한다.
   TextColumn get weightMeaning => text().nullable()();
 
+  // v15: 합쳐진 대상 종목(종목 합치기). null = 합쳐지지 않음.
+  TextColumn get mergedIntoId => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -280,7 +283,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   /// v11 체성분 확장 열.
   List<GeneratedColumn> get _bodyCompositionColumns => [
@@ -400,6 +403,13 @@ class AppDatabase extends _$AppDatabase {
           await m.createTable(exercises);
         } else if (!cols.contains('weight_meaning')) {
           await m.addColumn(exercises, exercises.weightMeaning);
+        }
+      }
+      if (from < 15) {
+        // 종목 합치기: 종목에 mergedIntoId. 열이 이미 있으면 건너뜀(멱등).
+        final cols = {for (final r in await customSelect('PRAGMA table_info(exercises)').get()) r.read<String>('name')};
+        if (cols.isNotEmpty && !cols.contains('merged_into_id')) {
+          await m.addColumn(exercises, exercises.mergedIntoId);
         }
       }
     },

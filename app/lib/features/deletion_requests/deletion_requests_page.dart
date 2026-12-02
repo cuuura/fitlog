@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/ai_dto.dart';
+import '../../core/api/merge_dto.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/api/api_client.dart';
 import '../../core/clock.dart';
@@ -11,6 +12,7 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../ai_history/ai_labels.dart';
 import '../ai_connect/ai_avatar.dart';
+import '../exercise_merge/merge_logic.dart' show mergeCountsText, pendingMergeRequestsProvider;
 import '../programs/program_common.dart' show ErrorRetry;
 import 'deletion_providers.dart';
 
@@ -32,6 +34,9 @@ class DeletionRequestsPage extends ConsumerStatefulWidget {
 
 class _DeletionRequestsPageState extends ConsumerState<DeletionRequestsPage> {
   List<DeletionRequest>? _items;
+
+  /// AI 합치기 요청(stage5-merge.md). 못 불러오면 비워 둔다(삭제 요청 목록은 그대로).
+  List<ExerciseMerge> _merges = const [];
   Object? _error;
   bool _loading = true;
   String? _busyId;
@@ -49,9 +54,14 @@ class _DeletionRequestsPageState extends ConsumerState<DeletionRequestsPage> {
     });
     try {
       final list = await ref.read(deletionRequestRepositoryProvider).list();
+      var merges = const <ExerciseMerge>[];
+      try {
+        merges = [for (final m in await ref.read(exerciseMergeRepositoryProvider).list()) if (m.isAi) m];
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _items = list;
+        _merges = merges;
         _loading = false;
       });
     } catch (e) {
@@ -104,6 +114,46 @@ class _DeletionRequestsPageState extends ConsumerState<DeletionRequestsPage> {
     await _reload();
   }
 
+  Future<void> _decideMerge(ExerciseMerge m, {required bool approve}) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (approve) {
+      final ok = await confirmAction(
+        context,
+        title: l.mergeRequestApproveTitle,
+        body: l.mergeConfirmTitle(m.from.name, m.into.name),
+        action: l.mergeRequestApprove,
+        confirmKey: const Key('merge-request-approve-confirm'),
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _busyId = m.id);
+    final repo = ref.read(exerciseMergeRepositoryProvider);
+    String message;
+    try {
+      if (approve) {
+        await repo.approve(m.id);
+        message = l.mergeRequestApproved;
+      } else {
+        await repo.reject(m.id);
+        message = l.mergeRequestRejected;
+      }
+    } on ApiException catch (e) {
+      message = switch (e.statusCode) {
+        409 => e.code == 'SESSION_IN_PROGRESS' ? l.mergeDisabledInProgress : l.deletionAlreadyDecided,
+        410 => l.deletionGone,
+        _ => l.mergeRequestFailed,
+      };
+    } catch (_) {
+      message = l.mergeRequestFailed;
+    }
+    if (!mounted) return;
+    messenger.showSnackBar(SnackBar(content: Text(message)));
+    setState(() => _busyId = null);
+    ref.invalidate(pendingMergeRequestsProvider);
+    await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -113,7 +163,11 @@ class _DeletionRequestsPageState extends ConsumerState<DeletionRequestsPage> {
         for (final r in _items ?? const <DeletionRequest>[])
           if ((r.status == DeletionStatus.PENDING) == pending) r,
       ];
-      if (items.isEmpty) {
+      final merges = [
+        for (final m in _merges)
+          if ((m.status == MergeStatus.PENDING) == pending) m,
+      ];
+      if (items.isEmpty && merges.isEmpty) {
         return Center(
           child: Text(
             pending ? l.deletionEmptyPending : l.deletionEmptyDone,
@@ -126,6 +180,7 @@ class _DeletionRequestsPageState extends ConsumerState<DeletionRequestsPage> {
         padding: const EdgeInsets.all(12),
         children: [
           if (pending) _Sep(l.aiDelSection),
+          for (final m in merges) _mergeTile(context, l, m),
           for (final r in items) _tile(context, l, r, now),
         ],
       );
@@ -152,6 +207,75 @@ class _DeletionRequestsPageState extends ConsumerState<DeletionRequestsPage> {
           ),
         ),
         body: body,
+      ),
+    );
+  }
+
+  /// AI 합치기 요청 카드: 미리보기 counts, 승인·거절.
+  Widget _mergeTile(BuildContext context, AppLocalizations l, ExerciseMerge m) {
+    final theme = Theme.of(context);
+    final c = AppColors.of(context);
+    final pending = m.status == MergeStatus.PENDING;
+    final who = m.clientName;
+    final statusText = switch (m.status) {
+      MergeStatus.PENDING => null,
+      MergeStatus.DONE => l.mergeRequestStatusDone,
+      MergeStatus.REJECTED => l.mergeRequestStatusRejected,
+      MergeStatus.EXPIRED => l.mergeRequestStatusExpired,
+      _ => null,
+    };
+    return Container(
+      key: Key('merge-request-${m.id}'),
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: c.aiSoft, borderRadius: BorderRadius.circular(AppRadius.md)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (who != null) ...[AiAvatar(who, size: 28), const SizedBox(width: 8)] else
+                Icon(Icons.auto_awesome, size: 20, color: c.ai),
+              Expanded(
+                child: Text(
+                  who == null ? l.mergeRequestBodyNoName(m.from.name, m.into.name) : l.mergeRequestBody(who, m.from.name, m.into.name),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.35),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(l.mergeRequestTitle, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+          Text(mergeCountsText(l, m.counts), key: Key('merge-request-counts-${m.id}'), style: const TextStyle(fontSize: 14)),
+          if (m.reason != null) Text(l.deletionReason(m.reason!), style: const TextStyle(fontSize: 14)),
+          if (m.createdAt != null)
+            Text(l.deletionRequestedAt(aiDateTime(m.createdAt!)), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+          if (statusText != null) Text(statusText, key: Key('merge-request-status-${m.id}'), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+          if (pending) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    key: Key('merge-request-approve-${m.id}'),
+                    onPressed: _busyId != null ? null : () => _decideMerge(m, approve: true),
+                    child: Text(l.mergeRequestApprove),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    key: Key('merge-request-reject-${m.id}'),
+                    style: OutlinedButton.styleFrom(backgroundColor: theme.colorScheme.surface, foregroundColor: c.fg),
+                    onPressed: _busyId != null ? null : () => _decideMerge(m, approve: false),
+                    child: Text(l.mergeRequestReject),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

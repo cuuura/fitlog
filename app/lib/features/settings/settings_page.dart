@@ -301,6 +301,13 @@ class SettingsPage extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.csvImport),
           ),
+          ListTile(
+            key: const Key('mergedExercisesTile'),
+            title: Text(l.mergedListTitle),
+            subtitle: Text(l.mergedListDesc),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.mergedExercises),
+          ),
           const HealthSettingsTile(), // v2.0 Health Connect(안드로이드 전용, 웹에서는 숨김)
           header(l.settingsSectionAccount),
           if (me != null)

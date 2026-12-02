@@ -643,6 +643,9 @@ class Exercise extends ExerciseInput {
   /// v0.3 출처(내 종목만 의미 있음). null = APP.
   final SessionSource? source;
   final String? importBatchId;
+
+  /// 합쳐진 대상 종목 id(종목 합치기). null = 합쳐지지 않음.
+  final String? mergedIntoId;
   const Exercise({
     required super.id,
     required super.nameKo,
@@ -656,6 +659,7 @@ class Exercise extends ExerciseInput {
     required this.updatedAt,
     this.source,
     this.importBatchId,
+    this.mergedIntoId,
   });
 
   factory Exercise.fromJson(Map<String, Object?> j) => Exercise(
@@ -671,6 +675,7 @@ class Exercise extends ExerciseInput {
     updatedAt: _dt(j['updatedAt'])!,
     source: j['source'] == null ? null : _enumByName(SessionSource.values, j['source']),
     importBatchId: j['importBatchId'] as String?,
+    mergedIntoId: j['mergedIntoId'] as String?,
   );
 
   @override

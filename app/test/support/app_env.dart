@@ -54,6 +54,7 @@ class AppEnv {
   final stats = MemoryStatsRepository();
   final locations = MemoryLocationRepository();
   final deletions = MemoryDeletionRequestRepository();
+  late final merges = MemoryExerciseMergeRepository(now: () => now);
 
   /// 서버에만 있는 설정(새 기기 흉내). [FixedSettings.refreshFromServer]가 이 값으로 바꾼다.
   Settings? serverSettings;
@@ -73,6 +74,7 @@ class AppEnv {
     planCacheProvider.overrideWithValue(planCache),
     importRepositoryProvider.overrideWithValue(imports),
     deletionRequestRepositoryProvider.overrideWithValue(deletions),
+    exerciseMergeRepositoryProvider.overrideWithValue(merges),
     aiConnectionRepositoryProvider.overrideWithValue(MemoryAiConnectionRepository()),
     exportRepositoryProvider.overrideWithValue(MemoryExportRepository()),
     syncServiceProvider.overrideWithValue(sync),

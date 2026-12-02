@@ -99,7 +99,7 @@ void main() {
     test('새 설치도 최신 스키마(14)', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 14);
+      expect(db.schemaVersion, 15);
       expect(await db.select(db.oneRmMeasurements).get(), isEmpty);
     });
   });
