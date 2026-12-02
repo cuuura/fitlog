@@ -4,6 +4,7 @@ package com.fitlog.program.instance
 
 import com.fitlog.core.UUIDSerializer
 import com.fitlog.engine.OnEnd
+import com.fitlog.engine.SimEvent
 import com.fitlog.engine.PlannedExercise
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
@@ -46,6 +47,10 @@ data class PreviewRequest(
     val slotChoices: Map<String, UUID> = emptyMap(),
     /** 기구 2단계: 주면 현재 장소 대신 이 장소 기준(설정은 안 바꿈) */
     val locationId: String? = null,
+    /** 3단계: HOLD(기본)|ALL_SUCCESS|ALL_FAIL|FAIL_EVERY. 결과를 가정해 다음 회차를 계산 */
+    val scenario: String? = null,
+    /** scenario FAIL_EVERY 일 때 2~6 */
+    val failEvery: Int? = null,
 )
 
 @Serializable
@@ -70,6 +75,10 @@ data class PreviewWorkout(
     val exercises: List<PlannedExercise>,
     val phaseKey: String? = null,
     val phaseName: String? = null,
+    /** 시나리오 미리보기에서 첫 회차가 아닌 회차만 true */
+    val projected: Boolean? = null,
+    /** 시나리오 미리보기: 그 회차 뒤 엔진이 한 일 */
+    val events: List<SimEvent>? = null,
 )
 
 @Serializable

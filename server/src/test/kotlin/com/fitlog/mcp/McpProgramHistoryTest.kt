@@ -146,7 +146,7 @@ class McpProgramHistoryTest {
         // 스쿼트 실측 1RM 104kg: 80kg×5 는 가능, 80kg×12 는 불가능
         val one = c.post("/v1/exercises/$squatEx/one-rm") {
             auth(s.ctx.conn.userId); jsonBody()
-            setBody("""{"id":"${UUID.randomUUID()}","weightKg":104,"measuredAt":"2026-11-01T09:00:00Z"}""")
+            setBody("""{"id":"${UUID.randomUUID()}","weightKg":104,"measuredAt":"${java.time.Instant.now().minusSeconds(86400L * 30).toString()}"}""")
         }
         assertEquals(HttpStatusCode.Created, one.status, one.bodyAsText())
         val heavy = Json.parseToJsonElement(s.def.toString().replace("\"reps\":5", "\"reps\":12")).jsonObject

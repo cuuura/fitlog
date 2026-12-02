@@ -53,7 +53,31 @@ data class CurrentOneRm(
     /** INFERRED 만: 기준 종목 id 와 비율 */
     val inferredFrom: UUID? = null,
     val inferenceRatio: Double? = null,
+    /** precision-stage3.md 2절: 기준 값(실측·환산 날짜, 추정 근거 세트 날짜)의 나이(일). 유추는 생략 */
+    val ageDays: Int? = null,
+    /** HIGH | MEDIUM | LOW */
+    val confidence: String? = null,
+    /** 최근 90일 최고 추정(있으면) */
+    val recentEstimateKg: Double? = null,
+    /** 모든 기간 최고 추정·실측 */
+    val bestEverKg: Double? = null,
+    /** source 가 ESTIMATED 일 때 근거 세트 */
+    val basis: OneRmBasis? = null,
+    val staleWarning: StaleOneRmWarning? = null,
 )
+
+@Serializable
+data class OneRmBasis(val date: String, val weightKg: Double, val reps: Int)
+
+@Serializable
+data class StaleOneRmWarning(val code: String, val message: String)
+
+const val STALE_ONE_RM = "STALE_ONE_RM"
+private const val STALE_DAYS = 180L
+private const val HIGH_DAYS = 90L
+private const val ESTIMATE_FRESH_DAYS = 45L
+private const val ESTIMATE_FRESH_MAX_REPS = 6
+private const val STALE_RATIO = 0.9
 
 private const val ESTIMATE_WINDOW_DAYS = 90L
 
@@ -61,6 +85,7 @@ private fun BigDecimal.d2(): Double = setScale(2, RoundingMode.HALF_UP).toDouble
 
 /**
  * 종목 하나의 현재 1RM. 우선순위 실측 > 환산 > 최근 90일 기록 추정 > 3대에서 유추(기준 종목이 있고 본인 기록이 없을 때만).
+ * 단 실측·환산이 180일보다 오래됐고 최근 90일 추정이 있으면 그 추정을 쓴다(precision-stage3.md 2절).
  * 같은 종류 안에서는 최근 값. 없으면 null.
  */
 internal fun Transaction.currentOneRm(
@@ -70,16 +95,47 @@ internal fun Transaction.currentOneRm(
     val rows = OneRmMeasurements.selectAll().where {
         (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId eq exerciseId) and OneRmMeasurements.deletedAt.isNull()
     }.orderBy(OneRmMeasurements.measuredAt to SortOrder.DESC, OneRmMeasurements.createdAt to SortOrder.DESC).toList()
-    rows.firstOrNull { it[OneRmMeasurements.method] == "TESTED" }?.let {
-        return CurrentOneRm(it[OneRmMeasurements.weightKg].d2(), "MEASURED", it[OneRmMeasurements.measuredAt])
-    }
-    rows.firstOrNull { it[OneRmMeasurements.method] == "CALCULATED" }?.let {
-        return CurrentOneRm(it[OneRmMeasurements.weightKg].d2(), "CALCULATED", it[OneRmMeasurements.measuredAt])
-    }
+    val measuredRow = rows.firstOrNull { it[OneRmMeasurements.method] == "TESTED" }
+        ?: rows.firstOrNull { it[OneRmMeasurements.method] == "CALCULATED" }
+    val allSets = loadDoneSets(uid, listOf(exerciseId))
     val since = now.minus(ESTIMATE_WINDOW_DAYS, ChronoUnit.DAYS)
-    bestEstimated(loadDoneSets(uid, listOf(exerciseId), since), formula)?.let {
-        return CurrentOneRm(it.second, "ESTIMATED")
+    val recent = bestEstimated(allSets.filter { it.at >= since }, formula)
+    val bestEstimate = bestEstimated(allSets, formula)?.second
+    val bestEver = listOfNotNull(
+        bestEstimate, rows.filter { it[OneRmMeasurements.method] in listOf("TESTED", "CALCULATED") }.maxOfOrNull { it[OneRmMeasurements.weightKg].d2() },
+    ).maxOrNull()
+    fun ageOf(at: Instant) = ChronoUnit.DAYS.between(at, now).coerceAtLeast(0).toInt()
+    fun estimated(r: Pair<com.fitlog.records.DoneSet, Double>, warning: StaleOneRmWarning?): CurrentOneRm {
+        val age = ageOf(r.first.at)
+        val fresh = r.first.reps <= ESTIMATE_FRESH_MAX_REPS && age <= ESTIMATE_FRESH_DAYS
+        return CurrentOneRm(
+            r.second, "ESTIMATED", ageDays = age, confidence = if (fresh) "MEDIUM" else "LOW",
+            recentEstimateKg = recent?.second, bestEverKg = bestEver,
+            basis = OneRmBasis(r.first.at.toString().take(10), r.first.weightKg, r.first.reps), staleWarning = warning,
+        )
     }
+    if (measuredRow != null) {
+        val kg = measuredRow[OneRmMeasurements.weightKg].d2()
+        val at = measuredRow[OneRmMeasurements.measuredAt]
+        val age = ageOf(at)
+        val isTested = measuredRow[OneRmMeasurements.method] == "TESTED"
+        val tooOld = age > STALE_DAYS
+        val recentLow = recent != null && recent.second < kg * STALE_RATIO
+        val warning = if (tooOld || recentLow) StaleOneRmWarning(
+            STALE_ONE_RM,
+            "${if (isTested) "실측" else "환산"} 1RM ${kg}kg 은 ${at.toString().take(10)}($age 일 전) 값입니다." +
+                (recent?.let { " 최근 90일 기록으로는 약 ${it.second}kg(${it.first.at.toString().take(10)}). " } ?: " 최근 90일 기록이 없습니다. ") +
+                "/ The ${if (isTested) "tested" else "calculated"} 1RM $kg kg is from ${at.toString().take(10)} ($age days ago)." +
+                (recent?.let { " Recent logs suggest about ${it.second} kg." } ?: " No logs in the last 90 days."),
+        ) else null
+        if (tooOld && recent != null) return estimated(recent, warning)
+        return CurrentOneRm(
+            kg, if (isTested) "MEASURED" else "CALCULATED", at, ageDays = age,
+            confidence = when { age <= HIGH_DAYS -> "HIGH"; age <= STALE_DAYS -> "MEDIUM"; else -> "LOW" },
+            recentEstimateKg = recent?.second, bestEverKg = bestEver, staleWarning = warning,
+        )
+    }
+    recent?.let { return estimated(it, null) }
     if (!allowInfer) return null
     val ex = Exercises.selectAll().where { Exercises.id eq exerciseId }.singleOrNull() ?: return null
     val base = ex[Exercises.inferenceBaseExerciseId] ?: return null
@@ -87,7 +143,7 @@ internal fun Transaction.currentOneRm(
     val baseCur = currentOneRm(uid, base, formula, now, allowInfer = false) ?: return null
     return CurrentOneRm(
         oneRmKg = BigDecimal.valueOf(baseCur.oneRmKg).multiply(ratio).d2(),
-        source = "INFERRED", inferredFrom = base, inferenceRatio = ratio.toDouble(),
+        source = "INFERRED", inferredFrom = base, inferenceRatio = ratio.toDouble(), confidence = "LOW",
     )
 }
 
@@ -100,6 +156,12 @@ data class StrengthLift(
     val oneRmKg: Double? = null,
     val source: String? = null,
     val measuredAt: Instant? = null,
+    val ageDays: Int? = null,
+    val confidence: String? = null,
+    val recentEstimateKg: Double? = null,
+    val bestEverKg: Double? = null,
+    val basis: OneRmBasis? = null,
+    val staleWarning: StaleOneRmWarning? = null,
 )
 
 @Serializable
@@ -122,7 +184,7 @@ internal fun Transaction.strengthSummary(uid: UUID): StrengthSummary {
     val now = Times.now()
     val cur = Big3.lifts.map { (key, id) -> key to id to currentOneRm(uid, id, formula, now, allowInfer = false) }
     val lifts = cur.map { (ki, c) ->
-        StrengthLift(ki.first, ki.second, c?.oneRmKg, c?.source, c?.measuredAt)
+        StrengthLift(ki.first, ki.second, c?.oneRmKg, c?.source, c?.measuredAt, c?.ageDays, c?.confidence, c?.recentEstimateKg, c?.bestEverKg, c?.basis, c?.staleWarning)
     }
     val all = cur.all { it.second != null }
     val total = if (all) cur.fold(BigDecimal.ZERO) { a, (_, c) -> a.add(BigDecimal.valueOf(c!!.oneRmKg)) }.d2() else null

@@ -55,7 +55,7 @@ class McpOneRmTest {
     private suspend fun HttpClient.setOneRm(ctx: Ctx, ex: String, kg: Double) {
         val res = post("/v1/exercises/$ex/one-rm") {
             auth(ctx.conn.userId); jsonBody()
-            setBody("""{"id":"${UUID.randomUUID()}","weightKg":$kg,"measuredAt":"2026-11-01T09:00:00Z"}""")
+            setBody("""{"id":"${UUID.randomUUID()}","weightKg":$kg,"measuredAt":"${java.time.Instant.now().minusSeconds(86400L * 30).toString()}"}""")
         }
         assertEquals(HttpStatusCode.Created, res.status, res.bodyAsText())
     }
