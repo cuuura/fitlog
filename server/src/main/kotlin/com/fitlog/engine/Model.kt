@@ -340,6 +340,8 @@ data class EngineSettings(
     val lbExerciseIds: Set<String> = emptySet(),
     /** 사용자 가장 작은 원판 단위(kg). 유효 반올림 단위 = max(프로그램 유효 단위, 이 값) */
     val minStepKg: Double = 2.5,
+    /** 종목 id → 중량 단계 프로필(user_settings.exercise_weight_steps). 있으면 그 종목의 계획 무게는 원래 반올림 대신 프로필에서 내림 */
+    val weightSteps: Map<String, WeightStepProfile> = emptyMap(),
 )
 
 /** 실제로 수행한 세트. plannedSetKey 로 계획과 잇는다(없으면 계획 밖 추가 세트) */
@@ -397,6 +399,9 @@ data class PlannedSet(
     val tooHeavy: Boolean? = null,
     /** 선택: tooHeavy 일 때 그 횟수로 가능한 최대 추정 무게(원판 단위 내림) */
     val maxKgForReps: Double? = null,
+    /** 선택: 종목별 중량 단계(프로필)로 무게가 바뀐 세트만. 반올림 전 계산 무게(kg, 소수 둘째 자리) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val rawWeightKg: Double? = null,
 )
 
 @Serializable

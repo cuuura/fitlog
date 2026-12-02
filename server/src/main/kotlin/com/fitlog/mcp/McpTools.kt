@@ -280,7 +280,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
         description = "내 단위 설정, 시간대(최근 세션 기준), 최신 체중, 1RM 추정식을 조회합니다. / Get my unit settings, timezone (from latest session), latest body weight and 1RM formula.",
         write = false, input = S.obj(),
         output = S.obj(
-            "weightUnit" to S.str("호환용 전역 단위(더 이상 계산에 쓰지 않음). 종목별 단위는 exerciseUnits"), "exerciseUnits" to S.obj(desc = "종목별 표시 단위(exerciseId → KG 또는 LB), 없는 종목은 KG. MCP 값은 항상 kg. LB 종목은 lb 로 바꿔 보여 줄 것(1lb=0.45359237kg), 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 단위를 LB 로 지정할 것(set_exercise_units)"), "timezone" to S.str("IANA 시간대"),
+            "weightUnit" to S.str("호환용 전역 단위(더 이상 계산에 쓰지 않음). 종목별 단위는 exerciseUnits"), "exerciseWeightSteps" to S.obj(desc = "종목별 중량 단계 프로필(exerciseId → {unit,mode,step,min,max,segments,values}). 처방은 이 값 중 계산값 이하로 내림. 지정은 set_exercise_weight_steps"), "exerciseUnits" to S.obj(desc = "종목별 표시 단위(exerciseId → KG 또는 LB), 없는 종목은 KG. MCP 값은 항상 kg. LB 종목은 lb 로 바꿔 보여 줄 것(1lb=0.45359237kg), 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 단위를 LB 로 지정할 것(set_exercise_units)"), "timezone" to S.str("IANA 시간대"),
             "e1rmFormula" to S.str(), "defaultRestSec" to S.int(), "heightCm" to S.num(), "sex" to S.str(), "birthYear" to S.int(),
             "latestBodyWeight" to S.obj("measuredAt" to S.str(format = "date-time"), "weightKg" to S.num()),
             required = listOf("weightUnit", "timezone", "e1rmFormula"),
@@ -295,6 +295,9 @@ internal val READ_TOOLS: List<Tool> = listOf(
                 buildJsonObject {
                     put("weightUnit", s.weightUnit ?: "KG")
                     put("exerciseUnits", buildJsonObject { s.exerciseUnits.orEmpty().forEach { (k, v) -> put(k, v) } })
+                    put("exerciseWeightSteps", buildJsonObject {
+                        s.exerciseWeightSteps.orEmpty().toSortedMap().forEach { (k, v) -> put(k, com.fitlog.core.AppJson.encodeToJsonElement(com.fitlog.engine.WeightStepProfile.serializer(), v)) }
+                    })
                     put("timezone", tz)
                     put("e1rmFormula", s.e1rmFormula ?: "EPLEY")
                     s.defaultRestSec?.let { put("defaultRestSec", it) }

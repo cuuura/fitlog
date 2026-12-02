@@ -1,0 +1,160 @@
+package com.fitlog.engine
+
+import kotlinx.serialization.Serializable
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** 종목별 중량 단계(contracts/v1.2/prescription-guard.md 1절). 순수 모델·검증·유효 무게 계산 */
+@Serializable
+enum class StepMode { STEP, SEGMENTS, LIST }
+
+@Serializable
+data class StepSegment(val from: Double, val to: Double, val step: Double)
+
+@Serializable
+data class WeightStepProfile(
+    /** 아래 숫자들의 단위 KG|LB. 저장할 때는 항상 채워진다(입력에서 비우면 그 종목 표시 단위) */
+    val unit: String? = null,
+    val mode: StepMode,
+    val step: Double? = null,
+    val min: Double? = null,
+    val max: Double? = null,
+    val segments: List<StepSegment>? = null,
+    val values: List<Double>? = null,
+) {
+    private val factor: Double get() = if (unit.equals("LB", ignoreCase = true)) WeightUnits.LB_KG else 1.0
+
+    /** 프로필 단위 값을 kg 로(소수 둘째 자리) */
+    private fun kg(x: Double): Double = BigDecimal(x * factor).setScale(2, RoundingMode.HALF_UP).toDouble()
+
+    /** 이 프로필에서 가능한 가장 가벼운 값(프로필 단위). STEP 은 min 이 없으면 step */
+    private fun lowestU(): Double = when (mode) {
+        StepMode.STEP -> min ?: step!!
+        StepMode.SEGMENTS -> segments!!.minOf { firstIn(it) ?: Double.MAX_VALUE }
+        StepMode.LIST -> values!!.min()
+    }
+
+    /** 구간 안에서 min·max 를 지키는 가장 작은 값(없으면 null) */
+    private fun firstIn(s: StepSegment): Double? {
+        val lo = max(s.from, min ?: s.from)
+        val k = ceil((lo - s.from) / s.step - EPS).coerceAtLeast(0.0)
+        val v = h(s.from + k * s.step)
+        return if (v <= s.to + EPS && v <= (max ?: Double.MAX_VALUE) + EPS) v else null
+    }
+
+    /** raw(kg) 이하 중 가장 큰 유효 무게(kg). raw 가 최솟값보다 작으면 최솟값. 허용 오차 0.01kg, 결과는 소수 둘째 자리 */
+    fun floorValidKg(rawKg: Double): Double {
+        val x = rawKg / factor + TOL_KG / factor
+        val low = lowestU()
+        if (x < low) return kg(low)
+        val v: Double = when (mode) {
+            StepMode.STEP -> {
+                val base = min ?: 0.0
+                var top = x
+                max?.let { top = min(top, it + EPS) }
+                h(base + floor((top - base) / step!! + EPS) * step)
+            }
+            StepMode.SEGMENTS -> {
+                var best = low
+                for (s in segments!!) {
+                    var top = min(x, s.to)
+                    max?.let { top = min(top, it + EPS) }
+                    val lo = max(s.from, min ?: s.from)
+                    if (top < lo - EPS) continue
+                    val c = h(s.from + floor((top - s.from) / s.step + EPS) * s.step)
+                    if (c >= lo - EPS && c > best) best = c
+                }
+                best
+            }
+            StepMode.LIST -> values!!.filter { it <= x + EPS }.maxOrNull() ?: low
+        }
+        return kg(v)
+    }
+
+    /** 앞에서 n 개의 유효 값(프로필 단위, 오름차순) */
+    fun previewValues(n: Int): List<Double> {
+        val out = ArrayList<Double>(n)
+        when (mode) {
+            StepMode.STEP -> {
+                val base = min ?: 0.0
+                var k = if (min == null) 1 else 0
+                while (out.size < n) {
+                    val v = h(base + k * step!!)
+                    if (max != null && v > max + EPS) break
+                    out += v; k++
+                }
+            }
+            StepMode.SEGMENTS -> {
+                for (s in segments!!) {
+                    val first = firstIn(s) ?: continue
+                    var v = first
+                    while (out.size < n && v <= s.to + EPS && v <= (max ?: Double.MAX_VALUE) + EPS) {
+                        out += v
+                        v = h(v + s.step)
+                    }
+                    if (out.size >= n) break
+                }
+            }
+            StepMode.LIST -> out += values!!.sorted().take(n)
+        }
+        return out
+    }
+
+    /** unit 이 비었으면 채운 사본, 목록은 정렬·중복 제거 */
+    fun normalized(defaultUnit: String): WeightStepProfile = copy(
+        unit = (unit ?: defaultUnit).uppercase(),
+        values = values?.distinct()?.sorted(),
+    )
+
+    companion object {
+        const val TOL_KG = 0.01
+        private const val EPS = 1e-9
+
+        /** 소수 둘째 자리로 정리 */
+        private fun h(x: Double): Double = BigDecimal(x).setScale(2, RoundingMode.HALF_UP).toDouble()
+
+        private fun okNum(x: Double) = x.isFinite() && x in 0.0..1000.0 && Math.abs(x * 100 - Math.rint(x * 100)) < 1e-6
+
+        /** 검증. 문제 없으면 null, 있으면 (필드 경로, 메시지). path 는 호출자가 붙이는 접두 경로 */
+        fun validate(p: WeightStepProfile, path: String): Pair<String, String>? {
+            fun bad(f: String, m: String) = "$path.$f" to m
+            if (p.unit != null && !p.unit.equals("KG", true) && !p.unit.equals("LB", true)) return bad("unit", "unit must be KG or LB")
+            fun num(f: String, x: Double?): Pair<String, String>? =
+                if (x != null && !okNum(x)) bad(f, "$f must be 0..1000 with at most 2 decimals") else null
+            num("min", p.min)?.let { return it }
+            num("max", p.max)?.let { return it }
+            num("step", p.step)?.let { return it }
+            if (p.min != null && p.max != null && p.min > p.max) return bad("min", "min must be <= max")
+            when (p.mode) {
+                StepMode.STEP -> {
+                    if (p.step == null || p.step <= 0.0) return bad("step", "step must be > 0 for STEP mode")
+                }
+                StepMode.SEGMENTS -> {
+                    val sg = p.segments
+                    if (sg == null || sg.size !in 1..10) return bad("segments", "segments must have 1..10 entries for SEGMENTS mode")
+                    for ((i, s) in sg.withIndex()) {
+                        num("segments[$i].from", s.from)?.let { return it }
+                        num("segments[$i].to", s.to)?.let { return it }
+                        num("segments[$i].step", s.step)?.let { return it }
+                        if (s.from >= s.to) return bad("segments[$i].to", "from must be < to")
+                        if (s.step <= 0.0) return bad("segments[$i].step", "step must be > 0")
+                        if (i > 0 && s.from <= sg[i - 1].to) return bad("segments[$i].from", "segments must be ascending and must not overlap")
+                    }
+                }
+                StepMode.LIST -> {
+                    val v = p.values
+                    if (v == null || v.size !in 1..60) return bad("values", "values must have 1..60 entries for LIST mode")
+                    for ((i, x) in v.withIndex()) {
+                        num("values[$i]", x)?.let { return it }
+                        if (x <= 0.0) return bad("values[$i]", "values must be > 0")
+                    }
+                }
+            }
+            return null
+        }
+    }
+}

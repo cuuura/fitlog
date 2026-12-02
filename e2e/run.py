@@ -49,6 +49,7 @@ EXPECTED_WRITE_TOOLS = [
     "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm",
     "create_exercise", "adjust_program_instance", "request_deletion",
     "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units",
+    "set_exercise_weight_steps",
 ]
 EXPECTED_TOOLS = EXPECTED_READ_TOOLS + EXPECTED_WRITE_TOOLS
 
@@ -1304,6 +1305,8 @@ def build_call_cases(R, cc):
     cases["get_fatigue"] = lambda: {"instanceId": cc.instance_id}
     cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS", "unit": "LB"}
     cases["set_exercise_units"] = lambda: {"units": {cc.exercise_id: "LB"}}
+    # v1.2 prescription-guard 1절: 라잉 레그컬식 구간 프로필을 넣고 null 로 지운다
+    cases["set_exercise_weight_steps"] = lambda: {"steps": {cc.exercise_id: {"unit": "KG", "mode": "SEGMENTS", "segments": [{"from": 15, "to": 50, "step": 5}, {"from": 60, "to": 170, "step": 10}]}}}
     # v1.2 start-from-1rm: working 을 직접 준 키는 oneRm 보다 우선(105 유지), 응답에 nextSession 이 온다
     cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}, "oneRm": {"squat": 150, "bench": 100}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
@@ -1328,7 +1331,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1400,6 +1403,13 @@ def mcp_tools(R):
                 expect(cc.exercise_id not in back.get("exerciseUnits", {}), f"null 로 되돌렸는데 남아 있음: {back}")
                 units = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseUnits", {})
                 expect(cc.exercise_id not in units, f"get_profile.exerciseUnits 에 남아 있음: {units}")
+            if name == "set_exercise_weight_steps":
+                ch = sc.get("changed", {}).get(cc.exercise_id) or {}
+                expect(ch.get("preview", [])[:3] == [15, 20, 25], f"set_exercise_weight_steps 미리보기 이상: {sc}")
+                prof = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseWeightSteps", {})
+                expect(cc.exercise_id in prof, f"get_profile.exerciseWeightSteps 에 프로필이 없음: {prof}")
+                back = tool_ok(R, b["access"], sid, "set_exercise_weight_steps", {"steps": {cc.exercise_id: None}})
+                expect(cc.exercise_id not in back.get("exerciseWeightSteps", {}), f"null 로 지웠는데 남아 있음: {back}")
             if name == "start_program":
                 # v1.2 start-from-1rm: oneRm 으로 시작하면 응답에 nextSession(세트별 처방)이 온다
                 st = tool_ok(R, b["access"], sid, "start_program", {"program": {"templateKey": "stronglifts-5x5"}, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d"),
@@ -1516,7 +1526,7 @@ def mcp_tools(R):
 
     def make_bad(name):
         def f():
-            use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout", "set_exercise_units")
+            use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout", "set_exercise_units", "set_exercise_weight_steps")
             a = R.need("mcp_f" if use_f else "mcp_a")
             sid = R.need("mcp_f_sid" if use_f else "mcp_sid")
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})

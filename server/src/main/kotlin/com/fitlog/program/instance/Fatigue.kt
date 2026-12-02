@@ -248,9 +248,16 @@ private fun Transaction.deloaded(engine: ProgramCalculator, uid: UUID, def: Prog
         val unit = if (ex.exerciseId in settings.lbExerciseIds) WeightUnit.LB else WeightUnit.KG
         val st = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(step) else step
         val bar = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(def.barKg) else def.barKg
+        val profile = ex.exerciseId?.let { settings.weightSteps[it] }
         ex.copy(sets = ex.sets.map { s ->
             val w = s.targetWeightKg
             if (s.isWarmup || w == null || w <= 0.0) s
+            else if (profile != null) {
+                // 종목 중량 단계 프로필이 있으면 줄인 값에서 프로필 안으로 내림(바벨 하한 없음)
+                val raw = w * (1.0 - percent)
+                val v = profile.floorValidKg(raw)
+                s.copy(targetWeightKg = v, rawWeightKg = if (kotlin.math.abs(raw - v) > 0.004) BigDecimal.valueOf(raw).setScale(2, RoundingMode.HALF_UP).toDouble() else null)
+            }
             else s.copy(targetWeightKg = engine.roundWeight(w * (1.0 - percent), st, bar, barbell, unit))
         })
     })

@@ -88,7 +88,8 @@ internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition): E
         .where { (Exercises.id inList ids) and (Exercises.type eq "BARBELL") }
         .map { it[Exercises.id].toString() }.toSet()
     val minStep = row?.get(UserSettingsTable.minPlateStepKg)?.toDouble() ?: com.fitlog.account.DEFAULT_MIN_PLATE_STEP_KG
-    return EngineSettings(formula, barbells, lbIds, minStep)
+    val steps = row?.get(UserSettingsTable.exerciseWeightSteps)?.let { com.fitlog.account.parseExerciseWeightSteps(it) }.orEmpty()
+    return EngineSettings(formula, barbells, lbIds, minStep, steps)
 }
 
 internal class SessionEv(val planSeq: Int, val date: LocalDate, val event: ProgramEvent.Completed)

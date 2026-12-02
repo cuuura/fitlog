@@ -35,8 +35,9 @@ internal fun Transaction.oneRmsFor(uid: UUID, settings: EngineSettings, exercise
 private fun weighted(s: PlannedSet): Boolean =
     !s.isWarmup && (s.targetWeightKg ?: 0.0) > 0.0 && s.targetDurationSec == null && s.totalReps == null
 
-/** 사용자 최소 원판 단위(lb 종목은 lb 격자)로 내림 */
-internal fun floorToPlate(kg: Double, minStepKg: Double, lb: Boolean): Double {
+/** 사용자 최소 원판 단위(lb 종목은 lb 격자)로 내림. 종목 중량 단계 프로필(profile)이 있으면 그 유효 무게로 내림 */
+internal fun floorToPlate(kg: Double, minStepKg: Double, lb: Boolean, profile: com.fitlog.engine.WeightStepProfile? = null): Double {
+    if (profile != null && kg > 0.0) return profile.floorValidKg(kg)
     val step = if (minStepKg > 0) minStepKg else 2.5
     if (lb) {
         val stepLb = BigDecimal(WeightUnits.toLb(WeightUnits.lbFriendly(step))).setScale(6, RoundingMode.HALF_UP)
@@ -57,7 +58,7 @@ internal fun annotateFeasibility(exercises: List<PlannedExercise>, oneRms: Map<S
         e.copy(sets = e.sets.map { s ->
             if (!weighted(s)) return@map s
             val max = maxKgForReps(oneRm, s.targetReps)
-            if (s.targetWeightKg!! > max * TOLERANCE) s.copy(tooHeavy = true, maxKgForReps = floorToPlate(max, settings.minStepKg, lb)) else s
+            if (s.targetWeightKg!! > max * TOLERANCE) s.copy(tooHeavy = true, maxKgForReps = floorToPlate(max, settings.minStepKg, lb, e.exerciseId?.let { settings.weightSteps[it] })) else s
         })
     }
 }

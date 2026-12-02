@@ -84,6 +84,8 @@ object UserSettingsTable : Table("user_settings") {
     val readinessCheckEnabled = bool("readiness_check_enabled").default(false)
     /** V18: 가장 작은 원판 단위(kg). null = 기본 2.5 */
     val minPlateStepKg = decimal("min_plate_step_kg", 4, 2).nullable()
+    /** V21: 종목별 중량 단계 프로필 {"<exerciseId>":{...}} */
+    val exerciseWeightSteps = jsonbText("exercise_weight_steps").default("{}")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }

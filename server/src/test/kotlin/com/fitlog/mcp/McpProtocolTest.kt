@@ -43,7 +43,7 @@ class McpProtocolTest {
     )
     private val writeTools = listOf(
         "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "create_exercise",
-        "adjust_program_instance", "request_deletion", "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units",
+        "adjust_program_instance", "request_deletion", "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units", "set_exercise_weight_steps",
     )
 
     @Test
@@ -151,12 +151,12 @@ class McpProtocolTest {
     }
 
     @Test
-    fun tools_list_has_36_tools_with_schemas_and_annotations() = a2Test {
+    fun tools_list_has_37_tools_with_schemas_and_annotations() = a2Test {
         val c = plainClient()
         val conn = c.connect()
         val sid = c.mcpInit(conn.access)
         val tools = c.mcpPost(conn.access, sid, """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").json().result()["tools"]!!.jsonArray
-        assertEquals(36, tools.size)
+        assertEquals(37, tools.size)
         assertEquals((readTools + writeTools).toSet(), tools.map { it.jsonObject["name"]!!.jsonPrimitive.content }.toSet())
         for (t in tools.map { it.jsonObject }) {
             val name = t["name"]!!.jsonPrimitive.content
@@ -175,7 +175,7 @@ class McpProtocolTest {
         val ro = c.connect(write = false)
         val roSid = c.mcpInit(ro.access)
         val roTools = c.mcpPost(ro.access, roSid, """{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").json().result()["tools"]!!.jsonArray
-        assertEquals(36, roTools.size)
+        assertEquals(37, roTools.size)
     }
 
     @Test

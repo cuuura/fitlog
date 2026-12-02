@@ -91,7 +91,9 @@ object ProgramEngine : ProgramCalculator {
                 Needs.WORKING -> working[fromKey]
                 Needs.E1RM, null -> null
             } ?: continue
-            val v = deriveWeight(base, d.ratio, program.roundingKg!!, unitOf(settings, lift.exercise.id))
+            val prof = lift.exercise.id?.let { settings.weightSteps[it] }
+            val v = if (prof != null && base * d.ratio > 0.0) prof.floorValidKg(base * d.ratio)
+            else deriveWeight(base, d.ratio, program.roundingKg!!, unitOf(settings, lift.exercise.id))
             if (needs == Needs.TM) tmAll[key] = v else workingAll[key] = v
         }
         for ((key, needs) in required) {
@@ -170,6 +172,7 @@ object ProgramEngine : ProgramCalculator {
                                 if (xs.timed || xs.total != null) null else xs.repsMax,
                                 xs.restSec, if (xs.drop) "DROP" else null, xs.rpe,
                                 if (xs.timed) xs.reps else null, if (xs.timed) xs.repsMax else null, xs.total, xs.rir,
+                                rawWeightKg = xs.raw,
                             )
                         },
                         superset = x.de.superset,
@@ -239,6 +242,8 @@ object ProgramEngine : ProgramCalculator {
         /** 총 반복 목표 세트(reps = min, repsMax = max) */
         val total: TotalReps? = null,
         val rir: Int? = null,
+        /** 중량 단계 프로필로 무게가 바뀐 세트의 반올림 전 값 */
+        val raw: Double? = null,
     ) {
         /** 성공·실패 판정에서 빠지는 세트(드롭·RPE) */
         val excluded: Boolean get() = drop || rpe != null
@@ -266,29 +271,33 @@ object ProgramEngine : ProgramCalculator {
                     stageDone = true
                     val idx = (s.stage[de.lift] ?: 0).coerceIn(0, stageRule.stages.lastIndex)
                     val st = stageRule.stages[idx]
-                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg)
-                    repeat(st.sets) { n -> sets += XSet(st.reps, st.lastAmrap && n == st.sets - 1, false, w, null, rest) }
+                    val wr = weightRes(p, s, de, load, exerciseId, settings, addKg)
+                    val w = wr.weight
+                    repeat(st.sets) { n -> sets += XSet(st.reps, st.lastAmrap && n == st.sets - 1, false, w, null, rest, raw = wr.raw) }
                 } else if (spec.totalReps != null) {
                     // 총 반복 목표: 세트 하나로 펼친다(count 무시). 무게는 하중 그대로
                     val t = spec.totalReps
-                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg, maxOf(1, t.min))
-                    sets += XSet(t.min, false, false, w, t.max?.takeIf { it > t.min }, rest, total = t)
+                    val wr = weightRes(p, s, de, load, exerciseId, settings, addKg, maxOf(1, t.min))
+                    val w = wr.weight
+                    sets += XSet(t.min, false, false, w, t.max?.takeIf { it > t.min }, rest, total = t, raw = wr.raw)
                 } else if (spec.durationSec != null) {
                     // 시간 세트: reps 자리에 목표 초(+ 단계 안 목표·누적 증가)를 담는다
                     val add = s.durationAdd[de.lift] ?: 0
                     val base = if (ladderRule != null && !spec.warmup && !spec.drop) s.ladderTarget[de.lift] ?: spec.durationSec else spec.durationSec + add
                     val max = spec.durationMaxSec?.let { it + add }
-                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg, 1)
-                    repeat(weekly?.count ?: spec.count) { sets += XSet(base, false, spec.warmup, w, max, rest, spec.drop, timed = true) }
+                    val wr = weightRes(p, s, de, load, exerciseId, settings, addKg, 1)
+                    val w = wr.weight
+                    repeat(weekly?.count ?: spec.count) { sets += XSet(base, false, spec.warmup, w, max, rest, spec.drop, timed = true, raw = wr.raw) }
                 } else {
                     val reps = if (ladderRule != null && !spec.warmup && !spec.drop) s.ladderTarget[de.lift] ?: spec.reps else weekly?.reps ?: spec.reps
-                    val w = weightOf(p, s, de, load, exerciseId, settings, addKg, reps)
+                    val wr = weightRes(p, s, de, load, exerciseId, settings, addKg, reps)
+                    val w = wr.weight
                     val amrap = weekly?.amrap ?: spec.amrap
                     val repsMax = (weekly?.repsMax ?: spec.repsMax)?.takeIf { !amrap }
                     val rpeLoad = load as? Load.Rpe
                     val rpe = rpeLoad?.targetRpe()
                     val eKey = rpeLoad?.let { stateKey(p, de.lift, it.of) }
-                    repeat(weekly?.count ?: spec.count) { sets += XSet(reps, amrap, spec.warmup, w, repsMax, rest, spec.drop, rpe, eKey, rir = spec.rir) }
+                    repeat(weekly?.count ?: spec.count) { sets += XSet(reps, amrap, spec.warmup, w, repsMax, rest, spec.drop, rpe, eKey, rir = spec.rir, raw = wr.raw) }
                 }
             }
             if (sets.isEmpty()) null else XEx(de, ei, exerciseId, sets)
@@ -304,31 +313,49 @@ object ProgramEngine : ProgramCalculator {
     private fun unitOf(settings: EngineSettings, exerciseId: String?): WeightUnit =
         if (exerciseId != null && exerciseId in settings.lbExerciseIds) WeightUnit.LB else WeightUnit.KG
 
-    private fun weightOf(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String?, settings: EngineSettings, addKg: Double = 0.0, reps: Int = 1): Double? {
+    private class WeightRes(val weight: Double?, val raw: Double? = null)
+
+    /** 중량 단계 프로필이 있는 종목: raw(kg) 를 프로필에서 내림(바벨 하한 무시). 바뀐 경우에만 raw 를 함께 돌려준다 */
+    private fun stepped(profile: WeightStepProfile?, raw: Double, normal: () -> Double): WeightRes {
+        if (profile == null || raw <= 0.0) return WeightRes(normal())
+        val w = profile.floorValidKg(raw)
+        val r = r2(raw)
+        return WeightRes(w, if (kotlin.math.abs(r - w) > 0.004) r else null)
+    }
+
+    private fun weightOf(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String?, settings: EngineSettings, addKg: Double = 0.0, reps: Int = 1): Double? =
+        weightRes(p, s, de, load, exerciseId, settings, addKg, reps).weight
+
+    private fun weightRes(p: ProgramDefinition, s: ProgramState, de: DayExercise, load: Load, exerciseId: String?, settings: EngineSettings, addKg: Double = 0.0, reps: Int = 1): WeightRes {
         val barbell = exerciseId != null && exerciseId in settings.barbellExerciseIds
         val unit = unitOf(settings, exerciseId)
+        val profile = exerciseId?.let { settings.weightSteps[it] }
         val step = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.roundingKg!!) else p.roundingKg!!
         val bar = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(p.barKg) else p.barKg
+        val add = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(addKg) else addKg
         return when (load) {
             is Load.PercentTm -> {
                 val key = stateKey(p, de.lift, load.of)
                 val base = checkNotNull(s.tm[key]) { "missing tm for key: $key" }
-                roundWeight(base * load.value + (if (unit == WeightUnit.LB) WeightUnits.lbFriendly(addKg) else addKg), step, bar, barbell, unit)
+                val raw = base * load.value + add
+                stepped(profile, raw) { roundWeight(raw, step, bar, barbell, unit) }
             }
             is Load.Working -> {
                 val key = stateKey(p, de.lift, load.of)
                 val base = s.working[key]
-                    ?: if (mayStartEmpty(p, key)) return null else error("missing working for key: $key")
-                roundWeight(base * load.value + (if (unit == WeightUnit.LB) WeightUnits.lbFriendly(addKg) else addKg), step, bar, barbell, unit)
+                    ?: if (mayStartEmpty(p, key)) return WeightRes(null) else error("missing working for key: $key")
+                val raw = base * load.value + add
+                stepped(profile, raw) { roundWeight(raw, step, bar, barbell, unit) }
             }
             is Load.Rpe -> {
                 val key = stateKey(p, de.lift, load.of)
                 val base = checkNotNull(s.e1rm[key]) { "missing e1rm for key: $key" }
-                roundWeight(base * RpeTable.pct(reps, load.targetRpe()) + (if (unit == WeightUnit.LB) WeightUnits.lbFriendly(addKg) else addKg), step, bar, barbell, unit)
+                val raw = base * RpeTable.pct(reps, load.targetRpe()) + add
+                stepped(profile, raw) { roundWeight(raw, step, bar, barbell, unit) }
             }
-            is Load.Fixed -> if (unit == WeightUnit.LB) r2(WeightUnits.lbFriendly(load.kg) + WeightUnits.lbFriendly(addKg)) else load.kg + addKg
-            Load.Bodyweight -> 0.0
-            Load.NoLoad -> null
+            is Load.Fixed -> WeightRes(if (unit == WeightUnit.LB) r2(WeightUnits.lbFriendly(load.kg) + WeightUnits.lbFriendly(addKg)) else load.kg + addKg)
+            Load.Bodyweight -> WeightRes(0.0)
+            Load.NoLoad -> WeightRes(null)
         }
     }
 

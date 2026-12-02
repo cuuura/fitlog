@@ -1,6 +1,8 @@
 package com.fitlog.account
 
+import com.fitlog.core.AppJson
 import com.fitlog.core.Ids
+import com.fitlog.engine.WeightStepProfile
 import com.fitlog.core.Times
 import com.fitlog.core.UserSettingsTable
 import com.fitlog.core.validation
@@ -13,6 +15,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -42,6 +45,8 @@ data class Settings(
     val readinessCheckEnabled: Boolean? = null,
     /** 가장 작은 원판 단위(kg). 허용 0.5·1·1.25·2.5·5, 없으면(null) 기본 2.5. 처방 반올림 단위는 max(프로그램 단위, 이 값) */
     val minPlateStepKg: Double? = null,
+    /** v1.2: 종목별 중량 단계 프로필(exerciseId → 프로필). 조회 응답에는 항상 들어간다 */
+    val exerciseWeightSteps: Map<String, WeightStepProfile>? = null,
 )
 
 val MIN_PLATE_STEPS_KG = listOf(0.5, 1.0, 1.25, 2.5, 5.0)
@@ -75,7 +80,28 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         exerciseUnits = parseExerciseUnits(r[UserSettingsTable.exerciseUnits]),
         readinessCheckEnabled = r[UserSettingsTable.readinessCheckEnabled],
         minPlateStepKg = r[UserSettingsTable.minPlateStepKg]?.toDouble(),
+        exerciseWeightSteps = parseExerciseWeightSteps(r[UserSettingsTable.exerciseWeightSteps]),
     )
+}
+
+internal fun parseExerciseWeightSteps(text: String): Map<String, WeightStepProfile> =
+    runCatching { AppJson.decodeFromString(MapSerializer(String.serializer(), WeightStepProfile.serializer()), text) }.getOrDefault(emptyMap())
+
+private fun encodeWeightSteps(m: Map<String, WeightStepProfile>): String =
+    AppJson.encodeToString(MapSerializer(String.serializer(), WeightStepProfile.serializer()), m)
+
+/** 프로필 JSON 한 개를 읽고 검증한다(400 VALIDATION, 필드 경로 포함). path 는 예: exerciseWeightSteps.<id> */
+internal fun parseWeightStepProfile(e: JsonElement, path: String): WeightStepProfile {
+    val obj = e as? JsonObject ?: validation("$path must be an object or null", path)
+    val p = try {
+        AppJson.decodeFromJsonElement(WeightStepProfile.serializer(), obj)
+    } catch (ex: SerializationException) {
+        validation("$path is invalid: ${ex.message?.lineSequence()?.firstOrNull()}", path)
+    } catch (ex: IllegalArgumentException) {
+        validation("$path is invalid: ${ex.message?.lineSequence()?.firstOrNull()}", path)
+    }
+    WeightStepProfile.validate(p, path)?.let { (field, msg) -> validation(msg, field) }
+    return p
 }
 
 internal fun parseExerciseUnits(text: String): Map<String, String> =
@@ -105,6 +131,8 @@ internal class SettingsPatch(
     val readinessCheckEnabled: Boolean? = null,
     /** present 이고 값이 null 이면 기본(2.5)으로 되돌림 */
     val minPlateStepKg: Patch<Double> = Patch.absent(),
+    /** 키별 병합: 값이 null 이면 그 종목 프로필 삭제 */
+    val exerciseWeightSteps: Map<String, WeightStepProfile?>? = null,
 ) {
     /** 값 범위 검증용(비움은 제외) */
     fun asSettings() = Settings(
@@ -113,6 +141,7 @@ internal class SettingsPatch(
         currentLocationId = currentLocationId.value?.toString(),
         readinessCheckEnabled = readinessCheckEnabled,
         minPlateStepKg = minPlateStepKg.value,
+        exerciseWeightSteps = exerciseWeightSteps?.filterValues { it != null }?.mapValues { it.value!! },
     )
 }
 
@@ -156,6 +185,13 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
                 if (v is JsonNull) null else v.asString("exerciseUnits.$k")
             }
         },
+        exerciseWeightSteps = o["exerciseWeightSteps"]?.let { e ->
+            val obj = e as? JsonObject ?: validation("exerciseWeightSteps must be an object", "exerciseWeightSteps")
+            obj.mapValues { (k, v) ->
+                if (runCatching { UUID.fromString(k) }.isFailure) validation("exerciseWeightSteps key must be an exercise id (UUID)", "exerciseWeightSteps")
+                if (v is JsonNull) null else parseWeightStepProfile(v, "exerciseWeightSteps.$k")
+            }
+        },
     )
 }
 
@@ -177,10 +213,33 @@ internal fun Transaction.patchExerciseUnits(userId: UUID, patch: Map<String, Str
     return merged
 }
 
+/** 종목별 중량 단계에 키별 병합(null 이면 삭제)을 적용한다. 프로필 unit 이 비면 그 종목 표시 단위(units)로 채운다. 쓰지는 않는다 */
+internal fun Transaction.mergedExerciseWeightSteps(userId: UUID, patch: Map<String, WeightStepProfile?>, units: Map<String, String>): Map<String, WeightStepProfile> {
+    val cur = parseExerciseWeightSteps(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseWeightSteps]).toMutableMap()
+    patch.forEach { (k, v) -> if (v == null) cur.remove(k) else cur[k] = v.normalized(units[k] ?: "KG") }
+    return cur
+}
+
+/** 종목별 중량 단계를 병합해 저장하고 병합 결과 전체를 돌려준다(MCP 공용). 호출자가 사용자 락을 잡을 것 */
+internal fun Transaction.patchExerciseWeightSteps(userId: UUID, patch: Map<String, WeightStepProfile?>): Map<String, WeightStepProfile> {
+    ensureSettings(userId)
+    val units = parseExerciseUnits(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseUnits])
+    val merged = mergedExerciseWeightSteps(userId, patch, units)
+    UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
+        it[exerciseWeightSteps] = encodeWeightSteps(merged)
+        it[updatedAt] = Times.now()
+    }
+    return merged
+}
+
 internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
     ensureSettings(userId)
     if (s.currentLocationId.present) s.currentLocationId.value?.let { requireOwnLocation(userId, it, "currentLocationId") }
     val merged = s.exerciseUnits?.let { mergedExerciseUnits(userId, it) }
+    val mergedSteps = s.exerciseWeightSteps?.let { patch ->
+        // unit 을 비운 프로필은 같은 요청이 바꾼 단위까지 반영한 표시 단위로 채운다
+        mergedExerciseWeightSteps(userId, patch, merged ?: parseExerciseUnits(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseUnits]))
+    }
     UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
         s.weightUnit?.let { v -> it[weightUnit] = v }
         s.defaultRestSec?.let { v -> it[defaultRestSec] = v }
@@ -194,6 +253,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         if (s.minPlateStepKg.present) it[minPlateStepKg] = s.minPlateStepKg.value?.let { v -> BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP) }
         if (s.currentLocationId.present) it[currentLocationId] = s.currentLocationId.value
         if (merged != null) it[exerciseUnits] = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), merged)
+        if (mergedSteps != null) it[exerciseWeightSteps] = encodeWeightSteps(mergedSteps)
         it[updatedAt] = Times.now()
     }
 }
