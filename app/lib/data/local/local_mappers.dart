@@ -27,7 +27,6 @@ Exercise exerciseOf(ExerciseRow r) => Exercise(
   primaryMuscle: Muscle.values.byName(r.primaryMuscle),
   secondaryMuscles: parseMuscles(r.secondaryMuscles),
   equipment: parseEquipment(r.equipment),
-  weightMeaning: weightMeaningOrNull(r.weightMeaning),
   builtIn: r.builtIn,
   updatedAt: r.updatedAt.toUtc(),
   source: r.source == null ? null : SessionSource.values.byName(r.source!),
@@ -178,6 +177,8 @@ OneRmMeasurement oneRmOf(OneRmRow r) => OneRmMeasurement(
   method: OneRmMethod.values.asNameMap()[r.method] ?? OneRmMethod.TESTED,
   reps: r.reps,
   sourceWeightKg: r.sourceWeightKg,
+  machineId: r.machineId,
+  machineName: r.machineName,
 );
 
 // ---------- 행 -> sync payload (중첩 없음) ----------
@@ -190,7 +191,6 @@ Map<String, Object?> exercisePayload(ExerciseRow r) => ExerciseInput(
   primaryMuscle: Muscle.values.byName(r.primaryMuscle),
   secondaryMuscles: parseMuscles(r.secondaryMuscles),
   equipment: parseEquipment(r.equipment),
-  weightMeaning: weightMeaningOrNull(r.weightMeaning),
 ).toJson();
 
 Map<String, Object?> sessionPayload(SessionRow r) => sessionOf(r, const []).toJson()..remove('exercises');
@@ -293,7 +293,6 @@ ExercisesCompanion exerciseCompanion(Exercise e, {DateTime? updatedAt}) => Exerc
   source: Value(e.source?.name),
   importBatchId: Value(e.importBatchId),
   equipment: Value(e.equipment.join(',')),
-  weightMeaning: Value(e.weightMeaning?.name),
 );
 
 // ---------- 서버 Change를 로컬에 덮어쓰기 ----------
@@ -360,6 +359,8 @@ extension ApplyServerChange on AppDatabase {
               reps: Value(m.reps),
               sourceWeightKg: Value(m.sourceWeightKg),
               note: Value(m.note),
+              machineId: Value(m.machineId),
+              machineName: Value(m.machineName),
               importBatchId: Value(p['importBatchId'] as String?),
               updatedAt: Value(at),
               deletedAt: const Value(null),

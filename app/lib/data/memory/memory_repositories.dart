@@ -206,6 +206,7 @@ class MemorySessionRepository implements SessionRepository {
             completedAt: w.completedAt,
             weightKg: w.weightKg,
             reps: w.reps,
+            machineId: e.machineId,
           );
           if (p != null) sets.add(p);
         }
@@ -1013,11 +1014,21 @@ class MemoryProgramRepository implements ProgramRepository {
 
 class MemoryRecordsRepository implements RecordsRepository {
   final Map<String, ExerciseRecords> recordsByExercise = {};
+
+  /// 기구로 거른 응답('종목id|기구id 또는 none'). 없으면 [recordsByExercise].
+  final Map<String, ExerciseRecords> recordsByMachine = {};
+  final List<({String exerciseId, String? machineId})> recordsCalls = [];
   final Map<String, List<OneRmMeasurement>> measured = {};
 
   @override
-  Future<ExerciseRecords> records(String exerciseId) async =>
-      recordsByExercise[exerciseId] ?? ExerciseRecords(exerciseId: exerciseId, formula: 'EPLEY');
+  Future<ExerciseRecords> records(String exerciseId, {String? machineId}) async {
+    recordsCalls.add((exerciseId: exerciseId, machineId: machineId));
+    if (machineId != null) {
+      final byMachine = recordsByMachine['$exerciseId|$machineId'];
+      if (byMachine != null) return byMachine;
+    }
+    return recordsByExercise[exerciseId] ?? ExerciseRecords(exerciseId: exerciseId, formula: 'EPLEY');
+  }
 
   @override
   Future<List<OneRmMeasurement>> oneRms(String exerciseId) async =>
@@ -1034,6 +1045,8 @@ class MemoryRecordsRepository implements RecordsRepository {
       method: m.method,
       reps: m.reps,
       sourceWeightKg: m.sourceWeightKg,
+      machineId: m.machineId,
+      machineName: m.machineName,
     );
     (measured[exerciseId] ??= []).add(saved);
     return saved;
@@ -1052,13 +1065,16 @@ class MemoryStatsRepository implements StatsRepository {
   final Map<String, ExerciseProgress> progressByExercise = {};
   final Map<String, SessionComparison> comparisonBySession = {};
   Object? failure;
+  final List<({String exerciseId, String? machineId})> progressCalls = [];
 
   @override
-  Future<ExerciseProgress> progress(String exerciseId, {DateTime? from, DateTime? to, int? limit}) async {
+  Future<ExerciseProgress> progress(String exerciseId, {DateTime? from, DateTime? to, int? limit, String? machineId}) async {
     if (failure != null) throw failure!;
+    progressCalls.add((exerciseId: exerciseId, machineId: machineId));
     final p = progressByExercise[exerciseId] ?? ExerciseProgress(exerciseId: exerciseId, formula: 'EPLEY');
     final pts = p.points
         .where((e) => (from == null || !e.startedAt.isBefore(from)) && (to == null || !e.startedAt.isAfter(to)))
+        .where((e) => machineId == null || (e.machineId ?? noMachineKey) == machineId)
         .toList();
     final cut = limit != null && pts.length > limit ? pts.sublist(pts.length - limit) : pts;
     return ExerciseProgress(

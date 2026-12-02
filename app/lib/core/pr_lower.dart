@@ -3,12 +3,13 @@
 import 'api/dto.dart' show E1rmFormula;
 import 'pr_calc.dart';
 
-/// [sets] 중 [lowerIds] 종목만 골라, 세션별로 '이전 모든 세션보다 엄격히 낮은 최저 무게'면 PR 1개로 센다. 추정 1RM은 보지 않는다.
+/// [sets]를 (종목, 기구 묶음)별로 보고, 세션별로 '이전 모든 세션보다 엄격히 낮은 최저 무게'면 PR 1개로 센다. 추정 1RM은 보지 않는다.
 Map<String, int> lowerPrCounts(Iterable<PrSet> sets) {
+  // pr_calc.dart와 같은 묶음 키: 종목 + 기구(없으면 빈 문자열).
   final byEx = <String, Map<String, List<PrSet>>>{};
   final started = <String, DateTime>{};
   for (final s in sets) {
-    ((byEx[s.exerciseId] ??= {})[s.sessionId] ??= []).add(s);
+    ((byEx['${s.exerciseId}|${s.machineId ?? ''}'] ??= {})[s.sessionId] ??= []).add(s);
     started[s.sessionId] = s.startedAt;
   }
   final out = <String, int>{};

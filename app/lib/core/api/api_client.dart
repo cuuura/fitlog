@@ -565,8 +565,11 @@ class ApiClient {
 
   // ---------- v0.2: 기록 ----------
 
-  Future<ExerciseRecords> getRecords(String exerciseId) =>
-      _call(() async => ExerciseRecords.fromJson(_map(await dio.get('/v1/exercises/$exerciseId/records'))));
+  Future<ExerciseRecords> getRecords(String exerciseId, {String? machineId}) => _call(
+    () async => ExerciseRecords.fromJson(
+      _map(await dio.get('/v1/exercises/$exerciseId/records', queryParameters: {'machineId': ?machineId})),
+    ),
+  );
   Future<List<OneRmMeasurement>> getOneRms(String exerciseId) => _call(
     () async => [
       for (final j in _list(await dio.get('/v1/exercises/$exerciseId/one-rm'))) OneRmMeasurement.fromJson(j),
@@ -669,7 +672,7 @@ class ApiClient {
 
   // ---------- v1.0: 그래프(STA-4) ----------
 
-  Future<ExerciseProgress> getProgress(String exerciseId, {DateTime? from, DateTime? to, int? limit}) => _call(
+  Future<ExerciseProgress> getProgress(String exerciseId, {DateTime? from, DateTime? to, int? limit, String? machineId}) => _call(
     () async => ExerciseProgress.fromJson(
       _map(
         await dio.get(
@@ -678,6 +681,7 @@ class ApiClient {
             'from': ?from?.toUtc().toIso8601String(),
             'to': ?to?.toUtc().toIso8601String(),
             'limit': ?limit,
+            'machineId': ?machineId,
           },
         ),
       ),

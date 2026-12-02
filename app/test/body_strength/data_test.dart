@@ -38,7 +38,7 @@ const _v5 = [
 /// 서버에 닿지 못하는 원격 records(오프라인).
 class _OfflineRecords extends MemoryRecordsRepository {
   @override
-  Future<ExerciseRecords> records(String exerciseId) async =>
+  Future<ExerciseRecords> records(String exerciseId, {String? machineId}) async =>
       throw const ApiException(code: 'NETWORK', message: 'offline');
 }
 

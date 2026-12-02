@@ -86,7 +86,6 @@ class DriftExerciseRepository extends _DriftBase implements ExerciseRepository {
               primaryMuscle: Value(input.primaryMuscle.name),
               secondaryMuscles: Value(musclesToText(input.secondaryMuscles)),
               equipment: Value(input.equipment.join(',')),
-              weightMeaning: Value(input.weightMeaning?.name),
               builtIn: const Value(false),
               updatedAt: Value(at),
               deletedAt: const Value(null),
@@ -119,7 +118,6 @@ class DriftExerciseRepository extends _DriftBase implements ExerciseRepository {
           primaryMuscle: Value(input.primaryMuscle.name),
           secondaryMuscles: Value(musclesToText(input.secondaryMuscles)),
           equipment: Value(input.equipment.join(',')),
-          weightMeaning: Value(input.weightMeaning?.name),
           updatedAt: Value(stamp(old.updatedAt)),
         ),
       );
@@ -301,6 +299,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
         completedAt: w.completedAt,
         weightKg: w.weightKg,
         reps: w.reps,
+        machineId: r.readTable(db.sessionExercises).machineId,
       );
       if (p != null) sets.add(p);
     }
@@ -1131,10 +1130,10 @@ class LocalFirstRecordsRepository extends _DriftBase implements RecordsRepositor
   }
 
   @override
-  Future<ExerciseRecords> records(String exerciseId) async {
+  Future<ExerciseRecords> records(String exerciseId, {String? machineId}) async {
     ExerciseRecords? base;
     try {
-      base = await remote.records(exerciseId);
+      base = await remote.records(exerciseId, machineId: machineId);
     } on ApiException catch (e) {
       if (!e.isNetwork) rethrow;
     }
@@ -1150,6 +1149,7 @@ class LocalFirstRecordsRepository extends _DriftBase implements RecordsRepositor
       oneRmSource: base?.oneRmSource,
       inferredFrom: base?.inferredFrom,
       inferenceRatio: base?.inferenceRatio,
+      machines: base?.machines ?? const [],
     );
   }
 
@@ -1172,6 +1172,8 @@ class LocalFirstRecordsRepository extends _DriftBase implements RecordsRepositor
               reps: Value(m.reps),
               sourceWeightKg: Value(m.sourceWeightKg),
               note: Value(m.note),
+              machineId: Value(m.machineId),
+              machineName: Value(m.machineName),
               importBatchId: Value(old?.importBatchId),
               updatedAt: Value(stamp(old?.updatedAt)),
               deletedAt: const Value(null),

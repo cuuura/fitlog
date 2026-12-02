@@ -18,6 +18,10 @@ class ProgressPoint {
   /// 그 세션 이전 누적 최대보다 엄격히 클 때.
   final bool isWeightPr;
   final bool isE1rmPr;
+
+  /// 3단계: 이 점의 기구 묶음(세션·기구마다 한 점). 없으면 기구 미지정.
+  final String? machineId;
+  final String? machineName;
   const ProgressPoint({
     required this.sessionId,
     required this.startedAt,
@@ -28,6 +32,8 @@ class ProgressPoint {
     required this.workSetCount,
     this.isWeightPr = false,
     this.isE1rmPr = false,
+    this.machineId,
+    this.machineName,
   });
 
   factory ProgressPoint.fromJson(Map<String, Object?> j) => ProgressPoint(
@@ -40,6 +46,8 @@ class ProgressPoint {
     workSetCount: j['workSetCount'] as int? ?? 0,
     isWeightPr: j['isWeightPr'] as bool? ?? false,
     isE1rmPr: j['isE1rmPr'] as bool? ?? false,
+    machineId: j['machineId'] is String ? j['machineId'] as String : null,
+    machineName: j['machineName'] is String ? j['machineName'] as String : null,
   );
 }
 
@@ -123,6 +131,9 @@ class ExerciseComparison {
 
   /// v1.2 3단계: true면 낮은 값이 PR(ASSISTED 종목).
   final bool lowerIsBetter;
+  /// 3단계: 지난번 비교 세션이 다른 기구였다(같은 기구의 직전 세션이 없어 직전 세션을 썼다).
+  final bool machineDiffers;
+  final String? previousMachineName;
   const ExerciseComparison({
     required this.exerciseId,
     required this.current,
@@ -130,6 +141,8 @@ class ExerciseComparison {
     this.bestWeight,
     this.bestE1rm,
     this.lowerIsBetter = false,
+    this.machineDiffers = false,
+    this.previousMachineName,
   });
 
   /// 오늘 최고 무게가 이전 최고보다 엄격히 큰가(이전 기록이 없으면 false). [lowerIsBetter]면 엄격히 작은가.
@@ -153,6 +166,8 @@ class ExerciseComparison {
     bestWeight: _rp(j['bestWeight']),
     bestE1rm: _rp(j['bestE1rm']),
     lowerIsBetter: j['lowerIsBetter'] == true,
+    machineDiffers: j['machineDiffers'] == true,
+    previousMachineName: j['previousMachineName'] is String ? j['previousMachineName'] as String : null,
   );
 }
 

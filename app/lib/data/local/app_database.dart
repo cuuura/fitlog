@@ -30,9 +30,6 @@ class Exercises extends Table {
   // v7: 필요한 기구 코드(쉼표로 이음, analysis.md §3)
   TextColumn get equipment => text().withDefault(const Constant(''))();
 
-  // v13: 무게 의미(PER_HAND|ASSISTED, null=보통). 서버가 준 유효 값을 그대로 보관한다.
-  TextColumn get weightMeaning => text().nullable()();
-
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -224,6 +221,10 @@ class OneRmMeasurements extends Table {
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
+  /// v13(종목–기구 연동 3단계): 측정에 붙인 기구. 이름은 스냅샷.
+  TextColumn get machineId => text().nullable()();
+  TextColumn get machineName => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -373,7 +374,18 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(sessionExercises, sessionExercises.machineName);
       }
       if (from < 13) {
-        await m.addColumn(exercises, exercises.weightMeaning);
+        // 종목–기구 연동 3단계: 1RM 측정에 기구. 기존 행은 null(기구 지정 안 함).
+        // from < 6 이면 위에서 현재 정의로 표를 새로 만들었으므로 열이 이미 있다(있으면 건너뜀).
+        final cols = {
+          for (final r in await customSelect('PRAGMA table_info(one_rm_measurements)').get()) r.read<String>('name'),
+        };
+        if (cols.isEmpty) {
+          await m.createTable(oneRmMeasurements);
+          await m.createIndex(idxOneRmExercise);
+        } else {
+          if (!cols.contains('machine_id')) await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineId);
+          if (!cols.contains('machine_name')) await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineName);
+        }
       }
     },
   );
