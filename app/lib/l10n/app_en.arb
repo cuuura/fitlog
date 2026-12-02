@@ -4468,5 +4468,10 @@
   "@machChangeHintStep": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
   "machChangeSubmit": "Switch",
   "machChangedSnack": "Machine changed.",
-  "machSummaryTitle": "Machines used"
+  "machSummaryTitle": "Machines used",
+  "muscleMapSetsItem": "{name} {n} sets",
+  "muscleMapSemantics": "Muscle map, front and back. {list}",
+  "muscleMapRecoverySemantics": "Muscle map, muscles that need more recovery: {list}",
+  "muscleMapNote": "Darker means more sets",
+  "muscleMapRecoveryNote": "Darker means more recovery needed"
 }

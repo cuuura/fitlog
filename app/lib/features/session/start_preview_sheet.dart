@@ -7,6 +7,7 @@ import '../../core/muscle_sets.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/form_sheet.dart';
+import '../../core/ui/muscle_map.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
@@ -100,14 +101,19 @@ class StartPreviewData {
     return (sec / 60).round().clamp(1, 1 << 20);
   }
 
+  Map<Muscle, double> _muscleSets() => muscleSets([
+    for (final e in items)
+      if (e.exercise != null) muscleSetItem(e.exercise!, e.workSets),
+  ]);
+
   /// 부위별 세트(워밍업 제외, 주동근 1·보조근 0.5) 상위 [limit]개.
-  List<MapEntry<Muscle, double>> topMuscles({int limit = kPreviewMuscleBars}) {
-    final items = <MuscleSetItem>[
-      for (final e in this.items)
-        if (e.exercise != null) muscleSetItem(e.exercise!, e.workSets),
-    ];
-    return topMuscleSets(muscleSets(items), limit: limit);
-  }
+  List<MapEntry<Muscle, double>> topMuscles({int limit = kPreviewMuscleBars}) =>
+      topMuscleSets(_muscleSets(), limit: limit);
+
+  /// 근육 지도용: 모든 부위의 세트 수(키는 Muscle 이름).
+  Map<String, double> muscleSetsByName() => {
+    for (final e in _muscleSets().entries) e.key.name: e.value,
+  };
 }
 
 /// 프로그램 회차 계획으로 미리보기 내용을 만든다.
@@ -210,6 +216,11 @@ class _StartPreviewSheet extends ConsumerStatefulWidget {
 class _StartPreviewSheetState extends ConsumerState<_StartPreviewSheet> {
   Readiness _readiness = const Readiness();
 
+  static String? _mapLabel(AppLocalizations l, Map<String, double> sets) {
+    final list = muscleSetsSummary(l, sets);
+    return list == null ? null : l.muscleMapSemantics(list);
+  }
+
   static String _fmt(double v) =>
       v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
 
@@ -224,6 +235,7 @@ class _StartPreviewSheetState extends ConsumerState<_StartPreviewSheet> {
     );
     final bars = data?.topMuscles() ?? const <MapEntry<Muscle, double>>[];
     final maxSets = bars.isEmpty ? 1.0 : bars.first.value;
+    final mapSets = data?.muscleSetsByName() ?? const <String, double>{};
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -271,6 +283,13 @@ class _StartPreviewSheetState extends ConsumerState<_StartPreviewSheet> {
                   const SizedBox(height: 12),
                   if (bars.isNotEmpty) ...[
                     Text(l.startPreviewMuscles, style: text.titleSmall),
+                    const SizedBox(height: 6),
+                    MuscleMap(
+                      key: const Key('muscle-map'),
+                      height: 140,
+                      intensity: normalizeMuscleSets(mapSets),
+                      semanticsLabel: _mapLabel(l, mapSets),
+                    ),
                     const SizedBox(height: 6),
                     for (final b in bars)
                       Padding(
