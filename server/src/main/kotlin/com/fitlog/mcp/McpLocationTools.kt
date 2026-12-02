@@ -12,7 +12,9 @@ import com.fitlog.core.validation
 import com.fitlog.location.Location
 import com.fitlog.location.LocationInput
 import com.fitlog.location.Machine
+import com.fitlog.location.LOAD_BASES
 import com.fitlog.location.MACHINE_KINDS
+import com.fitlog.location.mergeMachineJson
 import com.fitlog.location.MAX_MACHINES
 import com.fitlog.location.PlaceVals
 import com.fitlog.location.Plate
@@ -52,8 +54,12 @@ private val machineS = S.obj(
     "id" to S.str("기구 id(선택). 같은 id 의 기구가 있으면 수정", format = "uuid"),
     "name" to S.str("기구 이름 1~40자. 같은 장소에서 대소문자 무시 중복 불가. id 가 없으면 이름이 같은 기구를 수정"),
     "kind" to S.str("PIN(핀·스택) | PLATE_LOADED | CABLE | SMITH | OTHER", enum = MACHINE_KINDS),
-    "exerciseIds" to S.arr(idS, "연결 종목 id 0~20개(보이는 종목만). 한 종목은 한 장소의 한 기구에만 연결 가능. 보내면 통째로 교체"),
+    "exerciseIds" to S.arr(idS, "연결 종목 id 0~20개(보이는 종목만). 보내면 통째로 교체(기존 연결이 사라짐). 한 종목을 여러 기구에 연결해도 됩니다. 하나만 더하려면 addExerciseIds"),
+    "addExerciseIds" to S.arr(idS, "기존 연결은 두고 이 종목들만 추가. exerciseIds 와 같이 보내면 오류"),
+    "removeExerciseIds" to S.arr(idS, "이 종목들의 연결만 해제. exerciseIds 와 같이 보내면 오류"),
     "weightSteps" to S.anyObj("이 기구의 중량 단계 프로필(set_exercise_weight_steps 의 프로필과 같은 모양). null 이면 단계 삭제(연결만 남김)"),
+    "emptyWeightKg" to S.num("빈 무게 kg(썰매·스미스 바 등, 0~500). null 이면 삭제", min = 0.0, max = 500.0),
+    "loadBasis" to S.str("무게 표기: TOTAL(합계) | PER_SIDE(한쪽 원판만) | STACK(스택 숫자 그대로). null 이면 모름", enum = LOAD_BASES),
     "note" to S.str("메모 0~200자. 빈 문자열·null 이면 삭제"),
     required = listOf("name"),
     desc = "기구 한 개. 기존 기구는 보낸 필드만 바뀝니다",
@@ -76,7 +82,7 @@ private fun Transaction.exerciseNames(ids: Collection<String>): Map<String, Stri
 
 private fun fmtNum(x: Double): String = if (x == Math.rint(x)) x.toLong().toString() else x.toString()
 
-private fun locationJson(loc: Location, current: Boolean, names: Map<String, String>): JsonObject = buildJsonObject {
+private fun locationJson(loc: Location, current: Boolean, names: Map<String, String>, compact: Boolean = false): JsonObject = buildJsonObject {
     put("id", loc.id.toString())
     put("name", loc.name)
     put("isDefault", loc.isDefault)
@@ -98,9 +104,14 @@ private fun locationJson(loc: Location, current: Boolean, names: Map<String, Str
                 put("exerciseIds", JsonArray(m.exerciseIds.map { JsonPrimitive(it) }))
                 put("exerciseNames", JsonArray(m.exerciseIds.map { JsonPrimitive(names[it] ?: it) }))
                 m.weightSteps?.let { p ->
-                    put("weightSteps", AppJson.encodeToJsonElement(WeightStepProfile.serializer(), p))
-                    put("preview", JsonArray(p.previewValues(10).map { JsonPrimitive(it) }))
+                    if (!compact) {
+                        put("weightSteps", AppJson.encodeToJsonElement(WeightStepProfile.serializer(), p))
+                        put("preview", JsonArray(p.previewValues(10).map { JsonPrimitive(it) }))
+                    }
                 }
+                m.emptyWeightKg?.let { put("emptyWeightKg", it) }
+                m.loadBasis?.let { put("loadBasis", it) }
+                put("position", m.position)
                 m.note?.let { put("note", it) }
             })
         }
@@ -108,7 +119,7 @@ private fun locationJson(loc: Location, current: Boolean, names: Map<String, Str
     put("isCurrent", current)
 }
 
-private fun locationText(loc: Location, current: Boolean, names: Map<String, String>): String {
+private fun locationText(loc: Location, current: Boolean, names: Map<String, String>, compact: Boolean = false): String {
     val head = buildString {
         append(loc.name)
         if (current) append(" (현재 장소)")
@@ -117,7 +128,8 @@ private fun locationText(loc: Location, current: Boolean, names: Map<String, Str
     }
     val lines = loc.machines.map { m ->
         val ex = m.exerciseIds.joinToString(", ") { names[it] ?: it }.ifEmpty { "연결 종목 없음" }
-        val st = m.weightSteps?.let { p -> " · " + p.previewValues(10).joinToString("/") { fmtNum(it) } + " ${(p.unit ?: "KG").lowercase()} …" } ?: ""
+        val extra = (m.emptyWeightKg?.let { " · 빈 무게 ${fmtNum(it)}kg" } ?: "") + (m.loadBasis?.let { " · 표기 $it" } ?: "")
+        val st = extra + ((if (compact) null else m.weightSteps)?.let { p -> " · " + p.previewValues(10).joinToString("/") { fmtNum(it) } + " ${(p.unit ?: "KG").lowercase()} …" } ?: "")
         "  - ${m.name} [${m.kind}] $ex$st"
     }
     return (listOf(head) + lines).joinToString("\n")
@@ -151,19 +163,10 @@ private fun mergeMachines(current: List<Machine>, remove: List<String>, upsert: 
         val givenName = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
         val hit = list.firstOrNull { givenId != null && it.id == givenId }
             ?: list.firstOrNull { givenName != null && it.name.equals(givenName, ignoreCase = true) }
-        if (hit == null) {
-            list = list + parseMachine(o, path)
-        } else {
-            val base = AppJson.encodeToJsonElement(Machine.serializer(), hit) as JsonObject
-            val merged = LinkedHashMap<String, JsonElement>(base)
-            for ((k, v) in o) {
-                if (k == "id") continue
-                if (v is JsonNull) merged.remove(k) else merged[k] = v
-            }
-            merged["id"] = JsonPrimitive(hit.id)
-            val m = parseMachine(JsonObject(merged), path)
-            list = list.map { if (it.id == hit.id) m else it }
-        }
+        // 새 기구도 같은 병합 규칙(addExerciseIds 등)을 쓰도록 빈 기구 위에 얹는다
+        val base = hit ?: Machine(id = givenId?.takeIf { it.isNotEmpty() } ?: com.fitlog.core.Ids.newId().toString(), name = "")
+        val m = parseMachine(mergeMachineJson(base, o, path), path)
+        list = if (hit == null) list + m else list.map { if (it.id == hit.id) m else it }
     }
     return list
 }
@@ -174,13 +177,14 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
         name = "list_locations", title = "운동 장소 목록",
         description = "사용자의 운동 장소(헬스장)와 보유 기구·기구별 중량 단계 미리보기를 읽습니다. currentLocationId 는 지금 처방 무게 계산에 쓰이는 장소입니다. / Lists the user's gyms with owned machines, linked exercise names and weight-step previews. currentLocationId is the gym used for prescription weights.",
         write = false,
-        input = S.obj(),
+        input = S.obj("compact" to S.bool("true 면 기구의 weightSteps·preview 를 생략(응답이 짧아짐). 기본 false")),
         output = S.obj(
             "currentLocationId" to S.str("현재 장소 id. 없으면 생략"),
             "locations" to S.arr(locationOutS),
             required = listOf("locations"),
         ),
-        run = { ctx, _ ->
+        run = { ctx, a ->
+            val compact = a.bool("compact") == true
             val (cur, locs, names) = dbQuery {
                 val cur = currentLocationId(ctx.userId)
                 val rows = GymLocations.selectAll().where { alive(ctx.userId) }
@@ -190,17 +194,17 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             }
             val liveCur = cur?.takeIf { c -> locs.any { it.id == c } }
             ToolOutput(
-                if (locs.isEmpty()) "저장된 운동 장소가 없습니다." else locs.joinToString("\n") { locationText(it, it.id == liveCur, names) },
+                if (locs.isEmpty()) "저장된 운동 장소가 없습니다." else locs.joinToString("\n") { locationText(it, it.id == liveCur, names, compact) },
                 buildJsonObject {
                     liveCur?.let { put("currentLocationId", it.toString()) }
-                    put("locations", buildJsonArray { locs.forEach { add(locationJson(it, it.id == liveCur, names)) } })
+                    put("locations", buildJsonArray { locs.forEach { add(locationJson(it, it.id == liveCur, names, compact)) } })
                 },
             )
         },
     ),
     Tool(
         name = "save_location", title = "운동 장소 저장",
-        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. makeCurrent=true 면 현재 장소로 지정해 이후 처방 무게가 이 장소의 기구 단계를 따릅니다. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. Do not invent address or coordinates.",
+        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. makeCurrent=true 면 현재 장소로 지정해 이후 처방 무게가 이 장소의 기구 단계를 따릅니다. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates.",
         write = true,
         input = S.obj(
             "id" to S.str("수정할 장소 id. 없으면 새로 만듦", format = "uuid"),

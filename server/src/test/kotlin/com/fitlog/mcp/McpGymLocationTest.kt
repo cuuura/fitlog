@@ -110,8 +110,9 @@ class McpGymLocationTest {
         assertEquals(1, rm.loc()["machines"]!!.jsonArray.size)
         assertTrue(ctx.call("save_location", """{"id":"$id","removeMachines":["없는 기구"]}""").isError())
 
-        // 검증: 한 종목 두 기구, 이름 중복, 모르는 종목, 새 장소 이름 없음, 좌표 한쪽만
-        assertTrue(ctx.call("save_location", """{"id":"$id","machines":[{"name":"B","exerciseIds":["$ex"]}]}""").isError())
+        // 검증: 모르는 종목, 새 장소 이름 없음, 좌표 한쪽만. 한 종목을 두 기구에 연결하는 것은 허용
+        assertFalse(ctx.call("save_location", """{"id":"$id","machines":[{"name":"B","exerciseIds":["$ex"]}]}""").isError())
+        ctx.call("save_location", """{"id":"$id","removeMachines":["B"]}""")
         assertTrue(ctx.call("save_location", """{"id":"$id","machines":[{"name":"Y","exerciseIds":["${UUID.randomUUID()}"]}]}""").isError())
         assertTrue(ctx.call("save_location", """{"barKg":20}""").isError())
         assertTrue(ctx.call("save_location", """{"id":"$id","place":{"lat":37.5}}""").isError())
@@ -180,7 +181,7 @@ class McpGymLocationTest {
     }
 
     @Test
-    fun rest_put_without_new_fields_keeps_place_and_machines_and_rejects_double_link() = a2Test {
+    fun rest_put_without_new_fields_keeps_place_and_machines_and_allows_double_link() = a2Test {
         val c = plainClient()
         val ctx = c.ctx()
         val uid = ctx.conn.userId
@@ -202,14 +203,24 @@ class McpGymLocationTest {
         assertEquals("주소", o["address"]!!.jsonPrimitive.content)
         assertEquals(1, o["machines"]!!.jsonArray.size)
 
-        // 한 종목을 두 기구에 연결하면 400(필드 경로 포함)
+        // 기구 1단계: 한 종목을 두 기구에 연결해도 된다. 이름 중복(대소문자 무시)만 400
         val dup = c.put("/v1/locations/$id") {
             auth(uid); jsonBody()
             setBody("""{"name":"A2","machines":[{"name":"M1","exerciseIds":["$ex"]},{"name":"M2","exerciseIds":["$ex"]}]}""")
         }
-        assertEquals(HttpStatusCode.BadRequest, dup.status)
-        assertTrue(dup.bodyAsText().contains("machines[1].exerciseIds[0]"), dup.bodyAsText())
-        assertTrue(dup.bodyAsText().contains("already linked to machine 'M1'"), dup.bodyAsText())
+        assertEquals(HttpStatusCode.OK, dup.status, dup.bodyAsText())
+        assertEquals(2, Json.parseToJsonElement(dup.bodyAsText()).jsonObject["machines"]!!.jsonArray.size)
+        val sameName = c.put("/v1/locations/$id") {
+            auth(uid); jsonBody()
+            setBody("""{"name":"A2","machines":[{"name":"M1"},{"name":"m1"}]}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, sameName.status)
+        assertTrue(sameName.bodyAsText().contains("machines[1].name"), sameName.bodyAsText())
+        val back = c.put("/v1/locations/$id") {
+            auth(uid); jsonBody()
+            setBody("""{"name":"A2","machines":[{"name":"M1","exerciseIds":["$ex"]}]}""")
+        }
+        assertEquals(HttpStatusCode.OK, back.status)
 
         // place {} 는 위치만 지우고 기구는 그대로, machines [] 는 기구를 지운다
         val noPlace = c.put("/v1/locations/$id") { auth(uid); jsonBody(); setBody("""{"name":"A2","place":{}}""") }
@@ -220,6 +231,46 @@ class McpGymLocationTest {
         // 목록에도 새 필드가 있다
         val list = Json.parseToJsonElement(c.get("/v1/locations") { auth(uid) }.bodyAsText())
         assertTrue(list.toString().contains("\"machines\":[]"), list.toString())
+    }
+
+    @Test
+    fun save_location_add_remove_exercise_ids_two_machines_one_exercise_and_compact_list() = a2Test {
+        val ctx = plainClient().ctx()
+        val ex = insertExercise(ctx.conn.userId, "MACHINE").toString()
+        val ex2 = insertExercise(ctx.conn.userId, "MACHINE").toString()
+        val created = ctx.call(
+            "save_location",
+            """{"name":"기구 짐","machines":[{"name":"MAG","exerciseIds":["$ex"],"weightSteps":$segments,"emptyWeightKg":10,"loadBasis":"PER_SIDE"},{"name":"핀","exerciseIds":["$ex"],"weightSteps":{"mode":"STEP","step":5}}]}""",
+        )
+        assertFalse(created.isError(), created.toString())
+        val ms = created.loc()["machines"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("MAG", "핀"), ms.map { it["name"]!!.jsonPrimitive.content })
+        assertEquals(10.0, ms[0]["emptyWeightKg"]!!.jsonPrimitive.double)
+        assertEquals("PER_SIDE", ms[0]["loadBasis"]!!.jsonPrimitive.content)
+        val id = created.loc()["id"]!!.jsonPrimitive.content
+
+        // addExerciseIds: 기존 연결 유지 + 추가. removeExerciseIds: 그것만 해제
+        val add = ctx.call("save_location", """{"id":"$id","machines":[{"name":"MAG","addExerciseIds":["$ex2"]}]}""")
+        assertFalse(add.isError(), add.toString())
+        val mag = add.loc()["machines"]!!.jsonArray.map { it.jsonObject }.first { it["name"]!!.jsonPrimitive.content == "MAG" }
+        assertEquals(setOf(ex, ex2), mag["exerciseIds"]!!.jsonArray.map { it.jsonPrimitive.content }.toSet())
+        assertEquals(10.0, mag["emptyWeightKg"]!!.jsonPrimitive.double)
+        val rem = ctx.call("save_location", """{"id":"$id","machines":[{"name":"MAG","removeExerciseIds":["$ex"]}]}""")
+        val mag2 = rem.loc()["machines"]!!.jsonArray.map { it.jsonObject }.first { it["name"]!!.jsonPrimitive.content == "MAG" }
+        assertEquals(listOf(ex2), mag2["exerciseIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+        // exerciseIds 와 addExerciseIds 를 같이 보내면 오류, null 은 빈 무게 삭제
+        assertTrue(ctx.call("save_location", """{"id":"$id","machines":[{"name":"MAG","exerciseIds":["$ex"],"addExerciseIds":["$ex2"]}]}""").isError())
+        val noEmpty = ctx.call("save_location", """{"id":"$id","machines":[{"name":"MAG","emptyWeightKg":null,"loadBasis":null}]}""")
+        val mag3 = noEmpty.loc()["machines"]!!.jsonArray.map { it.jsonObject }.first { it["name"]!!.jsonPrimitive.content == "MAG" }
+        assertNull(mag3["emptyWeightKg"]); assertNull(mag3["loadBasis"])
+        assertTrue(ctx.call("save_location", """{"id":"$id","machines":[{"name":"MAG","loadBasis":"BAD"}]}""").isError())
+
+        // compact: weightSteps·preview 생략
+        val full = ctx.call("list_locations").sc()["locations"]!!.jsonArray[0].jsonObject["machines"]!!.jsonArray[0].jsonObject
+        assertNotNull(full["weightSteps"]); assertNotNull(full["preview"])
+        val compact = ctx.call("list_locations", """{"compact":true}""").sc()["locations"]!!.jsonArray[0].jsonObject["machines"]!!.jsonArray[0].jsonObject
+        assertNull(compact["weightSteps"]); assertNull(compact["preview"])
+        assertEquals("MAG", compact["name"]!!.jsonPrimitive.content)
     }
 
     @Test

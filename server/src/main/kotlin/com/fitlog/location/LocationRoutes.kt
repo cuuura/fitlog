@@ -22,6 +22,7 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import kotlinx.serialization.Serializable
@@ -88,7 +89,7 @@ const val MAX_LOCATIONS = 10
 internal val platesSer = ListSerializer(Plate.serializer())
 internal val dumbbellsSer = ListSerializer(Double.serializer())
 
-private fun ResultRow.toLocation() = Location(
+private fun ResultRow.toLocation(machines: List<Machine>) = Location(
     id = this[GymLocations.id],
     name = this[GymLocations.name],
     isDefault = this[GymLocations.isDefault],
@@ -101,7 +102,7 @@ private fun ResultRow.toLocation() = Location(
     lng = this[GymLocations.lng]?.toDouble(),
     placeProvider = this[GymLocations.placeProvider],
     placeId = this[GymLocations.placeId],
-    machines = decodeMachines(this[GymLocations.machines]),
+    machines = machines,
     createdAt = this[GymLocations.createdAt],
     updatedAt = this[GymLocations.updatedAt],
 )
@@ -110,7 +111,8 @@ internal fun alive(uid: UUID) = (GymLocations.userId eq uid) and GymLocations.de
 
 /** 내 장소(삭제 안 됨). 없으면 404. 트랜잭션 안에서 호출한다 */
 fun Transaction.loadLocation(uid: UUID, id: UUID): Location =
-    GymLocations.selectAll().where { alive(uid) and (GymLocations.id eq id) }.singleOrNull()?.toLocation()
+    GymLocations.selectAll().where { alive(uid) and (GymLocations.id eq id) }.singleOrNull()
+        ?.toLocation(loadMachines(listOf(id))[id].orEmpty())
         ?: notFound("location not found")
 
 /** 설정 currentLocationId 검증용: 내 장소가 맞는가. 아니면 400 */
@@ -184,10 +186,10 @@ internal fun Transaction.createLocation(uid: UUID, input: LocationInput, place: 
         it[lng] = pl.lng?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
         it[placeProvider] = pl.provider
         it[placeId] = pl.placeId
-        it[GymLocations.machines] = encodeMachines(ms)
         it[createdAt] = now
         it[updatedAt] = now
     }
+    if (ms.isNotEmpty()) replaceMachines(uid, id, ms)
     return loadLocation(uid, id)
 }
 
@@ -211,9 +213,9 @@ internal fun Transaction.replaceLocation(uid: UUID, id: UUID, input: LocationInp
             it[placeProvider] = place.provider
             it[placeId] = place.placeId
         }
-        if (ms != null) it[GymLocations.machines] = encodeMachines(ms)
         it[updatedAt] = now
     }
+    if (ms != null) replaceMachines(uid, id, ms)
     return loadLocation(uid, id)
 }
 
@@ -228,6 +230,7 @@ internal fun Transaction.softDeleteLocation(uid: UUID, id: UUID): Boolean {
         it[updatedAt] = now
         it[isDefault] = false
     }
+    softDeleteMachinesOf(id, now)
     UserSettingsTable.update({ (UserSettingsTable.userId eq uid) and (UserSettingsTable.currentLocationId eq id) }) {
         it[currentLocationId] = null
         it[updatedAt] = now
@@ -241,9 +244,11 @@ fun Route.locationRoutes(config: AppConfig) {
         val uid = call.userId
         call.respond(
             dbQuery {
-                GymLocations.selectAll().where { alive(uid) }
+                val rows = GymLocations.selectAll().where { alive(uid) }
                     .orderBy(GymLocations.createdAt to SortOrder.ASC, GymLocations.id to SortOrder.ASC)
-                    .map { it.toLocation() }
+                    .toList()
+                val ms = loadMachines(rows.map { it[GymLocations.id] })
+                rows.map { it.toLocation(ms[it[GymLocations.id]].orEmpty()) }
             },
         )
     }
@@ -272,6 +277,41 @@ fun Route.locationRoutes(config: AppConfig) {
             replaceLocation(uid, id, input, place, machines)
         }
         call.respond(saved)
+    }
+
+    // gym-machine-stage1.md 3절: 기구 단위 API. 동시 편집에서 다른 기구를 덮어쓰지 않는다
+    post("/locations/{id}/machines") {
+        val uid = call.userId
+        val id = Ids.parse(call.parameters["id"])
+        val body = call.receive<JsonElement>()
+        val saved = dbQuery {
+            lockUser(uid)
+            createMachine(uid, id, body)
+        }
+        call.respond(HttpStatusCode.Created, saved)
+    }
+
+    patch("/locations/{id}/machines/{machineId}") {
+        val uid = call.userId
+        val id = Ids.parse(call.parameters["id"])
+        val mid = Ids.parse(call.parameters["machineId"])
+        val body = call.receive<JsonElement>()
+        val saved = dbQuery {
+            lockUser(uid)
+            patchMachine(uid, id, mid, body)
+        }
+        call.respond(saved)
+    }
+
+    delete("/locations/{id}/machines/{machineId}") {
+        val uid = call.userId
+        val id = Ids.parse(call.parameters["id"])
+        val mid = Ids.parse(call.parameters["machineId"])
+        dbQuery {
+            lockUser(uid)
+            deleteMachine(uid, id, mid)
+        }
+        call.respond(HttpStatusCode.NoContent)
     }
 
     delete("/locations/{id}") {

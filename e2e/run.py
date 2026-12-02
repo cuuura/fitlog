@@ -1347,7 +1347,10 @@ def build_call_cases(R, cc):
     # 새로 만들기 → 기구 upsert(단계 포함) → 같은 이름으로 수정 → removeMachines 는 호출 뒤 검증에서 이어서 한다
     cases["save_location"] = lambda: {"name": "e2e 짐박스", "makeCurrent": True, "place": {"address": "서울 강남구 e2e로 1"},
                                       "machines": [{"name": "라잉 레그컬", "kind": "PIN", "exerciseIds": [cc.exercise_id],
-                                                    "weightSteps": {"mode": "SEGMENTS", "segments": [{"from": 15, "to": 50, "step": 5}, {"from": 60, "to": 170, "step": 10}]}}]}
+                                                    "emptyWeightKg": 12.5, "loadBasis": "PER_SIDE",
+                                                    "weightSteps": {"mode": "SEGMENTS", "segments": [{"from": 15, "to": 50, "step": 5}, {"from": 60, "to": 170, "step": 10}]}},
+                                                   # 기구 1단계: 한 종목에 기구 두 개
+                                                   {"name": "핀 레그컬", "kind": "PIN", "exerciseIds": [cc.exercise_id]}]}
     cases["request_deletion"] = lambda: {"entity": "session", "id": cc.session_id, "reason": "e2e 점검용 삭제 요청"}
     return cases
 
@@ -1479,20 +1482,22 @@ def mcp_tools(R):
             if name == "save_location":
                 loc = sc["location"]
                 expect(sc["created"] and sc["isCurrent"], f"save_location created/isCurrent: {json.dumps(sc, ensure_ascii=False)[:300]}")
-                expect(loc["address"] == "서울 강남구 e2e로 1" and len(loc["machines"]) == 1, f"save_location 결과: {json.dumps(loc, ensure_ascii=False)[:300]}")
+                expect(loc["address"] == "서울 강남구 e2e로 1" and len(loc["machines"]) == 2, f"save_location 결과: {json.dumps(loc, ensure_ascii=False)[:300]}")
                 expect(loc["machines"][0]["preview"][:3] == [15, 20, 25], f"기구 단계 미리보기: {loc['machines'][0]}")
+                expect(loc["machines"][0].get("emptyWeightKg") == 12.5 and loc["machines"][0].get("loadBasis") == "PER_SIDE", f"빈 무게·표기: {loc['machines'][0]}")
+                expect(all(cc.exercise_id in m["exerciseIds"] for m in loc["machines"]), f"한 종목 두 기구 연결: {loc['machines']}")
                 # 이름으로 수정(보낸 필드만 바뀜, weightSteps null 은 단계 삭제) → 두 번째 기구 추가
                 up = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "machines": [
-                    {"name": "라잉 레그컬", "note": "3번 줄", "weightSteps": None}, {"name": "케이블 크로스오버", "kind": "CABLE"}]})
+                    {"name": "라잉 레그컬", "note": "3번 줄", "weightSteps": None}, {"name": "케이블 크로스오버", "kind": "CABLE", "addExerciseIds": [cc.exercise_id]}]})
                 ms = {m["name"]: m for m in up["location"]["machines"]}
-                expect(len(ms) == 2 and ms["라잉 레그컬"]["id"] == loc["machines"][0]["id"], f"이름 upsert 가 같은 기구를 고치지 않음: {ms}")
+                expect(len(ms) == 3 and cc.exercise_id in ms["케이블 크로스오버"]["exerciseIds"] and ms["라잉 레그컬"]["id"] == loc["machines"][0]["id"], f"이름 upsert 가 같은 기구를 고치지 않음: {ms}")
                 expect("weightSteps" not in ms["라잉 레그컬"] and ms["라잉 레그컬"]["note"] == "3번 줄" and cc.exercise_id in ms["라잉 레그컬"]["exerciseIds"], f"병합 결과: {ms['라잉 레그컬']}")
                 rm = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "removeMachines": ["케이블 크로스오버"]})
-                expect([m["name"] for m in rm["location"]["machines"]] == ["라잉 레그컬"], f"removeMachines 결과: {rm['location']['machines']}")
+                expect([m["name"] for m in rm["location"]["machines"]] == ["라잉 레그컬", "핀 레그컬"], f"removeMachines 결과: {rm['location']['machines']}")
                 # REST 로도 보인다
                 rest = api(R, "GET", "/v1/locations", R.need("app_access")).json()
                 mine = next((l for l in rest if l["id"] == loc["id"]), None)
-                expect(mine and mine.get("address") == "서울 강남구 e2e로 1" and len(mine.get("machines", [])) == 1, f"REST /v1/locations 에 새 필드가 없음: {mine}")
+                expect(mine and mine.get("address") == "서울 강남구 e2e로 1" and len(mine.get("machines", [])) == 2, f"REST /v1/locations 에 새 필드가 없음: {mine}")
                 # 삭제 요청(gym_location)
                 dq = tool_ok(R, conn["access"], sid, "request_deletion", {"entity": "gym_location", "id": loc["id"], "reason": "e2e 점검용 삭제 요청"})
                 expect(dq["status"] == "PENDING" and dq["request"]["entity"] == "gym_location", f"gym_location 삭제 요청: {dq}")

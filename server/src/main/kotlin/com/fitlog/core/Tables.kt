@@ -86,6 +86,8 @@ object UserSettingsTable : Table("user_settings") {
     val minPlateStepKg = decimal("min_plate_step_kg", 4, 2).nullable()
     /** V21: 종목별 중량 단계 프로필 {"<exerciseId>":{...}} */
     val exerciseWeightSteps = jsonbText("exercise_weight_steps").default("{}")
+    /** V24: {"<locationId>":{"<exerciseId>":"<machineId>"}} 장소·종목별 마지막으로 쓴 기구(2단계에서 채움) */
+    val lastMachine = jsonbText("last_machine").default("{}")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }
@@ -136,6 +138,8 @@ object WorkoutSessions : Table("workout_session") {
     val readinessSleep = short("readiness_sleep").nullable()
     val readinessEnergy = short("readiness_energy").nullable()
     val readinessSoreness = short("readiness_soreness").nullable()
+    /** V24: 소프트 참조(gym_location.id). 삭제돼도 남는다 */
+    val locationId = uuid("location_id").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -152,6 +156,9 @@ object SessionExercises : Table("session_exercise") {
     val accessory = bool("accessory").default(false)
     /** V7 LOG-9: 같은 값끼리 슈퍼세트(세션 안에서만 의미) */
     val supersetGroup = text("superset_group").nullable()
+    /** V24: 소프트 참조(gym_machine.id)와 표시용 이름 스냅샷 */
+    val machineId = uuid("machine_id").nullable()
+    val machineName = text("machine_name").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -354,6 +361,8 @@ object OneRmMeasurements : Table("one_rm_measurement") {
     val updatedAt = timestamp("updated_at")
     val serverSeq = long("server_seq")
     val importBatchId = uuid("import_batch_id").nullable()
+    /** V24: 3단계에서 채운다 */
+    val machineId = uuid("machine_id").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -490,12 +499,35 @@ object GymLocations : Table("gym_location") {
     val lng = decimal("lng", 9, 6).nullable()
     val placeProvider = text("place_provider").nullable()
     val placeId = text("place_id").nullable()
-    /** 보유 기구 [{id,name,kind,exerciseIds,weightSteps?,note?}]. jsonb */
-    val machines = jsonbText("machines").default("[]")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
     override val primaryKey = PrimaryKey(id)
+}
+
+/** V24 (gym-machine-stage1.md 1절): 장소 안 기구 */
+object GymMachines : Table("gym_machine") {
+    val id = uuid("id")
+    val userId = uuid("user_id")
+    val locationId = uuid("location_id")
+    val name = text("name")
+    val kind = text("kind").default("OTHER")
+    /** WeightStepProfile JSON. null = 없음 */
+    val weightSteps = jsonbText("weight_steps").nullable()
+    val emptyWeightKg = decimal("empty_weight_kg", 6, 2).nullable()
+    val loadBasis = text("load_basis").nullable()
+    val note = text("note").nullable()
+    val position = integer("position").default(0)
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+    val deletedAt = timestamp("deleted_at").nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object GymMachineExercises : Table("gym_machine_exercise") {
+    val machineId = uuid("machine_id")
+    val exerciseId = uuid("exercise_id")
+    override val primaryKey = PrimaryKey(machineId, exerciseId)
 }
 
 // ---------------------------------------------------------------- v2.0 (V19__trainer.sql, contracts/v2.0/trainer.md)
