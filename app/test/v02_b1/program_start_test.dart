@@ -193,8 +193,12 @@ Future<void> _submit(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// 일정 카드는 처음부터 펼쳐져 있다(시작일을 바로 고르게). 접혀 있을 때만 펼친다.
 Future<void> _openSchedule(WidgetTester tester) async {
-  await tester.tap(find.text('일정'));
+  if (find.byKey(const Key('start-date')).evaluate().isEmpty) {
+    await tester.ensureVisible(find.text('일정'));
+    await tester.tap(find.text('일정'));
+  }
   await tester.pumpAndSettle();
 }
 
@@ -635,9 +639,7 @@ void main() {
         await tester.ensureVisible(find.byKey(const Key('start-calc-WORKING:bench')));
         await tester.tap(find.byKey(const Key('start-calc-WORKING:bench')));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('일정'));
-        await tester.tap(find.text('일정'));
-        await tester.pumpAndSettle();
+        await _openSchedule(tester);
         await tester.ensureVisible(find.byKey(const Key('start-weekdays')));
         await tester.pumpAndSettle();
         await _submit(tester); // 빠진 칸 오류 표시까지
