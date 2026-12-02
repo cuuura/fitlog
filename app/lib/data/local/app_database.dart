@@ -375,8 +375,17 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 13) {
         // 종목–기구 연동 3단계: 1RM 측정에 기구. 기존 행은 null(기구 지정 안 함).
-        await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineId);
-        await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineName);
+        // from < 6 이면 위에서 현재 정의로 표를 새로 만들었으므로 열이 이미 있다(있으면 건너뜀).
+        final cols = {
+          for (final r in await customSelect('PRAGMA table_info(one_rm_measurements)').get()) r.read<String>('name'),
+        };
+        if (cols.isEmpty) {
+          await m.createTable(oneRmMeasurements);
+          await m.createIndex(idxOneRmExercise);
+        } else {
+          if (!cols.contains('machine_id')) await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineId);
+          if (!cols.contains('machine_name')) await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineName);
+        }
       }
     },
   );

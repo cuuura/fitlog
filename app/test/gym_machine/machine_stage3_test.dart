@@ -12,7 +12,6 @@ import 'package:fitlog/core/api/program_dto.dart';
 import 'package:fitlog/core/api/stats_dto.dart';
 import 'package:fitlog/core/pr_calc.dart';
 import 'package:fitlog/core/routes.dart';
-import 'package:fitlog/core/settings/settings_controller.dart';
 import 'package:fitlog/data/local/app_database.dart';
 import 'package:fitlog/data/local/drift_repositories.dart';
 import 'package:fitlog/data/local/local_mappers.dart';
