@@ -3,6 +3,7 @@ package com.fitlog.mcp
 import com.fitlog.account.loadSettings
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
+import com.fitlog.body.putBodyExt
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.DeletionRequests
 import com.fitlog.core.Exercises
@@ -576,12 +577,15 @@ internal val READ_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "get_body_measurements", title = "신체 측정 기록",
-        description = "체중·체지방률·골격근량 기록을 최신순으로 조회합니다. / List body measurements (weight, body fat %, skeletal muscle mass), newest first.",
+        description = "체중·체지방률·골격근량과 인바디 확장 항목(체지방량·제지방량·체수분·단백질·무기질·골량·내장지방 레벨·기초대사량·인바디 점수) 기록을 최신순으로 조회합니다. / List body measurements (weight, body fat %, skeletal muscle mass, InBody items), newest first.",
         write = false,
         input = S.obj("from" to S.str("YYYY-MM-DD 또는 ISO-8601 시각"), "to" to S.str("YYYY-MM-DD(포함) 또는 ISO-8601 시각")),
         output = listOut("measurements", S.obj(
             "id" to idS, "measuredAt" to S.str(format = "date-time"), "weightKg" to S.num(), "bodyFatPct" to S.num(),
             "skeletalMuscleKg" to S.num(), "source" to S.str(),
+            "bodyFatMassKg" to S.num(), "leanBodyMassKg" to S.num(), "totalBodyWaterKg" to S.num(), "proteinKg" to S.num(),
+            "mineralKg" to S.num(), "boneMassKg" to S.num(), "visceralFatLevel" to S.int(), "bmrKcal" to S.int(),
+            "inbodyScore" to S.int(), "externalKey" to S.str(),
             required = listOf("id", "measuredAt"),
         )),
         run = { ctx, a ->
@@ -607,6 +611,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
                         it[BodyMeasurements.weightKg]?.let { v -> put("weightKg", v.toDouble()) }
                         it[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", v.toDouble()) }
                         it[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", v.toDouble()) }
+                        putBodyExt(it)
                         put("source", it[BodyMeasurements.sourceCol])
                     })
                 }

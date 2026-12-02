@@ -246,8 +246,15 @@ private fun Transaction.applyBody(userId: UUID, c: Change, at: Instant): ChangeR
         return applied(c)
     }
     val p = decodePayload<BodyPayload>(c)
-    val m = checkMeasurement(BodyMeasurement(c.id, p.measuredAt, p.weightKg, p.source, null, p.bodyFatPct, p.skeletalMuscleKg))
-    upsertMeasurementRow(userId, m, at)
+    val m = checkMeasurement(
+        BodyMeasurement(
+            c.id, p.measuredAt, p.weightKg, p.source, null, p.bodyFatPct, p.skeletalMuscleKg,
+            p.bodyFatMassKg, p.leanBodyMassKg, p.totalBodyWaterKg, p.proteinKg, p.mineralKg, p.boneMassKg,
+            p.visceralFatLevel, p.bmrKcal, p.inbodyScore, p.externalKey,
+        ),
+    )
+    // v2.0: 옛 앱은 확장 키를 보내지 않으므로 키가 없는 확장 항목은 기존 값을 지우지 않는다
+    upsertMeasurementRow(userId, m, at, com.fitlog.body.BODY_EXT_KEYS - (c.payload?.keys ?: emptySet()))
     return applied(c)
 }
 

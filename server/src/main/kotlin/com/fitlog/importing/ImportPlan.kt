@@ -1,5 +1,10 @@
 package com.fitlog.importing
 
+import com.fitlog.body.BodyExt
+import com.fitlog.body.BodyRanges
+import com.fitlog.body.BODY_EXT_KEYS
+import com.fitlog.body.putBodyExt
+import com.fitlog.body.withExt
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramState
 import com.fitlog.scheduled.ScheduledWorkout
@@ -55,6 +60,7 @@ internal class WScheduled(val id: UUID, val workout: ScheduledWorkout, val label
 internal class WBody(
     val id: UUID, val measuredAt: Instant, val weightKg: Double?, val label: String, val replace: Boolean,
     val bodyFatPct: Double? = null, val skeletalMuscleKg: Double? = null,
+    val ext: BodyExt = BodyExt(),
 )
 
 internal class WOneRm(val id: UUID, val row: com.fitlog.records.OneRmRow, val label: String, val replace: Boolean)

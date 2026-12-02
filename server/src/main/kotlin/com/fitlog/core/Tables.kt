@@ -202,6 +202,17 @@ object BodyMeasurements : Table("body_measurement") {
     val deletedAt = timestamp("deleted_at").nullable()
     val serverSeq = long("server_seq")
     val importBatchId = uuid("import_batch_id").nullable()
+    /** V20(v2.0 체성분): 인바디 확장 항목 */
+    val bodyFatMassKg = decimal("body_fat_mass_kg", 5, 2).nullable()
+    val leanBodyMassKg = decimal("lean_body_mass_kg", 5, 2).nullable()
+    val totalBodyWaterKg = decimal("total_body_water_kg", 5, 2).nullable()
+    val proteinKg = decimal("protein_kg", 4, 2).nullable()
+    val mineralKg = decimal("mineral_kg", 4, 2).nullable()
+    val boneMassKg = decimal("bone_mass_kg", 4, 2).nullable()
+    val visceralFatLevel = integer("visceral_fat_level").nullable()
+    val bmrKcal = integer("bmr_kcal").nullable()
+    val inbodyScore = integer("inbody_score").nullable()
+    val externalKey = text("external_key").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

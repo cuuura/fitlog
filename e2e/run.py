@@ -1288,7 +1288,8 @@ def build_call_cases(R, cc):
         "exercises": [{"exercise": {"id": cc.exercise_id}, "sets": [{"weightKg": 110, "reps": 5}, {"weightKg": 110, "reps": 5, "rpe": 8}]}]}}
     cases["log_body_weight"] = lambda: {"measuredAt": (datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"), "weightKg": 79.9}
     cases["log_body_measurement"] = lambda: {"measuredAt": (datetime.now(timezone.utc) - timedelta(days=35)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                             "weightKg": 79.5, "bodyFatPct": 18.5, "skeletalMuscleKg": 34.2}
+                                             "weightKg": 79.5, "bodyFatPct": 18.5, "skeletalMuscleKg": 34.2,
+                                             "bodyFatMassKg": 14.7, "leanBodyMassKg": 64.8, "visceralFatLevel": 6, "bmrKcal": 1720}
     cases["log_one_rm"] = lambda: {"exerciseName": "스쿼트", "reps": 5, "sourceWeightKg": 100,
                                    "measuredAt": (datetime.now(timezone.utc) - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     cases["get_strength_summary"] = lambda: {}

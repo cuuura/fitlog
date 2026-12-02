@@ -35,6 +35,15 @@ private fun bodyTool(name: String, title: String, description: String) = Tool(
         "weightKg" to S.num("체중 20~300", 20.0, 300.0),
         "bodyFatPct" to S.num("체지방률(%) 3~60", 3.0, 60.0),
         "skeletalMuscleKg" to S.num("골격근량(kg) 10~80", 10.0, 80.0),
+        "bodyFatMassKg" to S.num("체지방량(kg) 1~150 (인바디 결과지 수치)", 1.0, 150.0),
+        "leanBodyMassKg" to S.num("제지방량(kg) 10~150 (인바디 결과지 수치)", 10.0, 150.0),
+        "totalBodyWaterKg" to S.num("체수분(kg) 5~100 (인바디 결과지 수치)", 5.0, 100.0),
+        "proteinKg" to S.num("단백질량(kg) 1~40 (인바디 결과지 수치)", 1.0, 40.0),
+        "mineralKg" to S.num("무기질량(kg) 0.5~15 (인바디 결과지 수치)", 0.5, 15.0),
+        "boneMassKg" to S.num("골량(kg) 0.5~15", 0.5, 15.0),
+        "visceralFatLevel" to S.int("내장지방 레벨 1~30 (인바디 결과지 수치)", 1, 30),
+        "bmrKcal" to S.int("기초대사량(kcal) 500~5000 (인바디 결과지 수치)", 500, 5000),
+        "inbodyScore" to S.int("인바디 점수 0~120 (인바디 결과지 수치)", 0, 120),
         "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
     ),
     output = writeOut,
@@ -44,12 +53,32 @@ private fun bodyTool(name: String, title: String, description: String) = Tool(
         val w = a.num("weightKg")
         val fat = a.num("bodyFatPct")
         val muscle = a.num("skeletalMuscleKg")
-        if (w == null && fat == null && muscle == null) validation("at least one of weightKg, bodyFatPct, skeletalMuscleKg is required", "weightKg")
+        val fatMass = a.num("bodyFatMassKg")
+        val lean = a.num("leanBodyMassKg")
+        val water = a.num("totalBodyWaterKg")
+        val protein = a.num("proteinKg")
+        val mineral = a.num("mineralKg")
+        val bone = a.num("boneMassKg")
+        val visceral = a.int("visceralFatLevel", 1, 30)
+        val bmr = a.int("bmrKcal", 500, 5000)
+        val score = a.int("inbodyScore", 0, 120)
+        if (listOf(w, fat, muscle, fatMass, lean, water, protein, mineral, bone, visceral, bmr, score).all { it == null }) {
+            validation("at least one measurement value is required (weightKg, bodyFatPct, skeletalMuscleKg, InBody items)", "weightKg")
+        }
         val m = buildJsonObject {
             put("measuredAt", at)
             w?.let { put("weightKg", it) }
             fat?.let { put("bodyFatPct", it) }
             muscle?.let { put("skeletalMuscleKg", it) }
+            fatMass?.let { put("bodyFatMassKg", it) }
+            lean?.let { put("leanBodyMassKg", it) }
+            water?.let { put("totalBodyWaterKg", it) }
+            protein?.let { put("proteinKg", it) }
+            mineral?.let { put("mineralKg", it) }
+            bone?.let { put("boneMassKg", it) }
+            visceral?.let { put("visceralFatLevel", it) }
+            bmr?.let { put("bmrKcal", it) }
+            score?.let { put("inbodyScore", it) }
         }
         importBundle(ctx, a, bundleOf(a, "bodyMeasurements" to JsonArray(listOf(m))))
     },
@@ -58,7 +87,7 @@ private fun bodyTool(name: String, title: String, description: String) = Tool(
 internal val STRENGTH_TOOLS: List<Tool> = listOf(
     bodyTool(
         name = "log_body_measurement", title = "신체 측정 기록 추가",
-        description = "체중(kg)·체지방률(%)·골격근량(kg) 중 하나 이상을 한 건으로 기록합니다. / Log one body measurement: weight, body fat % and/or skeletal muscle mass (at least one).",
+        description = "체중(kg)·체지방률(%)·골격근량(kg)과 인바디 결과지 수치(체지방량·제지방량·체수분·단백질·무기질·골량·내장지방 레벨·기초대사량·인바디 점수) 중 하나 이상을 한 건으로 기록합니다. / Log one body measurement: weight, body fat %, skeletal muscle mass and/or InBody sheet values (fat mass, lean mass, body water, protein, minerals, bone mass, visceral fat level, BMR, InBody score); at least one.",
     ),
     bodyTool(
         name = "log_body_weight", title = "체중 기록 추가",

@@ -200,6 +200,9 @@ private fun org.jetbrains.exposed.sql.Transaction.deletionLabel(userId: UUID, ta
                 r[BodyMeasurements.weightKg]?.let { "체중 ${it.toDouble()}kg" },
                 r[BodyMeasurements.bodyFatPct]?.let { "체지방률 ${it.toDouble()}%" },
                 r[BodyMeasurements.skeletalMuscleKg]?.let { "골격근량 ${it.toDouble()}kg" },
+                r[BodyMeasurements.bodyFatMassKg]?.let { "체지방량 ${it.toDouble()}kg" },
+                r[BodyMeasurements.leanBodyMassKg]?.let { "제지방량 ${it.toDouble()}kg" },
+                r[BodyMeasurements.bmrKcal]?.let { "기초대사량 ${it}kcal" },
             )
             "${r[BodyMeasurements.measuredAt].atZone(ZoneId.of(userTz(userId))).toLocalDate()} ${parts.joinToString(" ")}"
         }

@@ -287,12 +287,12 @@ class ExportApiTest {
         val gone = insertBodyRow(uid, t0.plusSeconds(7200), "99")
         transaction { BodyMeasurements.update({ BodyMeasurements.id eq gone }) { it[deletedAt] = Instant.now() } }
         var text = c.get("/v1/export.csv?kind=body") { auth(uid) }.bodyAsText().removePrefix("﻿")
-        assertEquals("date,weight_kg,source,body_fat_pct,skeletal_muscle_kg\n2026-11-20 10:00,72.5,OCR,,\n2026-11-20 11:00,72,MANUAL,,\n", text)
+        assertEquals("date,weight_kg,source,body_fat_pct,skeletal_muscle_kg,body_fat_mass_kg,lean_body_mass_kg,total_body_water_kg,protein_kg,mineral_kg,bone_mass_kg,visceral_fat_level,bmr_kcal,inbody_score,external_key\n2026-11-20 10:00,72.5,OCR,,,,,,,,,,,,\n2026-11-20 11:00,72,MANUAL,,,,,,,,,,,,\n", text)
 
         val ex = insertOwnExercise(uid)
         insertSessionRow(uid, t0, "America/New_York", exercises = listOf(ex to listOf(SetSeed())))
         text = c.get("/v1/export.csv?kind=body") { auth(uid) }.bodyAsText().removePrefix("﻿")
-        assertEquals("date,weight_kg,source,body_fat_pct,skeletal_muscle_kg\n2026-11-19 20:00,72.5,OCR,,\n2026-11-19 21:00,72,MANUAL,,\n", text)
+        assertEquals("date,weight_kg,source,body_fat_pct,skeletal_muscle_kg,body_fat_mass_kg,lean_body_mass_kg,total_body_water_kg,protein_kg,mineral_kg,bone_mass_kg,visceral_fat_level,bmr_kcal,inbody_score,external_key\n2026-11-19 20:00,72.5,OCR,,,,,,,,,,,,\n2026-11-19 21:00,72,MANUAL,,,,,,,,,,,,\n", text)
 
         for (q in listOf("", "?kind=x", "?kind=")) {
             val r = c.get("/v1/export.csv$q") { auth(uid) }

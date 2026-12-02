@@ -54,7 +54,8 @@ private val fileDateFmt = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneO
 private const val SETS_HEADER =
     "date,session_id,program,day,exercise_ko,exercise_en,exercise_type,set_no,is_warmup,weight_kg,added_weight_kg," +
         "reps,rpe,rir,rest_sec,duration_sec,distance_m,target_reps,target_weight_kg,is_amrap,note,superset_group,set_type"
-private const val BODY_HEADER = "date,weight_kg,source,body_fat_pct,skeletal_muscle_kg"
+private const val BODY_HEADER = "date,weight_kg,source,body_fat_pct,skeletal_muscle_kg," +
+    "body_fat_mass_kg,lean_body_mass_kg,total_body_water_kg,protein_kg,mineral_kg,bone_mass_kg,visceral_fat_level,bmr_kcal,inbody_score,external_key"
 private const val ONE_RM_HEADER = "date,exercise_ko,exercise_en,weight_kg,method,reps,source_weight_kg,note"
 
 /** A3 소유 (v0.3). 등록 위치: /v1 아래, 인증 필요 */
@@ -260,6 +261,16 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                 b[BodyMeasurements.weightKg]?.let { v -> put("weightKg", num(v)) }
                 b[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", num(v)) }
                 b[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", num(v)) }
+                b[BodyMeasurements.bodyFatMassKg]?.let { v -> put("bodyFatMassKg", num(v)) }
+                b[BodyMeasurements.leanBodyMassKg]?.let { v -> put("leanBodyMassKg", num(v)) }
+                b[BodyMeasurements.totalBodyWaterKg]?.let { v -> put("totalBodyWaterKg", num(v)) }
+                b[BodyMeasurements.proteinKg]?.let { v -> put("proteinKg", num(v)) }
+                b[BodyMeasurements.mineralKg]?.let { v -> put("mineralKg", num(v)) }
+                b[BodyMeasurements.boneMassKg]?.let { v -> put("boneMassKg", num(v)) }
+                b[BodyMeasurements.visceralFatLevel]?.let { v -> put("visceralFatLevel", v) }
+                b[BodyMeasurements.bmrKcal]?.let { v -> put("bmrKcal", v) }
+                b[BodyMeasurements.inbodyScore]?.let { v -> put("inbodyScore", v) }
+                b[BodyMeasurements.externalKey]?.let { v -> put("externalKey", v) }
             })
         }
         putJsonArray("oneRmMeasurements") {
@@ -377,6 +388,11 @@ private fun Transaction.bodyCsv(uid: UUID): String {
             sb.row(
                 local(it[BodyMeasurements.measuredAt], tz), it[BodyMeasurements.weightKg]?.let(::plain), it[BodyMeasurements.sourceCol],
                 it[BodyMeasurements.bodyFatPct]?.let(::plain), it[BodyMeasurements.skeletalMuscleKg]?.let(::plain),
+                it[BodyMeasurements.bodyFatMassKg]?.let(::plain), it[BodyMeasurements.leanBodyMassKg]?.let(::plain),
+                it[BodyMeasurements.totalBodyWaterKg]?.let(::plain), it[BodyMeasurements.proteinKg]?.let(::plain),
+                it[BodyMeasurements.mineralKg]?.let(::plain), it[BodyMeasurements.boneMassKg]?.let(::plain),
+                it[BodyMeasurements.visceralFatLevel]?.toString(), it[BodyMeasurements.bmrKcal]?.toString(),
+                it[BodyMeasurements.inbodyScore]?.toString(), it[BodyMeasurements.externalKey],
             )
         }
     return sb.toString()
