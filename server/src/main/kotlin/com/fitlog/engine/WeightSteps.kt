@@ -23,11 +23,14 @@ data class StepSource(
     val locationName: String? = null,
     val machineId: String? = null,
     val machineName: String? = null,
+    /** LOCATION_PLATES: 라벨에 쓰는 원판 목록(예 "2.5·5·10·20") */
+    val detail: String? = null,
 ) {
     /** 사람이 읽는 출처. EXERCISE 는 null */
     fun label(): String? = when (kind) {
         "LOCATION_MACHINE" -> "$locationName · $machineName"
         "LOCATION_DUMBBELLS" -> "$locationName 덤벨"
+        "LOCATION_PLATES" -> "원판 기준 · $detail"
         else -> null
     }
 }

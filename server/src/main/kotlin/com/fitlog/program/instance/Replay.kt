@@ -16,6 +16,8 @@ import com.fitlog.core.WorkoutSets
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.EngineSettings
 import com.fitlog.location.effectiveWeightSteps
+import com.fitlog.location.plateSpecOf
+import com.fitlog.location.plateTargets
 import com.fitlog.location.machineContext
 import com.fitlog.location.round2
 import com.fitlog.engine.PerformedExercise
@@ -98,10 +100,19 @@ internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition, lo
         .where { (Exercises.id inList ids) and (Exercises.type eq "DUMBBELL") }
         .map { it[Exercises.id].toString() }.toSet()
     val mc = machineContext(userId, locationId)
-    val (steps0, sources0) = effectiveWeightSteps(mc, userSteps, dumbbellIds, minStep)
+    val (steps0, sources0) = effectiveWeightSteps(mc, userSteps, dumbbellIds, minStep, barbells, lbIds)
     val (steps, sources) = baseMachineSteps(mc, ids.mapTo(HashSet()) { it.toString() }, userSteps, steps0, sources0)
     val assisted = assistedExerciseIds(userId, ids.map { it.toString() })
-    return EngineSettings(formula, barbells, lbIds, minStep, steps, sources, assisted)
+    // plate-loadout.md 3절: 원판 조합 계산용 명세와 '원판 미등록' 경고 대상
+    val plateSpecs = HashMap<String, com.fitlog.engine.PlateSpec>()
+    val platesUnknown = HashSet<String>()
+    if (mc != null) {
+        for ((ex, t) in plateTargets(mc, barbells, lbIds)) {
+            if (sources[ex]?.kind == "LOCATION_PLATES") plateSpecs[ex] = plateSpecOf(mc, t)
+            else if (mc.plates.isEmpty() && ex !in steps) platesUnknown += ex
+        }
+    }
+    return EngineSettings(formula, barbells, lbIds, minStep, steps, sources, assisted, plateSpecs, platesUnknown)
 }
 
 internal class SessionEv(val planSeq: Int, val date: LocalDate, val event: ProgramEvent.Completed)

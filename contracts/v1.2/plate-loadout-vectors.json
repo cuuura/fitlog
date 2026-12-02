@@ -1,0 +1,29 @@
+{
+  "_doc": "contracts/v1.2/plate-loadout.md 1절. 서버(PlateLoadoutTest)·앱(plate_loadout_test.dart)이 같은 파일을 읽어 같은 결과를 확인한다. plates 의 pairs 생략 = 충분히 있음(한쪽 최대 20장 계산). basis 는 TOTAL|PER_SIDE|PER_ARM, emptyKg 는 TOTAL 일 때만 더해진다. floor = 목표 이하 최대(없으면 최솟값), ceil = 목표 이상 최소(없으면 최댓값), perSide = floor 무게를 만드는 한쪽 원판(큰 것부터, 장 수 최소). floor/ceil 결과가 같은 무게를 만들 수 없을 일은 없다(항상 구성 가능한 값). combo 는 추가로 임의 기록 무게의 조합을 확인(null = 구성 불가).",
+  "cases": [
+    {"name": "PER_SIDE 2.5·5·10·20 충분: 77.5 -> 75", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "target": 77.5, "floor": 75.0, "ceil": 80.0, "perSide": [20.0, 10.0, 5.0, 2.5]},
+    {"name": "PER_SIDE: 67.5 -> 65", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "target": 67.5, "floor": 65.0, "ceil": 70.0, "perSide": [20.0, 10.0, 2.5]},
+    {"name": "PER_SIDE: 42.5 -> 40", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "target": 42.5, "floor": 40.0, "ceil": 45.0, "perSide": [20.0]},
+    {"name": "PER_SIDE: 157.5 -> 155", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "target": 157.5, "floor": 155.0, "ceil": 160.0, "perSide": [20.0, 20.0, 20.0, 10.0, 5.0, 2.5]},
+    {"name": "PER_SIDE: 80 그대로", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "target": 80.0, "floor": 80.0, "ceil": 80.0, "perSide": [20.0, 20.0]},
+    {"name": "PER_SIDE: 가장 작은 쌍(5)보다 작으면 최솟값(맨 기구)", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "target": 3.0, "floor": 0.0, "ceil": 5.0, "perSide": []},
+    {"name": "TOTAL 빈 20: 77.5 -> 75", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "TOTAL", "emptyKg": 20, "target": 77.5, "floor": 75.0, "ceil": 80.0, "perSide": [20.0, 5.0, 2.5]},
+    {"name": "TOTAL 빈 20: 62.5 -> 60", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "TOTAL", "emptyKg": 20, "target": 62.5, "floor": 60.0, "ceil": 65.0, "perSide": [20.0]},
+    {"name": "TOTAL 빈 20: 빈 바보다 작으면 빈 바", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "TOTAL", "emptyKg": 20, "target": 15.0, "floor": 20.0, "ceil": 20.0, "perSide": []},
+    {"name": "TOTAL 빈 15: 100 그대로(한쪽 42.5)", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "TOTAL", "emptyKg": 15, "target": 100.0, "floor": 100.0, "ceil": 100.0, "perSide": [20.0, 20.0, 2.5]},
+    {"name": "PER_ARM: 27.5 -> 27.5", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_ARM", "emptyKg": 0, "target": 27.5, "floor": 27.5, "ceil": 27.5, "perSide": [20.0, 5.0, 2.5]},
+    {"name": "PER_ARM: 28 -> 27.5, 올림 30", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_ARM", "emptyKg": 0, "target": 28.0, "floor": 27.5, "ceil": 30.0, "perSide": [20.0, 5.0, 2.5]},
+    {"name": "pairs 제한: 20kg 1쌍·10kg 1쌍·5kg 2쌍·2.5kg 1쌍, 한쪽 최대 20+10+5+5+2.5=42.5 -> 양쪽 합계 최대 85", "plates": [{"kg": 20, "pairs": 1}, {"kg": 10, "pairs": 1}, {"kg": 5, "pairs": 2}, {"kg": 2.5, "pairs": 1}], "basis": "PER_SIDE", "emptyKg": 0, "target": 100.0, "floor": 85.0, "ceil": 85.0, "perSide": [20.0, 10.0, 5.0, 5.0, 2.5]},
+    {"name": "pairs 제한: 10kg 없고 5kg 2쌍이면 한쪽 10 은 5+5", "plates": [{"kg": 20, "pairs": 1}, {"kg": 5, "pairs": 2}, {"kg": 2.5, "pairs": 1}], "basis": "PER_SIDE", "emptyKg": 0, "target": 20.0, "floor": 20.0, "ceil": 20.0, "perSide": [5.0, 5.0]},
+    {"name": "pairs 제한: 한쪽 최대 20+5+5+2.5=32.5 -> 양쪽 최대 65, 67.5 는 65", "plates": [{"kg": 20, "pairs": 1}, {"kg": 5, "pairs": 2}, {"kg": 2.5, "pairs": 1}], "basis": "PER_SIDE", "emptyKg": 0, "target": 67.5, "floor": 65.0, "ceil": 65.0, "perSide": [20.0, 5.0, 5.0, 2.5]},
+    {"name": "ceil: 보조(ASSISTED) 올림 77.5 -> 80", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "target": 77.5, "floor": 75.0, "ceil": 80.0, "perSide": [20.0, 10.0, 5.0, 2.5]},
+    {"name": "1.25kg 원판 포함: 13 -> 12.5, 올림 15(1.25 여러 장)", "plates": [{"kg": 1.25}, {"kg": 5}, {"kg": 10}], "basis": "PER_SIDE", "emptyKg": 0, "target": 13.0, "floor": 12.5, "ceil": 15.0, "perSide": [5.0, 1.25]},
+    {"name": "원판 하나(25)만: 한쪽 25 배수", "plates": [{"kg": 25}], "basis": "PER_SIDE", "emptyKg": 0, "target": 120.0, "floor": 100.0, "ceil": 150.0, "perSide": [25.0, 25.0]}
+  ],
+  "combos": [
+    {"plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "weight": 77.5, "perSide": null},
+    {"plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "PER_SIDE", "emptyKg": 0, "weight": 75.0, "perSide": [20.0, 10.0, 5.0, 2.5]},
+    {"plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "TOTAL", "emptyKg": 20, "weight": 100.0, "perSide": [20.0, 20.0]},
+    {"plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}], "basis": "TOTAL", "emptyKg": 20, "weight": 20.0, "perSide": []}
+  ]
+}

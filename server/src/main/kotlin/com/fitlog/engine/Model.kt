@@ -362,6 +362,10 @@ data class EngineSettings(
      * (성공 = 보조 감소, 디로드 = 보조 증가) 계획 무게 반올림은 위로 한다. Replay.engineSettings 가 채운다
      */
     val assistedExerciseIds: Set<String> = emptySet(),
+    /** plate-loadout.md: 종목 id → 장소 원판 계산 명세(stepSource LOCATION_PLATES 인 종목). 응답의 plateLoadout 조합 계산용 */
+    val plateSpecs: Map<String, PlateSpec> = emptyMap(),
+    /** plate-loadout.md 3절: 원판 보정 대상인데 장소 원판이 미등록인 종목 id → 세트에 stepWarning PLATES_UNKNOWN */
+    val platesUnknownIds: Set<String> = emptySet(),
 )
 
 /** 실제로 수행한 세트. plannedSetKey 로 계획과 잇는다(없으면 계획 밖 추가 세트) */
@@ -431,6 +435,12 @@ data class PlannedSet(
     /** 기구 4단계: 기준 기구 기준 엔진 무게. 기구 비율이 적용된 세트에만(targetWeightKg 는 그 기구용으로 환산·단계 내림) */
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
     val baseWeightKg: Double? = null,
+    /** plate-loadout.md 3절: stepSource 가 LOCATION_PLATES 인 종목의 세트. 실제 원판 조합(한쪽, 큰 것부터) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val plateLoadout: PlateLoadoutInfo? = null,
+    /** plate-loadout.md 3절: "PLATES_UNKNOWN" = 원판 보정 대상인데 장소 원판이 미등록이라 보정 못 함(기본 반올림) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val stepWarning: String? = null,
 )
 
 @Serializable

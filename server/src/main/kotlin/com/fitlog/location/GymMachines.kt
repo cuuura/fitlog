@@ -506,6 +506,9 @@ class MachineContext(
     val book: RatioBook = RatioBook.EMPTY,
     /** V29: 덤벨 목록 상태 COMPLETE | PARTIAL | UNKNOWN. COMPLETE 가 아니면 목록 범위 안에서만 목록을 쓴다(gym-registration-fixes.md 2절) */
     val dumbbellsStatus: String = "COMPLETE",
+    /** plate-loadout.md: 이 장소의 원판(비어 있으면 미등록)과 바벨 무게 */
+    val plates: List<Plate> = emptyList(),
+    val barKg: Double = 20.0,
 ) {
     /** 종목에 연결된 기구 중 고른 것(contracts/v1.2/gym-machine-stage2.md 1-2절): LAST_USED > ONLY > FIRST */
     fun choose(exerciseId: String): Pair<Machine, String>? {
@@ -529,7 +532,9 @@ fun Transaction.machineContext(uid: UUID, locationId: UUID? = null): MachineCont
     val byExercise = LinkedHashMap<String, MutableList<Machine>>()
     loadMachines(listOf(locId))[locId].orEmpty().forEach { m -> m.exerciseIds.forEach { ex -> byExercise.getOrPut(ex) { mutableListOf() } += m } }
     val book = ratioBook(uid, byExercise.keys, byExercise.values.flatten().map { UUID.fromString(it.id) })
-    return MachineContext(locId, loc[GymLocations.name], loc[GymLocations.dumbbells], byExercise, last, book, loc[GymLocations.dumbbellsStatus])
+    return MachineContext(locId, loc[GymLocations.name], loc[GymLocations.dumbbells], byExercise, last, book, loc[GymLocations.dumbbellsStatus],
+        runCatching { AppJson.decodeFromString(platesSer, loc[GymLocations.plates]) }.getOrDefault(emptyList()),
+        loc[GymLocations.barKg].toDouble())
 }
 
 /**
@@ -553,6 +558,9 @@ fun effectiveWeightSteps(
     dumbbellCandidates: Set<String>,
     /** COMPLETE 가 아닌 덤벨 목록의 범위 밖 무게를 기본 반올림할 단계(kg). 보통 사용자 최소 원판 단위 */
     fallbackStepKg: Double? = null,
+    /** plate-loadout.md 2절: 연결 기구 없는 BARBELL 종목 후보(원판 TOTAL 규칙). LB 종목은 원판 보정을 하지 않는다 */
+    barbellCandidates: Set<String> = emptySet(),
+    lbExerciseIds: Set<String> = emptySet(),
 ): Pair<Map<String, WeightStepProfile>, Map<String, StepSource>> {
     val steps = LinkedHashMap<String, WeightStepProfile>()
     val src = LinkedHashMap<String, StepSource>()
@@ -565,6 +573,17 @@ fun effectiveWeightSteps(
         val m = mc.choose(ex)?.first?.takeIf { it.weightSteps != null } ?: continue
         steps[ex] = m.weightSteps!!
         src[ex] = StepSource("LOCATION_MACHINE", locId, locName, m.id, m.name)
+    }
+    // 장소 원판(plate-loadout.md 2절): 기구 단계·종목별 단계가 없는 원판 장착 종목. 덤벨보다 먼저
+    if (mc.plates.isNotEmpty()) {
+        for ((ex, t) in plateTargets(mc, barbellCandidates, lbExerciseIds)) {
+            if (ex in steps) continue
+            val spec = plateSpecOf(mc, t)
+            val values = com.fitlog.engine.PlateLoadout.of(spec).values().filter { it > 0.0 }
+            if (values.isEmpty()) continue
+            steps[ex] = WeightStepProfile(unit = "KG", mode = StepMode.LIST, values = values)
+            src[ex] = StepSource("LOCATION_PLATES", locId, locName, t.machineId, t.machineName, plateListLabel(spec))
+        }
     }
     val dumbbells = runCatching {
         AppJson.decodeFromString(ListSerializer(Double.serializer()), mc.dumbbellsJson)
@@ -586,3 +605,46 @@ fun effectiveWeightSteps(
     }
     return steps to src
 }
+
+
+/** plate-loadout.md 2절: 원판 보정 대상 종목의 기준(원판 목록은 보지 않는다) */
+internal class PlateTarget(val basis: com.fitlog.engine.PlateBasis, val emptyKg: Double, val machineId: String? = null, val machineName: String? = null)
+
+/**
+ * 원판 보정 대상: 연결 기구(계획의 machine)에 weightSteps 가 없고 PLATE_LOADED·SMITH 이거나 loadBasis 가 PER_SIDE·TOTAL·PER_ARM 인 종목,
+ * 또는 연결 기구 없는 BARBELL 종목(TOTAL, 빈 무게 = 장소 barKg). 기구 loadBasis 가 STACK 이면 대상 아님. LB 종목 제외.
+ * 종목별 단계(userSteps)가 있는 종목은 호출한 쪽이 거른다.
+ */
+internal fun plateTargets(mc: MachineContext, barbellCandidates: Set<String>, lbExerciseIds: Set<String>): Map<String, PlateTarget> {
+    val out = LinkedHashMap<String, PlateTarget>()
+    for (ex in mc.byExercise.keys) {
+        if (ex in lbExerciseIds) continue
+        val m = mc.choose(ex)?.first ?: continue
+        if (m.weightSteps != null) continue
+        val basis = when (m.loadBasis) {
+            "PER_SIDE" -> com.fitlog.engine.PlateBasis.PER_SIDE
+            "TOTAL" -> com.fitlog.engine.PlateBasis.TOTAL
+            "PER_ARM" -> com.fitlog.engine.PlateBasis.PER_ARM
+            "STACK" -> null
+            else -> when (m.kind) {
+                "PLATE_LOADED" -> com.fitlog.engine.PlateBasis.PER_SIDE
+                "SMITH" -> com.fitlog.engine.PlateBasis.TOTAL
+                else -> null
+            }
+        } ?: continue
+        out[ex] = PlateTarget(basis, m.emptyWeightKg ?: 0.0, m.id, m.name)
+    }
+    for (ex in barbellCandidates) {
+        if (ex in lbExerciseIds || ex in mc.byExercise) continue
+        out[ex] = PlateTarget(com.fitlog.engine.PlateBasis.TOTAL, mc.barKg)
+    }
+    return out
+}
+
+internal fun plateSpecOf(mc: MachineContext, t: PlateTarget) = com.fitlog.engine.PlateSpec(
+    mc.plates.map { com.fitlog.engine.PlateItem(it.kg, it.pairs) }, t.basis, t.emptyKg,
+)
+
+/** "2.5·5·10·20" (작은 것부터) */
+internal fun plateListLabel(spec: com.fitlog.engine.PlateSpec): String =
+    spec.plates.map { it.kg }.distinct().sorted().joinToString("·") { com.fitlog.engine.PlateLoadout.fmt(it) }

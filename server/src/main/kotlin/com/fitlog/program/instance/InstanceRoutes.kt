@@ -189,7 +189,7 @@ internal fun Transaction.plannedWorkouts(
     // 불가능 처방 검사는 기준 기구 무게(엔진 무게)로 먼저 하고, 그 뒤에 기구 비율을 적용한다(gym-machine-stage4-ratio.md 3-1)
     return built.map { w ->
         val checked = if (oneRms.isEmpty()) w.exercises else annotateFeasibility(w.exercises, oneRms, settings)
-        w.copy(exercises = annotateMachines(checked, machines, settings))
+        w.copy(exercises = annotatePlates(annotateMachines(checked, machines, settings), settings))
     }
 }
 
@@ -400,7 +400,7 @@ internal fun Transaction.previewStart(
     val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, settings, today = InstanceClock.today(tz), scenario = scenario, failEvery = body.failEvery)
     val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
     val workouts = rows.map { (p0, scheduled, _, _, projected, events) ->
-        val p = p0.copy(exercises = annotateMachines(annotateFeasibility(p0.exercises, oneRms, settings), machines, settings))
+        val p = p0.copy(exercises = annotatePlates(annotateMachines(annotateFeasibility(p0.exercises, oneRms, settings), machines, settings), settings))
         PreviewWorkout(
             planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName, week = p.week, cycle = p.cycle,
             scheduledDate = scheduled?.toString(), confirmed = p.confirmed,

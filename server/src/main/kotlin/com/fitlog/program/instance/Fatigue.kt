@@ -243,7 +243,7 @@ internal fun Transaction.deloadToday(engine: ProgramCalculator, uid: UUID, id: U
 private fun Transaction.deloaded(engine: ProgramCalculator, uid: UUID, def: ProgramDefinition, plan: PlannedWorkout, percent: Double): PlannedWorkout {
     val settings = engineSettings(uid, def)
     val step = WeightUnits.effectiveStepKg(def, settings.minStepKg)
-    return plan.copy(exercises = plan.exercises.map { ex ->
+    return plan.copy(exercises = annotatePlates(plan.exercises.map { ex ->
         val barbell = ex.exerciseId in settings.barbellExerciseIds
         val unit = if (ex.exerciseId in settings.lbExerciseIds) WeightUnit.LB else WeightUnit.KG
         val st = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(step) else step
@@ -271,5 +271,5 @@ private fun Transaction.deloaded(engine: ProgramCalculator, uid: UUID, def: Prog
             else if (assisted) s.copy(targetWeightKg = com.fitlog.engine.ProgramEngine.roundWeightCeil(w * factor, st, bar, barbell, unit))
             else s.copy(targetWeightKg = engine.roundWeight(w * factor, st, bar, barbell, unit))
         })
-    })
+    }, settings))
 }

@@ -31,6 +31,7 @@ import com.fitlog.program.history.summarized
 import com.fitlog.program.instance.InstanceClock
 import com.fitlog.program.instance.WeekdayException
 import com.fitlog.program.instance.annotateMachines
+import com.fitlog.program.instance.annotatePlates
 import com.fitlog.program.instance.applyWeekdays
 import com.fitlog.program.instance.nextOnOrAfter
 import com.fitlog.program.instance.requireWeekdays
@@ -426,7 +427,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
         // 불가능 처방 검사는 기준 기구 무게로 먼저, 그 뒤에 기구 비율(실제 계획 plannedWorkouts 와 같은 순서)
         val annotated = rows.map {
             val checked = annotateFeasibility(it.day.exercises, oneRms, settings)
-            it.copy(day = it.day.copy(exercises = annotateMachines(checked, machines, settings)))
+            it.copy(day = it.day.copy(exercises = annotatePlates(annotateMachines(checked, machines, settings), settings)))
         }
         val names = exerciseNames(annotated.flatMap { it.day.exercises })
         val lbIds = settings.lbExerciseIds

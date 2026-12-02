@@ -1868,6 +1868,14 @@ def mcp_tools(R):
                 expect(len(fss) == 16 and all(x.get("scheduledDate") for x in fss), f"preview_program FIXED_DATE 16회차 날짜 기대: {json.dumps(fss[:2], ensure_ascii=False)[:300]}")
                 expect({datetime.strptime(x["scheduledDate"], "%Y-%m-%d").weekday() for x in fss} <= {0, 3}, "preview_program 날짜가 월·목이 아님")
                 expect(fx.get("page", {}).get("nextFromSession") == 17 and fx.get("schedule", {}).get("skipPolicy") == "FIXED_DATE", f"preview_program page/schedule: {fx.get('page')} {fx.get('schedule')}")
+                # 원판 보정(plate-loadout.md): 단계 없는 PLATE_LOADED 기구 + 장소 원판 2.5·5·10·20 → 77.5 는 75, LOCATION_PLATES + plateLoadout
+                pl = tool_ok(R, conn["access"], sid, "save_location", {"name": "e2e 원판짐", "plates": [{"kg": 2.5}, {"kg": 5}, {"kg": 10}, {"kg": 20}],
+                                                                       "machines": [{"name": "e2e 플레이트 스쿼트", "kind": "PLATE_LOADED", "loadBasis": "PER_SIDE", "exerciseIds": [cc.exercise_id]}]})
+                pv = tool_ok(R, conn["access"], sid, "preview_program", {"templateKey": "stronglifts-5x5", "working": {"squat": 77.5, "bench": 60, "row": 50, "ohp": 40, "deadlift": 120},
+                                                                         "locationId": pl["location"]["id"], "count": 1})
+                psets = [s for e in pv["sessions"][0]["exercises"] if e.get("machine") for s in e["sets"] if s.get("stepSource") == "LOCATION_PLATES"]
+                expect(psets and psets[0].get("weightKg") == 75.0 and psets[0].get("rawWeightKg") == 77.5 and psets[0].get("plateLoadout", {}).get("perSideKg") == [20.0, 10.0, 5.0, 2.5],
+                       f"preview_program 원판 보정(LOCATION_PLATES·plateLoadout) 기대: {json.dumps(pv['sessions'][0]['exercises'][0], ensure_ascii=False)[:500]}")
             if name == "restore_change":
                 expect(sc["instance"]["state"]["working"]["squat"] != 105, f"restore_change 뒤 squat 이 되돌려지지 않음: {sc['instance']['state']}")
                 expect(sc.get("revertChangeId") and "증량" in sc.get("message", ""), f"restore_change 응답: {json.dumps(sc, ensure_ascii=False)[:300]}")
