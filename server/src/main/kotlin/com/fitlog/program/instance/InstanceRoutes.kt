@@ -179,6 +179,7 @@ internal fun Transaction.plannedWorkouts(
             instanceId = ctx.id, planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName,
             week = p.week, cycle = p.cycle, scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
             moved = moved, originalDate = original?.toString(),
+            weekday = ctx.definition.days.getOrNull(p.dayIndex)?.weekday,
             exercises = exercises, estimatedMinutes = Durations.estimateMinutes(exercises),
             phaseKey = p.phaseKey, phaseName = p.phaseName,
         )
@@ -215,6 +216,7 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
         id = ctx.id, programId = r[ProgramInstances.programId], name = ctx.definition.name, status = ctx.status,
         skipPolicy = ctx.policy.name, startDate = ctx.startDate.toString(), state = state.toView(), next = next,
         dayOrder = ctx.dayOrder,
+        weekdays = ctx.definition.days.mapNotNull { d -> d.weekday?.let { d.key to it } }.toMap(),
         definition = if (withDefinition) AppJson.parseToJsonElement(r[ProgramInstances.definition]) else null,
         phase = phaseInfoOf(ctx.definition, state), weeksDone = state.weeksDone, totalWeeks = totalWeeksOf(ctx.definition),
         finishedAt = ctx.finishedAt?.toString(), previousInstanceId = r[ProgramInstances.previousInstanceId],
@@ -439,7 +441,13 @@ internal fun Transaction.patchInstance(
     val status = body.status?.also { if (it !in STATUSES) validation("status must be ACTIVE, PAUSED or FINISHED", "status") }
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) }
     val ctx = InstanceCtx(row)
-    if (policy == SkipPolicy.FIXED_DATE) requireWeekdays(ctx.definition)
+    // 요일 먼저 적용 → 정책 검사(contracts/v1.2/instance-weekdays.md 1절)
+    val newDef = try {
+        applyWeekdays(ctx.definition, body.weekdays)
+    } catch (e: WeekdayException) {
+        validation(e.message ?: "invalid weekdays", e.field)
+    }
+    if (policy == SkipPolicy.FIXED_DATE) requireWeekdays(newDef)
     val adjust = body.adjust
     if (adjust != null) {
         if (adjust.tm.isEmpty() && adjust.working.isEmpty() && adjust.e1rm.isEmpty()) validation("adjust must have tm, working or e1rm values", "adjust")
@@ -454,7 +462,13 @@ internal fun Transaction.patchInstance(
         check("working", adjust.working)
     }
     var needsReplay = false
+    if (body.weekdays.isNotEmpty()) {
+        storeInstanceWeekdays(engine, uid, id, newDef, anchorToday = (policy ?: ctx.policy) == SkipPolicy.FIXED_DATE, actor = actor)
+        row = loadInstanceRow(uid, id)!!
+        needsReplay = true
+    }
     if (status != null || policy != null) {
+        row = loadInstanceRow(uid, id)!!
         val nextStatus = status ?: row[ProgramInstances.status]
         val nextPolicy = policy?.name ?: row[ProgramInstances.skipPolicy]
         if (nextStatus != row[ProgramInstances.status] || nextPolicy != row[ProgramInstances.skipPolicy]) {

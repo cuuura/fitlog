@@ -5,6 +5,9 @@ import com.fitlog.core.dbQuery
 import com.fitlog.core.validation
 import com.fitlog.program.catalog.updateProgram
 import com.fitlog.program.instance.Instance
+import com.fitlog.program.instance.PatchInstance
+import com.fitlog.program.instance.clearUpcomingPlanDates
+import com.fitlog.program.instance.patchInstance
 import com.fitlog.program.instance.SwapLift
 import com.fitlog.program.instance.programAnalysis
 import com.fitlog.program.instance.replaceInstanceDefinition
@@ -28,6 +31,33 @@ import kotlinx.serialization.json.put
  */
 
 private val idS = S.str("UUID", format = "uuid")
+
+private val WEEKDAY_KO = mapOf("MON" to "월", "TUE" to "화", "WED" to "수", "THU" to "목", "FRI" to "금", "SAT" to "토", "SUN" to "일")
+
+/** 일정 응답(contracts/v1.2/instance-weekdays.md 2절): 정책·날별 요일·다음 4회차(SHIFT 는 date 없음) */
+private fun Transaction.scheduleOf(ctx: ToolCtx, inst: Instance): Pair<JsonObject, String> {
+    val upcoming = mcpPlan(ctx.config.engine, ctx.userId, inst.id, 4)
+    val fixed = inst.skipPolicy == "FIXED_DATE"
+    val json = buildJsonObject {
+        put("skipPolicy", inst.skipPolicy)
+        put("weekdays", JsonObject(inst.weekdays.mapValues { JsonPrimitive(it.value) }))
+        put("upcoming", JsonArray(upcoming.map { w ->
+            buildJsonObject {
+                if (fixed) w.scheduledDate?.let { put("date", it) }
+                put("dayKey", w.dayKey)
+                put("dayName", w.dayName)
+            }
+        }))
+    }
+    fun md(date: String): String {
+        val d = java.time.LocalDate.parse(date)
+        return "${d.monthValue}/${d.dayOfMonth}(${WEEKDAY_KO[d.dayOfWeek.name.take(3)] ?: ""})"
+    }
+    val days = if (inst.weekdays.isEmpty()) "정해지지 않음" else inst.weekdays.entries.joinToString(" · ") { "${it.key} ${WEEKDAY_KO[it.value] ?: it.value}" }
+    val text = "요일: $days / " + (if (fixed) "요일 고정" else "밀기(SHIFT)") + " / 다음 예정: " +
+        upcoming.joinToString(", ") { w -> (if (fixed) w.scheduledDate?.let { md(it) + " " } else null).orEmpty() + w.dayKey }.ifEmpty { "없음" }
+    return json to text
+}
 
 private const val CONSENT_KO = "바꿀 내용을 사용자에게 먼저 보여 주고 동의를 받은 뒤 호출하세요."
 private const val CONSENT_EN = "Show the user what will change and get their consent before calling."
@@ -146,7 +176,7 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "edit_program_instance", title = "진행 중 프로그램 고치기",
-        description = "진행 중인 프로그램 인스턴스에 새 정의(definition)를 적용하거나 종목 하나를 바꿉니다(swap). 다음 회차부터 적용되고 지난 기록은 다시 판정되지 않습니다. definition 과 swap 중 하나만 주세요. 새로 필요한 TM·작업 무게는 tm·working 으로 주세요. 서버는 다음 3회차의 작업 무게가 현재 1RM(실측·환산·기록 추정) 기준 그 횟수로 불가능하거나 oneRm 과 tm/working 이 5% 넘게 다르면 저장하지 않고 오류(violations·suggested)를 돌려줍니다. 사용자가 명시적으로 원할 때만 override: {reason} 을 쓰고, 썼다면 그 사실을 사용자에게 말하세요. $CONSENT_KO / Apply a new definition or swap one lift on a running program instance, effective from the next session (exactly one of definition or swap). If the next 3 sessions exceed what the user's current 1RM allows (or oneRm and tm/working disagree by >5%), nothing is saved and an error with violations and suggested values is returned. Use override: {reason} only when the user explicitly wants it, and tell the user you did. $CONSENT_EN",
+        description = "진행 중인 프로그램 인스턴스에 새 정의(definition)를 적용하거나 종목 하나를 바꿉니다(swap). 다음 회차부터 적용되고 지난 기록은 다시 판정되지 않습니다. definition·swap·일정만(weekdays·skipPolicy) 중 하나의 모양으로 주세요(definition 은 weekdays·skipPolicy 와 함께 가능, swap 은 불가). 요일만 바꾸려면 weekdays, 정해진 요일에 고정하려면 skipPolicy FIXED_DATE. SHIFT(기본)는 날짜를 고정하지 않고 운동한 순서대로 다음 회차가 나옵니다(요일은 표시일 뿐). 사용자가 '월·화·목·금에 한다'처럼 요일을 정했으면 weekdays + FIXED_DATE 입니다. 일정만 바꾸면 무게는 그대로라 처방 검사를 하지 않고 응답에 schedule(skipPolicy·요일·다음 4회차)이 나옵니다. 새로 필요한 TM·작업 무게는 tm·working 으로 주세요. 서버는 다음 3회차의 작업 무게가 현재 1RM(실측·환산·기록 추정) 기준 그 횟수로 불가능하거나 oneRm 과 tm/working 이 5% 넘게 다르면 저장하지 않고 오류(violations·suggested)를 돌려줍니다. 사용자가 명시적으로 원할 때만 override: {reason} 을 쓰고, 썼다면 그 사실을 사용자에게 말하세요. $CONSENT_KO / Apply a new definition or swap one lift on a running program instance, effective from the next session. Call shape: definition, swap, or schedule-only (weekdays and/or skipPolicy); definition may be combined with weekdays/skipPolicy, swap may not. To change only weekdays pass weekdays; to pin to those weekdays use skipPolicy FIXED_DATE. SHIFT (default) does not pin dates: the next session follows the order the user trained (weekdays are only labels). If the user named weekdays ('Mon/Tue/Thu/Fri'), use weekdays + FIXED_DATE. Schedule-only edits do not change weights, so no prescription check runs; the response carries schedule (skipPolicy, weekdays, next 4 sessions). If the next 3 sessions exceed what the user's current 1RM allows (or oneRm and tm/working disagree by >5%), nothing is saved and an error with violations and suggested values is returned. Use override: {reason} only when the user explicitly wants it, and tell the user you did. $CONSENT_EN",
         write = true,
         input = S.obj(
             "instanceId" to idS,
@@ -158,22 +188,54 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             "tm" to S.map(S.num(min = 0.0), "종목 키 → TM(kg)"),
             "working" to S.map(S.num(min = 0.0), "종목 키 → 작업 무게(kg)"),
             "e1rm" to S.map(S.num(min = 0.0), "종목 키 → RPE 하중의 기준 1RM(kg)"),
+            "weekdays" to S.map(S.str(enum = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")), "날 키(A·B…) → 요일. 안 준 날은 그대로. 같은 요일을 두 날이 쓸 수 없음 / day key to weekday; omitted days unchanged"),
+            "skipPolicy" to S.str("SHIFT(밀기, 기본) | FIXED_DATE(요일 고정, 모든 날에 요일 필요)", enum = listOf("SHIFT", "FIXED_DATE")),
             "override" to overrideS,
             required = listOf("instanceId"),
         ),
-        output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), "nextSession" to nextSessionS, "warnings" to warningsS, "overridden" to overriddenS, required = listOf("instance")),
+        output = S.obj(
+            "instance" to S.anyObj("Instance"), "message" to S.str(), "nextSession" to nextSessionS, "warnings" to warningsS, "overridden" to overriddenS,
+            "schedule" to S.obj(
+                "skipPolicy" to S.str(), "weekdays" to S.map(S.str()),
+                "upcoming" to S.arr(S.obj("date" to S.str(format = "date"), "dayKey" to S.str(), "dayName" to S.str(), required = listOf("dayKey", "dayName"))),
+                desc = "요일·정책을 바꾼 호출에만: 다음 4회차(SHIFT 는 date 없음)",
+            ),
+            required = listOf("instance"),
+        ),
         idempotent = true,
         run = { ctx, a ->
             val id = a.uuid("instanceId")
             val defEl = a.obj("definition")
             val swapEl = a.obj("swap")
-            if ((defEl == null) == (swapEl == null)) validation("exactly one of definition or swap is required", "definition")
+            val weekdays = a.obj("weekdays")?.mapValues { (k, v) ->
+                (v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: validation("weekdays.$k must be a string", "weekdays.$k")
+            }.orEmpty()
+            val policy = a.enum("skipPolicy", listOf("SHIFT", "FIXED_DATE"))
+            val scheduleGiven = weekdays.isNotEmpty() || policy != null
+            if (defEl != null && swapEl != null) validation("exactly one of definition, swap or weekdays/skipPolicy is required", "definition")
+            if (swapEl != null && scheduleGiven) validation("swap cannot be combined with weekdays or skipPolicy", "swap")
+            if (defEl == null && swapEl == null && !scheduleGiven) validation("one of definition, swap, weekdays or skipPolicy is required", "definition")
             val tm = a.numMap("tm")
             val working = a.numMap("working")
             val e1rm = a.numMap("e1rm")
             val given = GivenWeights(emptyMap(), tm, working, e1rm)
             val reason = a.overrideReason()
             val actor = com.fitlog.program.history.ChangeActor.ai(ctx.principal.clientName, reason)
+            if (defEl == null && swapEl == null) {
+                // 일정만: 무게가 안 바뀌므로 처방 검사 없음
+                val (inst, sched) = dbQuery {
+                    val inst = patchInstance(ctx.config.engine, ctx.userId, id, PatchInstance(skipPolicy = policy, weekdays = weekdays), actor)
+                    inst to scheduleOf(ctx, inst)
+                }
+                return@Tool ToolOutput(
+                    "프로그램 '${inst.name}' 의 일정을 바꿨습니다. ${sched.second}",
+                    buildJsonObject {
+                        put("instance", AppJson.encodeToJsonElement(inst) as JsonObject)
+                        put("message", "일정만 바꿨습니다. 세트·무게는 그대로이고 예정일만 달라집니다. 지난 기록은 다시 판정되지 않습니다.")
+                        put("schedule", sched.first)
+                    },
+                )
+            }
             // 바꾼 뒤 다음 3회차를 같은 트랜잭션에서 검사한다(막으면 되돌려 아무것도 저장하지 않는다)
             suspend fun applied(change: Transaction.() -> Instance): Triple<Instance, ProgramReport, List<String>> = dbQuery {
                 val inst = change()
@@ -181,8 +243,17 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
                 Triple(inst, programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working)), codes)
             }
             val (inst, report, codes) = if (defEl != null) {
-                val def = validateDefinition(ctx.userId, defEl)
-                applied { replaceInstanceDefinition(ctx.config.engine, ctx.userId, id, def, tm, working, e1rm, actor = actor) }
+                val validated = validateDefinition(ctx.userId, defEl)
+                val def = try {
+                    com.fitlog.program.instance.applyWeekdays(validated, weekdays)
+                } catch (e: com.fitlog.program.instance.WeekdayException) {
+                    validation(e.message ?: "invalid weekdays", e.field)
+                }
+                applied {
+                    if (weekdays.isNotEmpty()) clearUpcomingPlanDates(ctx.config.engine, ctx.userId, id)
+                    val replaced = replaceInstanceDefinition(ctx.config.engine, ctx.userId, id, def, tm, working, e1rm, actor = actor)
+                    if (policy == null) replaced else patchInstance(ctx.config.engine, ctx.userId, id, PatchInstance(skipPolicy = policy), actor)
+                }
             } else {
                 val liftKey = swapEl!!["liftKey"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                     ?: validation("swap.liftKey is required", "swap.liftKey")
@@ -191,11 +262,13 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
                     ?: validation("swap.exerciseId is required", "swap.exerciseId")
                 applied { swapInstanceLift(ctx.config.engine, ctx.userId, id, SwapLift(liftKey, exerciseId, tm[liftKey], working[liftKey], e1rm[liftKey]), actor) }
             }
+            val sched = if (scheduleGiven) dbQuery { scheduleOf(ctx, inst) } else null
             ToolOutput(
-                "프로그램 '${inst.name}' 에 적용했습니다. 다음 회차부터 반영됩니다." + report.text(),
+                "프로그램 '${inst.name}' 에 적용했습니다. 다음 회차부터 반영됩니다." + report.text() + (sched?.let { " ${it.second}" } ?: ""),
                 report.applyTo(buildJsonObject {
                     put("instance", AppJson.encodeToJsonElement(inst) as JsonObject)
                     put("message", "다음 회차부터 적용됩니다. 지난 기록은 다시 판정되지 않습니다.")
+                    if (sched != null) put("schedule", sched.first)
                     if (reason != null) put("overridden", overriddenJson(reason, codes))
                 }),
             )

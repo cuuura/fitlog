@@ -89,4 +89,66 @@ class McpEditToolsTest {
         assertTrue(call("edit_program_instance", """{"instanceId":"$iid","definition":$newDef,"swap":{"liftKey":"squat","exerciseId":"$ex"}}""").isError())
         assertTrue(call("edit_program_instance", """{"instanceId":"$iid","swap":{"liftKey":"nope","exerciseId":"$ex"}}""").isError())
     }
+
+    @Test
+    fun edit_program_instance_schedule_only_and_combined_shapes() = a2Test {
+        val c: HttpClient = plainClient()
+        val conn = c.connect(write = true)
+        val sid = c.mcpInit(conn.access)
+        suspend fun call(tool: String, args: String) = c.mcpCall(conn.access, sid, tool, args).result()
+        val uid = conn.userId
+        val tpl = Json.parseToJsonElement(c.get("/v1/programs/${ProgramTemplates.idOf("stronglifts-5x5")}") { auth(uid) }.bodyAsText()).jsonObject
+        val def = JsonObject(tpl["definition"]!!.jsonObject.filterKeys { it != "family" && it != "variantLabel" })
+        val pid = newId()
+        assertEquals(HttpStatusCode.Created, c.post("/v1/programs") { auth(uid); jsonBody(); setBody("""{"id":"$pid","definition":$def}""") }.status)
+        val iid = newId()
+        val started = c.post("/v1/program-instances") {
+            auth(uid); jsonBody()
+            setBody("""{"id":"$iid","programId":"$pid","startDate":"2026-11-02","tz":"Asia/Seoul","working":{"squat":100,"bench":60,"row":50,"ohp":40,"deadlift":120}}""")
+        }
+        assertEquals(HttpStatusCode.Created, started.status, started.bodyAsText())
+
+        // 일정만: 요일 + 정책
+        val s1 = call("edit_program_instance", """{"instanceId":"$iid","weekdays":{"A":"MON","B":"THU"},"skipPolicy":"FIXED_DATE"}""")
+        assertFalse(s1.isError(), s1.toString())
+        val sch = s1.sc()["schedule"]!!.jsonObject
+        assertEquals("FIXED_DATE", sch["skipPolicy"]!!.jsonPrimitive.content)
+        assertEquals("MON", sch["weekdays"]!!.jsonObject["A"]!!.jsonPrimitive.content)
+        assertEquals("THU", sch["weekdays"]!!.jsonObject["B"]!!.jsonPrimitive.content)
+        val up = sch["upcoming"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(4, up.size)
+        assertTrue(up.all { it["date"] != null && it["dayKey"] != null && it["dayName"] != null })
+        val text = s1["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(text.contains("요일: A 월 · B 목") && text.contains("요일 고정") && text.contains("다음 예정:"), text)
+        assertEquals("FIXED_DATE", s1.sc()["instance"]!!.jsonObject["skipPolicy"]!!.jsonPrimitive.content)
+
+        // list_program_instances 에 정책과 날별 요일이 보인다
+        val listed = call("list_program_instances", "{}").sc()["instances"]!!.jsonArray.map { it.jsonObject }.first { it["id"]!!.jsonPrimitive.content == iid }
+        assertEquals("FIXED_DATE", listed["skipPolicy"]!!.jsonPrimitive.content)
+        assertEquals("MON", listed["weekdays"]!!.jsonObject["A"]!!.jsonPrimitive.content)
+
+        // 일정만: SHIFT 로 돌리면 date 없음
+        val s2 = call("edit_program_instance", """{"instanceId":"$iid","skipPolicy":"SHIFT"}""")
+        assertFalse(s2.isError(), s2.toString())
+        assertTrue(s2.sc()["schedule"]!!.jsonObject["upcoming"]!!.jsonArray.all { it.jsonObject["date"] == null })
+
+        // 잘못된 요일·중복·모르는 날 키
+        assertTrue(call("edit_program_instance", """{"instanceId":"$iid","weekdays":{"A":"THU"}}""").isError())
+        assertTrue(call("edit_program_instance", """{"instanceId":"$iid","weekdays":{"Z":"TUE"}}""").isError())
+        assertTrue(call("edit_program_instance", """{"instanceId":"$iid","weekdays":{"A":"MONDAY"}}""").isError())
+
+        // swap 과는 함께 못 쓴다
+        val ex = insertExercise(null, "BARBELL")
+        assertTrue(call("edit_program_instance", """{"instanceId":"$iid","weekdays":{"A":"TUE"},"swap":{"liftKey":"squat","exerciseId":"$ex"}}""").isError())
+        assertTrue(call("edit_program_instance", """{"instanceId":"$iid","skipPolicy":"SHIFT","swap":{"liftKey":"squat","exerciseId":"$ex"}}""").isError())
+
+        // definition + weekdays + skipPolicy 한 번에
+        val both = call("edit_program_instance", """{"instanceId":"$iid","definition":$def,"weekdays":{"A":"TUE","B":"FRI"},"skipPolicy":"FIXED_DATE"}""")
+        assertFalse(both.isError(), both.toString())
+        val bs = both.sc()["schedule"]!!.jsonObject
+        assertEquals("FIXED_DATE", bs["skipPolicy"]!!.jsonPrimitive.content)
+        assertEquals("TUE", bs["weekdays"]!!.jsonObject["A"]!!.jsonPrimitive.content)
+        assertEquals("FRI", bs["weekdays"]!!.jsonObject["B"]!!.jsonPrimitive.content)
+        assertTrue(both.sc()["nextSession"]!!.jsonObject["exercises"]!!.jsonArray.isNotEmpty())
+    }
 }

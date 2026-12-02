@@ -1538,6 +1538,13 @@ def mcp_tools(R):
                 state[name] = res.get("structuredContent")
                 return
             sc = tool_ok(R, conn["access"], sid, name, args)
+            if name == "edit_program_instance":
+                # contracts/v1.2/instance-weekdays.md 2절: 일정만 바꾸는 호출(weekdays·skipPolicy). 쓰기 한도(분당 20) 때문에 다른 연결(G)로 부른다
+                gc, gsid = g_conn()
+                sched = tool_ok(R, gc["access"], gsid, name, {"instanceId": cc.instance_id, "weekdays": {"A": "TUE"}, "skipPolicy": "SHIFT"})
+                sch = sched.get("schedule") or {}
+                expect(sch.get("skipPolicy") == "SHIFT" and (sch.get("weekdays") or {}).get("A") == "TUE" and isinstance(sch.get("upcoming"), list),
+                       f"edit_program_instance 일정만: schedule={json.dumps(sched, ensure_ascii=False)[:300]}")
             if name == "create_exercise":
                 expect(sc.get("status") == "SAVED", f"create_exercise status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:300]}")
                 # unit: LB 가 get_profile.exerciseUnits 에 반영된다
