@@ -1650,7 +1650,7 @@ def mcp_tools(R):
                 expect(es["equipmentStatus"] == "COMPLETE" and es["machinesStatus"] in ("PARTIAL", "COMPLETE") and mts and mts.get("loadBasis") == "PER_ARM",
                        f"equipmentStatus·PER_ARM 왕복: {es.get('equipmentStatus')} {es.get('machinesStatus')} {mts}")
                 rest3 = next(l for l in api(R, "GET", "/v1/locations", R.need("app_access")).json() if l["id"] == loc["id"])
-                expect(rest3["equipmentStatus"] == "COMPLETE" and any(m["loadBasis"] == "PER_ARM" for m in rest3["machines"]), f"REST equipmentStatus·PER_ARM: {rest3.get('equipmentStatus')}")
+                expect(rest3["equipmentStatus"] == "COMPLETE" and any(m.get("loadBasis") == "PER_ARM" for m in rest3["machines"]), f"REST equipmentStatus·PER_ARM: {rest3.get('equipmentStatus')}")
                 # 삭제 요청(gym_location)
                 dq =tool_ok(R, conn["access"], sid, "request_deletion", {"entity": "gym_location", "id": loc["id"], "reason": "e2e 점검용 삭제 요청"})
                 expect(dq["status"] == "PENDING" and dq["request"]["entity"] == "gym_location", f"gym_location 삭제 요청: {dq}")

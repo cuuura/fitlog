@@ -288,7 +288,7 @@ internal fun Transaction.createLocation(uid: UUID, input: LocationInput, place: 
         it[equipment] = input.equipment
         it[dumbbellsStatus] = input.dumbbellsStatus ?: defaultListStatus(input.dumbbells.isNotEmpty(), channel)
         it[platesStatus] = input.platesStatus ?: defaultListStatus(input.plates.isNotEmpty(), channel)
-        it[equipmentStatus] = input.equipmentStatus ?: "UNKNOWN"
+        it[equipmentStatus] = input.equipmentStatus ?: defaultListStatus(input.equipment.isNotEmpty(), channel)
         it[machinesStatus] = input.machinesStatus ?: "UNKNOWN"
         it[address] = pl.address
         it[lat] = pl.lat?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
@@ -334,8 +334,8 @@ internal fun Transaction.replaceLocation(uid: UUID, id: UUID, input: LocationInp
         // 상태를 안 보냈으면: 목록이 바뀐 경우에만 채널 기본값, 그대로면 지금 상태 유지
         it[dumbbellsStatus] = input.dumbbellsStatus ?: if (input.dumbbells == old.dumbbells) old.dumbbellsStatus else defaultListStatus(input.dumbbells.isNotEmpty(), channel)
         it[platesStatus] = input.platesStatus ?: if (input.plates == old.plates) old.platesStatus else defaultListStatus(input.plates.isNotEmpty(), channel)
-        // 장비·기구 상태는 보낸 값만 바꾼다(없으면 그대로). MCP 의 PARTIAL 기본은 도구가 채워 보낸다
-        input.equipmentStatus?.let { s -> it[equipmentStatus] = s }
+        // 장비 상태: 보낸 값, 없으면 목록이 바뀐 경우에만 채널 기본값(덤벨과 같음). 기구 상태는 보낸 값만. MCP 의 PARTIAL 기본은 도구가 채워 보낸다
+        it[equipmentStatus] = input.equipmentStatus ?: if (input.equipment == old.equipment) old.equipmentStatus else defaultListStatus(input.equipment.isNotEmpty(), channel)
         input.machinesStatus?.let { s -> it[machinesStatus] = s }
         if (place != null) {
             it[address] = place.address
