@@ -16,6 +16,8 @@ import com.fitlog.core.WorkoutSets
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.EngineSettings
 import com.fitlog.location.effectiveWeightSteps
+import com.fitlog.location.machineContext
+import com.fitlog.location.round2
 import com.fitlog.engine.PerformedExercise
 import com.fitlog.engine.PerformedSet
 import com.fitlog.engine.ProgramCalculator
@@ -95,7 +97,9 @@ internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition, lo
     val dumbbellIds = if (ids.isEmpty()) emptySet() else Exercises.selectAll()
         .where { (Exercises.id inList ids) and (Exercises.type eq "DUMBBELL") }
         .map { it[Exercises.id].toString() }.toSet()
-    val (steps, sources) = effectiveWeightSteps(userId, userSteps, dumbbellIds, locationId)
+    val mc = machineContext(userId, locationId)
+    val (steps0, sources0) = effectiveWeightSteps(mc, userSteps, dumbbellIds)
+    val (steps, sources) = baseMachineSteps(mc, ids.mapTo(HashSet()) { it.toString() }, userSteps, steps0, sources0)
     val assisted = assistedExerciseIds(userId, ids.map { it.toString() })
     return EngineSettings(formula, barbells, lbIds, minStep, steps, sources, assisted)
 }
@@ -166,12 +170,14 @@ internal fun Transaction.loadReplayData(ctx: InstanceCtx): ReplayData {
         .mapTo(HashSet()) { it[DeloadDecisions.planSeq] }
     val sessions = chosen.map { s ->
         val exercises = exBySession[s[WorkoutSessions.id]].orEmpty().map { ex ->
+            // 기구 4단계: 기록 무게를 저장 시점 비율(스냅샷)로 나눠 '기준 기구 무게'로 엔진에 넘긴다. null 이면 그대로
+            val ratio = ex[SessionExercises.machineRatio]?.toDouble()?.takeIf { it > 0.0 }
             PerformedExercise(
                 ex[SessionExercises.liftKey], ex[SessionExercises.accessory],
                 // 완료 표시(completedAt)가 없는 세트는 기록하지 않은 것으로 본다
                 setsByEx[ex[SessionExercises.id]].orEmpty().filter { it[WorkoutSets.completedAt] != null }.map {
                     PerformedSet(
-                        it[WorkoutSets.plannedSetKey], it[WorkoutSets.reps], it[WorkoutSets.weightKg]?.toDouble(),
+                        it[WorkoutSets.plannedSetKey], it[WorkoutSets.reps], it[WorkoutSets.weightKg]?.toDouble()?.let { w -> if (ratio == null) w else round2(w / ratio) },
                         it[WorkoutSets.isWarmup], it[WorkoutSets.setType],
                         it[WorkoutSets.rpe]?.toDouble() ?: it[WorkoutSets.rir]?.let { rir -> 10.0 - rir },
                         durationSec = it[WorkoutSets.durationSec],

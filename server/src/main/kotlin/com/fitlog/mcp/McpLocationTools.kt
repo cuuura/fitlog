@@ -9,6 +9,8 @@ import com.fitlog.core.SessionExercises
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
 import com.fitlog.location.loadMachines
+import com.fitlog.account.patchBaseMachine
+import com.fitlog.location.ratioBook
 import com.fitlog.location.machineContext
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
@@ -49,6 +51,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
@@ -74,6 +77,8 @@ private val machineS = S.obj(
     "emptyWeightKg" to S.num("빈 무게 kg(썰매·스미스 바 등, 0~500). null 이면 삭제", min = 0.0, max = 500.0),
     "loadBasis" to S.str("무게 표기: TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(스택 핀 숫자 그대로). 기록·처방의 weightKg 가 이 뜻입니다. null 이면 모름", enum = LOAD_BASES),
     "note" to S.str("메모 0~200자. 빈 문자열·null 이면 삭제"),
+    "ratioOverride" to S.num("기준 기구 대비 비율 0.30~3.00(기구별 환산). 사용자가 '이 기구는 기준 기구보다 10% 가볍게 느껴진다'면 0.90. null 이면 지우고 자동 계산으로. 바벨 종목에는 쓰이지 않음", min = 0.30, max = 3.00),
+    "makeBase" to S.bool("true 면 이 기구를 연결된 종목들의 기준 기구로 지정(설정 baseMachine). 처방 비율이 이 기구 기준이 됩니다"),
     required = listOf("name"),
     desc = "기구 한 개. 기존 기구는 보낸 필드만 바뀝니다",
 )
@@ -93,7 +98,7 @@ private fun Transaction.exerciseNames(ids: Collection<String>): Map<String, Stri
     return Exercises.selectAll().where { Exercises.id inList u }.associate { it[Exercises.id].toString() to it[Exercises.nameKo] }
 }
 
-private fun fmtNum(x: Double): String = if (x == Math.rint(x)) x.toLong().toString() else x.toString()
+internal fun fmtNum(x: Double): String = if (x == Math.rint(x)) x.toLong().toString() else x.toString()
 
 private fun locationJson(loc: Location, current: Boolean, names: Map<String, String>, compact: Boolean = false): JsonObject = buildJsonObject {
     put("id", loc.id.toString())
@@ -125,6 +130,10 @@ private fun locationJson(loc: Location, current: Boolean, names: Map<String, Str
                 m.emptyWeightKg?.let { put("emptyWeightKg", it) }
                 m.loadBasis?.let { put("loadBasis", it) }
                 put("position", m.position)
+                m.ratioOverride?.let { put("ratioOverride", it) }
+                m.ratios?.takeIf { it.isNotEmpty() }?.let { rs ->
+                    put("ratios", buildJsonArray { rs.forEach { r -> add(buildJsonObject { put("exerciseId", r.exerciseId); put("value", r.value); put("source", r.source); r.basisSessions?.let { n -> put("basisSessions", n) } }) } })
+                }
                 m.note?.let { put("note", it) }
             })
         }
@@ -233,10 +242,18 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                     "emptyWeightKg" to S.num(), "loadBasis" to S.str("TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(핀 숫자 그대로)", enum = LOAD_BASES),
                     "isLastUsed" to S.bool("이 장소·종목에서 마지막으로 쓴 기구인지"),
                     "last" to S.obj("date" to S.str(format = "date"), "weightKg" to S.num(), "reps" to S.int(), desc = "이 기구로 한 가장 최근 세션의 가장 무거운 본세트. 기록이 없으면 생략"),
+                    "ratio" to S.obj(
+                        "value" to S.num("기준 기구 대비 비율(처방 무게에 곱함). 0.85 = 기준 기구보다 15% 가볍게 듦"),
+                        "source" to S.str("MANUAL(사용자 지정 ratioOverride) | BASE(기준 기구) | AUTO(기록으로 계산) | UNKNOWN(기록 적음, 1.00) | NONE(기준 기구 없음)", enum = listOf("MANUAL", "BASE", "AUTO", "UNKNOWN", "NONE")),
+                        "basisSessions" to S.int("AUTO 일 때 근거 세션 수"),
+                        required = listOf("value", "source"),
+                        desc = "이 종목을 이 기구로 할 때의 환산 비율. 바벨 종목은 생략",
+                    ),
                     required = listOf("id", "name", "kind", "isLastUsed"),
                 ),
                 "이 장소에서 이 종목에 연결된 기구(position 순)",
             ),
+            "baseMachine" to S.obj("id" to idS, "name" to S.str(), required = listOf("id", "name"), desc = "이 종목의 기준 기구(처방 비율의 기준). 없으면 생략"),
             "otherLocations" to S.arr(
                 S.obj(
                     "locationId" to idS, "locationName" to S.str(),
@@ -341,6 +358,20 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                         it[updatedAt] = Times.now()
                     }
                 }
+                // 기구 4단계: makeBase=true 인 기구는 연결된 종목들의 기준 기구로 지정한다
+                val baseWanted = machinesRaw?.mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    if ((o["makeBase"] as? JsonPrimitive)?.booleanOrNull != true) return@mapNotNull null
+                    val gid = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                    val gname = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                    saved.machines.firstOrNull { gid != null && it.id == gid } ?: saved.machines.firstOrNull { gname != null && it.name.equals(gname, ignoreCase = true) }
+                }.orEmpty()
+                if (baseWanted.isNotEmpty()) {
+                    val book = ratioBook(uid, baseWanted.flatMap { it.exerciseIds })
+                    val patch = LinkedHashMap<String, String?>()
+                    baseWanted.forEach { m -> m.exerciseIds.forEach { ex -> if (book.ratio(ex, UUID.fromString(m.id)) != null) patch[ex] = m.id } }
+                    if (patch.isNotEmpty()) patchBaseMachine(uid, patch)
+                }
                 val cur = currentLocationId(uid) == saved.id
                 val fresh = loadLocation(uid, saved.id)
                 LocSaved(fresh, existing == null || copied != null, cur, exerciseNames(fresh.machines.flatMap { it.exerciseIds }))
@@ -425,6 +456,18 @@ internal val PLACE_TOOLS: List<Tool> = listOf(
 
 private data class LocSaved<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
+/** 비율 한 줄 설명 */
+internal fun ratioText(value: Double, source: String, baseName: String?): String {
+    val pct = "${Math.round(value * 100)}%"
+    return when (source) {
+        "BASE" -> "기준 기구"
+        "MANUAL" -> "기준 대비 $pct(직접 지정)"
+        "AUTO" -> "기준${baseName?.let { " $it" } ?: ""} 대비 $pct(기록으로 계산)"
+        "UNKNOWN" -> "비율 모름(처음 쓰거나 기록 적음, 1.00 적용)"
+        else -> "기준 기구 없음"
+    }
+}
+
 private class ExerciseMachinesOut(val text: String, val json: JsonObject)
 
 private fun squashName(s: String) = s.lowercase().filter { !it.isWhitespace() }
@@ -491,6 +534,10 @@ private fun Transaction.exerciseMachines(uid: UUID, exId: UUID?, exName: String?
         val ms = loadMachines(listOf(l[GymLocations.id]))[l[GymLocations.id]].orEmpty().filter { exerciseId.toString() in it.exerciseIds }
         if (ms.isEmpty()) null else Triple(l[GymLocations.id], l[GymLocations.name], ms)
     }
+    // 기구 4단계: 이 종목의 기준 기구 대비 비율(바벨 종목은 없음)
+    val book = ratioBook(uid, listOf(exerciseId.toString()), machines.map { UUID.fromString(it.id) })
+    val ratios = machines.mapNotNull { m -> book.ratio(exerciseId.toString(), UUID.fromString(m.id))?.let { m.id to it } }.toMap()
+    val baseRef = if (ratios.isEmpty()) null else book.baseMachineRef(exerciseId.toString())
     val json = buildJsonObject {
         put("exercise", exercise)
         mc?.let { put("location", buildJsonObject { put("id", it.locationId.toString()); put("name", it.locationName) }) }
@@ -503,9 +550,13 @@ private fun Transaction.exerciseMachines(uid: UUID, exId: UUID?, exName: String?
                     m.loadBasis?.let { put("loadBasis", it) }
                     put("isLastUsed", m.id == lastId)
                     lastByMachine[m.id]?.let { put("last", it) }
+                    ratios[m.id]?.let { r ->
+                        put("ratio", buildJsonObject { put("value", r.value); put("source", r.source); r.basisSessions?.let { n -> put("basisSessions", n) } })
+                    }
                 })
             }
         })
+        baseRef?.let { put("baseMachine", buildJsonObject { put("id", it.id); put("name", it.name) }) }
         put("otherLocations", buildJsonArray {
             others.forEach { (id, name, ms) ->
                 add(buildJsonObject {
@@ -520,7 +571,8 @@ private fun Transaction.exerciseMachines(uid: UUID, exId: UUID?, exName: String?
         val last = lastByMachine[m.id]?.let { l -> " · 최근 ${(l["date"] as JsonPrimitive).content} ${fmtNum((l["weightKg"] as JsonPrimitive).content.toDouble())}kg×${(l["reps"] as JsonPrimitive).content}" } ?: ""
         val extra = (m.emptyWeightKg?.let { " · 빈 무게 ${fmtNum(it)}kg" } ?: "") + (m.loadBasis?.let { " · 표기 $it" } ?: "")
         val st = m.weightSteps?.let { p -> " · " + p.previewValues(10).joinToString("/") { fmtNum(it) } + " …" } ?: ""
-        "  - ${m.name} [${m.kind}]" + (if (m.id == lastId) " (마지막 사용)" else "") + extra + st + last
+        val rt = ratios[m.id]?.let { r -> " · " + ratioText(r.value, r.source, baseRef?.name) } ?: ""
+        "  - ${m.name} [${m.kind}]" + (if (m.id == lastId) " (마지막 사용)" else "") + extra + st + rt + last
     }
     val otherText = others.joinToString("\n") { (_, name, ms) -> "  · 다른 장소 $name: " + ms.joinToString(", ") { it.name } }
     val text = (listOf(head + if (machines.isEmpty()) ": 이 장소에 연결된 기구가 없습니다" else ": 기구 ${machines.size}개") + lines + listOfNotNull(otherText.ifEmpty { null }))

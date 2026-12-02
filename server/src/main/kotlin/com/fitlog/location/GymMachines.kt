@@ -64,6 +64,10 @@ data class Machine(
     val loadBasis: String? = null,
     val note: String? = null,
     val position: Int = 0,
+    /** 기구 4단계: 사용자 지정 비율 0.30~3.00(기준 기구 대비). null = 자동 */
+    val ratioOverride: Double? = null,
+    /** 기구 4단계: 계산된 비율(연결 종목마다, 응답 전용·저장 안 함). BARBELL 종목은 없음 */
+    val ratios: List<ExerciseRatio>? = null,
     @Serializable(with = InstantSerializer::class) val updatedAt: Instant? = null,
 )
 
@@ -151,9 +155,16 @@ fun parseMachine(e: JsonElement, path: String): Machine {
         if (n == null || n < 0 || n > 1000) validation("$path.position must be an integer between 0 and 1000", "$path.position")
         n
     }
+    val roEl = o["ratioOverride"]
+    val ratioOverride = if (roEl.isAbsent()) null else {
+        val p = roEl as? JsonPrimitive
+        val d = if (p == null || p.isString) null else p.doubleOrNull
+        if (d == null || !d.isFinite() || d < RATIO_MIN - 1e-9 || d > RATIO_MAX + 1e-9) validation("$path.ratioOverride must be a number between $RATIO_MIN and $RATIO_MAX", "$path.ratioOverride")
+        round2(d.coerceIn(RATIO_MIN, RATIO_MAX))
+    }
     return Machine(
         id = id, name = name, kind = kind, exerciseIds = exIds, weightSteps = ws,
-        emptyWeightKg = empty, loadBasis = basis, note = o.text("note", path, 200), position = pos,
+        emptyWeightKg = empty, loadBasis = basis, note = o.text("note", path, 200), position = pos, ratioOverride = ratioOverride,
     )
 }
 
@@ -163,7 +174,7 @@ fun parseMachines(e: JsonElement, path: String = "machines"): List<Machine> {
     return arr.mapIndexed { i, m -> parseMachine(m, "$path[$i]") }
 }
 
-private val MACHINE_META_KEYS = setOf("id", "locationId", "updatedAt", "exerciseNames", "preview")
+private val MACHINE_META_KEYS = setOf("id", "locationId", "updatedAt", "exerciseNames", "preview", "ratios")
 
 /**
  * 기존 기구 위에 보낸 필드만 덮어쓴 JSON 을 만든다(REST PATCH 와 MCP save_location 공용).
@@ -187,6 +198,7 @@ fun mergeMachineJson(base: Machine, patch: JsonObject, path: String): JsonObject
         merged["exerciseIds"] = JsonArray(next.map { JsonPrimitive(it) })
     }
     merged["id"] = JsonPrimitive(base.id)
+    merged.remove("ratios")
     return JsonObject(merged)
 }
 
@@ -230,7 +242,7 @@ fun Transaction.finalizeMachines(uid: UUID, list: List<Machine>, path: String = 
 
 private fun encodeSteps(p: WeightStepProfile): String = AppJson.encodeToString(WeightStepProfile.serializer(), p)
 
-private fun decodeSteps(text: String?): WeightStepProfile? =
+internal fun decodeSteps(text: String?): WeightStepProfile? =
     text?.let { runCatching { AppJson.decodeFromString(WeightStepProfile.serializer(), it) }.getOrNull() }
 
 /** 장소들의 살아 있는 기구(position·생성 순). 연결 종목은 종목 id 순 */
@@ -255,6 +267,7 @@ fun Transaction.loadMachines(locationIds: Collection<UUID>): Map<UUID, List<Mach
             loadBasis = r[GymMachines.loadBasis],
             note = r[GymMachines.note],
             position = r[GymMachines.position],
+            ratioOverride = r[GymMachines.ratioOverride]?.toDouble(),
             updatedAt = r[GymMachines.updatedAt],
         )
     }.groupBy({ it.first }, { it.second })
@@ -264,6 +277,7 @@ fun Transaction.loadMachines(locationIds: Collection<UUID>): Map<UUID, List<Mach
 fun Transaction.loadMachine(uid: UUID, locationId: UUID, machineId: UUID): Machine =
     loadMachines(listOf(locationId))[locationId].orEmpty().firstOrNull { it.id == machineId.toString() }
         ?.takeIf { GymMachines.selectAll().where { (GymMachines.id eq machineId) and (GymMachines.userId eq uid) }.any() }
+        ?.let { attachRatios(uid, listOf(it)).single() }
         ?: notFound("machine not found")
 
 private fun Transaction.setLinks(machineId: UUID, exerciseIds: List<String>) {
@@ -277,8 +291,10 @@ private fun Transaction.setLinks(machineId: UUID, exerciseIds: List<String>) {
 }
 
 private fun same(a: Machine, b: Machine) =
-    a.copy(locationId = null, updatedAt = null, exerciseIds = a.exerciseIds.sorted()) ==
-        b.copy(locationId = null, updatedAt = null, exerciseIds = b.exerciseIds.sorted())
+    a.copy(locationId = null, updatedAt = null, ratios = null, exerciseIds = a.exerciseIds.sorted()) ==
+        b.copy(locationId = null, updatedAt = null, ratios = null, exerciseIds = b.exerciseIds.sorted())
+
+private fun ratioOverrideDb(v: Double?): BigDecimal? = v?.let { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP) }
 
 /**
  * 장소의 기구를 보낸 목록으로 맞춘다(finalizeMachines 를 거친 목록). 보낸 id 는 갱신(삭제됐던 것은 되살림),
@@ -319,6 +335,7 @@ fun Transaction.replaceMachines(uid: UUID, locationId: UUID, list: List<Machine>
             b[GymMachines.loadBasis] = withPos.loadBasis
             b[GymMachines.note] = withPos.note
             b[GymMachines.position] = withPos.position
+            b[GymMachines.ratioOverride] = ratioOverrideDb(withPos.ratioOverride)
             b[GymMachines.updatedAt] = now
             b[GymMachines.deletedAt] = null
         }
@@ -377,6 +394,7 @@ fun Transaction.createMachine(uid: UUID, locationId: UUID, body: JsonElement): M
         it[loadBasis] = m.loadBasis
         it[note] = m.note
         it[position] = pos
+        it[ratioOverride] = ratioOverrideDb(m.ratioOverride)
         it[createdAt] = now
         it[updatedAt] = now
     }
@@ -405,6 +423,7 @@ fun Transaction.patchMachine(uid: UUID, locationId: UUID, machineId: UUID, body:
         it[loadBasis] = m.loadBasis
         it[note] = m.note
         it[position] = m.position
+        it[ratioOverride] = ratioOverrideDb(m.ratioOverride)
         it[updatedAt] = now
     }
     if (base.exerciseIds.sorted() != m.exerciseIds.sorted()) setLinks(machineId, m.exerciseIds)
@@ -442,6 +461,8 @@ class MachineContext(
     val dumbbellsJson: String,
     val byExercise: Map<String, List<Machine>>,
     val last: Map<String, String>,
+    /** 기구 4단계: 이 장소 기구들의 기준 기구 대비 비율 계산 자료 */
+    val book: RatioBook = RatioBook.EMPTY,
 ) {
     /** 종목에 연결된 기구 중 고른 것(contracts/v1.2/gym-machine-stage2.md 1-2절): LAST_USED > ONLY > FIRST */
     fun choose(exerciseId: String): Pair<Machine, String>? {
@@ -464,7 +485,8 @@ fun Transaction.machineContext(uid: UUID, locationId: UUID? = null): MachineCont
     val last = settings?.get(UserSettingsTable.lastMachine)?.let(::parseLastMachine)?.get(locId.toString()).orEmpty()
     val byExercise = LinkedHashMap<String, MutableList<Machine>>()
     loadMachines(listOf(locId))[locId].orEmpty().forEach { m -> m.exerciseIds.forEach { ex -> byExercise.getOrPut(ex) { mutableListOf() } += m } }
-    return MachineContext(locId, loc[GymLocations.name], loc[GymLocations.dumbbells], byExercise, last)
+    val book = ratioBook(uid, byExercise.keys, byExercise.values.flatten().map { UUID.fromString(it.id) })
+    return MachineContext(locId, loc[GymLocations.name], loc[GymLocations.dumbbells], byExercise, last, book)
 }
 
 /**
@@ -478,11 +500,19 @@ fun Transaction.effectiveWeightSteps(
     userSteps: Map<String, WeightStepProfile>,
     dumbbellCandidates: Set<String>,
     locationId: UUID? = null,
+): Pair<Map<String, WeightStepProfile>, Map<String, StepSource>> =
+    effectiveWeightSteps(machineContext(uid, locationId), userSteps, dumbbellCandidates)
+
+/** 읽어 둔 장소 기구 정보([mc], 없으면 null)로 계산하는 본체 */
+fun effectiveWeightSteps(
+    mc: MachineContext?,
+    userSteps: Map<String, WeightStepProfile>,
+    dumbbellCandidates: Set<String>,
 ): Pair<Map<String, WeightStepProfile>, Map<String, StepSource>> {
     val steps = LinkedHashMap<String, WeightStepProfile>()
     val src = LinkedHashMap<String, StepSource>()
     userSteps.forEach { (k, v) -> steps[k] = v; src[k] = StepSource("EXERCISE") }
-    val mc = machineContext(uid, locationId) ?: return steps to src
+    if (mc == null) return steps to src
     val locId = mc.locationId.toString()
     val locName = mc.locationName
     for (ex in mc.byExercise.keys) {

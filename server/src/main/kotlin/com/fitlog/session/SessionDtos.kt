@@ -58,6 +58,8 @@ data class SessionExercise(
     /** v1.2 기구 1단계: 이 종목을 한 기구(gym_machine.id, 소프트 참조)와 표시용 이름 스냅샷. 없으면 생략 */
     val machineId: UUID? = null,
     val machineName: String? = null,
+    /** 기구 4단계: 저장 시점 기구 비율 스냅샷(0.30~3.00). 앱은 보내지 않는다(서버가 채움). 키가 없으면 유지 */
+    val machineRatio: Double? = null,
 )
 
 @Serializable

@@ -106,7 +106,7 @@ internal fun Transaction.putSession(
     )
     body.exercises.forEach { ex ->
         upsertSessionExerciseRow(ex.id, id, ex.exerciseId, ex.position, ex.note, now, ex.liftKey, ex.accessory, ex.supersetGroup,
-            exColumns.getValue(ex.id).machineId, exColumns.getValue(ex.id).machineName,
+            exColumns.getValue(ex.id).machineId, exColumns.getValue(ex.id).machineName, exColumns.getValue(ex.id).machineRatio,
         )
         checkedSets.getValue(ex.id).forEach { upsertSetRow(ex.id, it, now) }
     }

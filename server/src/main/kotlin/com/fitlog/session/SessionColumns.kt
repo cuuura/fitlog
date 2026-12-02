@@ -19,7 +19,7 @@ import java.util.UUID
  * (contracts/v1.2/gym-machine-stage1.md 4절): 본문 JSON 에 키가 없으면 기존 값 유지, 키가 있고 null 이면 지움, 값이면 저장.
  * kotlinx DTO 의 null 기본값으로는 "없음"과 "null"을 구분할 수 없으므로 원본 JsonObject 에서 키의 유무만 읽는다.
  */
-internal class ExerciseColumnPatch(val machineId: Patch<UUID>, val machineName: Patch<String>) {
+internal class ExerciseColumnPatch(val machineId: Patch<UUID>, val machineName: Patch<String>, val machineRatio: Patch<Double> = Patch.absent()) {
     companion object {
         val KEEP = ExerciseColumnPatch(Patch.absent(), Patch.absent())
     }
@@ -46,7 +46,7 @@ internal fun sessionColumnPatch(raw: JsonObject, body: Session): SessionColumnPa
         location = Patch("locationId" in raw, body.locationId),
         exercises = body.exercises.mapNotNull { ex ->
             val o = byId[ex.id] ?: return@mapNotNull null
-            ex.id to ExerciseColumnPatch(Patch("machineId" in o, ex.machineId), Patch("machineName" in o, ex.machineName))
+            ex.id to ExerciseColumnPatch(Patch("machineId" in o, ex.machineId), Patch("machineName" in o, ex.machineName), Patch("machineRatio" in o, ex.machineRatio))
         }.toMap(),
     )
 }
@@ -71,7 +71,7 @@ internal fun Transaction.requireOwnLocationAny(uid: UUID, id: UUID, field: Strin
  * machineId 를 주고 machineName 을 안 주면 기구 이름으로 채운다. machineName 은 1~40자
  */
 internal fun Transaction.resolveMachineColumns(
-    uid: UUID, p: ExerciseColumnPatch, idField: String, nameField: String,
+    uid: UUID, p: ExerciseColumnPatch, idField: String, nameField: String, ratioField: String = "machineRatio",
 ): ExerciseColumnPatch {
     var name = p.machineName
     if (name.present && name.value != null) {
@@ -85,5 +85,8 @@ internal fun Transaction.resolveMachineColumns(
             ?: validation("unknown machine", idField)
         if (!name.present || name.value == null) name = Patch(true, row[GymMachines.name])
     }
-    return ExerciseColumnPatch(p.machineId, name)
+    p.machineRatio.value?.let { r ->
+        if (!r.isFinite() || r < 0.30 || r > 3.00) validation("machineRatio must be a number between 0.30 and 3.00", ratioField)
+    }
+    return ExerciseColumnPatch(p.machineId, name, p.machineRatio)
 }

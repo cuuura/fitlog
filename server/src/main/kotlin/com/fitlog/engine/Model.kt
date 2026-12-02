@@ -428,6 +428,9 @@ data class PlannedSet(
     /** 선택: 사람이 읽는 출처. "장소 · 기구" / "장소 덤벨". EXERCISE 면 생략 */
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
     val stepLabel: String? = null,
+    /** 기구 4단계: 기준 기구 기준 엔진 무게. 기구 비율이 적용된 세트에만(targetWeightKg 는 그 기구용으로 환산·단계 내림) */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val baseWeightKg: Double? = null,
 )
 
 @Serializable
@@ -446,11 +449,25 @@ data class PlannedExercise(
     val machine: PlannedMachine? = null,
     /** 기구 2단계: 그 장소에서 이 종목에 연결된 기구 전부. 없으면 생략 */
     val machineOptions: List<MachineOption>? = null,
+    /** 기구 4단계: 고른 기구의 비율 source 가 UNKNOWN(처음 쓰는 기구)이면 "FIRST_USE". 아니면 생략 */
+    val machineNote: String? = null,
 )
 
 /** source: LAST_USED(마지막으로 쓴 기구) | ONLY(연결 기구가 하나뿐) | FIRST(position 이 가장 작은 기구) */
 @Serializable
-data class PlannedMachine(val id: String, val name: String, val source: String)
+data class PlannedMachine(val id: String, val name: String, val source: String, val ratio: MachineRatio? = null)
+
+/** 기구 4단계(gym-machine-stage4-ratio.md 3-1): 기준 기구 대비 비율. source MANUAL | BASE | AUTO | UNKNOWN | NONE */
+@Serializable
+data class MachineRatio(
+    val value: Double,
+    val source: String,
+    val basisSessions: Int? = null,
+    val baseMachine: BaseMachineRef? = null,
+)
+
+@Serializable
+data class BaseMachineRef(val id: String, val name: String)
 
 @Serializable
 data class MachineOption(
@@ -459,6 +476,7 @@ data class MachineOption(
     val weightSteps: WeightStepProfile? = null,
     val emptyWeightKg: Double? = null,
     val loadBasis: String? = null,
+    val ratio: MachineRatio? = null,
 )
 
 /** engine.md 7절. instanceId·scheduledDate 는 API 계층이 붙인다 */

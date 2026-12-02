@@ -235,10 +235,10 @@ private fun Transaction.applySessionExercise(userId: UUID, c: Change, at: Instan
     if (ref.ownerId != null && ref.ownerId != userId) validation("unknown exercise", "payload.exerciseId")
     val keys = c.payload?.keys ?: emptySet()
     val cols = resolveMachineColumns(
-        userId, ExerciseColumnPatch(Patch("machineId" in keys, p.machineId), Patch("machineName" in keys, p.machineName)),
-        "payload.machineId", "payload.machineName",
+        userId, ExerciseColumnPatch(Patch("machineId" in keys, p.machineId), Patch("machineName" in keys, p.machineName), Patch("machineRatio" in keys, p.machineRatio)),
+        "payload.machineId", "payload.machineName", "payload.machineRatio",
     )
-    upsertSessionExerciseRow(c.id, parentId, exerciseId, p.position, p.note, at, p.liftKey, p.accessory, p.supersetGroup, cols.machineId, cols.machineName)
+    upsertSessionExerciseRow(c.id, parentId, exerciseId, p.position, p.note, at, p.liftKey, p.accessory, p.supersetGroup, cols.machineId, cols.machineName, cols.machineRatio)
     return applied(c, exerciseId.takeIf { it != p.exerciseId })
 }
 

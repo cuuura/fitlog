@@ -1599,6 +1599,25 @@ def mcp_tools(R):
                 rest = api(R, "GET", "/v1/locations", R.need("app_access")).json()
                 mine = next((l for l in rest if l["id"] == loc["id"]), None)
                 expect(mine and mine.get("address") == "서울 강남구 e2e로 1" and len(mine.get("machines", [])) == 2, f"REST /v1/locations 에 새 필드가 없음: {mine}")
+                # 기구 4단계: ratioOverride 저장·응답(비바벨 종목 랫 풀다운), list_exercise_machines ratio, 바벨(스쿼트)은 비율 없음
+                lat_id = "019b76da-4000-7000-8000-000000000028"
+                rt = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "machines": [
+                    {"name": "e2e 해머 랫", "kind": "PLATE_LOADED", "exerciseIds": [lat_id], "ratioOverride": 0.9},
+                    {"name": "라잉 레그컬", "ratioOverride": 1.1}]})
+                rms = {m["name"]: m for m in rt["location"]["machines"]}
+                expect(rms["e2e 해머 랫"].get("ratioOverride") == 0.9 and rms["라잉 레그컬"].get("ratioOverride") == 1.1, f"ratioOverride 저장: {rms}")
+                lm = tool_ok(R, conn["access"], sid, "list_exercise_machines", {"exerciseId": lat_id})
+                hm = next((m for m in lm["machines"] if m["name"] == "e2e 해머 랫"), None)
+                expect(hm and hm.get("ratio", {}).get("source") == "MANUAL" and hm["ratio"].get("value") == 0.9, f"list_exercise_machines ratio(MANUAL 0.9): {json.dumps(lm, ensure_ascii=False)[:400]}")
+                sq = tool_ok(R, conn["access"], sid, "list_exercise_machines", {"exerciseId": cc.exercise_id})
+                expect(all("ratio" not in m for m in sq["machines"]) and "baseMachine" not in sq, f"바벨 종목은 비율 없음: {json.dumps(sq, ensure_ascii=False)[:300]}")
+                bad = mcp_call_tool(R, conn["access"], sid, "save_location", {"id": loc["id"], "machines": [{"name": "e2e 해머 랫", "ratioOverride": 5}]})
+                expect(bad[1].get("result", {}).get("isError") is True, f"ratioOverride 범위 밖은 오류: {bad[1]}")
+                clr = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "machines": [
+                    {"name": "e2e 해머 랫", "ratioOverride": None}, {"name": "라잉 레그컬", "ratioOverride": None}]})
+                expect(all("ratioOverride" not in m for m in clr["location"]["machines"]), f"ratioOverride null 은 지움: {clr['location']['machines']}")
+                lm2 = tool_ok(R, conn["access"], sid, "list_exercise_machines", {"exerciseId": lat_id})
+                expect(all(m.get("ratio", {}).get("source") != "MANUAL" for m in lm2["machines"]), f"지운 뒤 MANUAL 이 남음: {lm2}")
                 # 삭제 요청(gym_location)
                 dq = tool_ok(R, conn["access"], sid, "request_deletion", {"entity": "gym_location", "id": loc["id"], "reason": "e2e 점검용 삭제 요청"})
                 expect(dq["status"] == "PENDING" and dq["request"]["entity"] == "gym_location", f"gym_location 삭제 요청: {dq}")

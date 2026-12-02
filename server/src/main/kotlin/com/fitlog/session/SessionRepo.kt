@@ -6,6 +6,7 @@ import com.fitlog.core.Exercises
 import com.fitlog.core.SessionExercises
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
+import com.fitlog.location.ratioBook
 import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.ResultRow
@@ -110,6 +111,7 @@ internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
                 supersetGroup = it[SessionExercises.supersetGroup],
                 machineId = it[SessionExercises.machineId],
                 machineName = it[SessionExercises.machineName],
+                machineRatio = it[SessionExercises.machineRatio]?.toDouble(),
             )
         },
         updatedAt = s[WorkoutSessions.updatedAt],
@@ -163,13 +165,39 @@ internal fun Transaction.upsertSessionRow(
     }
 }
 
+/**
+ * 기구 4단계(gym-machine-stage4-ratio.md 3-2절): session_exercise.machine_ratio 에 쓸 값.
+ * 본문 값이 오면 그 값(기구가 없으면 null). 아니면 기구가 새로 정해졌거나 바뀌었을 때만 이 시점 비율(BARBELL 이면 null)을 채우고,
+ * 기구가 지워지면 null, 그대로면 쓰지 않는다(기존 스냅샷 유지. 옛 행의 null 도 그대로)
+ */
+private fun Transaction.machineRatioWrite(
+    id: UUID, sessionId: UUID, exerciseId: UUID, machineId: Patch<UUID>, given: Patch<Double>,
+): Patch<java.math.BigDecimal> {
+    val existing = SessionExercises.selectAll().where { SessionExercises.id eq id }.singleOrNull()
+    val oldMachine = existing?.get(SessionExercises.machineId)
+    val newMachine = if (machineId.present) machineId.value else oldMachine
+    fun bd(v: Double) = java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP)
+    if (newMachine == null) return if (existing?.get(SessionExercises.machineRatio) != null) Patch(true, null) else Patch.absent()
+    if (given.present) return Patch(true, given.value?.let(::bd))
+    val changed = existing == null || newMachine != oldMachine || exerciseId != existing[SessionExercises.exerciseId]
+    if (!changed) return Patch.absent()
+    val uid = WorkoutSessions.selectAll().where { WorkoutSessions.id eq sessionId }.singleOrNull()?.get(WorkoutSessions.userId)
+        ?: return Patch.absent()
+    val r = ratioBook(uid, listOf(exerciseId.toString()), listOf(newMachine), excludeSessionId = sessionId).ratio(exerciseId.toString(), newMachine)
+    return Patch(true, r?.let { bd(it.value) })
+}
+
 internal fun Transaction.upsertSessionExerciseRow(
     id: UUID, sessionId: UUID, exerciseId: UUID, position: Int, note: String?, at: Instant,
     liftKey: String? = null, accessory: Boolean = false, supersetGroup: String? = null,
     /** 키가 없으면(absent) 기존 값 유지, 새 행이면 null */
     machineId: Patch<UUID> = Patch.absent(), machineName: Patch<String> = Patch.absent(),
+    /** 기구 4단계: 본문에 값이 오면 그 값. 없으면 기구가 새로 정해지거나 바뀔 때만 서버가 그 시점 비율을 채우고, 그대로면 기존 스냅샷 유지 */
+    machineRatio: Patch<Double> = Patch.absent(),
 ) {
+    val ratioWrite = machineRatioWrite(id, sessionId, exerciseId, machineId, machineRatio)
     fun fill(b: UpdateBuilder<*>) {
+        if (ratioWrite.present) b[SessionExercises.machineRatio] = ratioWrite.value
         if (machineId.present) b[SessionExercises.machineId] = machineId.value
         if (machineName.present) b[SessionExercises.machineName] = machineName.value
         b[SessionExercises.sessionId] = sessionId

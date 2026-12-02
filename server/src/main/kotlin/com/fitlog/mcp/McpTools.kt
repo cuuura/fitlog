@@ -501,7 +501,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
             "locationId" to S.str("이 장소 기준으로 기구·단계를 계산(설정은 안 바꿈). 생략=현재 장소", format = "uuid"),
             required = listOf("instanceId"),
         ),
-        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[machine?{id,name,source}, machineOptions?[{id,name,emptyWeightKg?,loadBasis?}], sets[plannedSetKey,targetReps,targetWeightKg(kg. machine.loadBasis 가 PER_SIDE 면 양쪽 원판 합계·빈 무게 제외, TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자),displayWeight,displayUnit]]")),
+        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[machine?{id,name,source,ratio?{value,source,basisSessions?,baseMachine?{id,name}}}, machineNote?(FIRST_USE=처음 쓰는 기구), machineOptions?[{id,name,emptyWeightKg?,loadBasis?,ratio?}], sets[plannedSetKey,targetReps,baseWeightKg?(기준 기구 무게. 비율이 적용된 세트만),targetWeightKg(이 기구에서 들 무게. kg. machine.loadBasis 가 PER_SIDE 면 양쪽 원판 합계·빈 무게 제외, TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자),displayWeight,displayUnit]]")),
         run = { ctx, a ->
             val id = a.uuid("instanceId")
             val count = a.int("count", 1, 8, 3)!!
@@ -512,7 +512,15 @@ internal val READ_TOOLS: List<Tool> = listOf(
             }
             val machineText = plan.firstOrNull()?.exercises.orEmpty().mapNotNull { e ->
                 val m = e.machine ?: return@mapNotNull null
-                "${e.exerciseId?.let { names[it] } ?: e.key} → ${m.name}"
+                val ex = e.exerciseId?.let { names[it] } ?: e.key
+                val r = m.ratio
+                val work = e.sets.firstOrNull { !it.isWarmup && it.baseWeightKg != null }
+                // 기구 4단계: 비율이 적용되면 "해머 (MAG 기준 85% → 47.5kg)" 처럼 기준 기구·비율·무게를 같이 말한다
+                if (r != null && r.value != 1.0 && work != null) {
+                    val bn = r.baseMachine?.name?.let { "$it 기준 " } ?: "기준 기구 대비 "
+                    "$ex → ${m.name} (${bn}${Math.round(r.value * 100)}% → ${fmtNum(work.targetWeightKg!!)}kg)"
+                } else if (e.machineNote == "FIRST_USE") "$ex → ${m.name} (처음 쓰는 기구: 첫 세트로 무게 확인)"
+                else "$ex → ${m.name}"
             }
             ToolOutput(
                 "다음 ${plan.size}회차 계획" + (plan.firstOrNull()?.let { ": ${it.dayName} (planSeq ${it.planSeq})부터" } ?: "") +

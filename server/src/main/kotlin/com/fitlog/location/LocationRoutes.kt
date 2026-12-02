@@ -117,7 +117,7 @@ internal fun alive(uid: UUID) = (GymLocations.userId eq uid) and GymLocations.de
 /** 내 장소(삭제 안 됨). 없으면 404. 트랜잭션 안에서 호출한다 */
 fun Transaction.loadLocation(uid: UUID, id: UUID): Location =
     GymLocations.selectAll().where { alive(uid) and (GymLocations.id eq id) }.singleOrNull()
-        ?.toLocation(loadMachines(listOf(id))[id].orEmpty())
+        ?.toLocation(attachRatios(uid, loadMachines(listOf(id))[id].orEmpty()))
         ?: notFound("location not found")
 
 /** 설정 currentLocationId 검증용: 내 장소가 맞는가. 아니면 400 */
@@ -208,7 +208,7 @@ internal fun Transaction.copyLocation(uid: UUID, sourceId: UUID, name: String): 
     val input = LocationInput(
         name = name, isDefault = false, barKg = src.barKg, plates = src.plates, dumbbells = src.dumbbells, equipment = src.equipment,
     ).validated()
-    val machines = src.machines.map { it.copy(id = Ids.newId().toString(), locationId = null, updatedAt = null) }
+    val machines = src.machines.map { it.copy(id = Ids.newId().toString(), locationId = null, updatedAt = null, ratios = null) }
     return createLocation(uid, input, null, machines)
 }
 
@@ -268,7 +268,7 @@ fun Route.locationRoutes(config: AppConfig) {
                     .orderBy(GymLocations.createdAt to SortOrder.ASC, GymLocations.id to SortOrder.ASC)
                     .toList()
                 val ms = loadMachines(rows.map { it[GymLocations.id] })
-                rows.map { it.toLocation(ms[it[GymLocations.id]].orEmpty()) }
+                rows.map { it.toLocation(attachRatios(uid, ms[it[GymLocations.id]].orEmpty())) }
             },
         )
     }

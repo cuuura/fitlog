@@ -75,6 +75,8 @@ internal data class SessionExercisePayload(
     /** v1.2 기구 1단계: push 에서 키가 없으면 기존 값 유지, null 이면 지움. machineName 이 없으면 기구 이름으로 채움 */
     val machineId: UUID? = null,
     val machineName: String? = null,
+    /** 기구 4단계: 키가 없으면 서버가 채우거나 유지 */
+    val machineRatio: Double? = null,
 )
 
 @Serializable

@@ -90,6 +90,8 @@ object UserSettingsTable : Table("user_settings") {
     val lastMachine = jsonbText("last_machine").default("{}")
     /** V26: 종목별 무게 의미 덮어쓰기 {"<exerciseId>":"PER_HAND"|"ASSISTED"|"NORMAL"} */
     val exerciseWeightMeanings = jsonbText("exercise_weight_meanings").default("{}")
+    /** V28: 종목별 기준 기구 {"<exerciseId>":"<machineId>"} */
+    val baseMachine = jsonbText("base_machine").default("{}")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }
@@ -207,6 +209,8 @@ object SessionExercises : Table("session_exercise") {
     /** V24: 소프트 참조(gym_machine.id)와 표시용 이름 스냅샷 */
     val machineId = uuid("machine_id").nullable()
     val machineName = text("machine_name").nullable()
+    /** V28: 저장 시점 기구 비율 스냅샷(엔진 역환산용). null = 환산 안 함 */
+    val machineRatio = decimal("machine_ratio", 4, 2).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -566,6 +570,8 @@ object GymMachines : Table("gym_machine") {
     val loadBasis = text("load_basis").nullable()
     val note = text("note").nullable()
     val position = integer("position").default(0)
+    /** V28: 기준 기구 대비 사용자 지정 비율 0.30~3.00. null = 자동 */
+    val ratioOverride = decimal("ratio_override", 4, 2).nullable()
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()

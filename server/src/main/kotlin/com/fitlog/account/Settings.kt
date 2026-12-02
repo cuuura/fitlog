@@ -20,6 +20,9 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.sql.Transaction
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
@@ -51,6 +54,8 @@ data class Settings(
     val exerciseWeightMeanings: Map<String, String>? = null,
     /** 기구 2단계: 장소 id → 종목 id → 마지막으로 쓴 기구 id. 읽기 전용(조회 응답에만, PUT 에서는 무시) */
     val lastMachine: Map<String, Map<String, String>>? = null,
+    /** 기구 4단계: 종목 id → 기준 기구 id(사용자 지정). 없는 종목은 자동(최근 180일 가장 많이 쓴 기구). 조회 응답에는 항상 들어간다 */
+    val baseMachine: Map<String, String>? = null,
 )
 
 val MIN_PLATE_STEPS_KG = listOf(0.5, 1.0, 1.25, 2.5, 5.0)
@@ -87,6 +92,7 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         exerciseWeightSteps = parseExerciseWeightSteps(r[UserSettingsTable.exerciseWeightSteps]),
         exerciseWeightMeanings = parseExerciseWeightMeanings(r[UserSettingsTable.exerciseWeightMeanings]),
         lastMachine = com.fitlog.location.parseLastMachine(r[UserSettingsTable.lastMachine]),
+        baseMachine = com.fitlog.location.parseBaseMachine(r[UserSettingsTable.baseMachine]),
     )
 }
 
@@ -147,6 +153,8 @@ internal class SettingsPatch(
     val exerciseWeightSteps: Map<String, WeightStepProfile?>? = null,
     /** 키별 병합: 값이 null 이면 그 종목 덮어쓰기 삭제(→ 종목 기본값) */
     val exerciseWeightMeanings: Map<String, String?>? = null,
+    /** 키별 병합: 값이 null 이면 그 종목의 기준 기구 지정 해제(→ 자동) */
+    val baseMachine: Map<String, String?>? = null,
 ) {
     /** 값 범위 검증용(비움은 제외) */
     fun asSettings() = Settings(
@@ -157,6 +165,7 @@ internal class SettingsPatch(
         minPlateStepKg = minPlateStepKg.value,
         exerciseWeightSteps = exerciseWeightSteps?.filterValues { it != null }?.mapValues { it.value!! },
         exerciseWeightMeanings = exerciseWeightMeanings?.filterValues { it != null }?.mapValues { it.value!! },
+        baseMachine = baseMachine?.filterValues { it != null }?.mapValues { it.value!! },
     )
 }
 
@@ -214,6 +223,13 @@ internal fun parseSettingsPatch(o: JsonObject): SettingsPatch {
                 if (v is JsonNull) null else v.asString("exerciseWeightMeanings.$k").also {
                     if (it !in WEIGHT_MEANING_OVERRIDES) validation("exerciseWeightMeanings.$k must be PER_HAND, ASSISTED or NORMAL", "exerciseWeightMeanings.$k")
                 }
+            }
+        },
+        baseMachine = o["baseMachine"]?.let { e ->
+            val obj = e as? JsonObject ?: validation("baseMachine must be an object", "baseMachine")
+            obj.mapValues { (k, v) ->
+                if (runCatching { UUID.fromString(k) }.isFailure) validation("baseMachine key must be an exercise id (UUID)", "baseMachine")
+                if (v is JsonNull) null else Ids.parse(v.asString("baseMachine.$k"), "baseMachine.$k").toString()
             }
         },
     )
@@ -286,6 +302,7 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         mergedExerciseWeightSteps(userId, patch, merged ?: parseExerciseUnits(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.exerciseUnits]))
     }
     val mergedMeanings = s.exerciseWeightMeanings?.let { mergedExerciseWeightMeanings(userId, it) }
+    val mergedBase = s.baseMachine?.let { patch -> mergedBaseMachine(userId, patch) }
     UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
         s.weightUnit?.let { v -> it[weightUnit] = v }
         s.defaultRestSec?.let { v -> it[defaultRestSec] = v }
@@ -301,6 +318,33 @@ internal fun Transaction.patchSettings(userId: UUID, s: SettingsPatch) {
         if (merged != null) it[exerciseUnits] = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), merged)
         if (mergedSteps != null) it[exerciseWeightSteps] = encodeWeightSteps(mergedSteps)
         if (mergedMeanings != null) it[exerciseWeightMeanings] = encodeWeightMeanings(mergedMeanings)
+        if (mergedBase != null) it[baseMachine] = com.fitlog.location.encodeBaseMachine(mergedBase)
         it[updatedAt] = Times.now()
     }
+}
+
+/** 종목별 기준 기구를 병합해 저장하고 병합 결과 전체를 돌려준다(MCP 공용). 호출자가 사용자 락을 잡을 것 */
+internal fun Transaction.patchBaseMachine(userId: UUID, patch: Map<String, String?>): Map<String, String> {
+    val merged = mergedBaseMachine(userId, patch)
+    UserSettingsTable.update({ UserSettingsTable.userId eq userId }) {
+        it[baseMachine] = com.fitlog.location.encodeBaseMachine(merged)
+        it[updatedAt] = Times.now()
+    }
+    return merged
+}
+
+/** 종목별 기준 기구에 키별 병합(null 이면 해제)을 적용한 결과. 값은 내 기구여야 한다(삭제된 기구는 안 됨, 400 baseMachine.<종목>). 쓰지는 않는다 */
+internal fun Transaction.mergedBaseMachine(userId: UUID, patch: Map<String, String?>): Map<String, String> {
+    ensureSettings(userId)
+    val cur = com.fitlog.location.parseBaseMachine(UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.single()[UserSettingsTable.baseMachine]).toMutableMap()
+    patch.forEach { (k, v) ->
+        if (v == null) cur.remove(k) else {
+            val ok = com.fitlog.core.GymMachines.selectAll().where {
+                (com.fitlog.core.GymMachines.id eq UUID.fromString(v)) and (com.fitlog.core.GymMachines.userId eq userId) and com.fitlog.core.GymMachines.deletedAt.isNull()
+            }.any()
+            if (!ok) validation("unknown machine", "baseMachine.$k")
+            cur[k] = v
+        }
+    }
+    return cur
 }
