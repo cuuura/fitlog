@@ -1848,7 +1848,7 @@ def mcp_tools(R):
                 expect(lc.get("locationName") == "e2e 덤벨짐" and any(u.get("liftKey") == "squat" and u.get("reason") == "NO_EQUIPMENT" and u.get("missing") for u in lc.get("unavailable", [])),
                        f"preview_program locationCheck 에 스쿼트 기대: {json.dumps(lc, ensure_ascii=False)[:400]}")
                 # 전체 날짜·페이지: weekdays + FIXED_DATE + count 16 → 16회차 모두 scheduledDate(월·목)
-                fx = tool_ok(R, conn["access"], sid, "preview_program", {**cases[name](), "weekdays": {"A": "MON", "B": "THU"}, "skipPolicy": "FIXED_DATE", "count": 16, "startDate": next_week})
+                fx = tool_ok(R, conn["access"], sid, "preview_program", {**cases[name](), "weekdays": {"A": "MON", "B": "THU"}, "skipPolicy": "FIXED_DATE", "count": 16, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d")})
                 fss = fx.get("sessions", [])
                 expect(len(fss) == 16 and all(x.get("scheduledDate") for x in fss), f"preview_program FIXED_DATE 16회차 날짜 기대: {json.dumps(fss[:2], ensure_ascii=False)[:300]}")
                 expect({datetime.strptime(x["scheduledDate"], "%Y-%m-%d").weekday() for x in fss} <= {0, 3}, "preview_program 날짜가 월·목이 아님")
