@@ -4468,5 +4468,19 @@
   "@machChangeHintStep": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}}},
   "machChangeSubmit": "Switch",
   "machChangedSnack": "Machine changed.",
-  "machSummaryTitle": "Machines used"
+  "machSummaryTitle": "Machines used",
+  "big3LevelNovice": "Novice",
+  "big3LevelBeginner": "Beginner",
+  "big3LevelIntermediate": "Intermediate",
+  "big3LevelAdvanced": "Advanced",
+  "big3LevelElite": "Elite",
+  "big3LevelBadge": "{level} · {value}x bodyweight",
+  "big3LevelNext": "+{kg} kg to {level}",
+  "big3LevelTop": "Highest level reached",
+  "big3LevelSheetTitle": "Big 3 level guide",
+  "big3LevelSheetHint": "You reach a level when your big 3 total divided by bodyweight is at least the multiple below.",
+  "big3LevelSexNone": "Sex not set",
+  "big3LevelSheetNote": "A bodyweight-based estimate, not an official standard.",
+  "big3LevelSheetClose": "Close",
+  "big3LevelSheetMultiple": "{value}x"
 }

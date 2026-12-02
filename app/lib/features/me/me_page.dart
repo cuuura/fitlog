@@ -19,6 +19,7 @@ import '../stats/summary_card.dart';
 import '../session/session_format.dart';
 import '../sync_status/sync_status_indicator.dart';
 import '../web/web_mode.dart';
+import 'big3_level_badge.dart';
 import 'big3_logic.dart';
 import 'big3_page.dart';
 import 'body_mini_chart.dart';
@@ -281,6 +282,7 @@ class _Big3Card extends ConsumerWidget {
               else
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (var i = 0; i < 3; i++) cell(i)]),
               const SizedBox(height: 12),
+              if (cur != null) Big3LevelBadge(totalKg: big3Total(cur).kg),
               Row(
                 children: [
                   Expanded(

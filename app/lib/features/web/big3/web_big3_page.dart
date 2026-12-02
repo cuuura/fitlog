@@ -18,6 +18,7 @@ import '../../../data/providers.dart';
 import '../../../l10n/gen/app_localizations.dart';
 import '../../analysis/analysis_widgets.dart' show AnCard, AnChip, Tone;
 import '../../exercise_picker/exercise_labels.dart';
+import '../../me/big3_level_badge.dart';
 import '../../me/big3_logic.dart';
 import '../../me/big3_page.dart';
 import '../../progress/exercise_progress_page.dart' show RingDot, exerciseProgressProvider;
@@ -150,6 +151,7 @@ class _WebBig3PageState extends ConsumerState<WebBig3Page> {
                           key: const Key('web-big3-total'),
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.accentStrong),
                         ),
+                        if (total != null) Big3LevelBadge(totalKg: total.kg),
                       ],
                     ),
                   ),
