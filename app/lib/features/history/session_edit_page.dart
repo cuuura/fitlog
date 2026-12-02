@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/analysis_dto.dart' show GymLocation;
 import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/ids.dart';
@@ -13,6 +14,7 @@ import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/confirm.dart';
+import '../../core/ui/form_sheet.dart';
 import '../../core/ui/set_sheet.dart';
 import '../../core/ui/set_table.dart';
 import '../../core/units.dart';
@@ -20,6 +22,10 @@ import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../locations/locations_logic.dart' show locationsProvider;
+import '../session/machine_logic.dart' show locateMachine;
+import '../session/machine_picker.dart' show MachineChoice, MachinePickerSheet;
+import 'session_location_label.dart';
 import '../session/session_controller.dart'
     show SetLimits, deleteSetWithUndo, exerciseMapProvider, sessionByIdProvider;
 import '../session/session_format.dart';
@@ -376,6 +382,34 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     );
   }
 
+  /// 장소 고르기 시트('장소 없음' 포함). 고르면 세션의 locationId만 바꾼다: 기구·무게는 건드리지 않는다.
+  Future<void> _pickLocation(Session s) async {
+    final all = ref.read(locationsProvider).value ?? const <GymLocation>[];
+    final picked = await showFormSheet<({String? id})>(
+      context,
+      builder: (_) => _EditLocationSheet(locations: all, currentId: s.locationId),
+    );
+    if (picked == null || !mounted || picked.id == s.locationId) return;
+    await _run(() => ref.read(sessionRepositoryProvider).setSessionLocation(s.id, picked.id));
+  }
+
+  /// 종목의 기구 고르기: 그 세션 장소의 기구를 시트로 고른다. 무게는 자동으로 바꾸지 않는다.
+  Future<void> _pickMachine(Session s, SessionExercise se) async {
+    final choice = await showFormSheet<MachineChoice>(
+      context,
+      builder: (_) => MachinePickerSheet(session: s, se: se, strictLocation: true),
+    );
+    if (choice == null || !mounted) return;
+    await _run(() async {
+      final repo = ref.read(sessionRepositoryProvider);
+      final to = choice.switchToLocationId;
+      if (to != null && to != s.locationId) await repo.setSessionLocation(s.id, to);
+      if (choice.machineId != se.machineId || (choice.machineId == null && se.machineName != null)) {
+        await repo.setExerciseMachine(se.id, machineId: choice.machineId, machineName: choice.machineName);
+      }
+    });
+  }
+
   Future<void> _addExercise(Session s) async {
     final id = await context.push<String>(Routes.pickExercise);
     if (id == null || !mounted) return;
@@ -531,6 +565,8 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
               ],
             ),
             const SizedBox(height: 8),
+            _locationRow(l, s),
+            const SizedBox(height: 8),
             TextField(
               key: const Key('edit-note'),
               controller: _note,
@@ -604,12 +640,7 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
                                           ),
                                     style: theme.textTheme.titleMedium,
                                   ),
-                                  if (se.machineName != null)
-                                    Text(
-                                      l.machChipLabel(se.machineName!),
-                                      key: Key('edit-ex-machine-${se.id}'),
-                                      style: theme.textTheme.bodySmall,
-                                    ),
+                                  _machineChip(l, s, se),
                                 ],
                               ),
                             ),
@@ -629,6 +660,59 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
               },
             ),
         ],
+      ),
+    );
+  }
+
+  /// 머리의 '장소' 줄. 장소가 하나도 없고 세션에도 없으면 그리지 않는다.
+  Widget _locationRow(AppLocalizations l, Session s) {
+    final all = ref.watch(locationsProvider).value ?? const <GymLocation>[];
+    if (all.isEmpty && s.locationId == null) return const SizedBox.shrink();
+    final label = sessionLocationLabel(
+      l,
+      locationId: s.locationId,
+      serverName: s.locationName,
+      serverDeleted: s.locationDeleted,
+      locations: all,
+    );
+    final c = AppColors.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        key: const Key('edit-location'),
+        title: Text(l.histEditLocationRow),
+        subtitle: Text(
+          label?.text ?? l.histEditLocationNone,
+          key: const Key('edit-location-value'),
+          style: TextStyle(color: label != null && label.deleted ? c.fg2.withValues(alpha: 0.55) : null),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => _pickLocation(s),
+      ),
+    );
+  }
+
+  /// 종목 머리 아래 기구 칩. 이 세션 장소에 없는 기구(다른 헬스장)면 '다른 헬스장'을 덧붙인다.
+  Widget _machineChip(AppLocalizations l, Session s, SessionExercise se) {
+    final all = ref.watch(locationsProvider).value ?? const <GymLocation>[];
+    final chosen = se.machineId != null || (se.machineName?.isNotEmpty ?? false);
+    if (all.isEmpty && !chosen) return const SizedBox.shrink();
+    final found = locateMachine(all, se.machineId);
+    final other = chosen && found != null && found.location.id != s.locationId;
+    final text = chosen
+        ? [l.histEditMachineChip(se.machineName ?? found?.machine.name ?? ''), if (other) l.histEditMachineOtherGym].join(' · ')
+        : l.machChipSelect;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: ActionChip(
+          key: Key('edit-ex-machine-chip-${se.id}'),
+          visualDensity: VisualDensity.compact,
+          avatar: const Icon(Icons.fitness_center, size: 16),
+          label: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+          onPressed: () => _pickMachine(s, se),
+        ),
       ),
     );
   }
@@ -828,5 +912,43 @@ class _EditSetDraft implements SetSheetEntry {
     weight.dispose();
     reps.dispose();
     note.dispose();
+  }
+}
+
+/// 기록 수정의 장소 고르기 시트: 내 장소들 + '장소 없음'.
+class _EditLocationSheet extends StatefulWidget {
+  const _EditLocationSheet({required this.locations, required this.currentId});
+  final List<GymLocation> locations;
+  final String? currentId;
+
+  @override
+  State<_EditLocationSheet> createState() => _EditLocationSheetState();
+}
+
+class _EditLocationSheetState extends State<_EditLocationSheet> {
+  late String? _sel = widget.currentId;
+
+  Widget _radio(Key key, String title, String? value) => ListTile(
+    key: key,
+    selected: _sel == value,
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(_sel == value ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+    title: Text(title),
+    onTap: () => setState(() => _sel = value),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return FormSheet<({String? id})>(
+      title: l.histEditLocationSheetTitle,
+      submitLabel: l.commonSave,
+      submitKey: const Key('edit-location-submit'),
+      onSubmit: () async => (id: _sel),
+      children: [
+        for (final loc in widget.locations) _radio(Key('edit-location-${loc.id}'), loc.name, loc.id),
+        _radio(const Key('edit-location-none'), l.histEditLocationNone, null),
+      ],
+    );
   }
 }

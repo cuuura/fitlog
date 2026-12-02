@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/api/analysis_dto.dart' show GymLocation;
 import '../../../core/api/dto.dart';
 import '../../../core/clock.dart';
 import '../../../core/routes.dart';
@@ -13,6 +14,7 @@ import '../../../data/providers.dart';
 import '../../../l10n/gen/app_localizations.dart';
 import '../../export/export_saver.dart';
 import '../../session/session_controller.dart' show exerciseMapProvider;
+import '../../locations/locations_logic.dart' show locationsProvider;
 import 'web_table_logic.dart';
 
 /// 끝난 모든 세션(로컬 DB).
@@ -35,6 +37,7 @@ final webTableRowsProvider = Provider.autoDispose.family<AsyncValue<List<TableSe
   final sessions = ref.watch(webTableSessionsProvider);
   final exercises = ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
   final formula = ref.watch(settingsProvider.select((s) => s.e1rmFormula));
+  final locations = ref.watch(locationsProvider).value ?? const <GymLocation>[];
   return sessions.whenData(
     (list) => buildTableRows(
       list,
@@ -45,6 +48,17 @@ final webTableRowsProvider = Provider.autoDispose.family<AsyncValue<List<TableSe
         return en && (e.nameEn?.isNotEmpty ?? false) ? e.nameEn! : e.nameKo;
       },
       exerciseType: (id) => exercises[id]?.type ?? ExerciseType.BARBELL,
+      locationText: (s) {
+        final id = s.locationId;
+        if (id == null) return '';
+        final name = locations.where((e) => e.id == id).firstOrNull?.name;
+        if (name != null && !s.locationDeleted) return name;
+        // 장소 목록을 못 읽었으면(오프라인·캐시 없음) 지워졌는지 모른다.
+        if (locations.isEmpty && !s.locationDeleted) return s.locationName ?? '';
+        final n = s.locationName ?? '';
+        if (n.isEmpty) return en ? 'Deleted place' : '삭제된 장소';
+        return en ? '$n (deleted)' : '$n(삭제됨)';
+      },
     ),
   );
 });
@@ -52,7 +66,9 @@ final webTableRowsProvider = Provider.autoDispose.family<AsyncValue<List<TableSe
 const _widths = <TableColumn, double>{
   TableColumn.date: 104,
   TableColumn.session: 210,
+  TableColumn.location: 140,
   TableColumn.exercise: 180,
+  TableColumn.machine: 150,
   TableColumn.setNo: 64,
   TableColumn.weight: 100,
   TableColumn.reps: 72,
@@ -101,7 +117,9 @@ class _WebHistoryTableState extends ConsumerState<WebHistoryTable> {
   String _header(AppLocalizations l, TableColumn c) => switch (c) {
     TableColumn.date => l.webTableColDate,
     TableColumn.session => l.webTableColSession,
+    TableColumn.location => l.webTableColLocation,
     TableColumn.exercise => l.webTableColExercise,
+    TableColumn.machine => l.webTableColMachine,
     TableColumn.setNo => l.webTableColSet,
     TableColumn.weight => l.webTableColWeight,
     TableColumn.reps => l.webTableColReps,
@@ -132,7 +150,9 @@ class _WebHistoryTableState extends ConsumerState<WebHistoryTable> {
         headers: [
           l.webTableColDate,
           l.webTableColSession,
+          l.webTableColLocation,
           l.webTableColExercise,
+          l.webTableColMachine,
           l.webTableColSet,
           l.webTableColWeight,
           l.webTableCsvUnit,
@@ -178,9 +198,16 @@ class _WebHistoryTableState extends ConsumerState<WebHistoryTable> {
         // 종목·프로그램 선택지는 전체 기록에서(기간 때문에 선택지가 사라지지 않게).
         final exOptions = <String, String>{};
         final progOptions = <String>{};
+        final locOptions = <String, String>{};
         var hasFree = false;
+        var hasNoLoc = false;
         for (final r in all) {
           exOptions[r.exerciseId] = r.exerciseName;
+          if (r.locationId == null) {
+            hasNoLoc = true;
+          } else {
+            locOptions[r.locationId!] = r.locationText;
+          }
           if (r.programInstanceId == null) {
             hasFree = true;
           } else {
@@ -226,6 +253,17 @@ class _WebHistoryTableState extends ConsumerState<WebHistoryTable> {
                     for (final id in progOptions) (id, names[id] ?? l.webTableProgram),
                   ],
                   onChanged: (v) => setState(() => _filter = _filter.copyWith(programKey: v)),
+                ),
+                _FilterMenu(
+                  key: const Key('web-table-location'),
+                  label: l.webTableFilterLocation,
+                  allLabel: l.webTableAll,
+                  value: _filter.locationKey,
+                  options: [
+                    if (hasNoLoc) (noLocationKey, l.histLocFilterNone),
+                    for (final e in locOptions.entries) (e.key, e.value),
+                  ],
+                  onChanged: (v) => setState(() => _filter = _filter.copyWith(locationKey: v)),
                 ),
                 Text(l.webTableCount(rows.length), key: const Key('web-table-count'), style: TextStyle(color: c.fg2)),
                 FilledButton.icon(
@@ -431,7 +469,9 @@ class _DataRow extends StatelessWidget {
           children: [
             cell(TableColumn.date, dateText(r.startedAt)),
             cell(TableColumn.session, label, color: c.fg2),
+            cell(TableColumn.location, r.locationText, color: c.fg2),
             cell(TableColumn.exercise, r.exerciseName),
+            cell(TableColumn.machine, r.machineName, color: c.fg2),
             cell(TableColumn.setNo, r.isWarmup ? l.sessionWarmupShort : '${r.setNo}', color: c.fg2),
             cell(TableColumn.weight, weightText(r, unit), weight: FontWeight.w600),
             cell(TableColumn.reps, repsText(r)),

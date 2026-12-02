@@ -134,7 +134,7 @@ void main() {
         warmupLabel: 'W',
       );
       expect(csv.startsWith('﻿날짜,세션\n'), isTrue);
-      expect(csv, contains('2026-10-01,자유 운동,벤치프레스,1,100,kg,5,8.5,,116.67,PR,"좋음, ""굿"""\n'));
+      expect(csv, contains('2026-10-01,자유 운동,,벤치프레스,,1,100,kg,5,8.5,,116.67,PR,"좋음, ""굿"""\n'));
       expect(csvCell('a\nb'), '"a\nb"');
     });
 

@@ -14,6 +14,7 @@ import '../trainer/trainer_providers.dart' show memberSessionProvider;
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../scheduled/save_as_scheduled.dart';
+import '../history/session_location_label.dart';
 import '../source_badge/source_badge.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
@@ -123,6 +124,12 @@ class SessionDetailPage extends ConsumerWidget {
             ' · ${l.sessionVolume(formatVolume(sessionVolumeKg(s), WeightUnit.KG))}',
             key: const Key('detail-header'),
             style: TextStyle(color: AppColors.of(context).fg2),
+          ),
+          SessionLocationLine(
+            locationId: s.locationId,
+            serverName: s.locationName,
+            serverDeleted: s.locationDeleted,
+            fontSize: 13,
           ),
           if (s.source != null && s.source != SessionSource.APP)
             Align(

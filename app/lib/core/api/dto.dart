@@ -952,6 +952,10 @@ class Session {
 
   /// v1.2 기구 2단계: 이 운동을 한 장소(소프트 참조). 보낼 때는 null도 키를 싣는다.
   final String? locationId;
+
+  /// v1.2 장소 확장 묶음 1: 서버가 풀어 준 장소 이름·삭제 여부(readOnly, 보내지 않는다). 로컬 세션에는 없다.
+  final String? locationName;
+  final bool locationDeleted;
   const Session({
     required this.id,
     required this.startedAt,
@@ -970,6 +974,8 @@ class Session {
     this.caloriesEstimated = false,
     this.readiness,
     this.locationId,
+    this.locationName,
+    this.locationDeleted = false,
   });
 
   /// AI가 넣은 데이터(출처 배지 대상).
@@ -997,6 +1003,8 @@ class Session {
     caloriesEstimated: j['caloriesEstimated'] as bool? ?? false,
     readiness: Readiness.fromJson(j['readiness']),
     locationId: j['locationId'] as String?,
+    locationName: j['locationName'] as String?,
+    locationDeleted: j['locationDeleted'] as bool? ?? false,
   );
 
   /// source, updatedAt, importBatchId는 readOnly라 보내지 않는다. locationId는 null이어도 키를 싣는다.
@@ -1026,6 +1034,11 @@ class SessionSummary {
   final int exerciseCount;
   final int setCount;
   final double totalVolumeKg;
+
+  /// v1.2 장소: 세션의 장소 id, 서버가 풀어 준 이름(삭제된 장소도), 삭제 여부. 로컬 요약은 id만 채운다.
+  final String? locationId;
+  final String? locationName;
+  final bool locationDeleted;
   const SessionSummary({
     required this.id,
     required this.startedAt,
@@ -1034,6 +1047,9 @@ class SessionSummary {
     required this.exerciseCount,
     required this.setCount,
     required this.totalVolumeKg,
+    this.locationId,
+    this.locationName,
+    this.locationDeleted = false,
   });
 
   factory SessionSummary.fromJson(Map<String, Object?> j) => SessionSummary(
@@ -1044,6 +1060,9 @@ class SessionSummary {
     exerciseCount: j['exerciseCount'] as int,
     setCount: j['setCount'] as int,
     totalVolumeKg: _num(j['totalVolumeKg'])!,
+    locationId: j['locationId'] as String?,
+    locationName: j['locationName'] as String?,
+    locationDeleted: j['locationDeleted'] as bool? ?? false,
   );
 }
 

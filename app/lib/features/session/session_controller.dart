@@ -193,6 +193,10 @@ SetCheck checkComplete(ExerciseType type, WorkoutSet s) {
   return SetCheck.ok;
 }
 
+/// 사용자가 '기구 지정 안 함'을 직접 고른 카드(세션 종목 id). 운동 중 장소를 바꿔도 이 카드는 자동 선택으로 되살리지 않는다.
+/// 앱을 다시 켜면 비워진다(메모리만).
+final explicitNoMachineProvider = Provider<Set<String>>((ref) => <String>{});
+
 class SessionController {
   SessionController(this._ref);
   final Ref _ref;
@@ -505,6 +509,7 @@ class SessionController {
           locateMachine(all, se.machineId)?.location.id != null &&
           locateMachine(all, se.machineId)!.location.id != loc.id;
       if (se.machineId != null && !stale) continue;
+      if (_ref.read(explicitNoMachineProvider).contains(se.id)) continue;
       final pick = await _autoMachine(session, se.exerciseId, locationId: loc.id, locations: all);
       if (pick == null && !stale) continue;
       if (pick?.id == se.machineId) continue;
@@ -569,6 +574,9 @@ class SessionController {
       }
     }
     final hasDone = se.sets.any((w) => w.completedAt != null);
+    final explicitNone = _ref.read(explicitNoMachineProvider);
+    final wasExplicitNone = explicitNone.contains(se.id);
+    void mark(String id) => to == null ? explicitNone.add(id) : explicitNone.remove(id);
 
     Future<void> applyWeights(List<WorkoutSet> targets) async {
       for (var i = 0; i < targets.length && i < plan.newWeights.length; i++) {
@@ -588,7 +596,9 @@ class SessionController {
         machineName: to?.name,
       );
       await applyWeights(created.sets);
+      mark(created.id);
       return () async {
+        explicitNone.remove(created.id);
         await _repo.removeExercise(created.id);
         for (final w in plan.unfinished) {
           await restoreSetAt(
@@ -603,8 +613,14 @@ class SessionController {
     }
 
     await _repo.setExerciseMachine(se.id, machineId: to?.id, machineName: to?.name);
+    mark(se.id);
     await applyWeights(plan.unfinished);
     return () async {
+      if (wasExplicitNone) {
+        explicitNone.add(se.id);
+      } else {
+        explicitNone.remove(se.id);
+      }
       await _repo.setExerciseMachine(se.id, machineId: oldMachine.id, machineName: oldMachine.name);
       for (var i = 0; i < plan.unfinished.length; i++) {
         if (plan.newWeights[i] != null) await _repo.updateSet(plan.unfinished[i]);

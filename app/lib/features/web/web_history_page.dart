@@ -18,6 +18,7 @@ import '../history/history_page.dart';
 import '../session/session_controller.dart' show exerciseMapProvider, sessionByIdProvider;
 import '../session/session_detail_page.dart' show confirmDeleteSession;
 import '../session/session_format.dart';
+import '../history/session_location_label.dart';
 import '../source_badge/source_badge.dart';
 import 'table/web_history_table.dart';
 import 'web_mode.dart';
@@ -202,6 +203,12 @@ class WebSessionDetailPanel extends ConsumerWidget {
               '${s.endedAt == null ? '' : ' - ${formatClock(sessionLocalTime(s.endedAt!, s.tz))}'}'
               ' · ${l.sessionVolume(formatVolume(sessionVolumeKg(s), WeightUnit.KG))}',
               style: TextStyle(color: c.fg2),
+            ),
+            SessionLocationLine(
+              locationId: s.locationId,
+              serverName: s.locationName,
+              serverDeleted: s.locationDeleted,
+              fontSize: 13,
             ),
             if (s.source != null && s.source != SessionSource.APP)
               Padding(

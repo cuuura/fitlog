@@ -229,15 +229,19 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   Stream<Session?> watchSession(String id) => _changes.asyncMap((_) => _load(id));
 
   @override
-  Stream<List<SessionSummary>> watchRecentSessions({int limit = 20}) => _changes.asyncMap((_) async {
+  Stream<List<SessionSummary>> watchRecentSessions({int limit = 20, String? locationFilter}) => _changes.asyncMap((_) async {
     final rows =
         await (db.select(db.sessions)
-              ..where((t) => t.deletedAt.isNull())
+              ..where((t) => t.deletedAt.isNull() & _locationClause(t, locationFilter))
               ..orderBy([(t) => OrderingTerm.desc(t.startedAt)])
               ..limit(limit))
             .get();
     return [for (final s in await _assemble(rows)) summarize(s)];
   });
+
+  Expression<bool> _locationClause($SessionsTable t, String? filter) => filter == null
+      ? const Constant(true)
+      : (filter == noLocationFilter ? t.locationId.isNull() : t.locationId.equals(filter));
 
   @override
   Stream<List<SessionSummary>> watchSessionsBetween(DateTime fromUtc, DateTime toUtc) => _changes.asyncMap((_) async {
@@ -318,6 +322,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
       exerciseCount: s.exercises.length,
       setCount: sets,
       totalVolumeKg: volume,
+      locationId: s.locationId,
     );
   }
 
