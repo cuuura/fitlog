@@ -46,6 +46,7 @@ EXPECTED_READ_TOOLS = [
     "search", "fetch",  # OpenAI(ChatGPT) 커넥터 호환 읽기 도구
     "get_change_history", "preview_program",  # v1.2 2단계(program-history.md 4절)
     "list_locations",  # v1.2 헬스장 보유 기구(gym-equipment.md 5절)
+    "list_exercise_machines",  # v1.2 기구 2단계(gym-machine-stage2.md 3-1절)
     "search_gyms",  # v1.2 카카오 장소 검색(gym-map.md 3절). 키가 없는 서버에선 PLACE_SEARCH_NOT_CONFIGURED 가 정상
 ]
 EXPECTED_WRITE_TOOLS = [
@@ -1306,7 +1307,7 @@ def build_call_cases(R, cc):
     cases["get_strength_summary"] = lambda: {}
     cases["recommend_accessories"] = lambda: {"instanceId": cc.instance_id, "limit": 5}
     cases["get_fatigue"] = lambda: {"instanceId": cc.instance_id}
-    cases["create_exercise"] = lambda: {"nameKo": f"E2E 케이블 컬 {suffix}", "nameEn": f"E2E Cable Curl {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS", "unit": "LB"}
+    cases["create_exercise"] = lambda: {"nameKo": f"E2E 특수 이두 {suffix}", "nameEn": f"E2E Special Biceps {suffix}", "type": "MACHINE", "primaryMuscle": "BICEPS", "unit": "LB"}
     cases["set_exercise_units"] = lambda: {"units": {cc.exercise_id: "LB"}}
     # v1.2 prescription-guard 1절: 라잉 레그컬식 구간 프로필을 넣고 null 로 지운다
     cases["set_exercise_weight_steps"] = lambda: {"steps": {cc.exercise_id: {"unit": "KG", "mode": "SEGMENTS", "segments": [{"from": 15, "to": 50, "step": 5}, {"from": 60, "to": 170, "step": 10}]}}}
@@ -1343,6 +1344,7 @@ def build_call_cases(R, cc):
     cases["list_scheduled_workouts"] = lambda: {"from": tomorrow, "to": tomorrow}
     cases["skip_scheduled_workout"] = lambda: {"id": cc.scheduled_id, "skipped": True}
     cases["list_locations"] = lambda: {}
+    cases["list_exercise_machines"] = lambda: {"exerciseId": cc.exercise_id}
     cases["search_gyms"] = lambda: {"query": "헬스장", "near": {"lat": 37.5665, "lng": 126.978}, "radiusM": 3000}
     # 새로 만들기 → 기구 upsert(단계 포함) → 같은 이름으로 수정 → removeMachines 는 호출 뒤 검증에서 이어서 한다
     cases["save_location"] = lambda: {"name": "e2e 짐박스", "makeCurrent": True, "place": {"address": "서울 강남구 e2e로 1"},
@@ -1358,7 +1360,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "search_gyms", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "list_exercise_machines", "search_gyms", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1415,6 +1417,15 @@ def mcp_tools(R):
             hsid, _ = mcp_init(R, hc["access"])
             R.ctx["mcp_h"], R.ctx["mcp_h_sid"] = hc, hsid
         return R.ctx["mcp_h"], R.ctx["mcp_h_sid"]
+
+    # 기구 2단계: log_session 의 machine·create_exercise 가드 호출은 쓰기가 여러 번이라 또 다른 연결(I)로 부른다
+    def i_conn():
+        if "mcp_i" not in R.ctx:
+            ic = oauth_connect(R, {"client_name": "Machines", "redirect_uris": [CLAUDE_REDIRECT], "token_endpoint_auth_method": "none"},
+                               "none", R.need("username"), R.need("password"), CLAUDE_REDIRECT)
+            isid, _ = mcp_init(R, ic["access"])
+            R.ctx["mcp_i"], R.ctx["mcp_i_sid"] = ic, isid
+        return R.ctx["mcp_i"], R.ctx["mcp_i_sid"]
 
     def make(name):
         def f():
@@ -1504,6 +1515,47 @@ def mcp_tools(R):
             if name == "list_locations":
                 expect(any(l.get("machines") for l in sc.get("locations", [])), f"list_locations 에 기구가 있는 장소가 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
                 expect(sc.get("currentLocationId"), "list_locations currentLocationId 없음")
+            if name == "list_exercise_machines":
+                names = [m.get("name") for m in sc.get("machines", [])]
+                expect(names == ["라잉 레그컬", "핀 레그컬"], f"list_exercise_machines 기구(position 순): {json.dumps(sc, ensure_ascii=False)[:400]}")
+                expect(sc.get("location", {}).get("name") == "e2e 짐박스" and sc.get("exercise", {}).get("id") == cc.exercise_id,
+                       f"list_exercise_machines 장소·종목: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                expect(sc["machines"][0].get("emptyWeightKg") == 12.5 and sc["machines"][0].get("loadBasis") == "PER_SIDE"
+                       and all(isinstance(m.get("isLastUsed"), bool) for m in sc["machines"]), f"list_exercise_machines 기구 필드: {json.dumps(sc['machines'], ensure_ascii=False)[:400]}")
+                expect(isinstance(sc.get("otherLocations"), list), f"otherLocations 없음: {sc}")
+                # 기구 2단계 log_session: 이름으로 기구 지정(성공) → 부분 일치 두 개(UNKNOWN_MACHINE) → CREATE_MACHINE
+                ic, isid = i_conn()
+                ex_ref = {"id": cc.exercise_id}
+                def machine_session(day, machine, resolutions=None):
+                    a = {"session": {"startedAt": f"2025-02-{day:02d}T10:00:00+09:00", "exercises": [
+                        {"exercise": ex_ref, "machine": machine, "sets": [{"weightKg": 40, "reps": 10}]}]}}
+                    if resolutions:
+                        a["resolutions"] = resolutions
+                    return tool_ok(R, ic["access"], isid, "log_session", a)
+                ok = machine_session(3, {"name": "라잉 레그컬"})
+                expect(ok.get("status") == "SAVED", f"log_session machine 이름: {json.dumps(ok, ensure_ascii=False)[:400]}")
+                r0 = (ok.get("resolved") or [{}])[0]
+                expect(r0.get("matchedBy") == "NAME" and r0.get("machine", {}).get("name") == "라잉 레그컬" and r0.get("machine", {}).get("locationName") == "e2e 짐박스",
+                       f"log_session resolved: {json.dumps(ok.get('resolved'), ensure_ascii=False)}")
+                amb = machine_session(4, {"name": "레그"})
+                cf = next((c for c in amb.get("conflicts", []) if c.get("code") == "UNKNOWN_MACHINE"), None)
+                expect(amb.get("status") == "NEEDS_RESOLUTION" and cf and len(cf.get("candidates", [])) == 2
+                       and cf.get("allowed") == ["MAP_TO", "CREATE_MACHINE", "NO_MACHINE"], f"UNKNOWN_MACHINE: {json.dumps(amb, ensure_ascii=False)[:500]}")
+                mk = machine_session(4, {"name": "e2e 새 기구"})
+                cf2 = next((c for c in mk.get("conflicts", []) if c.get("code") == "UNKNOWN_MACHINE"), None)
+                expect(mk.get("status") == "NEEDS_RESOLUTION" and cf2, f"새 기구 이름은 UNKNOWN_MACHINE: {json.dumps(mk, ensure_ascii=False)[:300]}")
+                made = machine_session(4, {"name": "e2e 새 기구"}, {cf2["conflictId"]: {"action": "CREATE_MACHINE"}})
+                r1 = (made.get("resolved") or [{}])[0]
+                expect(made.get("status") == "SAVED" and r1.get("matchedBy") == "CREATED" and r1.get("machine", {}).get("name") == "e2e 새 기구",
+                       f"CREATE_MACHINE: {json.dumps(made, ensure_ascii=False)[:400]}")
+                again = tool_ok(R, b["access"], R.need("mcp_b_sid"), "list_exercise_machines", {"exerciseId": cc.exercise_id})
+                expect("e2e 새 기구" in [m.get("name") for m in again.get("machines", [])] and any(m.get("isLastUsed") for m in again["machines"]),
+                       f"CREATE_MACHINE 뒤 목록: {json.dumps(again.get('machines'), ensure_ascii=False)[:400]}")
+                # 종목 생성 가드: '해머 랫풀다운' 은 새 종목이 아니라 랫 풀다운 + 기구
+                g = tool_ok(R, ic["access"], isid, "create_exercise", {"nameKo": "해머 랫풀다운", "type": "MACHINE", "primaryMuscle": "LATS"})
+                gc = next((c for c in g.get("conflicts", []) if c.get("code") == "EXERCISE_LOOKS_LIKE_MACHINE"), None)
+                expect(g.get("status") == "NEEDS_RESOLUTION" and gc and gc.get("suggested", {}).get("exerciseId")
+                       and gc.get("allowed") == ["USE_EXISTING_WITH_MACHINE", "CREATE_ANYWAY"], f"EXERCISE_LOOKS_LIKE_MACHINE: {json.dumps(g, ensure_ascii=False)[:500]}")
             if name == "start_program":
                 # v1.2 start-from-1rm: oneRm 으로 시작하면 응답에 nextSession(세트별 처방)이 온다
                 st = tool_ok(R, b["access"], sid, "start_program", {"program": {"templateKey": "stronglifts-5x5"}, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d"),

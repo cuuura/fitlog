@@ -1,6 +1,7 @@
 package com.fitlog.session
 
 import com.fitlog.core.ChangeSeq
+import com.fitlog.location.rememberLastMachines
 import com.fitlog.engine.ProgramCalculator
 import com.fitlog.program.instance.replayInstances
 import com.fitlog.core.SessionExercises
@@ -128,6 +129,8 @@ internal fun Transaction.putSession(
     }
     // 연결된 인스턴스(이전·새 인스턴스 모두)를 같은 트랜잭션 끝에서 다시 계산한다
     replayInstances(engine, userId, setOfNotNull(previousInstance, body.programInstanceId))
+    // 기구 2단계 1-1절: 장소·기구가 있으면 마지막 기구 기억 갱신
+    rememberLastMachines(userId, listOf(id))
     return loadSession(userId, id)!!
 }
 

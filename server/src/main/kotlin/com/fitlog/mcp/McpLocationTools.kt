@@ -5,6 +5,16 @@ import com.fitlog.core.AppJson
 import com.fitlog.core.Exercises
 import com.fitlog.core.GymLocations
 import com.fitlog.core.UserSettingsTable
+import com.fitlog.core.SessionExercises
+import com.fitlog.core.WorkoutSessions
+import com.fitlog.core.WorkoutSets
+import com.fitlog.location.loadMachines
+import com.fitlog.location.machineContext
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
+import org.jetbrains.exposed.sql.select
 import com.fitlog.core.Times
 import com.fitlog.core.dbQuery
 import com.fitlog.core.lockUser
@@ -203,6 +213,47 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
         },
     ),
     Tool(
+        name = "list_exercise_machines", title = "종목의 기구 목록",
+        description = "한 종목을 이 장소에서 할 수 있는 기구들(중량 단계 미리보기·빈 무게·무게 표기·마지막으로 쓴 기구·그 기구로 한 마지막 기록)과 다른 장소의 연결 기구를 읽습니다. 운동을 기록하기 전에 어떤 기구가 있는지 확인하세요. 기구·브랜드·그립이 다른 것은 새 종목이 아니라 기본 종목 + 기구(log_session 의 machine)입니다. exerciseId 또는 exerciseName 중 하나는 필수, locationId 를 생략하면 현재 장소입니다. / Lists the machines at a gym that can be used for an exercise (step preview, empty weight, load basis, last used, last result on each) plus linked machines at other gyms. exerciseId or exerciseName required; locationId defaults to the current gym.",
+        write = false,
+        input = S.obj(
+            "exerciseId" to idS, "exerciseName" to S.str("종목 이름(한글·영문, 공백·대소문자 무시 정확 일치 → 하나뿐인 부분 일치)"),
+            "locationId" to S.str("장소 id. 생략=현재 장소", format = "uuid"),
+        ),
+        output = S.obj(
+            "exercise" to S.obj("id" to idS, "name" to S.str(), required = listOf("id", "name")),
+            "location" to S.obj("id" to idS, "name" to S.str(), desc = "기준 장소. 현재 장소도 없고 locationId 도 없으면 생략"),
+            "machines" to S.arr(
+                S.obj(
+                    "id" to idS, "name" to S.str(), "kind" to S.str(enum = MACHINE_KINDS),
+                    "preview" to S.arr(S.num(), "중량 단계 앞 10개(프로필 단위). 단계가 없으면 생략"),
+                    "emptyWeightKg" to S.num(), "loadBasis" to S.str(enum = LOAD_BASES),
+                    "isLastUsed" to S.bool("이 장소·종목에서 마지막으로 쓴 기구인지"),
+                    "last" to S.obj("date" to S.str(format = "date"), "weightKg" to S.num(), "reps" to S.int(), desc = "이 기구로 한 가장 최근 세션의 가장 무거운 본세트. 기록이 없으면 생략"),
+                    required = listOf("id", "name", "kind", "isLastUsed"),
+                ),
+                "이 장소에서 이 종목에 연결된 기구(position 순)",
+            ),
+            "otherLocations" to S.arr(
+                S.obj(
+                    "locationId" to idS, "locationName" to S.str(),
+                    "machines" to S.arr(S.obj("id" to idS, "name" to S.str(), required = listOf("id", "name"))),
+                    required = listOf("locationId", "locationName", "machines"),
+                ),
+                "다른 장소에서 이 종목에 연결된 기구",
+            ),
+            required = listOf("exercise", "machines", "otherLocations"),
+        ),
+        run = { ctx, a ->
+            val exId = if (a.has("exerciseId")) a.uuid("exerciseId") else null
+            val exName = a.str("exerciseName", max = 100)
+            if ((exId == null) == (exName == null)) validation("exactly one of exerciseId or exerciseName is required", "exerciseId")
+            val locParam = if (a.has("locationId")) a.uuid("locationId") else null
+            val data = dbQuery { exerciseMachines(ctx.userId, exId, exName, locParam) }
+            ToolOutput(data.text, data.json)
+        },
+    ),
+    Tool(
         name = "save_location", title = "운동 장소 저장",
         description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. makeCurrent=true 면 현재 장소로 지정해 이후 처방 무게가 이 장소의 기구 단계를 따릅니다. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates.",
         write = true,
@@ -358,3 +409,105 @@ internal val PLACE_TOOLS: List<Tool> = listOf(
 )
 
 private data class LocSaved<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+private class ExerciseMachinesOut(val text: String, val json: JsonObject)
+
+private fun squashName(s: String) = s.lowercase().filter { !it.isWhitespace() }
+
+/** list_exercise_machines 본체 */
+private fun Transaction.exerciseMachines(uid: UUID, exId: UUID?, exName: String?, locParam: UUID?): ExerciseMachinesOut {
+    val visible = Exercises.selectAll().where { Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq uid)) }.toList()
+    val ex = if (exId != null) {
+        visible.firstOrNull { it[Exercises.id] == exId } ?: validation("unknown exercise (must be a built-in or your own exercise)", "exerciseId")
+    } else {
+        val q = squashName(exName!!)
+        fun keys(r: org.jetbrains.exposed.sql.ResultRow) = listOfNotNull(r[Exercises.nameKo], r[Exercises.nameEn]).map(::squashName)
+        val exact = visible.filter { r -> q in keys(r) }
+        // 같은 이름이 내 종목과 기본 종목에 있으면 내 종목 우선(내 종목끼리 여럿이면 모호)
+        val mine = exact.filter { it[Exercises.ownerId] != null }
+        val pick = if (mine.size == 1) mine[0] else if (mine.isEmpty() && exact.size == 1) exact[0] else null
+        pick ?: run {
+            val partial = visible.filter { r -> keys(r).any { it.contains(q) } }
+            if (exact.isEmpty() && partial.size == 1) partial[0] else validation(
+                if (partial.isEmpty() && exact.isEmpty()) "no exercise named '$exName'"
+                else "exercise name '$exName' is ambiguous: " + (exact + partial).distinct().take(5).joinToString(", ") { "${it[Exercises.nameKo]} (${it[Exercises.id]})" } + ". Use exerciseId",
+                "exerciseName",
+            )
+        }
+    }
+    val exerciseId = ex[Exercises.id]
+    val exercise = buildJsonObject { put("id", exerciseId.toString()); put("name", ex[Exercises.nameKo]) }
+    val mc = machineContext(uid, locParam)
+    val locs = GymLocations.selectAll().where { alive(uid) }.orderBy(GymLocations.createdAt to SortOrder.ASC, GymLocations.id to SortOrder.ASC).toList()
+    val machines = mc?.byExercise?.get(exerciseId.toString()).orEmpty()
+    val lastId = mc?.last?.get(exerciseId.toString())
+    val tz = java.time.ZoneId.of(userTz(uid))
+    // 기구별 가장 최근 세션의 가장 무거운 본세트
+    val lastByMachine = HashMap<String, JsonObject>()
+    if (machines.isNotEmpty()) {
+        val ids = machines.map { UUID.fromString(it.id) }
+        val rows = SessionExercises.join(WorkoutSessions, org.jetbrains.exposed.sql.JoinType.INNER, SessionExercises.sessionId, WorkoutSessions.id)
+            .select(SessionExercises.id, SessionExercises.machineId, WorkoutSessions.startedAt)
+            .where {
+                (WorkoutSessions.userId eq uid) and WorkoutSessions.deletedAt.isNull() and SessionExercises.deletedAt.isNull() and
+                    (SessionExercises.exerciseId eq exerciseId) and (SessionExercises.machineId inList ids)
+            }
+            .orderBy(WorkoutSessions.startedAt to SortOrder.DESC, SessionExercises.position to SortOrder.ASC).toList()
+        for (mid in ids) {
+            // 가장 최근 세션부터 보아 본세트가 있는 첫 세션의 가장 무거운 세트
+            val sessions = rows.filter { it[SessionExercises.machineId] == mid }.groupBy { it[WorkoutSessions.startedAt] }
+            for ((at, lines) in sessions) {
+                val seIds = lines.map { it[SessionExercises.id] }
+                val best = WorkoutSets.selectAll().where {
+                    (WorkoutSets.sessionExerciseId inList seIds) and WorkoutSets.deletedAt.isNull() and (WorkoutSets.isWarmup eq false) and
+                        WorkoutSets.weightKg.isNotNull() and WorkoutSets.reps.isNotNull()
+                }.toList().maxWithOrNull(compareBy({ it[WorkoutSets.weightKg]!! }, { it[WorkoutSets.reps]!! })) ?: continue
+                lastByMachine[mid.toString()] = buildJsonObject {
+                    put("date", at.atZone(tz).toLocalDate().toString())
+                    put("weightKg", best[WorkoutSets.weightKg]!!.toDouble())
+                    put("reps", best[WorkoutSets.reps]!!)
+                }
+                break
+            }
+        }
+    }
+    val others = locs.filter { it[GymLocations.id] != mc?.locationId }.mapNotNull { l ->
+        val ms = loadMachines(listOf(l[GymLocations.id]))[l[GymLocations.id]].orEmpty().filter { exerciseId.toString() in it.exerciseIds }
+        if (ms.isEmpty()) null else Triple(l[GymLocations.id], l[GymLocations.name], ms)
+    }
+    val json = buildJsonObject {
+        put("exercise", exercise)
+        mc?.let { put("location", buildJsonObject { put("id", it.locationId.toString()); put("name", it.locationName) }) }
+        put("machines", buildJsonArray {
+            machines.forEach { m ->
+                add(buildJsonObject {
+                    put("id", m.id); put("name", m.name); put("kind", m.kind)
+                    m.weightSteps?.let { p -> put("preview", JsonArray(p.previewValues(10).map { JsonPrimitive(it) })) }
+                    m.emptyWeightKg?.let { put("emptyWeightKg", it) }
+                    m.loadBasis?.let { put("loadBasis", it) }
+                    put("isLastUsed", m.id == lastId)
+                    lastByMachine[m.id]?.let { put("last", it) }
+                })
+            }
+        })
+        put("otherLocations", buildJsonArray {
+            others.forEach { (id, name, ms) ->
+                add(buildJsonObject {
+                    put("locationId", id.toString()); put("locationName", name)
+                    put("machines", buildJsonArray { ms.forEach { m -> add(buildJsonObject { put("id", m.id); put("name", m.name) }) } })
+                })
+            }
+        })
+    }
+    val head = ex[Exercises.nameKo] + (mc?.let { " @ ${it.locationName}" } ?: " (장소 없음)")
+    val lines = machines.map { m ->
+        val last = lastByMachine[m.id]?.let { l -> " · 최근 ${(l["date"] as JsonPrimitive).content} ${fmtNum((l["weightKg"] as JsonPrimitive).content.toDouble())}kg×${(l["reps"] as JsonPrimitive).content}" } ?: ""
+        val extra = (m.emptyWeightKg?.let { " · 빈 무게 ${fmtNum(it)}kg" } ?: "") + (m.loadBasis?.let { " · 표기 $it" } ?: "")
+        val st = m.weightSteps?.let { p -> " · " + p.previewValues(10).joinToString("/") { fmtNum(it) } + " …" } ?: ""
+        "  - ${m.name} [${m.kind}]" + (if (m.id == lastId) " (마지막 사용)" else "") + extra + st + last
+    }
+    val otherText = others.joinToString("\n") { (_, name, ms) -> "  · 다른 장소 $name: " + ms.joinToString(", ") { it.name } }
+    val text = (listOf(head + if (machines.isEmpty()) ": 이 장소에 연결된 기구가 없습니다" else ": 기구 ${machines.size}개") + lines + listOfNotNull(otherText.ifEmpty { null }))
+        .joinToString("\n")
+    return ExerciseMachinesOut(text, json)
+}

@@ -5,6 +5,7 @@ import com.fitlog.core.UUIDSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.UUID
 
@@ -32,6 +33,10 @@ data class Resolution(
     val exerciseId: String? = null,
     val exercise: JsonObject? = null,
     val value: JsonObject? = null,
+    /** 기구 2단계: UNKNOWN_MACHINE 의 MAP_TO 대상 기구 id */
+    val machineId: String? = null,
+    /** 기구 2단계: UNKNOWN_LOCATION 의 MAP_TO 대상 장소 id */
+    val locationId: String? = null,
 )
 
 /** openapi ImportRequest. bundle 은 검증 전 원문 */
@@ -46,7 +51,13 @@ data class ImportRequest(
 )
 
 @Serializable
-data class ExerciseCandidate(val exerciseId: String, val nameKo: String, val nameEn: String? = null)
+data class ExerciseCandidate(val exerciseId: String, val nameKo: String, val nameEn: String? = null) {
+    fun json(): JsonObject = kotlinx.serialization.json.buildJsonObject {
+        put("exerciseId", exerciseId)
+        put("nameKo", nameKo)
+        nameEn?.let { put("nameEn", it) }
+    }
+}
 
 @Serializable
 data class Conflict(
@@ -56,7 +67,8 @@ data class Conflict(
     val message: String,
     val allowed: List<String>,
     val existing: JsonObject? = null,
-    val candidates: List<ExerciseCandidate>? = null,
+    /** UNKNOWN_EXERCISE 는 {exerciseId,nameKo,nameEn?}, UNKNOWN_MACHINE·UNKNOWN_LOCATION 은 {id,name} */
+    val candidates: List<JsonObject>? = null,
     val suggested: JsonObject? = null,
 )
 
@@ -81,7 +93,11 @@ data class ImportBatch(
 
 sealed interface ImportOutcome {
     /** created=false 면 모든 항목 UNCHANGED (openapi 200) */
-    data class Saved(val batch: ImportBatch, val created: Boolean) : ImportOutcome
+    data class Saved(
+        val batch: ImportBatch, val created: Boolean,
+        /** 기구 2단계: 저장한 세션 종목 줄마다 {exercise, machine?, matchedBy?}. 새로 저장한 세션이 없으면 빈 목록 */
+        val resolved: List<JsonObject> = emptyList(),
+    ) : ImportOutcome
 
     /** 해결 안 된 충돌이 있어 저장하지 않음 (openapi 409 CONFLICT_UNRESOLVED) */
     data class NeedsResolution(val preview: ImportPreview) : ImportOutcome

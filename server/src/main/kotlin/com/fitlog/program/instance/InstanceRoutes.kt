@@ -35,6 +35,7 @@ import com.fitlog.engine.OnEndType
 import com.fitlog.engine.Needs
 import com.fitlog.engine.PlannedDay
 import com.fitlog.engine.PlannedExercise
+import com.fitlog.location.machineContext
 import com.fitlog.engine.PlannedSet
 import com.fitlog.engine.ProgramCalculator
 import com.fitlog.engine.ProgramDefinition
@@ -134,8 +135,11 @@ internal fun planRows(
 internal fun Transaction.plannedWorkouts(
     engine: ProgramCalculator, ctx: InstanceCtx, state: ProgramState, count: Int, anchor: LocalDate?,
     feasibility: Boolean = true,
+    /** 기구 2단계: 주면 현재 장소 대신 이 장소로 기구·단계를 계산한다(설정은 안 바꿈) */
+    locationId: UUID? = null,
 ): List<PlannedWorkout> {
-    val settings = engineSettings(ctx.userId, ctx.definition)
+    val settings = engineSettings(ctx.userId, ctx.definition, locationId)
+    val machines = machineContext(ctx.userId, locationId)
     val rows = planRows(engine, ctx.definition, ctx.policy, ctx.startDate, state, count, anchor, settings, ctx.dayOrder, planDateOverrides(ctx.id), InstanceClock.today(ctx.tz))
     if (rows.isEmpty()) return emptyList()
     val accessories = ProgramAccessories.selectAll()
@@ -155,7 +159,7 @@ internal fun Transaction.plannedWorkouts(
                 },
             )
         }
-        val exercises = p.exercises + acc
+        val exercises = annotateMachines(p.exercises + acc, machines)
         PlannedWorkout(
             instanceId = ctx.id, planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName,
             week = p.week, cycle = p.cycle, scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
@@ -362,11 +366,13 @@ internal fun Transaction.previewStart(
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) } ?: SkipPolicy.SHIFT
     if (body.count !in 1..4) validation("count must be between 1 and 4", "count")
     val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd, body.slotChoices, extraProgramOwner)
-    val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, engineSettings(uid, prep.def), today = InstanceClock.today(tz))
-    val settings = engineSettings(uid, prep.def)
+    val locId = body.locationId?.let { Ids.parse(it, "locationId") }
+    val settings = engineSettings(uid, prep.def, locId)
+    val machines = machineContext(uid, locId)
+    val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, settings, today = InstanceClock.today(tz))
     val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
     val workouts = rows.map { (p0, scheduled) ->
-        val p = p0.copy(exercises = annotateFeasibility(p0.exercises, oneRms, settings))
+        val p = p0.copy(exercises = annotateMachines(annotateFeasibility(p0.exercises, oneRms, settings), machines))
         PreviewWorkout(
             planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName, week = p.week, cycle = p.cycle,
             scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
@@ -621,10 +627,11 @@ fun Route.instanceRoutes(config: AppConfig) {
                 val count = call.request.queryParameters["count"]?.let {
                     it.toIntOrNull()?.takeIf { n -> n in 1..PLAN_MAX_COUNT } ?: validation("count must be between 1 and $PLAN_MAX_COUNT", "count")
                 } ?: 3
+                val locationId = call.request.queryParameters["locationId"]?.let { Ids.parse(it, "locationId") }
                 val plan = dbQuery {
                     lockUser(uid)
                     val b = planBase(config.engine, uid, id)
-                    plannedWorkouts(config.engine, b.ctx, b.state, count, b.anchor)
+                    plannedWorkouts(config.engine, b.ctx, b.state, count, b.anchor, locationId = locationId)
                 }
                 call.respond(plan)
             }

@@ -46,6 +46,7 @@ import com.fitlog.session.upsertSessionRow
 import com.fitlog.session.upsertSetRow
 import com.fitlog.account.Patch
 import com.fitlog.session.requireOwnLocationAny
+import com.fitlog.location.rememberLastMachines
 import com.fitlog.session.ExerciseColumnPatch
 import com.fitlog.session.resolveMachineColumns
 import kotlinx.serialization.json.JsonElement
@@ -91,6 +92,8 @@ internal fun Transaction.push(userId: UUID, changes: List<Change>, engine: Progr
     lockUser(userId)
     // 프로그램 인스턴스에 연결된 세션(또는 그 하위)이 바뀐 변경이 있으면, 전체를 처리한 뒤 인스턴스별로 한 번 replay 한다
     val affected = LinkedHashSet<UUID>()
+    // 기구 2단계 1-1절: 세션·세션 종목이 저장된 세션들(마지막 기구 기억 갱신 대상)
+    val touchedSessions = LinkedHashSet<UUID>()
     val results = changes.map { c ->
         val before = linkedInstanceOf(c)
         exec("SAVEPOINT change_sp")
@@ -99,6 +102,9 @@ internal fun Transaction.push(userId: UUID, changes: List<Change>, engine: Progr
             exec("RELEASE SAVEPOINT change_sp")
             before?.let(affected::add)
             linkedInstanceOf(c)?.let(affected::add)
+            if (c.op == "UPSERT" && (c.entity == "workout_session" || c.entity == "session_exercise") && r.status == "applied") {
+                (if (c.entity == "workout_session") c.id else c.parentId)?.let(touchedSessions::add)
+            }
             r
         } catch (e: ApiException) {
             exec("ROLLBACK TO SAVEPOINT change_sp")
@@ -118,6 +124,16 @@ internal fun Transaction.push(userId: UUID, changes: List<Change>, engine: Progr
         } catch (e: Exception) {
             log.error("program replay failed after sync push: $affected", e)
             exec("ROLLBACK TO SAVEPOINT replay_sp")
+        }
+    }
+    if (touchedSessions.isNotEmpty()) {
+        exec("SAVEPOINT last_machine_sp")
+        try {
+            rememberLastMachines(userId, touchedSessions)
+            exec("RELEASE SAVEPOINT last_machine_sp")
+        } catch (e: Exception) {
+            log.error("last machine update failed after sync push", e)
+            exec("ROLLBACK TO SAVEPOINT last_machine_sp")
         }
     }
     return results

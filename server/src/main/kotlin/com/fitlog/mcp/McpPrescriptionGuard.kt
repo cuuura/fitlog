@@ -115,6 +115,19 @@ internal fun withDisplayWeights(plan: JsonElement, lbIds: Set<String>): JsonElem
     })
 }
 
+/** get_plan 응답의 machineOptions 에서 단계(weightSteps)를 뺀다(이름 위주로 짧게. 단계는 list_exercise_machines·list_locations) */
+internal fun withoutMachineSteps(plan: JsonElement): JsonElement {
+    if (plan !is JsonArray) return plan
+    return JsonArray(plan.map { w ->
+        if (w !is JsonObject) return@map w
+        val exs = w["exercises"] as? JsonArray ?: return@map w
+        JsonObject(w + ("exercises" to JsonArray(exs.map { e ->
+            val opts = (e as? JsonObject)?.get("machineOptions") as? JsonArray ?: return@map e
+            JsonObject(e + ("machineOptions" to JsonArray(opts.map { o -> if (o is JsonObject) JsonObject(o - "weightSteps") else o })))
+        })))
+    })
+}
+
 private fun exerciseIndexOf(setKey: String?): Int? =
     setKey?.substringBeforeLast('.', "")?.substringAfterLast('.', "")?.toIntOrNull()
 
