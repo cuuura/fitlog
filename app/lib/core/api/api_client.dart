@@ -652,10 +652,25 @@ class ApiClient {
 
   Future<List<GymLocation>> getLocations() =>
       _call(() async => [for (final j in _list(await dio.get('/v1/locations'))) GymLocation.fromJson(j)]);
-  Future<GymLocation> postLocation(GymLocation l) =>
-      _call(() async => GymLocation.fromJson(_map(await dio.post('/v1/locations', data: l.toJson()))));
-  Future<GymLocation> putLocation(GymLocation l) =>
-      _call(() async => GymLocation.fromJson(_map(await dio.put('/v1/locations/${l.id}', data: l.toJson()))));
+  /// 새 장소: 기구·장소 정보는 있을 때만 보낸다.
+  Future<GymLocation> postLocation(GymLocation l) => _call(
+    () async => GymLocation.fromJson(
+      _map(
+        await dio.post(
+          '/v1/locations',
+          data: l.toRequestJson(sendMachines: l.machines.isNotEmpty, sendPlace: l.hasPlace),
+        ),
+      ),
+    ),
+  );
+
+  /// 장소 수정: [machines]·[place]는 사용자가 고친 경우에만 보낸다(안 보내면 서버가 그대로 둔다).
+  /// [place]가 빈 맵이면 장소 정보를 지운다.
+  Future<GymLocation> putLocation(GymLocation l, {bool machines = false, Map<String, Object?>? place}) => _call(
+    () async => GymLocation.fromJson(
+      _map(await dio.put('/v1/locations/${l.id}', data: l.toRequestJson(sendMachines: machines, place: place))),
+    ),
+  );
   Future<void> deleteLocation(String id) => _call(() async => dio.delete('/v1/locations/$id'));
 
   /// v1.1 FTG-1. 컨디션은 선택. 온라인 전용.

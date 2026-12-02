@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_dto.dart';
-import '../../core/settings/settings_controller.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'locations_logic.dart';
@@ -48,8 +47,7 @@ Future<void> _pick(BuildContext context, WidgetRef ref, List<GymLocation> all, G
   );
   if (picked == null || picked == current?.id) return;
   try {
-    final s = ref.read(settingsProvider);
-    await ref.read(settingsProvider.notifier).update(s.copyWith(currentLocationId: () => picked));
+    await setCurrentLocation(ref, picked);
   } catch (_) {
     messenger.showSnackBar(SnackBar(content: Text(l.settingsSaveFailed)));
   }

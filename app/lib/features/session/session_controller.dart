@@ -19,6 +19,7 @@ import '../../domain/repositories.dart';
 import '../rest_timer/rest_timer_controller.dart';
 import 'current_set.dart' show currentSetOf, restSecFor;
 import 'plan_ladder_store.dart';
+import 'step_note.dart';
 import 'superset.dart';
 import 'previous_match.dart';
 
@@ -217,6 +218,8 @@ class SessionController {
       _ref.read(planLaddersProvider)[session.id] = ladders;
       unawaited(PlanLadderStore.save(session.id, ladders));
       _ref.invalidate(sessionLaddersProvider(session.id));
+      final stepNotes = stepNotesOf(plan);
+      if (stepNotes.isNotEmpty) _ref.read(planStepNotesProvider)[session.id] = stepNotes;
       _ref.read(planLabelsProvider)[session.id] = PlanLabel(
         programName: programName ?? '',
         dayName: plan.dayName,

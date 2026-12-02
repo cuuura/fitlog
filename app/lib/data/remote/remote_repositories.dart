@@ -187,8 +187,8 @@ class RemoteLocationRepository implements LocationRepository {
   }
 
   @override
-  Future<GymLocation> update(GymLocation location) async {
-    final r = await api.putLocation(location);
+  Future<GymLocation> update(GymLocation location, {bool machines = false, Map<String, Object?>? place}) async {
+    final r = await api.putLocation(location, machines: machines, place: place);
     await _refreshCache();
     return r;
   }

@@ -28,6 +28,20 @@ List<double>? parseDumbbells(String text) {
   return out.toList()..sort();
 }
 
+/// 주소를 고쳤을 때만 보낼 place. 안 고쳤으면 null(PUT에 place를 싣지 않아 서버가 그대로 둔다).
+/// 주소를 비우면 주소만 빠진 place(다른 위치 정보가 없으면 빈 맵 = 지우기). 주소가 원래 없었으면 비워도 null.
+Map<String, Object?>? placeForAddressEdit(GymLocation existing, String newAddress) {
+  final address = newAddress.trim();
+  if (address == (existing.address ?? '')) return null;
+  final place = existing.placeJson();
+  if (address.isEmpty) {
+    place.remove('address');
+  } else {
+    place['address'] = address;
+  }
+  return place;
+}
+
 String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
 /// 저장하면 저장된 장소를, 취소하면 null을 돌려준다.
@@ -44,6 +58,7 @@ class LocationSheet extends ConsumerStatefulWidget {
 
 class _LocationSheetState extends ConsumerState<LocationSheet> {
   late final _name = TextEditingController(text: widget.editing?.name ?? '');
+  late final _address = TextEditingController(text: widget.editing?.address ?? '');
   late final _bar = TextEditingController(text: _num(widget.editing?.barKg ?? 20));
   late final _dumbbells = TextEditingController(text: (widget.editing?.dumbbells ?? const []).map(_num).join(', '));
   late final Set<String> _equipment = {...?widget.editing?.equipment};
@@ -58,6 +73,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
   @override
   void dispose() {
     _name.dispose();
+    _address.dispose();
     _bar.dispose();
     _dumbbells.dispose();
     super.dispose();
@@ -85,22 +101,40 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
     final repo = ref.read(locationRepositoryProvider);
     final existing = widget.editing;
     final first = existing == null && (ref.read(locationsProvider).value ?? const []).isEmpty;
-    final loc = GymLocation(
-      id: existing?.id ?? newId(),
-      name: _name.text.trim(),
-      isDefault: _default || first,
-      barKg: bar,
-      plates: [
-        for (final k in _plateKinds)
-          if ((_pairs[k] ?? 0) > 0) PlateStock(kg: k, pairs: _pairs[k]!),
-      ],
-      dumbbells: db,
-      equipment: [
-        for (final c in equipmentCodes)
-          if (_equipment.contains(c)) c,
-      ],
-    );
-    final saved = existing == null ? await repo.create(loc) : await repo.update(loc);
+    final address = _address.text.trim();
+    final equipment = [
+      for (final c in equipmentCodes)
+        if (_equipment.contains(c)) c,
+    ];
+    final plates = [
+      for (final k in _plateKinds)
+        if ((_pairs[k] ?? 0) > 0) PlateStock(kg: k, pairs: _pairs[k]!),
+    ];
+    final GymLocation saved;
+    if (existing == null) {
+      saved = await repo.create(GymLocation(
+        id: newId(),
+        name: _name.text.trim(),
+        isDefault: _default || first,
+        barKg: bar,
+        plates: plates,
+        dumbbells: db,
+        equipment: equipment,
+        address: address.isEmpty ? null : address,
+      ));
+    } else {
+      saved = await repo.update(
+        existing.copyWith(
+          name: _name.text.trim(),
+          isDefault: _default,
+          barKg: bar,
+          plates: plates,
+          dumbbells: db,
+          equipment: equipment,
+        ),
+        place: placeForAddressEdit(existing, address),
+      );
+    }
     ref.invalidate(locationsProvider);
     return saved;
   }
@@ -125,6 +159,12 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
             errorText: _showError && !_nameOk ? l.locNameInvalid : null,
           ),
           onChanged: (_) => setState(() {}),
+        ),
+        TextField(
+          key: const Key('location-address'),
+          controller: _address,
+          maxLength: 200,
+          decoration: InputDecoration(labelText: l.locAddress, hintText: l.locAddressHint),
         ),
         SwitchListTile(
           key: const Key('location-default'),

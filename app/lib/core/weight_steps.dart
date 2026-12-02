@@ -229,3 +229,27 @@ String weightStepPreview(WeightStepProfile p, {int head = 12}) {
   final last = all.skip(all.length - 3).map(_fmt).join(' · ');
   return '$first … $last';
 }
+
+String _segmentPreview(WeightStepSegment g) {
+  final vals = <double>[];
+  for (var k = 0; k < 100000; k++) {
+    final v = _r2(g.from + k * g.step);
+    if (v > g.to + 1e-9) break;
+    vals.add(v);
+  }
+  if (vals.length <= 3) return vals.map(_fmt).join(' · ');
+  return '${vals.take(2).map(_fmt).join(' · ')} … ${_fmt(vals.last)}';
+}
+
+/// 기구 목록용 한 줄 미리보기(단위 없음). 구간 모드는 구간마다 "앞 두 개 … 끝"을 " | "로 잇는다.
+/// 예) "15 · 20 … 50 | 60 · 70 … 170". 다른 모드는 [weightStepPreview]와 같다. 값이 없으면 빈 문자열.
+String weightStepCompactPreview(WeightStepProfile p) {
+  if (p.mode == WeightStepMode.SEGMENTS) {
+    final parts = [
+      for (final g in p.segments)
+        if (g.step > 0 && g.from <= g.to) _segmentPreview(g),
+    ];
+    return parts.join(' | ');
+  }
+  return weightStepPreview(p);
+}

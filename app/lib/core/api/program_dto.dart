@@ -742,6 +742,15 @@ class PlannedSet {
 
   /// v1.2 4차: 목표 여유 횟수(RIR). 없으면 null.
   final int? targetRir;
+
+  /// v1.2 기구: 중량 단계로 내리기 전 계산 무게(kg). 단계가 적용된 세트에만 있다. 없으면 null.
+  final double? rawWeightKg;
+
+  /// v1.2 기구: 단계 출처 "LOCATION_MACHINE"|"EXERCISE"|"LOCATION_DUMBBELLS". 모르는 값도 그대로 둔다.
+  final String? stepSource;
+
+  /// v1.2 기구: 사람이 읽는 출처("장소 · 기구", "장소 덤벨"). 없으면 null.
+  final String? stepLabel;
   const PlannedSet({
     required this.plannedSetKey,
     required this.targetReps,
@@ -758,6 +767,9 @@ class PlannedSet {
     this.tooHeavy = false,
     this.maxKgForReps,
     this.targetRir,
+    this.rawWeightKg,
+    this.stepSource,
+    this.stepLabel,
   });
 
   bool get isDrop => setType == 'DROP';
@@ -779,6 +791,9 @@ class PlannedSet {
     tooHeavy: j['tooHeavy'] as bool? ?? false,
     maxKgForReps: _num(j['maxKgForReps']),
     targetRir: (j['targetRir'] as num?)?.toInt(),
+    rawWeightKg: _num(j['rawWeightKg']),
+    stepSource: j['stepSource'] as String?,
+    stepLabel: j['stepLabel'] as String?,
   );
   Map<String, Object?> toJson() => {
     'plannedSetKey': plannedSetKey,
@@ -796,6 +811,9 @@ class PlannedSet {
     if (tooHeavy) 'tooHeavy': true,
     'maxKgForReps': ?maxKgForReps,
     'targetRir': ?targetRir,
+    'rawWeightKg': ?rawWeightKg,
+    'stepSource': ?stepSource,
+    'stepLabel': ?stepLabel,
   };
 }
 

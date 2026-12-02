@@ -6,6 +6,16 @@ import '../../core/api/dto.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../data/providers.dart';
 
+/// 현재 운동 장소를 바꾸고(설정 저장) 계획을 다시 읽는다: 처방 무게가 장소의 기구·덤벨 단계에 따라 달라진다.
+/// 설정 저장 실패는 던진다. 계획 새로고침 실패는 조용히 넘긴다(오프라인이면 캐시 그대로).
+Future<void> setCurrentLocation(WidgetRef ref, String? id) async {
+  final s = ref.read(settingsProvider);
+  await ref.read(settingsProvider.notifier).update(s.copyWith(currentLocationId: () => id));
+  try {
+    await ref.read(planCacheProvider).refresh();
+  } catch (_) {}
+}
+
 /// 현재 장소: 설정의 currentLocationId가 목록에 있으면 그것, 아니면 기본 장소, 없으면 null.
 GymLocation? resolveCurrentLocation(List<GymLocation> all, String? currentId) {
   if (currentId != null) {

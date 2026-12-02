@@ -1,5 +1,7 @@
 // contracts/v1.1/analysis.md DTO(집계 §1, 장소 §3, 보조운동 추천 §4). 서버 계산 결과를 그대로 읽는다.
 
+import 'dto.dart' show WeightStepProfile;
+
 double _num0(Object? v) => v == null ? 0 : (v as num).toDouble();
 
 // ---------- 집계 (STA-5, STA-7, LOG-6) ----------
@@ -172,6 +174,64 @@ class PlateStock {
   int get hashCode => Object.hash(kg, pairs);
 }
 
+/// 기구 종류(계약 gym-equipment.md 2절). 모르는 값은 OTHER.
+// ignore: constant_identifier_names
+enum MachineKind { PIN, PLATE_LOADED, CABLE, SMITH, OTHER }
+
+MachineKind machineKindFrom(Object? raw) => MachineKind.values.where((k) => k.name == raw).firstOrNull ?? MachineKind.OTHER;
+
+const maxMachinesPerLocation = 60;
+const maxMachineExercises = 20;
+
+/// 장소의 보유 기구 하나.
+class GymMachine {
+  final String id;
+  final String name;
+  final MachineKind kind;
+  final List<String> exerciseIds;
+  final WeightStepProfile? weightSteps;
+  final String? note;
+  const GymMachine({
+    required this.id,
+    required this.name,
+    this.kind = MachineKind.OTHER,
+    this.exerciseIds = const [],
+    this.weightSteps,
+    this.note,
+  });
+
+  factory GymMachine.fromJson(Map<String, Object?> j) => GymMachine(
+    id: (j['id'] as String?) ?? '',
+    name: (j['name'] as String?) ?? '',
+    kind: machineKindFrom(j['kind']),
+    exerciseIds: [for (final e in (j['exerciseIds'] as List? ?? const [])) e.toString()],
+    weightSteps: WeightStepProfile.tryFromJson(j['weightSteps']),
+    note: j['note'] as String?,
+  );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'kind': kind.name,
+    'exerciseIds': exerciseIds,
+    if (weightSteps != null) 'weightSteps': weightSteps!.toJson(),
+    if (note != null && note!.isNotEmpty) 'note': note,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is GymMachine &&
+      other.id == id &&
+      other.name == name &&
+      other.kind == kind &&
+      other.note == note &&
+      other.weightSteps == weightSteps &&
+      other.exerciseIds.length == exerciseIds.length &&
+      [for (var i = 0; i < exerciseIds.length; i++) exerciseIds[i] == other.exerciseIds[i]].every((e) => e);
+  @override
+  int get hashCode => Object.hash(id, name, kind, note, weightSteps, Object.hashAll(exerciseIds));
+}
+
 class GymLocation {
   final String id;
   final String name;
@@ -180,6 +240,16 @@ class GymLocation {
   final List<PlateStock> plates;
   final List<double> dumbbells;
   final List<String> equipment;
+
+  /// v1.2 장소 정보(모두 선택). 지도 연동 전에는 address만 쓴다.
+  final String? address;
+  final double? lat;
+  final double? lng;
+  final String? placeProvider;
+  final String? placeId;
+
+  /// 보유 기구(없으면 빈 목록).
+  final List<GymMachine> machines;
   const GymLocation({
     required this.id,
     required this.name,
@@ -188,6 +258,12 @@ class GymLocation {
     this.plates = const [],
     this.dumbbells = const [],
     this.equipment = const [],
+    this.address,
+    this.lat,
+    this.lng,
+    this.placeProvider,
+    this.placeId,
+    this.machines = const [],
   });
 
   factory GymLocation.fromJson(Map<String, Object?> j) => GymLocation(
@@ -198,9 +274,27 @@ class GymLocation {
     plates: [for (final p in (j['plates'] as List? ?? const [])) PlateStock.fromJson((p as Map).cast())],
     dumbbells: [for (final d in (j['dumbbells'] as List? ?? const [])) (d as num).toDouble()],
     equipment: [for (final e in (j['equipment'] as List? ?? const [])) e as String],
+    address: j['address'] as String?,
+    lat: (j['lat'] as num?)?.toDouble(),
+    lng: (j['lng'] as num?)?.toDouble(),
+    placeProvider: j['placeProvider'] as String?,
+    placeId: j['placeId'] as String?,
+    machines: [
+      for (final m in (j['machines'] as List? ?? const []))
+        if (m is Map) GymMachine.fromJson(m.cast()),
+    ],
   );
 
+  bool get hasPlace => address != null || lat != null || lng != null || placeProvider != null || placeId != null;
+
+  /// 기기 캐시용: 모든 필드.
   Map<String, Object?> toJson() => {
+    ...toRequestJson(sendMachines: true, sendPlace: true),
+  };
+
+  /// 장소 PUT·POST 본문. 기구·장소 정보는 사용자가 건드렸을 때만 보낸다(안 보내면 서버가 그대로 둔다).
+  /// [place]를 주면 그 내용으로 place를 보낸다(빈 맵이면 지우기). 없고 [sendPlace]면 현재 값으로 보낸다.
+  Map<String, Object?> toRequestJson({bool sendMachines = false, bool sendPlace = false, Map<String, Object?>? place}) => {
     'id': id,
     'name': name,
     'isDefault': isDefault,
@@ -208,6 +302,20 @@ class GymLocation {
     'plates': [for (final p in plates) p.toJson()],
     'dumbbells': dumbbells,
     'equipment': equipment,
+    if (sendMachines) 'machines': [for (final m in machines) m.toJson()],
+    if (place != null)
+      'place': place
+    else if (sendPlace)
+      'place': placeJson(),
+  };
+
+  /// 서버 place 객체 모양.
+  Map<String, Object?> placeJson() => {
+    'address': ?address,
+    'lat': ?lat,
+    'lng': ?lng,
+    'provider': ?placeProvider,
+    'placeId': ?placeId,
   };
 
   GymLocation copyWith({
@@ -217,6 +325,8 @@ class GymLocation {
     List<PlateStock>? plates,
     List<double>? dumbbells,
     List<String>? equipment,
+    String? Function()? address,
+    List<GymMachine>? machines,
   }) => GymLocation(
     id: id,
     name: name ?? this.name,
@@ -225,6 +335,12 @@ class GymLocation {
     plates: plates ?? this.plates,
     dumbbells: dumbbells ?? this.dumbbells,
     equipment: equipment ?? this.equipment,
+    address: address != null ? address() : this.address,
+    lat: lat,
+    lng: lng,
+    placeProvider: placeProvider,
+    placeId: placeId,
+    machines: machines ?? this.machines,
   );
 }
 

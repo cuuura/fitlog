@@ -1008,12 +1008,49 @@ class MemoryLocationRepository implements LocationRepository {
   }
 
   @override
-  Future<GymLocation> update(GymLocation location) async {
+  Future<GymLocation> update(GymLocation location, {bool machines = false, Map<String, Object?>? place}) async {
     if (failure != null) throw failure!;
-    _single(location);
     final i = items.indexWhere((e) => e.id == location.id);
-    if (i >= 0) items[i] = location;
-    return location;
+    final old = i >= 0 ? items[i] : null;
+    // 서버처럼: 안 보낸 기구·장소는 그대로 둔다.
+    var next = location;
+    if (old != null && !machines) next = next.copyWith(machines: old.machines);
+    if (place != null) {
+      next = GymLocation(
+        id: next.id,
+        name: next.name,
+        isDefault: next.isDefault,
+        barKg: next.barKg,
+        plates: next.plates,
+        dumbbells: next.dumbbells,
+        equipment: next.equipment,
+        address: place['address'] as String?,
+        lat: (place['lat'] as num?)?.toDouble(),
+        lng: (place['lng'] as num?)?.toDouble(),
+        placeProvider: place['provider'] as String?,
+        placeId: place['placeId'] as String?,
+        machines: next.machines,
+      );
+    } else if (old != null) {
+      next = GymLocation(
+        id: next.id,
+        name: next.name,
+        isDefault: next.isDefault,
+        barKg: next.barKg,
+        plates: next.plates,
+        dumbbells: next.dumbbells,
+        equipment: next.equipment,
+        address: old.address,
+        lat: old.lat,
+        lng: old.lng,
+        placeProvider: old.placeProvider,
+        placeId: old.placeId,
+        machines: next.machines,
+      );
+    }
+    _single(next);
+    if (i >= 0) items[i] = next;
+    return next;
   }
 
   @override

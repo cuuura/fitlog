@@ -32,6 +32,7 @@ import 'session_format.dart';
 import 'session_settings_sheet.dart';
 import 'set_row.dart';
 import 'set_table.dart';
+import 'step_note.dart';
 import 'superset.dart';
 import 'swap_exercise_flow.dart';
 
@@ -533,6 +534,8 @@ class _ExerciseCard extends ConsumerWidget {
         ? ''
         : formatPastSets(pastSe.sets, type, unit);
 
+    final stepNote = stepNoteFor(se, ref.watch(planStepNotesProvider)[session.id]);
+
     final group = groupOf(session, se);
     final bandColor = group == null
         ? null
@@ -668,6 +671,12 @@ class _ExerciseCard extends ConsumerWidget {
                                     ),
                                 ],
                               ),
+                              if (stepNote != null)
+                                Text(
+                                  stepNoteLine(l, stepNote, unit),
+                                  key: Key('step-note-${se.id}'),
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
                               if (pastText.isNotEmpty)
                                 Text(
                                   l.sessionLastDay(pastText),

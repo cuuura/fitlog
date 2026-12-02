@@ -248,7 +248,10 @@ abstract interface class LocationRepository {
   /// 마지막으로 받은 목록(없으면 빈 목록). 네트워크를 쓰지 않는다.
   Future<List<GymLocation>> cached();
   Future<GymLocation> create(GymLocation location);
-  Future<GymLocation> update(GymLocation location);
+
+  /// [machines]: 기구 목록을 고쳤으면 true(전체 목록을 보낸다). [place]: 주소 등을 고쳤으면 그 내용(빈 맵이면 지우기).
+  /// 둘 다 안 주면 서버가 기구·주소를 그대로 둔다.
+  Future<GymLocation> update(GymLocation location, {bool machines = false, Map<String, Object?>? place});
   Future<void> delete(String id);
 }
 
