@@ -312,7 +312,7 @@ def server_consent_version():
 def server_tool_names():
     d = os.path.join(ROOT, "server", "src", "main", "kotlin", "com", "fitlog", "mcp")
     names = []
-    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt"):
+    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt", "McpWeightStepTools.kt"):
         p = os.path.join(d, f)
         if not os.path.exists(p):
             return None
@@ -1308,7 +1308,9 @@ def build_call_cases(R, cc):
     # v1.2 prescription-guard 1절: 라잉 레그컬식 구간 프로필을 넣고 null 로 지운다
     cases["set_exercise_weight_steps"] = lambda: {"steps": {cc.exercise_id: {"unit": "KG", "mode": "SEGMENTS", "segments": [{"from": 15, "to": 50, "step": 5}, {"from": 60, "to": 170, "step": 10}]}}}
     # v1.2 start-from-1rm: working 을 직접 준 키는 oneRm 보다 우선(105 유지), 응답에 nextSession 이 온다
-    cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}, "oneRm": {"squat": 150, "bench": 100}}
+    cases["adjust_program_instance"] = lambda: {"instanceId": cc.instance_id, "working": {"squat": 105}, "oneRm": {"bench": 100},
+                                                  # 스쿼트 1RM(약 117kg) 기준 105kg×5는 한계를 넘어 override 없이는 막힌다(prescription-guard.md 2절)
+                                                  "override": {"reason": "e2e: 사용자가 이 무게를 원함"}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
 
     def own_program_id():
@@ -1316,7 +1318,8 @@ def build_call_cases(R, cc):
         return next(p["id"] for p in mine if p["name"] == cc.new_definition["name"])
     cases["update_program"] = lambda: {"programId": own_program_id(), "definition": cc.new_definition, "name": cc.new_definition["name"]}
     # 같은 종목으로 교체해 상태는 그대로 두고 호출 경로(정의 교체)만 확인한다
-    cases["edit_program_instance"] = lambda: {"instanceId": cc.instance_id, "swap": {"liftKey": "squat", "exerciseId": cc.exercise_id}}
+    cases["edit_program_instance"] = lambda: {"instanceId": cc.instance_id, "swap": {"liftKey": "squat", "exerciseId": cc.exercise_id},
+                                              "override": {"reason": "e2e: 사용자가 이 무게를 원함"}}
     tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%d")
     cases["schedule_workout"] = lambda: {"workout": {"plannedDate": tomorrow, "title": "E2E 하체", "items": [
         {"exercise": {"name": "스쿼트"}, "restSec": 180, "sets": [
@@ -1371,14 +1374,26 @@ def mcp_tools(R):
         # 사례의 인자가 inputSchema 필수 필드를 다 채우는지(스키마 기준) 확인은 호출 직전에 한다
     R.run("mcp.tools.every_tool_has_a_call_case", coverage)
 
+    # 쓰기 호출 제한(토큰당 분당 20회)에 걸리지 않도록 set_exercise_weight_steps 는 별도 연결(G)로 부른다
+    def g_conn():
+        if "mcp_g" not in R.ctx:
+            gc = oauth_connect(R, {"client_name": "WeightSteps", "redirect_uris": [CLAUDE_REDIRECT], "token_endpoint_auth_method": "none"},
+                               "none", R.need("username"), R.need("password"), CLAUDE_REDIRECT)
+            gsid, _ = mcp_init(R, gc["access"])
+            R.ctx["mcp_g"], R.ctx["mcp_g_sid"] = gc, gsid
+        return R.ctx["mcp_g"], R.ctx["mcp_g_sid"]
+
     def make(name):
         def f():
             sid = R.need("mcp_b_sid")
+            conn = b
+            if name == "set_exercise_weight_steps":
+                conn, sid = g_conn()
             args = cases[name]()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             missing_req = [k for k in schema.get("required", []) if k not in args]
             expect(not missing_req, f"e2e 호출 사례가 inputSchema 필수 인자 {missing_req} 를 빠뜨림")
-            sc = tool_ok(R, b["access"], sid, name, args)
+            sc = tool_ok(R, conn["access"], sid, name, args)
             if name == "create_exercise":
                 expect(sc.get("status") == "SAVED", f"create_exercise status={sc.get('status')}: {json.dumps(sc, ensure_ascii=False)[:300]}")
                 # unit: LB 가 get_profile.exerciseUnits 에 반영된다
@@ -1406,9 +1421,9 @@ def mcp_tools(R):
             if name == "set_exercise_weight_steps":
                 ch = sc.get("changed", {}).get(cc.exercise_id) or {}
                 expect(ch.get("preview", [])[:3] == [15, 20, 25], f"set_exercise_weight_steps 미리보기 이상: {sc}")
-                prof = tool_ok(R, b["access"], sid, "get_profile", {}).get("exerciseWeightSteps", {})
+                prof = tool_ok(R, conn["access"], sid, "get_profile", {}).get("exerciseWeightSteps", {})
                 expect(cc.exercise_id in prof, f"get_profile.exerciseWeightSteps 에 프로필이 없음: {prof}")
-                back = tool_ok(R, b["access"], sid, "set_exercise_weight_steps", {"steps": {cc.exercise_id: None}})
+                back = tool_ok(R, conn["access"], sid, "set_exercise_weight_steps", {"steps": {cc.exercise_id: None}})
                 expect(cc.exercise_id not in back.get("exerciseWeightSteps", {}), f"null 로 지웠는데 남아 있음: {back}")
             if name == "start_program":
                 # v1.2 start-from-1rm: oneRm 으로 시작하면 응답에 nextSession(세트별 처방)이 온다
@@ -1494,6 +1509,12 @@ def mcp_tools(R):
             if name == "edit_program_instance":
                 expect(sc["instance"]["state"]["working"]["squat"] == 105, f"edit_program_instance 뒤 상태 유지 기대: {sc['instance']['state']}")
             if name == "adjust_program_instance":
+                expect(sc.get("overridden", {}).get("codes") == ["WORKING_WEIGHT_EXCEEDS_ESTIMATED_CAPACITY"], f"override 기록 없음: {json.dumps(sc.get('overridden'), ensure_ascii=False)}")
+                # override 없이 같은 값이면 막히고 아무것도 저장되지 않는다
+                gc, gsid = g_conn()  # 쓰기 호출 제한 때문에 별도 연결
+                r2, j2 = mcp_call_tool(R, gc["access"], gsid, name, {"instanceId": cc.instance_id, "working": {"squat": 107.5}})
+                expect(r2.status == 200 and j2["result"]["isError"] is True and j2["result"]["structuredContent"]["error"] == "WORKING_WEIGHT_EXCEEDS_ESTIMATED_CAPACITY",
+                       f"override 없는 무거운 조정이 막히지 않음: {r2.text[:300]}")
                 expect(sc["instance"]["state"]["working"]["squat"] == 105, f"조정 결과: {sc['instance']['state']['working']}")
                 ns = sc.get("nextSession")
                 expect(ns and ns.get("exercises") and ns["exercises"][0].get("sets"), f"adjust_program_instance 응답에 nextSession 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
@@ -1526,9 +1547,11 @@ def mcp_tools(R):
 
     def make_bad(name):
         def f():
-            use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout", "set_exercise_units", "set_exercise_weight_steps")
+            use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout", "set_exercise_units")
             a = R.need("mcp_f" if use_f else "mcp_a")
             sid = R.need("mcp_f_sid" if use_f else "mcp_sid")
+            if name == "set_exercise_weight_steps":
+                a, sid = g_conn()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             for label, bad in schema_bad_args(schema):
                 r, j = mcp_call_tool(R, a["access"], sid, name, bad)

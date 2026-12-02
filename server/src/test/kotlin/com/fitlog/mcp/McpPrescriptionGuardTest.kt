@@ -265,4 +265,27 @@ class McpPrescriptionGuardTest {
         assertEquals("LB", g["displayUnit"]!!.jsonPrimitive.content)
         assertEquals(s["displayWeight"]!!.jsonPrimitive.double, g["displayWeight"]!!.jsonPrimitive.double)
     }
+
+    @Test
+    fun one_rm_conversion_and_plan_follow_exercise_weight_steps() = a2Test {
+        val c = plainClient()
+        val ctx = c.ctx()
+        val st = ctx.call("set_exercise_weight_steps", """{"steps":{"$squatEx":{"mode":"STEP","unit":"KG","step":10}}}""")
+        assertFalse(st.isError(), st.toString())
+        val res = ctx.call("start_program", """{$sl,"oneRm":{"squat":104},"working":{$others}}""")
+        assertFalse(res.isError(), res.toString())
+        val squat = res.sc()["basis"]!!.jsonArray.map { it.jsonObject }.first { it["liftKey"]!!.jsonPrimitive.content == "squat" }
+        assertEquals(80.0, squat["valueKg"]!!.jsonPrimitive.double)
+        assertEquals("STEP_PROFILE", squat["rounding"]!!.jsonPrimitive.content)
+        val sets = res.firstSets().filter { it["warmup"] == null }
+        assertTrue(sets.isNotEmpty())
+        sets.forEach { assertEquals(80.0, it["weightKg"]!!.jsonPrimitive.double) }
+        // 단계 사이 값(85)을 직접 넣으면 처방은 80 으로 내림, rawWeightKg 85
+        val iid = res.sc()["instanceId"]!!.jsonPrimitive.content
+        val adj = ctx.call("adjust_program_instance", """{"instanceId":"$iid","working":{"squat":85}}""")
+        assertFalse(adj.isError(), adj.toString())
+        val s0 = adj.firstSets().first { it["warmup"] == null }
+        assertEquals(80.0, s0["weightKg"]!!.jsonPrimitive.double)
+        assertEquals(85.0, s0["rawWeightKg"]!!.jsonPrimitive.double)
+    }
 }
