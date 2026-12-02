@@ -161,17 +161,101 @@ const equipmentCodes = [
 /// 원판 한 종류: kg 무게와 쌍 수(한 쌍 = 양쪽 한 장씩).
 class PlateStock {
   final double kg;
-  final int pairs;
-  const PlateStock({required this.kg, required this.pairs});
+
+  /// 쌍 수. null = 충분히 있음(장 수 모름): 원판 조합 계산이 이 원판을 제한 없이 쓴다(계약 gym-registration-fixes 3-2).
+  final int? pairs;
+  const PlateStock({required this.kg, this.pairs});
 
   factory PlateStock.fromJson(Map<String, Object?> j) =>
-      PlateStock(kg: _num0(j['kg']), pairs: (j['pairs'] as num?)?.toInt() ?? 0);
-  Map<String, Object?> toJson() => {'kg': kg, 'pairs': pairs};
+      PlateStock(kg: _num0(j['kg']), pairs: (j['pairs'] as num?)?.toInt());
+  Map<String, Object?> toJson() => {'kg': kg, 'pairs': ?pairs};
 
   @override
   bool operator ==(Object other) => other is PlateStock && other.kg == kg && other.pairs == pairs;
   @override
   int get hashCode => Object.hash(kg, pairs);
+}
+
+/// 덤벨·원판 목록이 장소의 전부인지(계약 gym-registration-fixes 1절). 서버가 안 주거나 모르는 값이면 null(= 예전 응답, 전부로 본다).
+// ignore: constant_identifier_names
+enum ListStatus { COMPLETE, PARTIAL, UNKNOWN }
+
+ListStatus? listStatusFrom(Object? raw) => ListStatus.values.where((k) => k.name == raw).firstOrNull;
+
+/// 장소 점검 항목(계약 5절). [code]가 모르는 값이어도 [message]만 보여 준다.
+class ReviewItem {
+  final String code;
+  final String message;
+  final String? machineId;
+  final List<({String exerciseId, String name})> suggestions;
+  final int? count;
+  const ReviewItem({required this.code, this.message = '', this.machineId, this.suggestions = const [], this.count});
+
+  factory ReviewItem.fromJson(Map<String, Object?> j) => ReviewItem(
+    code: (j['code'] ?? '').toString(),
+    message: (j['message'] as String?) ?? '',
+    machineId: j['machineId'] as String?,
+    suggestions: [
+      for (final s in (j['suggestions'] as List? ?? const []))
+        if (s is Map && s['exerciseId'] != null) (exerciseId: s['exerciseId'].toString(), name: (s['name'] ?? '').toString()),
+    ],
+    count: (j['count'] as num?)?.toInt(),
+  );
+
+  Map<String, Object?> toJson() => {
+    'code': code,
+    'message': message,
+    'machineId': ?machineId,
+    if (suggestions.isNotEmpty) 'suggestions': [for (final s in suggestions) {'exerciseId': s.exerciseId, 'name': s.name}],
+    'count': ?count,
+  };
+
+  static const dumbbellsPartial = 'DUMBBELLS_PARTIAL';
+  static const dumbbellsEmpty = 'DUMBBELLS_EMPTY';
+  static const platesAssumed = 'PLATES_ASSUMED';
+  static const machineUnlinked = 'MACHINE_UNLINKED';
+  static const machinesUnverified = 'MACHINES_UNVERIFIED';
+  static const isoLateralNoSingle = 'ISO_LATERAL_NO_SINGLE';
+}
+
+/// 덤벨 범위 입력(계약 3-1): from~to 를 step 간격으로, [extra]는 따로 더할 무게. 서버가 목록으로 펼친다(최대 60개, step 0.5~10).
+class DumbbellRange {
+  final double fromKg;
+  final double toKg;
+  final double stepKg;
+  final List<double> extra;
+  const DumbbellRange({required this.fromKg, required this.toKg, required this.stepKg, this.extra = const []});
+
+  /// 서버와 같은 펼침: 중복 없이 오름차순.
+  List<double> expand() {
+    final out = <double>{};
+    if (stepKg > 0 && fromKg <= toKg) {
+      for (var k = 0; k < 1000; k++) {
+        final v = ((fromKg + k * stepKg) * 100).round() / 100;
+        if (v > toKg + 1e-9) break;
+        out.add(v);
+      }
+    }
+    out.addAll(extra);
+    return out.toList()..sort();
+  }
+
+  /// 입력 규칙: 0 < from <= to <= 200, step 0.5~10, 더하는 무게 0~200, 펼친 개수 1~60.
+  bool get valid {
+    if (fromKg <= 0 || toKg > 200 || fromKg > toKg || stepKg < 0.5 || stepKg > 10) return false;
+    for (final e in extra) {
+      if (e <= 0 || e > 200) return false;
+    }
+    final n = expand().length;
+    return n >= 1 && n <= 60;
+  }
+
+  Map<String, Object?> toJson() => {
+    'fromKg': fromKg,
+    'toKg': toKg,
+    'stepKg': stepKg,
+    if (extra.isNotEmpty) 'extra': extra,
+  };
 }
 
 /// 기구 종류(계약 gym-equipment.md 2절). 모르는 값은 OTHER.
@@ -187,6 +271,8 @@ enum LoadBasis { TOTAL, PER_SIDE, STACK }
 LoadBasis? loadBasisFrom(Object? raw) => LoadBasis.values.where((k) => k.name == raw).firstOrNull;
 
 double? _numOrNull(Object? v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
+
+String? _blankNull(Object? v) => v is String && v.trim().isNotEmpty ? v : null;
 
 const maxMachinesPerLocation = 60;
 const maxMachineExercises = 20;
@@ -269,6 +355,18 @@ class GymMachine {
   /// v1.2 기구 4단계: 서버가 계산한 연결 종목별 비율(exerciseId → 비율). 읽기 전용.
   final Map<String, MachineRatio> ratios;
 
+  /// 계약 gym-registration-fixes 3-3: 제조사·모델(모르면 null), 좌우 독립 기구 여부.
+  final String? brand;
+  final String? model;
+  final bool isoLateral;
+
+  /// 서버가 채우는 값(보낼 때는 쓰지 않는다): 만든 곳 USER|AI|IMPORT(없으면 모름), 사용자가 확인했는가.
+  final String? source;
+  final bool verified;
+
+  /// AI 가 만들었고 아직 확인 안 한 기구('확인 필요' 배지).
+  bool get needsReview => source == 'AI' && !verified;
+
   /// 서버가 채우는 값(보낼 때는 쓰지 않는다).
   final int? position;
   final String? locationId;
@@ -284,6 +382,11 @@ class GymMachine {
     this.loadBasis,
     this.ratioOverride,
     this.ratios = const {},
+    this.brand,
+    this.model,
+    this.isoLateral = false,
+    this.source,
+    this.verified = false,
     this.position,
     this.locationId,
     this.updatedAt,
@@ -300,6 +403,11 @@ class GymMachine {
     loadBasis: loadBasisFrom(j['loadBasis']),
     ratioOverride: _numOrNull(j['ratioOverride']),
     ratios: _ratiosFrom(j['ratios']),
+    brand: _blankNull(j['brand']),
+    model: _blankNull(j['model']),
+    isoLateral: j['isoLateral'] == true,
+    source: j['source'] as String?,
+    verified: j['verified'] == true,
     position: (j['position'] as num?)?.toInt(),
     locationId: j['locationId'] as String?,
     updatedAt: j['updatedAt']?.toString(),
@@ -316,11 +424,16 @@ class GymMachine {
     'emptyWeightKg': ?emptyWeightKg,
     if (loadBasis != null) 'loadBasis': loadBasis!.name,
     'ratioOverride': ?ratioOverride,
+    'brand': ?brand,
+    'model': ?model,
+    if (isoLateral) 'isoLateral': true,
   };
 
   /// 기기 캐시 모양: 본문 + 서버가 계산한 비율(오프라인 기구 변경·표시용).
   Map<String, Object?> toCacheJson() => {
     ...toJson(),
+    'source': ?source,
+    if (verified) 'verified': true,
     if (ratios.isNotEmpty)
       'ratios': [
         for (final e in ratios.entries) {'exerciseId': e.key, ...e.value.toJson()},
@@ -336,6 +449,7 @@ class GymMachine {
     List<String>? exerciseIds,
     int? position,
     double? Function()? ratioOverride,
+    bool? verified,
   }) => GymMachine(
     id: id,
     name: name ?? this.name,
@@ -347,6 +461,11 @@ class GymMachine {
     loadBasis: loadBasis,
     ratioOverride: ratioOverride != null ? ratioOverride() : this.ratioOverride,
     ratios: ratios,
+    brand: brand,
+    model: model,
+    isoLateral: isoLateral,
+    source: source,
+    verified: verified ?? this.verified,
     position: position ?? this.position,
     locationId: locationId,
     updatedAt: updatedAt,
@@ -372,6 +491,9 @@ class GymMachine {
       if (before.loadBasis != after.loadBasis) 'loadBasis': after.loadBasis?.name,
       if (n(before.note) != n(after.note)) 'note': n(after.note),
       if (before.ratioOverride != after.ratioOverride) 'ratioOverride': after.ratioOverride,
+      if (before.brand != after.brand) 'brand': after.brand,
+      if (before.model != after.model) 'model': after.model,
+      if (before.isoLateral != after.isoLateral) 'isoLateral': after.isoLateral,
       if (add.isNotEmpty) 'addExerciseIds': add,
       if (remove.isNotEmpty) 'removeExerciseIds': remove,
     };
@@ -387,11 +509,16 @@ class GymMachine {
       other.name == name &&
       other.kind == kind &&
       other.note == note &&
+      other.brand == brand &&
+      other.model == model &&
+      other.isoLateral == isoLateral &&
+      other.source == source &&
+      other.verified == verified &&
       other.weightSteps == weightSteps &&
       other.exerciseIds.length == exerciseIds.length &&
       [for (var i = 0; i < exerciseIds.length; i++) exerciseIds[i] == other.exerciseIds[i]].every((e) => e);
   @override
-  int get hashCode => Object.hash(id, name, kind, note, weightSteps, emptyWeightKg, loadBasis, ratioOverride, Object.hashAll(exerciseIds));
+  int get hashCode => Object.hash(id, name, kind, note, weightSteps, emptyWeightKg, loadBasis, ratioOverride, Object.hash(brand, model, isoLateral, source, verified), Object.hashAll(exerciseIds));
 }
 
 class GymLocation {
@@ -412,6 +539,16 @@ class GymLocation {
 
   /// 보유 기구(없으면 빈 목록).
   final List<GymMachine> machines;
+
+  /// 계약 gym-registration-fixes: 덤벨·원판 목록 상태(null = 서버가 안 줌 → 전부로 본다), 원판이 비어 있을 때 "STANDARD"(표준 원판 기준), 서버가 계산한 점검 목록.
+  final ListStatus? dumbbellsStatus;
+  final ListStatus? platesStatus;
+  final String? platesAssumed;
+  final List<ReviewItem> reviewItems;
+
+  /// 덤벨 목록을 내림에 쓸 때의 상태: 모르면(예전 응답) 지금까지처럼 전부.
+  ListStatus get effectiveDumbbellsStatus => dumbbellsStatus ?? ListStatus.COMPLETE;
+
   const GymLocation({
     required this.id,
     required this.name,
@@ -426,6 +563,10 @@ class GymLocation {
     this.placeProvider,
     this.placeId,
     this.machines = const [],
+    this.dumbbellsStatus,
+    this.platesStatus,
+    this.platesAssumed,
+    this.reviewItems = const [],
   });
 
   factory GymLocation.fromJson(Map<String, Object?> j) => GymLocation(
@@ -445,6 +586,13 @@ class GymLocation {
       for (final m in (j['machines'] as List? ?? const []))
         if (m is Map) GymMachine.fromJson(m.cast()),
     ],
+    dumbbellsStatus: listStatusFrom(j['dumbbellsStatus']),
+    platesStatus: listStatusFrom(j['platesStatus']),
+    platesAssumed: j['platesAssumed'] as String?,
+    reviewItems: [
+      for (final r in (j['reviewItems'] as List? ?? const []))
+        if (r is Map) ReviewItem.fromJson(r.cast()),
+    ],
   );
 
   bool get hasPlace => address != null || lat != null || lng != null || placeProvider != null || placeId != null;
@@ -453,17 +601,27 @@ class GymLocation {
   Map<String, Object?> toJson() => {
     ...toRequestJson(sendMachines: true, sendPlace: true),
     'machines': [for (final m in machines) m.toCacheJson()],
+    'platesAssumed': ?platesAssumed,
+    if (reviewItems.isNotEmpty) 'reviewItems': [for (final r in reviewItems) r.toJson()],
   };
 
   /// 장소 PUT·POST 본문. 기구·장소 정보는 사용자가 건드렸을 때만 보낸다(안 보내면 서버가 그대로 둔다).
   /// [place]를 주면 그 내용으로 place를 보낸다(빈 맵이면 지우기). 없고 [sendPlace]면 현재 값으로 보낸다.
-  Map<String, Object?> toRequestJson({bool sendMachines = false, bool sendPlace = false, Map<String, Object?>? place}) => {
+  /// [dumbbellRange]를 주면 `dumbbells` 대신 보낸다(서버가 목록으로 펼쳐 통째 교체. 같이 보내면 400).
+  Map<String, Object?> toRequestJson({
+    bool sendMachines = false,
+    bool sendPlace = false,
+    Map<String, Object?>? place,
+    DumbbellRange? dumbbellRange,
+  }) => {
     'id': id,
     'name': name,
     'isDefault': isDefault,
     'barKg': barKg,
     'plates': [for (final p in plates) p.toJson()],
-    'dumbbells': dumbbells,
+    if (dumbbellRange != null) 'dumbbellRange': dumbbellRange.toJson() else 'dumbbells': dumbbells,
+    'dumbbellsStatus': ?dumbbellsStatus?.name,
+    'platesStatus': ?platesStatus?.name,
     'equipment': equipment,
     if (sendMachines) 'machines': [for (final m in machines) m.toJson()],
     if (place != null)
@@ -490,6 +648,8 @@ class GymLocation {
     List<String>? equipment,
     String? Function()? address,
     List<GymMachine>? machines,
+    ListStatus? dumbbellsStatus,
+    ListStatus? platesStatus,
   }) => GymLocation(
     id: id,
     name: name ?? this.name,
@@ -504,6 +664,10 @@ class GymLocation {
     placeProvider: placeProvider,
     placeId: placeId,
     machines: machines ?? this.machines,
+    dumbbellsStatus: dumbbellsStatus ?? this.dumbbellsStatus,
+    platesStatus: platesStatus ?? this.platesStatus,
+    platesAssumed: platesAssumed,
+    reviewItems: reviewItems,
   );
 }
 

@@ -82,6 +82,8 @@ class _LocationsViewState extends ConsumerState<_LocationsView> {
             placeProvider: loc.placeProvider,
             placeId: loc.placeId,
             machines: loc.machines,
+            dumbbellsStatus: loc.dumbbellsStatus,
+            platesStatus: loc.platesStatus,
           ),
         );
         ref.invalidate(locationsProvider);

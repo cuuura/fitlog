@@ -203,8 +203,8 @@ class RemoteLocationRepository implements LocationRepository {
   }
 
   @override
-  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place}) async {
-    final r = await api.putLocation(location, place: place);
+  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place, DumbbellRange? dumbbellRange}) async {
+    final r = await api.putLocation(location, place: place, dumbbellRange: dumbbellRange);
     await _refreshCache();
     return r;
   }
@@ -241,6 +241,12 @@ class RemoteLocationRepository implements LocationRepository {
   @override
   Future<void> deleteMachine(String locationId, String machineId) async {
     await api.deleteMachine(locationId, machineId);
+    await _refreshCache();
+  }
+
+  @override
+  Future<void> verifyMachines(String locationId, {List<String>? machineIds}) async {
+    await api.verifyMachines(locationId, machineIds: machineIds);
     await _refreshCache();
   }
 

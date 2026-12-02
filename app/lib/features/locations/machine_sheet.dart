@@ -92,6 +92,9 @@ class MachineSheet extends ConsumerStatefulWidget {
 class _MachineSheetState extends ConsumerState<MachineSheet> {
   late final _name = TextEditingController(text: widget.editing?.name ?? '');
   late final _note = TextEditingController(text: widget.editing?.note ?? '');
+  late final _brand = TextEditingController(text: widget.editing?.brand ?? '');
+  late final _model = TextEditingController(text: widget.editing?.model ?? '');
+  late bool _isoLateral = widget.editing?.isoLateral ?? false;
   late MachineKind _kind = widget.editing?.kind ?? MachineKind.OTHER;
   late final List<String> _exerciseIds = [
     ...?widget.editing?.exerciseIds,
@@ -134,6 +137,8 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
   void dispose() {
     _name.dispose();
     _note.dispose();
+    _brand.dispose();
+    _model.dispose();
     _empty.dispose();
     _steps.dispose();
     super.dispose();
@@ -162,7 +167,16 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
       return null;
     }
     final note = _note.text.trim();
+    final brand = _brand.text.trim();
+    final model = _model.text.trim();
     final m = GymMachine(
+      brand: brand.isEmpty ? null : brand,
+      model: model.isEmpty ? null : model,
+      isoLateral: _isoLateral,
+      source: widget.editing?.source,
+      verified: widget.editing?.verified ?? false,
+      ratioOverride: widget.editing?.ratioOverride,
+      ratios: widget.editing?.ratios ?? const {},
       id: widget.editing?.id ?? newId(),
       name: _name.text.trim(),
       kind: _kind,
@@ -250,6 +264,35 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
           onChanged: (v) => setState(() => _useSteps = v),
         ),
         if (_useSteps) WeightStepEditor(controller: _steps, showErrors: _showError),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('machine-brand'),
+                controller: _brand,
+                maxLength: 40,
+                decoration: InputDecoration(labelText: l.machBrand),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                key: const Key('machine-model'),
+                controller: _model,
+                maxLength: 60,
+                decoration: InputDecoration(labelText: l.machModel),
+              ),
+            ),
+          ],
+        ),
+        SwitchListTile(
+          key: const Key('machine-iso-lateral'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l.machIsoLateral),
+          subtitle: Text(l.machIsoLateralHelp),
+          value: _isoLateral,
+          onChanged: (v) => setState(() => _isoLateral = v),
+        ),
         Text(l.machEmptyWeight, style: text.labelLarge),
         TextField(
           key: const Key('machine-empty-weight'),

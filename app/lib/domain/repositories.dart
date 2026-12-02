@@ -300,7 +300,8 @@ abstract interface class LocationRepository {
 
   /// 장소 자체 필드 수정(기구는 보내지 않는다: createMachine·patchMachine·deleteMachine).
   /// [place]: 주소 등을 고쳤으면 그 내용(빈 맵이면 지우기). 안 주면 서버가 주소를 그대로 둔다.
-  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place});
+  /// [dumbbellRange]를 주면 `dumbbells` 대신 범위를 보낸다(서버가 펼쳐 목록을 통째 교체, 계약 gym-registration-fixes 3-1).
+  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place, DumbbellRange? dumbbellRange});
   Future<void> delete(String id);
 
   /// v1.2 묶음 3: 장소 복제(POST /v1/locations/{id}/copy). 지도 위치·주소는 비우고 나머지는 새 id 로 복사한다. 온라인 필요.
@@ -312,6 +313,9 @@ abstract interface class LocationRepository {
   /// [before]와 달라진 필드만 PATCH 한다(종목 연결은 add/remove 차이만). 달라진 게 없으면 호출하지 않는다.
   Future<GymMachine> patchMachine(String locationId, GymMachine before, GymMachine after);
   Future<void> deleteMachine(String locationId, String machineId);
+
+  /// AI 가 만든 기구를 확인 처리한다(POST /v1/locations/{id}/machines/verify). [machineIds]를 주면 그 기구만, 아니면 전부(`all`). 온라인 필요.
+  Future<void> verifyMachines(String locationId, {List<String>? machineIds});
 
   /// v1.2 지도 기능 설정(search·map). 앱을 켜 두는 동안 한 번만 읽고, 못 읽으면 둘 다 false(다음에 다시 시도).
   Future<PlacesConfig> getPlacesConfig();

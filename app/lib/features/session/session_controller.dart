@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart' show ScaffoldMessengerState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 
-import '../../core/api/analysis_dto.dart' show GymLocation;
+import '../../core/api/analysis_dto.dart' show GymLocation, ListStatus;
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/clock.dart';
@@ -557,8 +557,20 @@ class SessionController {
     // 서버와 같은 순서: 기구 단계 → 종목 단계 → 장소 덤벨 → (기본 반올림: 앱은 무게를 그대로 둔다).
     final type = _ref.read(exerciseMapProvider).value?[se.exerciseId]?.type;
     final loc = locationById(all, session.locationId) ?? _ref.read(currentLocationProvider);
-    if (type == ExerciseType.DUMBBELL && loc != null && loc.dumbbells.isNotEmpty) {
+    if (type == ExerciseType.DUMBBELL && loc != null && loc.dumbbells.isNotEmpty && loc.effectiveDumbbellsStatus == ListStatus.COMPLETE) {
       return WeightStepProfile(mode: WeightStepMode.LIST, values: loc.dumbbells);
+    }
+    return null;
+  }
+
+  /// 장소 덤벨 목록이 전부가 아닐 때(PARTIAL·UNKNOWN)의 내림 규칙: 목록 범위 안 무게만 목록으로 내린다(계약 gym-registration-fixes 2절).
+  /// 기구·종목 단계가 먼저 적용되면 쓰이지 않는다. 해당 없으면 null.
+  DumbbellFloor? _dumbbellsFor(Session session, SessionExercise se, MachineRef? to, List<GymLocation> all) {
+    if (_profileFor(session, se, to, all) != null) return null;
+    final type = _ref.read(exerciseMapProvider).value?[se.exerciseId]?.type;
+    final loc = locationById(all, session.locationId) ?? _ref.read(currentLocationProvider);
+    if (type == ExerciseType.DUMBBELL && loc != null && loc.dumbbells.isNotEmpty) {
+      return DumbbellFloor(loc.dumbbells, loc.effectiveDumbbellsStatus);
     }
     return null;
   }
@@ -581,6 +593,7 @@ class SessionController {
     return planMachineChange(
       sets: se.sets,
       profile: _profileFor(session, se, to, all),
+      dumbbells: _dumbbellsFor(session, se, to, all),
       lastOnNewMachine: last?.sets,
       newRatio: newRatio,
       baseWeights: info?.baseWeights ?? const {},

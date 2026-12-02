@@ -772,9 +772,17 @@ class ApiClient {
 
   /// 장소 수정: 기구는 보내지 않는다(기구 단위 API가 맡는다). [place]는 사용자가 고친 경우에만 보낸다.
   /// [place]가 빈 맵이면 장소 정보를 지운다.
-  Future<GymLocation> putLocation(GymLocation l, {Map<String, Object?>? place}) => _call(
+  Future<GymLocation> putLocation(GymLocation l, {Map<String, Object?>? place, DumbbellRange? dumbbellRange}) => _call(
     () async => GymLocation.fromJson(
-      _map(await dio.put('/v1/locations/${l.id}', data: l.toRequestJson(place: place))),
+      _map(await dio.put('/v1/locations/${l.id}', data: l.toRequestJson(place: place, dumbbellRange: dumbbellRange))),
+    ),
+  );
+
+  /// 계약 gym-registration-fixes 3-3: 기구 확인 처리. [machineIds]가 null 이면 `{all: true}`.
+  Future<void> verifyMachines(String locationId, {List<String>? machineIds}) => _call(
+    () async => dio.post(
+      '/v1/locations/$locationId/machines/verify',
+      data: machineIds == null ? {'all': true} : {'machineIds': machineIds},
     ),
   );
 

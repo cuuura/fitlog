@@ -73,6 +73,15 @@ MachineRef? autoSelectMachine({
   return null;
 }
 
+/// 장소 덤벨 목록으로 내림할 때 쓰는 규칙(목록과 상태). 계약 gym-registration-fixes 2절.
+class DumbbellFloor {
+  const DumbbellFloor(this.list, this.status);
+  final List<double> list;
+  final ListStatus? status;
+
+  double? floor(double kg) => floorToDumbbellsKg(list, status, kg);
+}
+
 /// 기구 변경이 남은 세트에 미치는 영향(시트 미리보기·적용 공통).
 class MachineChangePlan {
   const MachineChangePlan({
@@ -119,6 +128,7 @@ class MachineChangePlan {
 MachineChangePlan planMachineChange({
   required List<WorkoutSet> sets,
   WeightStepProfile? profile,
+  DumbbellFloor? dumbbells,
   List<WorkoutSet>? lastOnNewMachine,
   MachineRatio? newRatio,
   Map<String, double> baseWeights = const {},
@@ -140,13 +150,17 @@ MachineChangePlan planMachineChange({
     final base = w.plannedSetKey == null ? null : baseWeights[w.plannedSetKey];
     if (cur != null) {
       if (ratioUsable && base != null) {
-        next = ratioWeightKg(base, newRatio.value, profile);
+        next = dumbbells != null && profile == null
+            ? (dumbbells.floor(base * newRatio.value) ?? ratioWeightKg(base, newRatio.value, null))
+            : ratioWeightKg(base, newRatio.value, profile);
         usedRatio = true;
       } else if (hasHistory && !w.isWarmup) {
         final idx = sets.indexWhere((e) => e.id == w.id);
         next = matchPreviousSet(sets, idx, lastOnNewMachine)?.weightKg;
       } else if (profile != null) {
         next = floorToStepKg(profile, cur);
+      } else if (dumbbells != null) {
+        next = dumbbells.floor(cur);
       }
     }
     final changed = next != null && (next - (cur ?? next)).abs() > 1e-9;

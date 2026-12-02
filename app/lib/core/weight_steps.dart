@@ -1,5 +1,6 @@
 // 종목별 중량 단계: 입력 초안 검증과 유효 무게 계산(순수 Dart).
 // 계약 contracts/v1.2/prescription-guard.md 1-1. 서버 검증과 같은 규칙을 앱에서 미리 보여 준다.
+import 'api/analysis_dto.dart' show ListStatus;
 import 'api/dto.dart';
 import 'units.dart';
 
@@ -215,6 +216,22 @@ List<double> validWeights(WeightStepProfile p, {int limit = 500}) {
       out.addAll((set.toList()..sort()).take(limit));
   }
   return out;
+}
+
+/// 오프라인 덤벨 내림(계약 gym-registration-fixes 2절): 장소 덤벨 목록 [list]로 [kg]를 내린다.
+/// - [status]가 COMPLETE(또는 모름=예전 응답)면 목록 전체로 내림(목록 최솟값보다 가벼우면 최솟값, 지금과 같음).
+/// - PARTIAL·UNKNOWN 이면 목록 **최솟값~최댓값 안**의 무게만 목록으로 내리고, 범위 밖이면 null(목록을 쓰지 않는다 = 예전 기본 동작).
+/// 목록이 비었으면 null. 이미 목록에 있으면 원래 kg 를 돌려준다.
+double? floorToDumbbellsKg(List<double> list, ListStatus? status, double kg) {
+  if (list.isEmpty) return null;
+  final sorted = [...list]..sort();
+  final partial = status == ListStatus.PARTIAL || status == ListStatus.UNKNOWN;
+  if (partial && (kg < sorted.first - 1e-9 || kg > sorted.last + 1e-9)) return null;
+  double picked = sorted.first;
+  for (final w in sorted) {
+    if (w <= kg + 1e-9) picked = w;
+  }
+  return (picked - kg).abs() < 1e-6 ? kg : picked;
 }
 
 String _fmt(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : _r2(v).toString();

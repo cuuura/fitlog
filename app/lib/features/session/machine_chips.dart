@@ -103,6 +103,7 @@ class MachineChipRow extends ConsumerWidget {
         se.machineId != null &&
         (plannedId == null || plannedId == se.machineId) &&
         !se.sets.any((w) => w.completedAt != null);
+    final isoLateral = se.machineId != null && locateMachine(all, se.machineId!)?.machine.isoLateral == true;
     final pastText = last == null ? '' : formatPastSets(last.sets, type, unit);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -119,6 +120,8 @@ class MachineChipRow extends ConsumerWidget {
                 chosen: chosen,
                 onTap: () => changeMachineFlow(context, ref, session: session, se: se),
               ),
+              if (isoLateral)
+                Text(l.machIsoLateral, key: Key('machine-iso-${se.id}'), style: text.bodySmall),
               if (ratio != null && ratio.showsOnCard)
                 Text(
                   ratio.isManual ? l.machRatioManual(ratio.percent) : l.machRatioVs(ratio.percent),

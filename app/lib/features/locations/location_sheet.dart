@@ -8,6 +8,7 @@ import '../../core/ids.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'dumbbell_range_sheet.dart';
 import 'locations_labels.dart';
 import 'locations_logic.dart';
 
@@ -68,12 +69,26 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
   late final _dumbbells = TextEditingController(text: (widget.editing?.dumbbells ?? const []).map(_num).join(', '));
   late final Set<String> _equipment = {...?widget.editing?.equipment};
   late final Map<double, int> _pairs = {
-    for (final p in widget.editing?.plates ?? const <PlateStock>[]) p.kg: p.pairs,
+    for (final p in widget.editing?.plates ?? const <PlateStock>[])
+      if (p.pairs != null) p.kg: p.pairs!,
   };
+
+  /// 장 수를 모르는(충분히 있다고 보는) 원판: 서버에 pairs 없이 보낸다.
+  late final Set<double> _unknownPairs = {
+    for (final p in widget.editing?.plates ?? const <PlateStock>[])
+      if (p.pairs == null) p.kg,
+  };
+
+  /// 덤벨 목록이 전부인지 일부인지. 새 장소·예전 응답은 전부, 모름은 어느 쪽도 고르지 않은 상태.
+  late ListStatus? _dbStatus = widget.editing == null ? ListStatus.COMPLETE : widget.editing!.effectiveDumbbellsStatus;
+
+  /// 범위 시트에서 받은 범위와 그때 덤벨 칸 문구. 칸을 더 고치지 않았으면 목록 대신 범위를 보낸다.
+  DumbbellRange? _range;
+  String? _rangeText;
   late bool _default = widget.editing?.isDefault ?? false;
   bool _showError = false;
 
-  late final List<double> _plateKinds = ({...standardPlateKgs, ..._pairs.keys}.toList()..sort((a, b) => b.compareTo(a)));
+  late final List<double> _plateKinds = ({...standardPlateKgs, ..._pairs.keys, ..._unknownPairs}.toList()..sort((a, b) => b.compareTo(a)));
 
   @override
   void dispose() {
@@ -102,6 +117,18 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
 
   List<double>? get _dumbbellList => parseDumbbells(_dumbbells.text);
 
+  Future<void> _addByRange() async {
+    final r = await showDumbbellRangeSheet(context, initial: _range, current: _dumbbellList ?? const []);
+    if (r == null || !mounted) return;
+    final list = r.expand();
+    setState(() {
+      _range = r;
+      _dumbbells.text = list.map(_num).join(', ');
+      _rangeText = _dumbbells.text;
+      _dbStatus = ListStatus.COMPLETE; // 범위로 채웠으면 전부(계약 3-1 기본)
+    });
+  }
+
   Future<GymLocation?> _submit() async {
     final bar = _barKg;
     final db = _dumbbellList;
@@ -119,8 +146,12 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
     ];
     final plates = [
       for (final k in _plateKinds)
-        if ((_pairs[k] ?? 0) > 0) PlateStock(kg: k, pairs: _pairs[k]!),
+        if (_unknownPairs.contains(k))
+          PlateStock(kg: k)
+        else if ((_pairs[k] ?? 0) > 0)
+          PlateStock(kg: k, pairs: _pairs[k]!),
     ];
+    final range = _range != null && _dumbbells.text == _rangeText ? _range : null;
     final GymLocation saved;
     if (existing == null) {
       saved = await repo.create(GymLocation(
@@ -130,6 +161,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
         barKg: bar,
         plates: plates,
         dumbbells: db,
+        dumbbellsStatus: _dbStatus,
         equipment: equipment,
         address: address.isEmpty ? null : address,
         lat: widget.prefill?.lat,
@@ -145,9 +177,11 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
           barKg: bar,
           plates: plates,
           dumbbells: db,
+          dumbbellsStatus: _dbStatus,
           equipment: equipment,
         ),
         place: placeForAddressEdit(existing, address),
+        dumbbellRange: range,
       );
     }
     ref.invalidate(locationsProvider);
@@ -215,7 +249,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
           onChanged: (_) => setState(() {}),
         ),
         Text(l.locPlates, style: label),
-        Text(l.locPlatesHelp, style: Theme.of(context).textTheme.bodySmall),
+        Text(l.locPlatesHelp2, style: Theme.of(context).textTheme.bodySmall),
         for (final k in _plateKinds) _plateRow(l, k),
         TextField(
           key: const Key('location-dumbbells'),
@@ -229,6 +263,31 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
           ),
           onChanged: (_) => setState(() {}),
         ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('location-dumbbell-range'),
+            icon: const Icon(Icons.linear_scale),
+            label: Text(l.locDbRangeAdd),
+            onPressed: _addByRange,
+          ),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(l.locDbStatusLabel, style: label),
+            for (final s in [ListStatus.COMPLETE, ListStatus.PARTIAL])
+              ChoiceChip(
+                key: Key('location-db-status-${s.name}'),
+                label: Text(s == ListStatus.COMPLETE ? l.locDbStatusComplete : l.locDbStatusPartial),
+                selected: _dbStatus == s,
+                onSelected: (_) => setState(() => _dbStatus = s),
+              ),
+          ],
+        ),
+        Text(l.locDbStatusHelp, style: Theme.of(context).textTheme.bodySmall),
       ],
     );
   }
@@ -236,6 +295,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
   Widget _plateRow(AppLocalizations l, double kg) {
     final n = _pairs[kg] ?? 0;
     final id = _num(kg);
+    final unknown = _unknownPairs.contains(kg);
     return Row(
       key: Key('location-plate-$id'),
       children: [
@@ -243,13 +303,13 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
         IconButton(
           key: Key('location-plate-$id-minus'),
           tooltip: l.qaStepDecrease,
-          onPressed: n <= 0 ? null : () => setState(() => _pairs[kg] = n - 1),
+          onPressed: unknown || n <= 0 ? null : () => setState(() => _pairs[kg] = n - 1),
           icon: const Icon(Icons.remove_circle_outline),
         ),
         SizedBox(
           width: 72,
           child: Text(
-            l.locPairs(n),
+            unknown ? l.locPlateUnknownShort : l.locPairs(n),
             key: Key('location-plate-$id-count'),
             textAlign: TextAlign.center,
           ),
@@ -257,8 +317,15 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
         IconButton(
           key: Key('location-plate-$id-plus'),
           tooltip: l.qaStepIncrease,
-          onPressed: n >= maxPairsPerPlate ? null : () => setState(() => _pairs[kg] = n + 1),
+          onPressed: unknown || n >= maxPairsPerPlate ? null : () => setState(() => _pairs[kg] = n + 1),
           icon: const Icon(Icons.add_circle_outline),
+        ),
+        FilterChip(
+          key: Key('location-plate-$id-unknown'),
+          visualDensity: VisualDensity.compact,
+          label: Text(l.locPlateUnknown),
+          selected: unknown,
+          onSelected: (v) => setState(() => v ? _unknownPairs.add(kg) : _unknownPairs.remove(kg)),
         ),
       ],
     );

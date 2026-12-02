@@ -1151,12 +1151,16 @@ class MemoryLocationRepository implements LocationRepository {
   }
 
   @override
-  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place}) async {
+  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place, DumbbellRange? dumbbellRange}) async {
     if (failure != null) throw failure!;
+    updateRanges.add(dumbbellRange);
     final i = items.indexWhere((e) => e.id == location.id);
     final old = i >= 0 ? items[i] : null;
-    // 서버처럼: 안 보낸 기구(PUT은 기구를 안 보낸다)·장소는 그대로 둔다.
+    // 서버처럼: 안 보낸 기구(PUT은 기구를 안 보낸다)·장소는 그대로 둔다. 범위는 목록으로 펼쳐 통째 교체(상태를 안 보냈으면 전부).
     var next = location;
+    if (dumbbellRange != null) {
+      next = next.copyWith(dumbbells: dumbbellRange.expand(), dumbbellsStatus: location.dumbbellsStatus ?? ListStatus.COMPLETE);
+    }
     if (old != null) next = next.copyWith(machines: old.machines);
     if (place != null) {
       next = GymLocation(
@@ -1173,6 +1177,10 @@ class MemoryLocationRepository implements LocationRepository {
         placeProvider: place['provider'] as String?,
         placeId: place['placeId'] as String?,
         machines: next.machines,
+        dumbbellsStatus: next.dumbbellsStatus,
+        platesStatus: next.platesStatus,
+        platesAssumed: next.platesAssumed,
+        reviewItems: next.reviewItems,
       );
     } else if (old != null) {
       next = GymLocation(
@@ -1189,12 +1197,19 @@ class MemoryLocationRepository implements LocationRepository {
         placeProvider: old.placeProvider,
         placeId: old.placeId,
         machines: next.machines,
+        dumbbellsStatus: next.dumbbellsStatus,
+        platesStatus: next.platesStatus,
+        platesAssumed: next.platesAssumed,
+        reviewItems: next.reviewItems,
       );
     }
     _single(next);
     if (i >= 0) items[i] = next;
     return next;
   }
+
+  /// update 호출마다 보낸 dumbbellRange(없으면 null, 테스트용).
+  final List<DumbbellRange?> updateRanges = [];
 
   /// 복제 호출 기록(테스트용).
   final List<({String id, String name})> copies = [];
@@ -1250,8 +1265,52 @@ class MemoryLocationRepository implements LocationRepository {
     patchBodies.add(patch);
     if (failure != null) throw failure!;
     final i = _locIndex(locationId);
-    items[i] = items[i].copyWith(machines: [for (final m in items[i].machines) m.id == after.id ? after : m]);
-    return after;
+    // 서버처럼: 앱에서 고치면 출처 USER·확인 처리. 연결 종목이 생기면 그 기구의 미연결 점검 항목이 사라진다.
+    final saved = after.copyWith(verified: true);
+    final src = GymMachine(
+      id: saved.id,
+      name: saved.name,
+      kind: saved.kind,
+      exerciseIds: saved.exerciseIds,
+      weightSteps: saved.weightSteps,
+      note: saved.note,
+      emptyWeightKg: saved.emptyWeightKg,
+      loadBasis: saved.loadBasis,
+      ratioOverride: saved.ratioOverride,
+      ratios: saved.ratios,
+      brand: saved.brand,
+      model: saved.model,
+      isoLateral: saved.isoLateral,
+      source: 'USER',
+      verified: true,
+      position: saved.position,
+      locationId: saved.locationId,
+      updatedAt: saved.updatedAt,
+    );
+    final loc = items[i];
+    items[i] = GymLocation(
+      id: loc.id,
+      name: loc.name,
+      isDefault: loc.isDefault,
+      barKg: loc.barKg,
+      plates: loc.plates,
+      dumbbells: loc.dumbbells,
+      equipment: loc.equipment,
+      address: loc.address,
+      lat: loc.lat,
+      lng: loc.lng,
+      placeProvider: loc.placeProvider,
+      placeId: loc.placeId,
+      machines: [for (final m in loc.machines) m.id == after.id ? src : m],
+      dumbbellsStatus: loc.dumbbellsStatus,
+      platesStatus: loc.platesStatus,
+      platesAssumed: loc.platesAssumed,
+      reviewItems: [
+        for (final r in loc.reviewItems)
+          if (!(r.code == ReviewItem.machineUnlinked && r.machineId == after.id && after.exerciseIds.isNotEmpty)) r,
+      ],
+    );
+    return src;
   }
 
   @override
@@ -1260,6 +1319,47 @@ class MemoryLocationRepository implements LocationRepository {
     if (failure != null) throw failure!;
     final i = _locIndex(locationId);
     items[i] = items[i].copyWith(machines: [for (final m in items[i].machines) if (m.id != machineId) m]);
+  }
+
+  /// 확인 처리 호출 기록: 기구 id 목록, 전부면 null(테스트용).
+  final List<List<String>?> verifyCalls = [];
+
+  @override
+  Future<void> verifyMachines(String locationId, {List<String>? machineIds}) async {
+    machineCalls.add('VERIFY $locationId');
+    verifyCalls.add(machineIds);
+    if (failure != null) throw failure!;
+    final i = _locIndex(locationId);
+    final loc = items[i];
+    final next = loc.copyWith(
+      machines: [for (final m in loc.machines) machineIds == null || machineIds.contains(m.id) ? m.copyWith(verified: true) : m],
+    );
+    // 서버가 다시 계산하는 점검 목록: 미확인이 남았는지 보고 그 항목을 지운다.
+    final left = next.machines.where((m) => m.needsReview).length;
+    items[i] = GymLocation(
+      id: next.id,
+      name: next.name,
+      isDefault: next.isDefault,
+      barKg: next.barKg,
+      plates: next.plates,
+      dumbbells: next.dumbbells,
+      equipment: next.equipment,
+      address: next.address,
+      lat: next.lat,
+      lng: next.lng,
+      placeProvider: next.placeProvider,
+      placeId: next.placeId,
+      machines: next.machines,
+      dumbbellsStatus: next.dumbbellsStatus,
+      platesStatus: next.platesStatus,
+      platesAssumed: next.platesAssumed,
+      reviewItems: [
+        for (final r in next.reviewItems)
+          if (r.code != ReviewItem.machinesUnverified) r
+          else if (left > 0)
+            ReviewItem(code: r.code, message: r.message, count: left),
+      ],
+    );
   }
 
   /// 테스트가 바꾸는 지도 설정. 기본은 꺼짐.

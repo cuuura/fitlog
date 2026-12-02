@@ -22,6 +22,22 @@ String? plateHintTextFor({
   required GymLocation? location,
   GymMachine? machine,
 }) {
+  final base = _baseHint(l, type, weightKg, unit, location, machine);
+  if (base == null) return null;
+  // 계약 gym-registration-fixes 3-2: 장소 원판이 비어 표준 원판으로 계산했으면 그렇다고 밝힌다(원판 조합 안내만).
+  final platesUsed = machine != null || type == ExerciseType.BARBELL;
+  if (platesUsed && location?.platesAssumed == 'STANDARD') return '$base · ${l.platesStandardAssumed}';
+  return base;
+}
+
+String? _baseHint(
+  AppLocalizations l,
+  ExerciseType type,
+  double? weightKg,
+  WeightUnit unit,
+  GymLocation? location,
+  GymMachine? machine,
+) {
   if (weightKg == null || weightKg <= 0) return null;
   // 세트에 기구가 있으면 기구의 무게 표기(loadBasis) 기준(contracts/v1.2/location-uses-bundle1.md 1-2). STACK·모름은 안내 없음.
   if (machine != null) return _machineHint(l, weightKg, unit, location, machine);
@@ -31,7 +47,13 @@ String? plateHintTextFor({
     return formatPlateHint(weightKg: weightKg, plan: plan, displayUnit: unit, barOnlyLabel: l.plateBarOnly);
   }
   if (type == ExerciseType.DUMBBELL && location != null) {
-    final near = nearestDumbbell(weightKg, location.dumbbells);
+    // 목록이 전부가 아니면(PARTIAL·UNKNOWN) 목록 범위 밖 무게에는 가까운 덤벨을 안내하지 않는다.
+    final list = location.dumbbells;
+    if (list.isNotEmpty && location.effectiveDumbbellsStatus != ListStatus.COMPLETE) {
+      final sorted = [...list]..sort();
+      if (weightKg < sorted.first - 1e-9 || weightKg > sorted.last + 1e-9) return null;
+    }
+    final near = nearestDumbbell(weightKg, list);
     if (near == null || (near - weightKg).abs() < 1e-6) return null;
     return l.dumbbellNearest(Units.format(near, unit));
   }

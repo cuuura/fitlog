@@ -22,6 +22,7 @@ import '../exercise_picker/exercise_labels.dart';
 import '../session/machine_picker.dart' show isOnlineProvider;
 import '../session/machine_ratio.dart' show machineRatioLine;
 import 'machine_ratio_sheet.dart';
+import 'location_review_card.dart';
 import 'location_sheet.dart';
 import 'map_picker.dart';
 import 'map_picker_logic.dart';
@@ -248,14 +249,16 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
     final info = <String>[
       if (loc.equipment.isNotEmpty) loc.equipment.map((e) => equipmentLabel(l, e)).join(' · '),
       '${l.locBarKg} ${_n(loc.barKg)}kg',
-      if (loc.plates.isNotEmpty) loc.plates.map((p) => '${_n(p.kg)}×${p.pairs}').join(' · '),
-      if (loc.dumbbells.isNotEmpty) '${l.equipDumbbell} ${loc.dumbbells.map(_n).join(' · ')}kg',
+      if (loc.plates.isNotEmpty) loc.plates.map((p) => '${_n(p.kg)}×${p.pairs ?? l.locPlateUnknownShort}').join(' · '),
+      if (loc.dumbbells.isNotEmpty)
+        '${l.equipDumbbell} ${loc.dumbbells.map(_n).join(' · ')}kg${loc.effectiveDumbbellsStatus == ListStatus.COMPLETE ? '' : ' (${l.locDbStatusPartial})'}',
     ];
 
     return ListView(
       key: Key('location-detail-${loc.id}'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        LocationReviewCard(location: loc),
         Row(
           children: [
             Expanded(child: Text(loc.name, key: const Key('location-detail-name'), style: text.titleLarge)),
@@ -398,8 +401,23 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
                             decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(999)),
                             child: Text(machineKindLabel(l, m.kind), style: TextStyle(fontSize: 12, color: c.accentStrong)),
                           ),
+                          if (m.needsReview)
+                            Container(
+                              key: Key('machine-review-badge-${m.id}'),
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(color: c.fail.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
+                              child: Text(l.machNeedsReview, style: TextStyle(fontSize: 12, color: c.fail)),
+                            ),
+                          if (m.isoLateral)
+                            Text(l.machIsoLateral, key: Key('machine-iso-mark-${m.id}'), style: TextStyle(fontSize: 11, color: c.fg2)),
                         ],
                       ),
+                      if (m.brand != null || m.model != null)
+                        Text(
+                          [if (m.brand != null) m.brand!, if (m.model != null) m.model!].join(' '),
+                          key: Key('machine-brand-model-${m.id}'),
+                          style: TextStyle(fontSize: 13, color: c.fg2),
+                        ),
                       if (names.isNotEmpty)
                         Text(names.join(' · '), key: Key('machine-exercises-${m.id}'), style: TextStyle(fontSize: 13, color: c.fg2)),
                       for (final r in ratioLines)

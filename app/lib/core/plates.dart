@@ -98,7 +98,8 @@ PlatePlan? computePlates({required double weightKg, required WeightUnit unit, Gy
   if (hasStock) {
     final sorted = [...location.plates]..sort((a, b) => b.kg.compareTo(a.kg));
     for (final p in sorted) {
-      if (p.kg > 0 && p.pairs > 0) stock.add((p.kg, p.pairs));
+      // pairs 가 null 이면 충분히 있다(제한 없음, 계약 gym-registration-fixes 3-2).
+      if (p.kg > 0 && (p.pairs == null || p.pairs! > 0)) stock.add((p.kg, p.pairs));
     }
   } else {
     final list = calcUnit == WeightUnit.KG ? defaultPlatesKg : defaultPlatesLb;
