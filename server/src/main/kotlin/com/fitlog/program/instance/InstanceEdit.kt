@@ -102,6 +102,8 @@ internal fun Transaction.replaceInstanceDefinition(
     tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double> = emptyMap(),
     /** 종목이 바뀐 슬롯 키: 이전 종목의 working·연속 기록을 비운다(본문 working 이 있으면 그 값) */
     resetKeys: Set<String> = emptySet(),
+    /** program-history.md 0절: 변경 주체(이력용) */
+    actor: com.fitlog.program.history.ChangeActor = com.fitlog.program.history.ChangeActor.USER,
 ): Instance {
     lockUser(uid)
     val row = ownInstance(uid, id)
@@ -178,7 +180,10 @@ internal fun Transaction.replaceInstanceDefinition(
 }
 
 /** 4절 종목 교체: lifts[liftKey].exercise 만 바꾼 정의로 교체 */
-internal fun Transaction.swapInstanceLift(engine: ProgramCalculator, uid: UUID, id: UUID, body: SwapLift): Instance {
+internal fun Transaction.swapInstanceLift(
+    engine: ProgramCalculator, uid: UUID, id: UUID, body: SwapLift,
+    actor: com.fitlog.program.history.ChangeActor = com.fitlog.program.history.ChangeActor.USER,
+): Instance {
     lockUser(uid)
     val ctx = InstanceCtx(ownInstance(uid, id))
     val lift = ctx.definition.lifts[body.liftKey] ?: validation("unknown liftKey", "liftKey")
