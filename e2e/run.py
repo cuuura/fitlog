@@ -450,7 +450,7 @@ def mcp_init(R, token, protocol="2025-06-18"):
     return sid, j["result"]
 
 
-def mcp_call_tool(R, token, sid, name, args, protocol="2025-06-18", retries=3):
+def mcp_call_tool(R, token, sid, name, args, protocol="2025-06-18", retries=6):
     """tools/call. 호출 제한(-32029)이면 잠시 기다렸다 다시 시도한다. 반환: (HTTP 응답, JSON 본문)"""
     for _ in range(retries):
         r = mcp_rpc(R, token, "tools/call", {"name": name, "arguments": args}, sid=sid, protocol=protocol)
