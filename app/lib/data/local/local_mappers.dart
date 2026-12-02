@@ -177,6 +177,8 @@ OneRmMeasurement oneRmOf(OneRmRow r) => OneRmMeasurement(
   method: OneRmMethod.values.asNameMap()[r.method] ?? OneRmMethod.TESTED,
   reps: r.reps,
   sourceWeightKg: r.sourceWeightKg,
+  machineId: r.machineId,
+  machineName: r.machineName,
 );
 
 // ---------- 행 -> sync payload (중첩 없음) ----------
@@ -357,6 +359,8 @@ extension ApplyServerChange on AppDatabase {
               reps: Value(m.reps),
               sourceWeightKg: Value(m.sourceWeightKg),
               note: Value(m.note),
+              machineId: Value(m.machineId),
+              machineName: Value(m.machineName),
               importBatchId: Value(p['importBatchId'] as String?),
               updatedAt: Value(at),
               deletedAt: const Value(null),

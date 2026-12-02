@@ -8,6 +8,8 @@ import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../records/exercise_records_page.dart' show exerciseRecordsProvider;
+import '../records/machine_filter.dart';
 import 'analysis_repository.dart';
 import 'analysis_text.dart';
 import 'analysis_widgets.dart';
@@ -111,7 +113,21 @@ class _ExerciseRow extends ConsumerWidget {
       decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
       child: Row(
         children: [
-          Expanded(flex: _cols[0], child: Text(e.nameKo, style: const TextStyle(fontWeight: FontWeight.w700))),
+          Expanded(
+            flex: _cols[0],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(e.nameKo, style: const TextStyle(fontWeight: FontWeight.w700)),
+                // 근거 기록에 기구가 둘 이상 섞였으면 한 줄(3단계).
+                if (groupsFromRecords(ref.watch(exerciseRecordsProvider(e.exerciseId)).value?.machines ?? const []).length >= 2)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: MachineMixedNote(noteKey: Key('plateau-mixed-${e.exerciseId}')),
+                  ),
+              ],
+            ),
+          ),
           Expanded(
             flex: _cols[1],
             child: Padding(

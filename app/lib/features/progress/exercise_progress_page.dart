@@ -15,6 +15,7 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../session/session_controller.dart' show exerciseMapProvider;
+import '../records/machine_filter.dart';
 import '../session/session_format.dart';
 import 'compare_charts.dart' show starPath;
 import 'progress_logic.dart';
@@ -26,6 +27,24 @@ final exerciseProgressProvider = FutureProvider.autoDispose.family<ExerciseProgr
   return ref
       .watch(statsRepositoryProvider)
       .progress(key.exerciseId, from: progressFrom(key.period, now), limit: progressLimit);
+}, retry: (_, _) => null, dependencies: [statsRepositoryProvider]);
+
+typedef ProgressMachineKey = ({String exerciseId, ProgressPeriod period, String machineId});
+
+/// 기구 칩을 골랐을 때의 추이(서버가 그 묶음만으로 점·최고선·PR 을 계산).
+final exerciseProgressByMachineProvider = FutureProvider.autoDispose.family<ExerciseProgress, ProgressMachineKey>((
+  ref,
+  key,
+) {
+  final now = ref.read(clockProvider)();
+  return ref
+      .watch(statsRepositoryProvider)
+      .progress(
+        key.exerciseId,
+        from: progressFrom(key.period, now),
+        limit: progressLimit,
+        machineId: key.machineId,
+      );
 }, retry: (_, _) => null, dependencies: [statsRepositoryProvider]);
 
 class ExerciseProgressPage extends ConsumerStatefulWidget {
@@ -60,7 +79,15 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final ex = ref.watch(exerciseMapProvider).value?[widget.exerciseId];
-    final async = ref.watch(exerciseProgressProvider(_key));
+    final all = ref.watch(exerciseProgressProvider(_key));
+    final sel = ref.watch(machineFilterProvider(widget.exerciseId));
+    final async = sel == null
+        ? all
+        : ref.watch(
+            exerciseProgressByMachineProvider((exerciseId: widget.exerciseId, period: _period, machineId: sel)),
+          );
+    final groups = groupsFromPoints(all.value?.points ?? const []);
+    final colors = machineColors(machineOrder(all.value?.points ?? const []));
 
     Widget body;
     if (async.hasError) {
@@ -80,7 +107,10 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
               const SizedBox(height: 12),
               OutlinedButton(
                 key: const Key('progress-retry'),
-                onPressed: () => ref.invalidate(exerciseProgressProvider(_key)),
+                onPressed: () {
+                  ref.invalidate(exerciseProgressProvider(_key));
+                  ref.invalidate(exerciseProgressByMachineProvider);
+                },
                 child: Text(l.commonRetry),
               ),
             ],
@@ -90,13 +120,14 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
     } else if (async.value == null) {
       body = const Center(child: CircularProgressIndicator());
     } else {
-      body = _content(context, l, async.value!);
+      body = _content(context, l, async.value!, colors: sel == null ? colors : const {}, groups: groups, filtered: sel != null);
     }
 
     return Scaffold(
       appBar: AppBar(title: Text(ex == null ? l.progressTitle : exerciseDisplayName(context, ex))),
       body: Column(
         children: [
+          if (hasMachineChips(groups)) MachineChips(exerciseId: widget.exerciseId, groups: groups, colors: colors),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Wrap(
@@ -143,7 +174,14 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
     );
   }
 
-  Widget _content(BuildContext context, AppLocalizations l, ExerciseProgress data) {
+  Widget _content(
+    BuildContext context,
+    AppLocalizations l,
+    ExerciseProgress data, {
+    required Map<String, Color> colors,
+    required List<MachineGroup> groups,
+    required bool filtered,
+  }) {
     final unit = ref.watch(exerciseUnitProvider(widget.exerciseId));
     final points = chartPoints(data.points, _metric);
     if (points.isEmpty) {
@@ -266,13 +304,13 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
                   barWidth: 2.5,
                   isCurved: false,
                   dotData: FlDotData(
-                    getDotPainter: (spot, _, _, i) => points[i].isPr
-                        ? _StarDot(color: prColor, outline: theme.colorScheme.surface, ring: i == points.length - 1 ? normal : null)
-                        : RingDot(
-                            fill: theme.colorScheme.surface,
-                            stroke: normal,
-                            ring: i == points.length - 1,
-                          ),
+                    // 전체 보기에서는 점 색 = 기구. 별(PR)은 모양으로 구분하고 고리 색만 기구 색을 따른다.
+                    getDotPainter: (spot, _, _, i) {
+                      final dot = colors[points[i].machineKey] ?? normal;
+                      return points[i].isPr
+                          ? _StarDot(color: prColor, outline: theme.colorScheme.surface, ring: i == points.length - 1 ? dot : null)
+                          : RingDot(fill: theme.colorScheme.surface, stroke: dot, ring: i == points.length - 1);
+                    },
                   ),
                 ),
               ],
@@ -280,6 +318,25 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
           ),
         ),
         const SizedBox(height: 8),
+        if (colors.length >= 2 && !filtered) ...[
+          Wrap(
+            key: const Key('machine-legend'),
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              for (final g in groups)
+                if (colors.containsKey(g.key) && points.any((p) => p.machineKey == g.key))
+                  _LegendDot(
+                    key: Key('machine-legend-${g.key}'),
+                    color: colors[g.key]!,
+                    label: l.machLegendItem(g.label(l), fmt(_bestOf(points, g.key))),
+                  ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const MachineCaution(),
+          const SizedBox(height: 8),
+        ],
         Wrap(
           spacing: 16,
           runSpacing: 4,
@@ -294,6 +351,9 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
           key: const Key('progress-selected'),
           child: ListTile(
             title: Text(describe(sel), style: AppNum.style(context, 18)),
+            subtitle: sel.machineName == null || sel.machineName!.isEmpty
+                ? null
+                : Text(sel.machineName!, key: const Key('progress-selected-machine')),
             leading: sel.isPr ? Icon(Icons.star_rounded, color: prColor) : null,
             trailing: TextButton(
               key: const Key('progress-open-session'),
@@ -307,8 +367,12 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
   }
 }
 
+/// 그 기구 묶음 점들의 최고 y 값(kg). 범례의 "MAG 78".
+double _bestOf(List<ChartPoint> points, String key) =>
+    points.where((p) => p.machineKey == key).map((p) => p.yKg).reduce((a, b) => a > b ? a : b);
+
 class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
+  const _LegendDot({super.key, required this.color, required this.label});
   final Color color;
   final String label;
   @override

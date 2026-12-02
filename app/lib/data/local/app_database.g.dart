@@ -5336,6 +5336,28 @@ class $OneRmMeasurementsTable extends OneRmMeasurements
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _machineIdMeta = const VerificationMeta(
+    'machineId',
+  );
+  @override
+  late final GeneratedColumn<String> machineId = GeneratedColumn<String>(
+    'machine_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _machineNameMeta = const VerificationMeta(
+    'machineName',
+  );
+  @override
+  late final GeneratedColumn<String> machineName = GeneratedColumn<String>(
+    'machine_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5349,6 +5371,8 @@ class $OneRmMeasurementsTable extends OneRmMeasurements
     importBatchId,
     updatedAt,
     deletedAt,
+    machineId,
+    machineName,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5441,6 +5465,21 @@ class $OneRmMeasurementsTable extends OneRmMeasurements
         deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
       );
     }
+    if (data.containsKey('machine_id')) {
+      context.handle(
+        _machineIdMeta,
+        machineId.isAcceptableOrUnknown(data['machine_id']!, _machineIdMeta),
+      );
+    }
+    if (data.containsKey('machine_name')) {
+      context.handle(
+        _machineNameMeta,
+        machineName.isAcceptableOrUnknown(
+          data['machine_name']!,
+          _machineNameMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -5494,6 +5533,14 @@ class $OneRmMeasurementsTable extends OneRmMeasurements
         DriftSqlType.dateTime,
         data['${effectivePrefix}deleted_at'],
       ),
+      machineId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}machine_id'],
+      ),
+      machineName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}machine_name'],
+      ),
     );
   }
 
@@ -5517,6 +5564,10 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
   final String? importBatchId;
   final DateTime updatedAt;
   final DateTime? deletedAt;
+
+  /// v13(종목–기구 연동 3단계): 측정에 붙인 기구. 이름은 스냅샷.
+  final String? machineId;
+  final String? machineName;
   const OneRmRow({
     required this.id,
     required this.exerciseId,
@@ -5529,6 +5580,8 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
     this.importBatchId,
     required this.updatedAt,
     this.deletedAt,
+    this.machineId,
+    this.machineName,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5554,6 +5607,12 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<DateTime>(deletedAt);
     }
+    if (!nullToAbsent || machineId != null) {
+      map['machine_id'] = Variable<String>(machineId);
+    }
+    if (!nullToAbsent || machineName != null) {
+      map['machine_name'] = Variable<String>(machineName);
+    }
     return map;
   }
 
@@ -5576,6 +5635,12 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedAt),
+      machineId: machineId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(machineId),
+      machineName: machineName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(machineName),
     );
   }
 
@@ -5596,6 +5661,8 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
       importBatchId: serializer.fromJson<String?>(json['importBatchId']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      machineId: serializer.fromJson<String?>(json['machineId']),
+      machineName: serializer.fromJson<String?>(json['machineName']),
     );
   }
   @override
@@ -5613,6 +5680,8 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
       'importBatchId': serializer.toJson<String?>(importBatchId),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'machineId': serializer.toJson<String?>(machineId),
+      'machineName': serializer.toJson<String?>(machineName),
     };
   }
 
@@ -5628,6 +5697,8 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
     Value<String?> importBatchId = const Value.absent(),
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
+    Value<String?> machineId = const Value.absent(),
+    Value<String?> machineName = const Value.absent(),
   }) => OneRmRow(
     id: id ?? this.id,
     exerciseId: exerciseId ?? this.exerciseId,
@@ -5644,6 +5715,8 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
         : this.importBatchId,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    machineId: machineId.present ? machineId.value : this.machineId,
+    machineName: machineName.present ? machineName.value : this.machineName,
   );
   OneRmRow copyWithCompanion(OneRmMeasurementsCompanion data) {
     return OneRmRow(
@@ -5666,6 +5739,10 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
           : this.importBatchId,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      machineId: data.machineId.present ? data.machineId.value : this.machineId,
+      machineName: data.machineName.present
+          ? data.machineName.value
+          : this.machineName,
     );
   }
 
@@ -5682,7 +5759,9 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
           ..write('note: $note, ')
           ..write('importBatchId: $importBatchId, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('deletedAt: $deletedAt')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('machineId: $machineId, ')
+          ..write('machineName: $machineName')
           ..write(')'))
         .toString();
   }
@@ -5700,6 +5779,8 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
     importBatchId,
     updatedAt,
     deletedAt,
+    machineId,
+    machineName,
   );
   @override
   bool operator ==(Object other) =>
@@ -5715,7 +5796,9 @@ class OneRmRow extends DataClass implements Insertable<OneRmRow> {
           other.note == this.note &&
           other.importBatchId == this.importBatchId &&
           other.updatedAt == this.updatedAt &&
-          other.deletedAt == this.deletedAt);
+          other.deletedAt == this.deletedAt &&
+          other.machineId == this.machineId &&
+          other.machineName == this.machineName);
 }
 
 class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
@@ -5730,6 +5813,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
   final Value<String?> importBatchId;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
+  final Value<String?> machineId;
+  final Value<String?> machineName;
   final Value<int> rowid;
   const OneRmMeasurementsCompanion({
     this.id = const Value.absent(),
@@ -5743,6 +5828,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
     this.importBatchId = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.machineId = const Value.absent(),
+    this.machineName = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   OneRmMeasurementsCompanion.insert({
@@ -5757,6 +5844,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
     this.importBatchId = const Value.absent(),
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
+    this.machineId = const Value.absent(),
+    this.machineName = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        exerciseId = Value(exerciseId),
@@ -5775,6 +5864,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
     Expression<String>? importBatchId,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
+    Expression<String>? machineId,
+    Expression<String>? machineName,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -5789,6 +5880,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
       if (importBatchId != null) 'import_batch_id': importBatchId,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
+      if (machineId != null) 'machine_id': machineId,
+      if (machineName != null) 'machine_name': machineName,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5805,6 +5898,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
     Value<String?>? importBatchId,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
+    Value<String?>? machineId,
+    Value<String?>? machineName,
     Value<int>? rowid,
   }) {
     return OneRmMeasurementsCompanion(
@@ -5819,6 +5914,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
       importBatchId: importBatchId ?? this.importBatchId,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
+      machineId: machineId ?? this.machineId,
+      machineName: machineName ?? this.machineName,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5859,6 +5956,12 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
     if (deletedAt.present) {
       map['deleted_at'] = Variable<DateTime>(deletedAt.value);
     }
+    if (machineId.present) {
+      map['machine_id'] = Variable<String>(machineId.value);
+    }
+    if (machineName.present) {
+      map['machine_name'] = Variable<String>(machineName.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5879,6 +5982,8 @@ class OneRmMeasurementsCompanion extends UpdateCompanion<OneRmRow> {
           ..write('importBatchId: $importBatchId, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('machineId: $machineId, ')
+          ..write('machineName: $machineName, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9734,6 +9839,8 @@ typedef $$OneRmMeasurementsTableCreateCompanionBuilder =
       Value<String?> importBatchId,
       required DateTime updatedAt,
       Value<DateTime?> deletedAt,
+      Value<String?> machineId,
+      Value<String?> machineName,
       Value<int> rowid,
     });
 typedef $$OneRmMeasurementsTableUpdateCompanionBuilder =
@@ -9749,6 +9856,8 @@ typedef $$OneRmMeasurementsTableUpdateCompanionBuilder =
       Value<String?> importBatchId,
       Value<DateTime> updatedAt,
       Value<DateTime?> deletedAt,
+      Value<String?> machineId,
+      Value<String?> machineName,
       Value<int> rowid,
     });
 
@@ -9813,6 +9922,16 @@ class $$OneRmMeasurementsTableFilterComposer
 
   ColumnFilters<DateTime> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get machineId => $composableBuilder(
+    column: $table.machineId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get machineName => $composableBuilder(
+    column: $table.machineName,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9880,6 +9999,16 @@ class $$OneRmMeasurementsTableOrderingComposer
     column: $table.deletedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get machineId => $composableBuilder(
+    column: $table.machineId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get machineName => $composableBuilder(
+    column: $table.machineName,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$OneRmMeasurementsTableAnnotationComposer
@@ -9931,6 +10060,14 @@ class $$OneRmMeasurementsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get machineId =>
+      $composableBuilder(column: $table.machineId, builder: (column) => column);
+
+  GeneratedColumn<String> get machineName => $composableBuilder(
+    column: $table.machineName,
+    builder: (column) => column,
+  );
 }
 
 class $$OneRmMeasurementsTableTableManager
@@ -9980,6 +10117,8 @@ class $$OneRmMeasurementsTableTableManager
                 Value<String?> importBatchId = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<String?> machineId = const Value.absent(),
+                Value<String?> machineName = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OneRmMeasurementsCompanion(
                 id: id,
@@ -9993,6 +10132,8 @@ class $$OneRmMeasurementsTableTableManager
                 importBatchId: importBatchId,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                machineId: machineId,
+                machineName: machineName,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10008,6 +10149,8 @@ class $$OneRmMeasurementsTableTableManager
                 Value<String?> importBatchId = const Value.absent(),
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<String?> machineId = const Value.absent(),
+                Value<String?> machineName = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OneRmMeasurementsCompanion.insert(
                 id: id,
@@ -10021,6 +10164,8 @@ class $$OneRmMeasurementsTableTableManager
                 importBatchId: importBatchId,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
+                machineId: machineId,
+                machineName: machineName,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

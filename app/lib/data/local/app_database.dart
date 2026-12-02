@@ -221,6 +221,10 @@ class OneRmMeasurements extends Table {
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
+  /// v13(종목–기구 연동 3단계): 측정에 붙인 기구. 이름은 스냅샷.
+  TextColumn get machineId => text().nullable()();
+  TextColumn get machineName => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -273,7 +277,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   /// v11 체성분 확장 열.
   List<GeneratedColumn> get _bodyCompositionColumns => [
@@ -368,6 +372,11 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(sessions, sessions.locationId);
         await m.addColumn(sessionExercises, sessionExercises.machineId);
         await m.addColumn(sessionExercises, sessionExercises.machineName);
+      }
+      if (from < 13) {
+        // 종목–기구 연동 3단계: 1RM 측정에 기구. 기존 행은 null(기구 지정 안 함).
+        await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineId);
+        await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineName);
       }
     },
   );
