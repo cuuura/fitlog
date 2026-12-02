@@ -391,7 +391,16 @@ class AppDatabase extends _$AppDatabase {
         }
       }
       if (from < 14) {
-        await m.addColumn(exercises, exercises.weightMeaning);
+        // AI 처방 3단계: 종목 무게 의미(PER_HAND·ASSISTED). 기존 행은 null(서버 pull 로 채워짐).
+        // 표가 없으면(시험용 부분 스키마) 새로 만들고, 열이 이미 있으면 건너뜀.
+        final cols = {
+          for (final r in await customSelect('PRAGMA table_info(exercises)').get()) r.read<String>('name'),
+        };
+        if (cols.isEmpty) {
+          await m.createTable(exercises);
+        } else if (!cols.contains('weight_meaning')) {
+          await m.addColumn(exercises, exercises.weightMeaning);
+        }
       }
     },
   );

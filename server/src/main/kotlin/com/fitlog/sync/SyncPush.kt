@@ -28,6 +28,7 @@ import com.fitlog.core.forbidden
 import com.fitlog.core.lockUser
 import com.fitlog.core.validation
 import com.fitlog.exercise.ExerciseInput
+import com.fitlog.exercise.WEIGHT_MEANINGS
 import com.fitlog.exercise.validated
 import com.fitlog.session.WorkoutSet
 import com.fitlog.session.checkProgramLink
@@ -342,7 +343,7 @@ private fun Transaction.applyExercise(userId: UUID, c: Change, at: Instant): Cha
         return applied(c)
     }
     val raw = decodePayload<ExercisePayload>(c)
-    val p = ExerciseInput(c.id, raw.nameKo, raw.nameEn, raw.type, raw.primaryMuscle, raw.secondaryMuscles, raw.equipment)
+    val p = ExerciseInput(c.id, raw.nameKo, raw.nameEn, raw.type, raw.primaryMuscle, raw.secondaryMuscles, raw.equipment, raw.weightMeaning)
         .validated("payload.")
     val n = Exercises.update({ Exercises.id eq c.id }) {
         it[nameKo] = p.nameKo
@@ -351,6 +352,7 @@ private fun Transaction.applyExercise(userId: UUID, c: Change, at: Instant): Cha
         it[primaryMuscle] = p.primaryMuscle
         it[secondaryMuscles] = p.secondaryMuscles
         p.equipment?.let { eq -> it[equipment] = eq }
+        p.weightMeaning?.let { m -> it[weightMeaning] = m.takeIf { v -> v in WEIGHT_MEANINGS } }
         it[updatedAt] = at
         it[deletedAt] = null
         it[serverSeq] = ChangeSeq.next
@@ -364,6 +366,7 @@ private fun Transaction.applyExercise(userId: UUID, c: Change, at: Instant): Cha
         it[primaryMuscle] = p.primaryMuscle
         it[secondaryMuscles] = p.secondaryMuscles
         it[equipment] = p.equipment.orEmpty()
+        it[weightMeaning] = p.weightMeaning?.takeIf { m -> m in WEIGHT_MEANINGS }
         it[createdAt] = at
         it[updatedAt] = at
         it[serverSeq] = ChangeSeq.next

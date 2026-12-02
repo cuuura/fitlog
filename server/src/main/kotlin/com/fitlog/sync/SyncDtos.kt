@@ -129,4 +129,6 @@ internal data class ExercisePayload(
     val importBatchId: UUID? = null,
     /** v1.1 필요한 기구. push 에서 생략하면 기존 값 유지(없으면 빈 배열) */
     val equipment: List<String>? = null,
+    /** v1.2 3단계: PER_HAND | ASSISTED | NORMAL. push 에서 생략하면 기존 값 유지, NORMAL 은 지움. pull 은 종목 컬럼 값 */
+    val weightMeaning: String? = null,
 )
