@@ -244,7 +244,8 @@ private val programSummaryOut = S.obj(
 )
 private val instanceOut = S.obj(
     "id" to idS, "programId" to idS, "name" to S.str(), "status" to S.str(enum = listOf("ACTIVE", "PAUSED", "FINISHED")),
-    "skipPolicy" to S.str(), "startDate" to S.str(format = "date"),
+    "skipPolicy" to S.str("SHIFT | FIXED_DATE"), "startDate" to S.str(format = "date"),
+    "weekdays" to S.map(S.str(), "날 키 → 요일(MON~SUN). 요일 없는 날은 빠짐 / day key to weekday"),
     "state" to S.anyObj("tm·working(kg), stage, failStreak, week, cycle, seq"),
     "next" to S.anyObj("다음 회차 계획(PlannedWorkout)"),
     "definitionRevision" to S.int("마지막으로 맞춘 원본 프로그램 revision. 템플릿 인스턴스는 생략"),

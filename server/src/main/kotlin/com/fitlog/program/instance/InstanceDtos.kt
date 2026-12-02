@@ -122,6 +122,8 @@ data class PlannedWorkout(
     val confirmed: Boolean = false,
     /** v1.5 plan-move: 이 회차의 날짜를 사용자가 옮겼으면 true(scheduledDate 가 옮긴 날짜) */
     val moved: Boolean = false,
+    /** 그 날의 정의 요일(MON~SUN). 정의에 없으면 생략 */
+    val weekday: String? = null,
     /** 옮겼고 FIXED_DATE 일 때만: 옮기기 전 계산된 예정일(yyyy-MM-dd) */
     val originalDate: String? = null,
     val exercises: List<PlannedExercise>,
@@ -143,6 +145,8 @@ data class Instance(
     val next: PlannedWorkout? = null,
     /** v1.2: {dayKey: 정의 종목 인덱스 순열}. 없으면 빈 객체 */
     val dayOrder: Map<String, List<Int>> = emptyMap(),
+    /** 날 키 → 요일(MON~SUN). 요일이 없는 날은 빠진다 */
+    val weekdays: Map<String, String> = emptyMap(),
     /** v1.2: 이 인스턴스가 쓰는 정의 사본(GET 단건·정의 교체 응답에만). 목록·MCP 에는 없음 */
     val definition: kotlinx.serialization.json.JsonElement? = null,
     /** v1.2 2차: phases 가 없으면 null */
@@ -214,6 +218,8 @@ data class PatchInstance(
     val status: String? = null,
     val skipPolicy: String? = null,
     val adjust: AdjustInput? = null,
+    /** contracts/v1.2/instance-weekdays.md: 날 키 → MON~SUN. 인스턴스 정의 사본의 days[].weekday 만 바꾼다 */
+    val weekdays: Map<String, String> = emptyMap(),
 )
 
 @Serializable

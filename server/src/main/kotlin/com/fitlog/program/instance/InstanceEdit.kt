@@ -6,6 +6,7 @@ import com.fitlog.core.ErrorCode
 import com.fitlog.core.ErrorDetail
 import com.fitlog.core.ProgramAdjustments
 import com.fitlog.core.ProgramInstances
+import com.fitlog.core.ProgramPlanDates
 import com.fitlog.core.Times
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.lockUser
@@ -31,6 +32,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.greater
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import org.jetbrains.exposed.sql.Transaction
@@ -232,4 +234,54 @@ internal fun Transaction.swapInstanceLift(
     )
     recordInstanceChange(id, uid, com.fitlog.program.history.ChangeKind.SWAP, actor, before, swapJson(body.liftKey, body.exerciseId.toString(), newDef))
     return out
+}
+
+/**
+ * contracts/v1.2/instance-weekdays.md 1절: 정의 사본의 요일만 바뀐 [newDef] 를 저장한다(호출자가 applyWeekdays 로 만든다).
+ * 무게·필수 입력 검사와 '진행 중 회차 → 충돌' 규칙은 쓰지 않는다(요일 값만 바뀐다). 정의가 실제로 바뀌었으면
+ * DEFINITION 이력 한 건(되돌리기 가능), 아직 안 한 회차의 옮긴 날짜(plan-move)는 지운다.
+ * [anchorToday]: FIXED_DATE 가 되는 경우 예정일 기준일을 어제 이상으로 올려, 요일을 바꾼 것 때문에 지난 날짜가 새로 자동 건너뜀이 되지 않게 한다.
+ */
+internal fun Transaction.storeInstanceWeekdays(
+    engine: ProgramCalculator, uid: UUID, id: UUID, newDef: ProgramDefinition, anchorToday: Boolean,
+    actor: com.fitlog.program.history.ChangeActor = com.fitlog.program.history.ChangeActor.USER,
+) {
+    val before = ownInstance(uid, id)
+    val seq = replayInstance(engine, before).state.seq // 아직 안 한 회차 = planSeq > seq
+    val row = loadInstanceRow(uid, id)!!
+    val ctx = InstanceCtx(row)
+    val changed = newDef != ctx.definition
+    if (changed) {
+        val newRevision = definitionRevisionFor(row[ProgramInstances.programId], newDef)
+        val newDefText = AppJson.encodeToString(newDef)
+        recordInstanceChange(
+            id, uid, com.fitlog.program.history.ChangeKind.DEFINITION, actor,
+            definitionJson(row[ProgramInstances.definition], row[ProgramInstances.definitionRevision]),
+            definitionJson(newDefText, newRevision),
+        )
+        clearPlanDatesAfter(id, seq)
+        ProgramInstances.update({ ProgramInstances.id eq id }) {
+            it[definition] = newDefText
+            it[definitionRevision] = newRevision
+            it[updatedAt] = Times.now()
+        }
+    }
+    if (anchorToday) {
+        // 예정일 기준일(마지막 반영일 또는 교체 시점)이 어제보다 앞이면 어제로 올린다. 시작일이 미래면 그대로
+        val yesterday = InstanceClock.today(ctx.tz).minusDays(1)
+        val last = loadReplayData(ctx).lastDate() ?: ctx.startDate.minusDays(1)
+        if (yesterday.isAfter(last)) {
+            ProgramInstances.update({ ProgramInstances.id eq id }) { it[baseDate] = yesterday }
+        }
+    }
+}
+
+private fun Transaction.clearPlanDatesAfter(id: UUID, seq: Int) {
+    ProgramPlanDates.deleteWhere { (ProgramPlanDates.instanceId eq id) and (ProgramPlanDates.planSeq greater seq) }
+}
+
+/** 요일을 새로 정할 때 아직 안 한 회차의 옮긴 날짜(plan-move)를 지운다(정의 교체와 함께 요일을 줄 때) */
+internal fun Transaction.clearUpcomingPlanDates(engine: ProgramCalculator, uid: UUID, id: UUID) {
+    val seq = replayInstance(engine, ownInstance(uid, id)).state.seq
+    clearPlanDatesAfter(id, seq)
 }
