@@ -19,6 +19,8 @@ import com.fitlog.core.Ids
 import com.fitlog.core.ImportBatches
 import com.fitlog.core.ImportItems
 import com.fitlog.core.ProgramInstances
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.writeProgram
 import com.fitlog.core.Programs
 import com.fitlog.core.ScheduledWorkouts
 import com.fitlog.core.Times
@@ -69,6 +71,10 @@ object ImportPipeline : Importer {
         out
     }
 }
+
+/** program-history.md 0절: 가져오기 채널이 MCP 면 AI, 앱이면 USER */
+private fun importActor(ctx: ImportContext): ChangeActor =
+    if (ctx.channel == ImportChannel.MCP) ChangeActor.ai(ctx.clientName) else ChangeActor.USER
 
 private class Item(val entity: String, val id: UUID, val action: String, val label: String?)
 
@@ -147,24 +153,22 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     }
     for (w in p.programs) {
         val text = AppJson.encodeToString(ProgramDefinition.serializer(), w.def)
-        val n = Programs.update({ (Programs.id eq w.id) and (Programs.ownerId eq uid) }) {
-            it[name] = w.name
-            it[definition] = text
-            it[sourceCol] = src
-            it[updatedAt] = now
-            it[deletedAt] = null
-            it[importBatchId] = batchId
-        }
-        if (n == 0) Programs.insert {
-            it[id] = w.id
-            it[ownerId] = uid
-            it[name] = w.name
-            it[definition] = text
-            it[sourceCol] = src
-            it[createdAt] = now
-            it[updatedAt] = now
-            it[importBatchId] = batchId
-        }
+        writeProgram(
+            w.id, uid, w.name, text, importActor(ctx),
+            applyOnSame = true,
+            onInsert = {
+                it[Programs.sourceCol] = src
+                it[Programs.createdAt] = now
+                it[Programs.updatedAt] = now
+                it[Programs.importBatchId] = batchId
+            },
+            onUpdate = {
+                it[Programs.sourceCol] = src
+                it[Programs.updatedAt] = now
+                it[Programs.deletedAt] = null
+                it[Programs.importBatchId] = batchId
+            },
+        )
         items += Item("program", w.id, "CREATED", w.name)
     }
     hook?.invoke("programs")

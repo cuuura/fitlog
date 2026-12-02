@@ -10,6 +10,11 @@ import com.fitlog.program.instance.programAnalysis
 import com.fitlog.program.instance.replaceInstanceDefinition
 import com.fitlog.program.instance.swapInstanceLift
 import com.fitlog.program.instance.validateDefinition
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.DefinitionChange
+import com.fitlog.program.history.RevisionConflict
+import com.fitlog.program.history.parseApplyTarget
+import kotlinx.serialization.json.JsonArray
 import org.jetbrains.exposed.sql.Transaction
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,35 +61,87 @@ internal val EDIT_READ_TOOLS: List<Tool> = listOf(
 internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
     Tool(
         name = "update_program", title = "프로그램 정의 고치기",
-        description = "내 프로그램의 정의를 검증해 고칩니다(기본 템플릿은 불가). 진행 중인 인스턴스는 바뀌지 않으며 응답의 activeInstanceIds 에 edit_program_instance 로 따로 적용합니다. workingPercent·lifts.<key>.startPercent·세트 rir·증량 규칙(progression)도 이 도구로 고칩니다. $CONSENT_KO / Edit my program definition (built-in templates are read-only); running instances are unchanged. $CONSENT_EN",
+        description = "내 프로그램의 정의를 검증해 고칩니다(기본 템플릿은 불가). 저장할 때마다 revision 이 오르고 변경 전후(changes: 바뀐 경로·이전값·새값)가 응답에 나옵니다. 같은 내용이면 revision 이 그대로(changed:false). 동시 수정을 막으려면 직전에 읽은 revision 을 expectedRevision 으로 보내세요(다르면 REVISION_CONFLICT 오류, 저장 안 함). 기본은 진행 중인 인스턴스가 바뀌지 않으며 응답의 activeInstanceIds 를 edit_program_instance 로 따로 적용하거나, applyToInstances(true=ACTIVE·PAUSED 전부, 또는 인스턴스 id 배열)를 주면 같은 호출에서 다음 회차부터 적용합니다(appliedInstanceIds, nextSession, warnings). 적용할 때 서버는 다음 3회차의 작업 무게가 현재 1RM 기준 불가능하면 프로그램 수정까지 전부 저장하지 않고 오류(violations)를 돌려줍니다. 사용자가 명시적으로 원할 때만 override: {reason} 을 쓰고 그 사실을 사용자에게 말하세요. workingPercent·lifts.<key>.startPercent·세트 rir·증량 규칙(progression)도 이 도구로 고칩니다. $CONSENT_KO / Edit my program definition (built-in templates are read-only). Every save bumps revision and the response lists changes (path, before, after); identical content leaves revision unchanged (changed:false). Pass expectedRevision (the revision you last read) to avoid overwriting concurrent edits (REVISION_CONFLICT, nothing saved). Running instances are unchanged by default (activeInstanceIds); pass applyToInstances (true = all ACTIVE/PAUSED, or an array of instance ids) to apply from the next session in the same call (appliedInstanceIds, nextSession, warnings). When applying, if the next 3 sessions exceed what the user's current 1RM allows, nothing is saved (program included) and an error with violations is returned; use override: {reason} only when the user explicitly wants it and tell them. $CONSENT_EN",
         write = true,
         input = S.obj(
             "programId" to idS,
             "definition" to S.anyObj("program.schema.json 형식 전체. 스키마: /v1/public/schema/program.json"),
             "name" to S.str("바꿀 이름(선택). 없으면 definition.name"),
+            "expectedRevision" to S.int("직전에 읽은 프로그램 revision. 현재와 다르면 REVISION_CONFLICT 로 저장하지 않음 / Revision you last read; mismatch returns REVISION_CONFLICT", 1, Int.MAX_VALUE),
+            "applyToInstances" to S.anyObj("true = 이 프로그램의 ACTIVE·PAUSED 인스턴스 전부, 또는 인스턴스 id 배열(이 프로그램의 것만) / true or an array of instance ids"),
+            "override" to overrideS,
             required = listOf("programId", "definition"),
         ),
         output = S.obj(
-            "program" to S.anyObj("Program + activeInstanceIds"), "message" to S.str(),
+            "program" to S.anyObj("Program(revision 포함) + activeInstanceIds"), "message" to S.str(),
+            "revision" to S.int("저장 뒤 프로그램 revision"), "changed" to S.bool("revision 이 올랐으면 true(같은 내용이면 false)"),
+            "changes" to S.arr(
+                S.obj("path" to S.str("JSON Pointer"), "before" to S.anyObj("이전 값(없던 경로면 생략)"), "after" to S.anyObj("새 값(사라진 경로면 생략)"), required = listOf("path")),
+                "정의에서 달라진 잎 경로(최대 50개)",
+            ),
+            "changesTruncated" to S.bool("changes 가 50개를 넘어 잘렸으면 true"),
+            "appliedInstanceIds" to S.arr(S.str(format = "uuid"), "applyToInstances 로 적용한 인스턴스"),
+            "nextSession" to nextSessionS, "warnings" to warningsS, "overridden" to overriddenS,
             "programWarnings" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
-            required = listOf("program"),
+            required = listOf("program", "revision", "changed"),
         ),
         idempotent = true,
         run = { ctx, a ->
             val id = a.uuid("programId")
             val def = a.obj("definition", required = true)!!
             val name = a.str("name", max = 200)
-            val program = updateProgram(ctx.userId, id, name, def)
-            val active = (program["activeInstanceIds"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0
+            val expected = a.int("expectedRevision", 1, Int.MAX_VALUE)
+            val apply = parseApplyTarget(a.o["applyToInstances"])
+            val reason = a.overrideReason()
+            var firstReport: ProgramReport? = null
+            val codes = LinkedHashSet<String>()
+            val result = try {
+                updateProgram(
+                    ctx.config.engine, ctx.userId, id, name, def, ChangeActor.ai(ctx.principal.clientName, reason), expected, apply,
+                    onApplied = { instId, inst ->
+                        // 인스턴스마다 다음 3회차 검사(막으면 던져서 프로그램 수정까지 전부 되돌린다)
+                        codes += checkPrescription(ctx.config.engine, ctx.userId, instId, "update_program", GivenWeights(), reason)
+                        if (firstReport == null) firstReport = programReport(ctx.userId, inst, emptyMap())
+                    },
+                )
+            } catch (e: RevisionConflict) {
+                val msg = "프로그램 revision 이 달라 저장하지 않았습니다(현재 ${e.currentRevision}, 요청 ${e.expectedRevision}). get_program 으로 다시 읽고 합치세요. " +
+                    "/ Program revision mismatch (current ${e.currentRevision}, expected ${e.expectedRevision}); nothing was saved. Re-read with get_program and merge."
+                throw ToolBlocked(
+                    msg,
+                    buildJsonObject {
+                        put("error", "REVISION_CONFLICT")
+                        put("currentRevision", e.currentRevision)
+                        put("expectedRevision", e.expectedRevision)
+                        put("message", msg)
+                    },
+                    "REVISION_CONFLICT",
+                )
+            }
+            val programName = (result.program["name"] as? JsonPrimitive)?.content
             val warnings = runCatching { com.fitlog.engine.programWarnings(validateDefinition(ctx.userId, def), userFormulaOf(ctx.userId)) }.getOrDefault(emptyList())
-            ToolOutput(
-                "프로그램 '${(program["name"] as? JsonPrimitive)?.content}' 을(를) 고쳤습니다. 진행 중 인스턴스 ${active}개는 그대로입니다." + programWarningText(warnings),
-                buildJsonObject {
-                    put("program", program)
-                    if (warnings.isNotEmpty()) put("programWarnings", programWarningJson(warnings))
-                    put("message", "정의를 고쳤습니다. 진행 중인 인스턴스에 적용하려면 edit_program_instance 를 호출하세요.")
-                },
-            )
+            val applied = result.appliedInstanceIds
+            val text = when {
+                !result.changed -> "프로그램 '$programName' 은(는) 바뀐 내용이 없어 revision ${result.revision} 그대로입니다."
+                else -> "프로그램 '$programName' 을(를) 고쳤습니다(revision ${result.revision}, 변경 ${result.changes.size}${if (result.changesTruncated) "+" else ""}곳)."
+            } + (if (apply != null) " 진행 중 인스턴스 ${applied.size}개에 적용했습니다." else " 진행 중 인스턴스 ${result.activeInstanceIds.size}개는 그대로입니다.") +
+                programWarningText(warnings) + (firstReport?.text() ?: "")
+            val data = buildJsonObject {
+                put("program", JsonObject(result.program + ("activeInstanceIds" to JsonArray(result.activeInstanceIds.map { JsonPrimitive(it.toString()) }))))
+                put("revision", result.revision)
+                put("changed", result.changed)
+                put("changes", AppJson.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(DefinitionChange.serializer()), result.changes))
+                if (result.changesTruncated) put("changesTruncated", true)
+                if (apply != null) put("appliedInstanceIds", JsonArray(applied.map { JsonPrimitive(it.toString()) }))
+                if (warnings.isNotEmpty()) put("programWarnings", programWarningJson(warnings))
+                put(
+                    "message",
+                    if (apply != null) "정의를 고치고 진행 중인 인스턴스 ${applied.size}개에 다음 회차부터 적용했습니다."
+                    else "정의를 고쳤습니다. 진행 중인 인스턴스에 적용하려면 applyToInstances 를 쓰거나 edit_program_instance 를 호출하세요.",
+                )
+                if (reason != null && applied.isNotEmpty()) put("overridden", overriddenJson(reason, codes.toList()))
+            }
+            ToolOutput(text, firstReport?.applyTo(data) ?: data)
         },
     ),
     Tool(

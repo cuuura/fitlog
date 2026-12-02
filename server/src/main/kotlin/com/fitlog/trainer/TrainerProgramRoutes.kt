@@ -16,6 +16,8 @@ import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.program.catalog.ExerciseIndex
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.writeProgram
 import com.fitlog.program.instance.DayOrderRequest
 import com.fitlog.program.instance.PatchInstance
 import com.fitlog.program.instance.ReplaceDefinition
@@ -98,6 +100,10 @@ internal fun Transaction.validateForMember(trainerId: UUID, memberId: UUID, defi
     return def
 }
 
+/** program-history.md 0절: 트레이너 변경 주체(label = 표시 이름, 없으면 id) */
+internal fun Transaction.trainerActor(trainerId: UUID): ChangeActor =
+    ChangeActor.trainer(assignedByOf(trainerId)?.displayName ?: trainerId.toString())
+
 /** contracts/v2.0/trainer.md 3.4. authenticate 블록 안에서 /v1 아래에 등록한다 */
 fun Route.trainerProgramRoutes(config: AppConfig) {
     post("/trainer/members/{m}/programs") {
@@ -123,17 +129,16 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             val def = validateForMember(ctx.trainerId, ctx.memberId, defEl)
             val id = Ids.newId()
             val now = Times.now()
-            Programs.insert {
-                it[Programs.id] = id
-                it[ownerId] = ctx.memberId
-                it[name] = def.name
-                it[definition] = AppJson.encodeToString(def)
-                // program.source CHECK 에 TRAINER 가 없어(V19 는 그대로) USER 로 두고 assigned_by 로 구분한다
-                it[sourceCol] = "USER"
-                it[assignedBy] = ctx.trainerId
-                it[createdAt] = now
-                it[updatedAt] = now
-            }
+            writeProgram(
+                id, ctx.memberId, def.name, AppJson.encodeToString(def), trainerActor(ctx.trainerId),
+                onInsert = {
+                    // program.source CHECK 에 TRAINER 가 없어(V19 는 그대로) USER 로 두고 assigned_by 로 구분한다
+                    it[Programs.sourceCol] = "USER"
+                    it[Programs.assignedBy] = ctx.trainerId
+                    it[Programs.createdAt] = now
+                    it[Programs.updatedAt] = now
+                },
+            )
             id
         }
         call.respond(HttpStatusCode.Created, CreateMemberProgramResponse(programId))
@@ -149,11 +154,10 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             requireAssignedProgram(ctx.trainerId, ctx.memberId, programId)
             lockUser(ctx.memberId)
             val def = validateForMember(ctx.trainerId, ctx.memberId, defEl)
-            Programs.update({ Programs.id eq programId }) {
-                it[name] = def.name
-                it[definition] = AppJson.encodeToString(def)
-                it[updatedAt] = Times.now()
-            }
+            writeProgram(
+                programId, ctx.memberId, def.name, AppJson.encodeToString(def), trainerActor(ctx.trainerId),
+                onUpdate = { it[Programs.updatedAt] = Times.now() },
+            )
         }
         call.respond(CreateMemberProgramResponse(programId))
     }
