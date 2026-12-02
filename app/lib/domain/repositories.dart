@@ -260,10 +260,17 @@ abstract interface class LocationRepository {
   Future<List<GymLocation>> cached();
   Future<GymLocation> create(GymLocation location);
 
-  /// [machines]: 기구 목록을 고쳤으면 true(전체 목록을 보낸다). [place]: 주소 등을 고쳤으면 그 내용(빈 맵이면 지우기).
-  /// 둘 다 안 주면 서버가 기구·주소를 그대로 둔다.
-  Future<GymLocation> update(GymLocation location, {bool machines = false, Map<String, Object?>? place});
+  /// 장소 자체 필드 수정(기구는 보내지 않는다: createMachine·patchMachine·deleteMachine).
+  /// [place]: 주소 등을 고쳤으면 그 내용(빈 맵이면 지우기). 안 주면 서버가 주소를 그대로 둔다.
+  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place});
   Future<void> delete(String id);
+
+  /// v1.2 기구 단위 쓰기(동시 편집 덮어쓰기 방지). 서버가 돌려준 기구를 반환한다.
+  Future<GymMachine> createMachine(String locationId, GymMachine machine);
+
+  /// [before]와 달라진 필드만 PATCH 한다(종목 연결은 add/remove 차이만). 달라진 게 없으면 호출하지 않는다.
+  Future<GymMachine> patchMachine(String locationId, GymMachine before, GymMachine after);
+  Future<void> deleteMachine(String locationId, String machineId);
 
   /// v1.2 지도 기능 설정(search·map). 앱을 켜 두는 동안 한 번만 읽고, 못 읽으면 둘 다 false(다음에 다시 시도).
   Future<PlacesConfig> getPlacesConfig();
