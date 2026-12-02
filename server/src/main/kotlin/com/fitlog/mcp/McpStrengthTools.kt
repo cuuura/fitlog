@@ -153,9 +153,9 @@ internal val STRENGTH_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "get_strength_summary", title = "근력 요약",
-        description = "3대 운동(스쿼트·벤치프레스·데드리프트)의 현재 1RM과 출처(MEASURED 실측·CALCULATED 환산·ESTIMATED 기록 추정), 합계, 체중 배수를 조회합니다(REST /v1/me/strength-summary와 같음). / Get current 1RM per big-3 lift with source, total and bodyweight multiple.",
+        description = "3대 운동(스쿼트·벤치프레스·데드리프트)의 현재 1RM과 출처(MEASURED 실측·CALCULATED 환산·ESTIMATED 기록 추정), 신뢰도(confidence)·값의 나이(ageDays)·최근 추정(recentEstimateKg)·최고 기록(bestEverKg)·오래된 값 경고(staleWarning STALE_ONE_RM), 합계, 체중 배수를 조회합니다(REST /v1/me/strength-summary와 같음). / Get current 1RM per big-3 lift with source, total and bodyweight multiple.",
         write = false, input = S.obj(),
-        output = S.obj("summary" to S.anyObj("lifts[], totalKg, totalIncludesEstimate, bodyweightKg, bodyweightMultiple"), required = listOf("summary")),
+        output = S.obj("summary" to S.anyObj("lifts[](key, exerciseId, oneRmKg, source, measuredAt, ageDays, confidence HIGH|MEDIUM|LOW, recentEstimateKg, bestEverKg, basis, staleWarning), totalKg, totalIncludesEstimate, bodyweightKg, bodyweightMultiple"), required = listOf("summary")),
         run = { ctx, _ ->
             val s = dbQuery { strengthSummary(ctx.userId) }
             ToolOutput(

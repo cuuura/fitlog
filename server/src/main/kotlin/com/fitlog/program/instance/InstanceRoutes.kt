@@ -40,7 +40,12 @@ import com.fitlog.engine.PlannedSet
 import com.fitlog.engine.ProgramCalculator
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramState
+import com.fitlog.engine.ProgramEngine
+import com.fitlog.engine.SimEvent
+import com.fitlog.engine.SimScenario
+import com.fitlog.engine.SimulatedDay
 import com.fitlog.engine.SkipPolicy
+import com.fitlog.engine.simulate
 import com.fitlog.program.Durations
 import com.fitlog.session.checkTz
 import io.ktor.http.HttpStatusCode
@@ -98,7 +103,11 @@ internal fun phaseInfoOf(def: ProgramDefinition, state: ProgramState): PhaseInfo
 }
 
 /** 엔진 계획 한 회차 + 예정일(FIXED_DATE 계산값 또는 옮긴 날짜) + 옮김 여부와 원래 날짜(FIXED_DATE 만) */
-internal data class PlanRow(val day: PlannedDay, val scheduled: LocalDate?, val moved: Boolean = false, val originalDate: LocalDate? = null)
+internal data class PlanRow(
+    val day: PlannedDay, val scheduled: LocalDate?, val moved: Boolean = false, val originalDate: LocalDate? = null,
+    /** 시나리오 미리보기(precision-stage3.md 3절): 첫 회차가 아니면 true, 그 회차 뒤 엔진 변화 요약 */
+    val projected: Boolean = false, val events: List<SimEvent> = emptyList(),
+)
 
 /**
  * 인스턴스·DB 없이 계산하는 계획. FIXED_DATE 예정일은 첫 회차가 anchor 다음 날(없으면 startDate 당일)부터
@@ -112,10 +121,14 @@ internal fun planRows(
     dayOrder: Map<String, List<Int>> = emptyMap(),
     overrides: Map<Int, LocalDate> = emptyMap(),
     today: LocalDate? = null,
+    scenario: SimScenario = SimScenario.HOLD, failEvery: Int? = null,
 ): List<PlanRow> {
     val futureStart = policy == SkipPolicy.SHIFT && state.seq == 0 && today != null && startDate.isAfter(today)
     var prev: LocalDate? = null
-    return engine.plan(def, state, count, settings).mapIndexed { i, p ->
+    val sim: List<SimulatedDay> = if (scenario == SimScenario.HOLD) engine.plan(def, state, count, settings).map { SimulatedDay(it, false, emptyList()) }
+    else ProgramEngine.simulate(def, state, scenario, count, settings, failEvery)
+    return sim.mapIndexed { i, sd ->
+        val p = sd.day
         val scheduled = if (policy == SkipPolicy.FIXED_DATE) {
             weekdayOf(def.days.getOrNull(p.dayIndex)?.weekday)?.let { wd ->
                 val from = if (i == 0) (anchor?.plusDays(1) ?: startDate) else prev!!.plusDays(1)
@@ -127,6 +140,7 @@ internal fun planRows(
         PlanRow(
             if (dayOrder[p.dayKey].isNullOrEmpty()) p else p.copy(exercises = applyDayOrder(p.exercises, dayOrder[p.dayKey])),
             moved ?: scheduled, moved != null, if (moved != null) scheduled else null,
+            sd.projected, sd.events,
         )
     }
 }
@@ -306,6 +320,14 @@ private fun Transaction.prepareStart(
     return StartPrep(program, def, defText, policy, initial)
 }
 
+/** scenario 문자열(없으면 HOLD)과 failEvery(FAIL_EVERY 일 때 2~6) 검증 */
+internal fun parseScenario(raw: String?, failEvery: Int?): SimScenario {
+    val sc = if (raw == null) SimScenario.HOLD else SimScenario.entries.firstOrNull { it.name == raw.uppercase() }
+        ?: validation("scenario must be HOLD, ALL_SUCCESS, ALL_FAIL or FAIL_EVERY", "scenario")
+    if (sc == SimScenario.FAIL_EVERY && (failEvery == null || failEvery !in 2..6)) validation("failEvery must be between 2 and 6", "failEvery")
+    return sc
+}
+
 private fun parseStartDate(s: String): LocalDate = try {
     LocalDate.parse(s)
 } catch (e: DateTimeParseException) {
@@ -369,15 +391,17 @@ internal fun Transaction.previewStart(
     val locId = body.locationId?.let { Ids.parse(it, "locationId") }
     val settings = engineSettings(uid, prep.def, locId)
     val machines = machineContext(uid, locId)
-    val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, settings, today = InstanceClock.today(tz))
+    val scenario = parseScenario(body.scenario, body.failEvery)
+    val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, settings, today = InstanceClock.today(tz), scenario = scenario, failEvery = body.failEvery)
     val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
-    val workouts = rows.map { (p0, scheduled) ->
+    val workouts = rows.map { (p0, scheduled, _, _, projected, events) ->
         val p = p0.copy(exercises = annotateMachines(annotateFeasibility(p0.exercises, oneRms, settings), machines))
         PreviewWorkout(
             planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName, week = p.week, cycle = p.cycle,
             scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
             estimatedMinutes = Durations.estimateMinutes(p.exercises), exercises = p.exercises,
             phaseKey = p.phaseKey, phaseName = p.phaseName,
+            projected = if (projected) true else null, events = events.takeIf { it.isNotEmpty() },
         )
     }
     val tm = prep.initial.tm

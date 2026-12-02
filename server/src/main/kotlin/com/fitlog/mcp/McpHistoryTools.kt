@@ -32,6 +32,7 @@ import com.fitlog.program.instance.convertOneRm
 import com.fitlog.program.instance.engineSettings
 import com.fitlog.program.instance.loadInstanceRow
 import com.fitlog.program.instance.oneRmsFor
+import com.fitlog.program.instance.parseScenario
 import com.fitlog.program.instance.planRows
 import com.fitlog.program.instance.suggestStartValues
 import com.fitlog.program.instance.validateDefinition
@@ -153,7 +154,7 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "preview_program", title = "프로그램 미리보기",
-        description = "프로그램을 저장·시작하지 않고 앞으로 count(1~12, 기본 6)회차의 세트별 처방을 미리 계산합니다. programId(내 프로그램·템플릿), templateKey, definition(저장 전 정의) 중 하나와 oneRm·tm·working(start_program 과 같은 뜻), startDate 를 주세요. 아무것도 저장하지 않습니다. 세트의 tooHeavy 는 현재 1RM 기준 너무 무거움, wouldBlock 은 start_program 등이 저장을 막을 세트입니다(violations 에 요약). missingInputs 는 값이 모자란 키와 제안값입니다. start_program·update_program 전에 전체 회차를 확인할 때 쓰세요. / Preview the next count (1-12, default 6) sessions of a program without saving anything: pass one of programId, templateKey or an unsaved definition, plus oneRm/tm/working like start_program. tooHeavy marks sets too heavy for the current 1RM; wouldBlock marks sets the start/adjust/edit guard would refuse. Use before start_program or update_program.",
+        description = "프로그램을 저장·시작하지 않고 앞으로 count(1~12, 기본 6)회차의 세트별 처방을 미리 계산합니다. programId(내 프로그램·템플릿), templateKey, definition(저장 전 정의) 중 하나와 oneRm·tm·working(start_program 과 같은 뜻), startDate 를 주세요. 아무것도 저장하지 않습니다. 세트의 tooHeavy 는 현재 1RM 기준 너무 무거움, wouldBlock 은 start_program 등이 저장을 막을 세트입니다(violations 에 요약). missingInputs 는 값이 모자란 키와 제안값입니다. scenario(ALL_SUCCESS·ALL_FAIL·FAIL_EVERY+failEvery 2~6)를 주면 매 회차 결과를 가정해 다음 회차 무게를 계산하고 세션마다 projected·events(INCREASE/HOLD/DELOAD/STAGE_CHANGE)를 돌려줍니다. start_program·update_program 전에 전체 회차를 확인할 때 쓰세요. / Preview the next count (1-12, default 6) sessions of a program without saving anything: pass one of programId, templateKey or an unsaved definition, plus oneRm/tm/working like start_program. tooHeavy marks sets too heavy for the current 1RM; wouldBlock marks sets the start/adjust/edit guard would refuse. Optional scenario (ALL_SUCCESS, ALL_FAIL, FAIL_EVERY with failEvery 2-6) assumes each session's outcome and projects later weights; sessions then carry projected and events (INCREASE/HOLD/DELOAD/STAGE_CHANGE). Use before start_program or update_program.",
         write = false,
         input = S.obj(
             "programId" to idS, "templateKey" to S.str("예: stronglifts-5x5"),
@@ -164,6 +165,8 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
             "e1rm" to S.map(S.num(min = 0.0), "리프트 키 → 기준 1RM(kg, RPE 하중용)"),
             "startDate" to S.str("YYYY-MM-DD. 기본 오늘", format = "date"),
             "count" to S.int("미리 볼 회차 수. 기본 6, 1~12", 1, 12),
+            "scenario" to S.str("HOLD(기본: 결과를 가정하지 않은 계획) | ALL_SUCCESS | ALL_FAIL | FAIL_EVERY", enum = listOf("HOLD", "ALL_SUCCESS", "ALL_FAIL", "FAIL_EVERY")),
+            "failEvery" to S.int("scenario FAIL_EVERY 일 때 n 회차마다 실패(2~6)", 2, 6),
         ),
         output = S.obj(
             "sessions" to S.arr(
@@ -174,13 +177,15 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
                             "properties" to JsonObject(props + mapOf(
                                 "session" to S.int("회차 번호(1부터)"), "scheduledDate" to S.str(format = "date"),
                                 "wouldBlock" to S.bool("이 회차에 저장을 막을 세트가 있으면 true"),
+                                "projected" to S.bool("시나리오로 가정한 결과에 따라 달라지는 회차(첫 회차 제외)면 true"),
+                                "events" to S.arr(S.anyObj("kind(INCREASE|HOLD|DELOAD|STAGE_CHANGE), key, field, before, after"), "그 회차 뒤 엔진이 한 일(시나리오 지정 시)"),
                             )),
                         )
                     },
                 ),
                 "count 개 회차(nextSession 모양)",
             ),
-            "violations" to S.arr(S.anyObj("session, exercise, setIndex, weightKg, reps, oneRmKg, oneRmSource, maxKgForReps"), "wouldBlock 세트 요약"),
+            "violations" to S.arr(S.anyObj("session, exercise, setIndex, weightKg, reps, oneRmKg, oneRmSource, oneRmAgeDays, confidence, maxKgForReps"), "wouldBlock 세트 요약"),
             "warnings" to warningsS, "programWarnings" to S.arr(S.anyObj("path, message")),
             "basis" to basisS,
             "missingInputs" to S.arr(S.anyObj("liftKey, needs, suggestedKg, status(SUGGESTED|MISSING)"), "값이 모자란 키와 제안"),
@@ -294,6 +299,8 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
     val tm = a.numMap("tm")
     val working = a.numMap("working")
     val e1rm = a.numMap("e1rm")
+    val scenario = parseScenario(a.str("scenario"), a.int("failEvery", 2, 6))
+    val failEvery = a.int("failEvery", 2, 6)
     // 저장 전 정의는 저장 경로와 같은 검증기로 확인한다(DB 읽기만)
     val inline: ProgramDefinition? = defEl?.let { validateDefinition(ctx.userId, it) }
     return dbQuery {
@@ -361,7 +368,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
         }
         val tz = userTz(uid)
         val today = InstanceClock.today(tz)
-        val rows = planRows(ctx.config.engine, def, SkipPolicy.SHIFT, startDate ?: today, initial, count, null, settings, today = today)
+        val rows = planRows(ctx.config.engine, def, SkipPolicy.SHIFT, startDate ?: today, initial, count, null, settings, today = today, scenario = scenario, failEvery = failEvery)
         val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
         val annotated = rows.map { it.copy(day = it.day.copy(exercises = annotateFeasibility(it.day.exercises, oneRms, settings))) }
         val names = exerciseNames(annotated.flatMap { it.day.exercises })
@@ -370,7 +377,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
         val sources = HashMap<String, com.fitlog.records.CurrentOneRm?>()
         fun trusted(exId: String): com.fitlog.records.CurrentOneRm? = sources.getOrPut(exId) {
             runCatching { UUID.fromString(exId) }.getOrNull()?.let { currentOneRm(uid, it, settings.e1rmFormula) }
-        }?.takeIf { it.source in TRUSTED }
+        }?.takeIf { it.source in TRUSTED && it.confidence != "LOW" }
         val violations = ArrayList<JsonObject>()
         val warnings = ArrayList<JsonObject>()
         val warnedExercises = HashSet<String>()
@@ -398,6 +405,8 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
                         s.targetWeightKg?.let { put("weightKg", it) }
                         put("reps", s.targetRepsMax ?: s.targetReps)
                         put("oneRmKg", cur.oneRmKg); put("oneRmSource", cur.source)
+                        cur.ageDays?.let { put("oneRmAgeDays", it) }
+                        cur.confidence?.let { put("confidence", it) }
                         s.maxKgForReps?.let { put("maxKgForReps", it) }
                     }
                 }
@@ -407,6 +416,8 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
                 put("session", JsonPrimitive(si + 1))
                 row.scheduled?.let { put("scheduledDate", JsonPrimitive(it.toString())) }
                 if (blocked.isNotEmpty()) put("wouldBlock", JsonPrimitive(true))
+                if (row.projected) put("projected", JsonPrimitive(true))
+                if (row.events.isNotEmpty()) put("events", AppJson.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(com.fitlog.engine.SimEvent.serializer()), row.events))
             })
         }
         // oneRm 과 tm/working 이 같은 키에서 5% 넘게 다르면 start_program 이 막는다(CONFLICTING_WEIGHT_INPUT)

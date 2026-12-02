@@ -200,7 +200,8 @@ internal fun Transaction.checkPrescription(
             val cur = sources.getOrPut(exId) {
                 runCatching { UUID.fromString(exId) }.getOrNull()?.let { currentOneRm(uid, it, settings.e1rmFormula) }
             } ?: continue
-            if (cur.source !in TRUSTED_SOURCES) continue
+            // confidence LOW(오래된 값·유추)면 막지 않고 경고만(precision-stage3.md 2절)
+            if (cur.source !in TRUSTED_SOURCES || cur.confidence == "LOW") continue
             if (violations.size >= MAX_VIOLATIONS) break
             val s = e.sets[setIdx]
             val ctl = controlling(def, w.dayKey, e)
@@ -214,6 +215,8 @@ internal fun Transaction.checkPrescription(
                 put("reps", s.targetRepsMax ?: s.targetReps)
                 put("oneRmKg", cur.oneRmKg)
                 put("oneRmSource", cur.source)
+                cur.ageDays?.let { put("oneRmAgeDays", it) }
+                cur.confidence?.let { put("confidence", it) }
                 s.maxKgForReps?.let { put("maxKgForReps", it) }
                 if (ctl != null) {
                     val value = roundSuggestion(

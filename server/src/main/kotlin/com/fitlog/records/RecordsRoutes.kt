@@ -116,6 +116,11 @@ data class SuggestItem(
     val inferenceRatio: Double? = null,
     /** v1.2: 1RM 에 곱해 입력값(TM·작업 무게)을 만드는 비율. 앱이 '1RM으로 계산' 때 쓴다(E1RM 은 1.0) */
     val percent: Double? = null,
+    /** 정밀 3단계 2절: 기준 1RM 의 나이(일)·신뢰도·최근 추정·오래된 값 경고 */
+    val oneRmAgeDays: Int? = null,
+    val confidence: String? = null,
+    val recentEstimateKg: Double? = null,
+    val staleWarning: StaleOneRmWarning? = null,
 )
 
 // ---------------------------------------------------------------- 내부 도구
@@ -246,6 +251,10 @@ internal fun Transaction.programSuggestions(uid: UUID, programId: UUID, extraOwn
             inferredFrom = current?.inferredFrom,
             inferenceRatio = current?.inferenceRatio,
             percent = percent,
+            oneRmAgeDays = current?.ageDays,
+            confidence = current?.confidence,
+            recentEstimateKg = current?.recentEstimateKg,
+            staleWarning = current?.staleWarning,
         )
     }
 }
