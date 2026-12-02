@@ -1,4 +1,5 @@
 // 진행 중 프로그램의 운동 요일 줄과 요일 바꾸기 시트(계약 v1.2 instance-weekdays §3).
+import 'program_phase.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
@@ -85,7 +86,7 @@ class _WeekdaysSheetState extends State<_WeekdaysSheet> {
       if (_initial[e.key] != e.value) e.key: e.value,
   };
 
-  bool get _duplicate => _now.values.toSet().length < _now.length;
+  bool get _duplicate => weekdaysConflict(widget.definition, _now);
 
   bool get _complete => _days.every((d) => _now.containsKey('${d['key']}'));
 

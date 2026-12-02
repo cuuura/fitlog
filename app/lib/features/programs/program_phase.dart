@@ -47,3 +47,34 @@ String onEndText(AppLocalizations l, OnEnd e, {String? programName}) => switch (
   OnEndType.FINISH => l.periodEndFinish,
   OnEndType.NEXT_PROGRAM => programName == null ? l.periodEndNextUnset : l.periodEndNextNamed(programName),
 };
+
+/// 요일이 서로 겹치면 안 되는 날 키 묶음. 단계(phases)가 있으면 단계마다 한 묶음(다른 단계끼리는 같은 요일을 써도 된다),
+/// 어느 단계에도 없는 날은 따로 한 묶음, 단계가 없으면 전체가 한 묶음(서버 applyWeekdays와 같은 규칙).
+List<Set<String>> weekdayGroups(Map<String, Object?> def) {
+  final all = <String>{
+    for (final d in (def['days'] as List? ?? const []))
+      if (d is Map && d['key'] != null) '${d['key']}',
+  };
+  final groups = <Set<String>>[
+    for (final p in (def['phases'] as List? ?? const []))
+      if (p is Map && p['days'] is List) {for (final k in p['days'] as List) '$k'},
+  ];
+  if (groups.isEmpty) return [all];
+  final rest = all.difference({for (final g in groups) ...g});
+  return [...groups, if (rest.isNotEmpty) rest];
+}
+
+/// [dayKey]와 요일이 겹치면 안 되는 다른 날 키.
+Set<String> weekdaySiblings(Map<String, Object?> def, String dayKey) => {
+  for (final g in weekdayGroups(def))
+    if (g.contains(dayKey)) ...g,
+}..remove(dayKey);
+
+/// 날 키 → 요일 맵에서 같은 묶음 안에 같은 요일이 두 번 나오면 true.
+bool weekdaysConflict(Map<String, Object?> def, Map<String, String> weekdays) {
+  for (final g in weekdayGroups(def)) {
+    final used = [for (final k in g) ?weekdays[k]];
+    if (used.toSet().length < used.length) return true;
+  }
+  return false;
+}

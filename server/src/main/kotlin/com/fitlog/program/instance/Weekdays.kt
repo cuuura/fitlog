@@ -18,7 +18,17 @@ internal fun applyWeekdays(def: ProgramDefinition, weekdays: Map<String, String>
         if (v !in WEEKDAYS) throw WeekdayException("weekdays.$k", "weekday must be one of ${WEEKDAYS.joinToString(", ")}")
     }
     val days = def.days.map { d -> weekdays[d.key]?.let { d.copy(weekday = it) } ?: d }
-    val used = days.mapNotNull { it.weekday }
-    if (used.size != used.toSet().size) throw WeekdayException("weekdays", "two days on the same weekday")
+    // 단계(phases)가 있으면 같은 단계 안에서만 요일이 겹치면 안 된다(단계마다 날 키가 달라 같은 요일을 쓰는 게 정상).
+    // 어느 단계에도 안 들어간 날은 따로 한 묶음으로 본다. 단계가 없으면 전체가 한 묶음
+    val byKey = days.associateBy { it.key }
+    val phases = def.phases.orEmpty()
+    val groups: List<Pair<String?, List<String>>> = if (phases.isEmpty()) listOf(null to days.map { it.key })
+    else phases.map { it.name to it.days.distinct() } + (null to (byKey.keys - phases.flatMap { it.days }.toSet()).toList())
+    groups.forEach { (phase, keys) ->
+        val used = keys.mapNotNull { byKey[it]?.weekday }
+        if (used.size != used.toSet().size) {
+            throw WeekdayException("weekdays", if (phase == null) "two days on the same weekday" else "two days on the same weekday in phase '$phase'")
+        }
+    }
     return def.copy(days = days)
 }

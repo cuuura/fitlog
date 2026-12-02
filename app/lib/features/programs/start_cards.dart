@@ -14,6 +14,7 @@ import '../../core/ui/row_menu.dart';
 import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'program_phase.dart';
 import 'program_common.dart';
 import 'programs_providers.dart';
 import 'slot_ui.dart';
@@ -1172,7 +1173,7 @@ class ScheduleSection extends StatelessWidget {
                       dayKey: '${d['key']}',
                       name: '${d['name'] ?? d['key']}',
                       current: wd['${d['key']}'],
-                      taken: {for (final e in wd.entries) if (e.key != '${d['key']}') e.value},
+                      taken: {for (final k in weekdaySiblings(view.program.definition, '${d['key']}')) ?wd[k]},
                       onPick: (code) => weekdays.value = {...wd, '${d['key']}': code},
                     ),
                   const SizedBox(height: 8),

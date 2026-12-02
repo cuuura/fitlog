@@ -19,6 +19,7 @@ import com.fitlog.support.jsonBody
 import com.fitlog.support.jsonClient
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -231,6 +232,47 @@ class PhasesRpeInstanceTest {
     }
 
     // ------------------------------------------------------------ 단계
+
+    /** 단계마다 날 키가 다른 4주 16회 프로그램: 다른 단계끼리는 같은 요일을 써도 된다(instance-weekdays.md 1절 보강) */
+    @Test
+    fun phases_may_share_weekdays_across_phases_and_fixed_dates_follow_phase_changes() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val w = world()
+        val keys = listOf("A1", "B1", "A2", "B2", "A1D", "B1D", "A2D", "B2D")
+        val pid = program(
+            w, """"phases":[{"key":"build","name":"Build","weeks":3,"days":["A1","B1","A2","B2"]},{"key":"recover","name":"Recover","weeks":1,"days":["A1D","B1D","A2D","B2D"]}],""",
+            rule = "",
+            days = keys.joinToString(",", "[", "]") { """{"key":"$it","name":"$it","exercises":[{"lift":"squat","sets":[{"count":1,"reps":5,"load":{"type":"WORKING"}}]}]}""" },
+        )
+        val wd = """"weekdays":{"A1":"MON","B1":"TUE","A2":"THU","B2":"FRI","A1D":"MON","B1D":"TUE","A2D":"THU","B2D":"FRI"}"""
+        val pv = c.post("/v1/programs/$pid/preview") {
+            auth(w.uid); jsonBody()
+            setBody("""{"startDate":"2026-12-07","tz":"Asia/Seoul","skipPolicy":"FIXED_DATE","working":{"squat":100},"count":4,$wd}""")
+        }
+        assertEquals(HttpStatusCode.OK, pv.status)
+        val rows = pv.objOf()["workouts"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("2026-12-07", "2026-12-08", "2026-12-10", "2026-12-11"), rows.map { it.str("scheduledDate") })
+
+        // 같은 단계 안에서 겹치면 그대로 400
+        val dup = c.post("/v1/programs/$pid/preview") {
+            auth(w.uid); jsonBody()
+            setBody("""{"working":{"squat":100},"weekdays":{"A1":"MON","B1":"MON","A2":"THU","B2":"FRI","A1D":"MON","B1D":"TUE","A2D":"THU","B2D":"FRI"}}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, dup.status)
+        assertEquals("weekdays", errField(dup.objOf()))
+
+        // 시작(SHIFT, 요일 없이) → 진행 중 인스턴스의 일정만 바꾼다: 무게·진행 상태는 그대로
+        val id = newId()
+        assertEquals(HttpStatusCode.Created, c.start(w.uid, id, pid).status)
+        val before = c.getInstance(w.uid, id).objOf()["state"]
+        val patched = c.patch("/v1/program-instances/$id") { auth(w.uid); jsonBody(); setBody("""{"skipPolicy":"FIXED_DATE",$wd}""") }
+        assertEquals(HttpStatusCode.OK, patched.status)
+        val after = patched.objOf()
+        assertEquals("FIXED_DATE", after.str("skipPolicy"))
+        assertEquals(before, after["state"])
+        assertEquals("FRI", after["weekdays"]!!.jsonObject.str("B2D"))
+    }
 
     @Test
     fun phased_instance_exposes_phase_totals_and_plan_phase_names() = fitlogTest {

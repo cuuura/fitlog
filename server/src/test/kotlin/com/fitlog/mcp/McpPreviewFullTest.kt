@@ -74,6 +74,28 @@ class McpPreviewFullTest {
         assertTrue(ctx.call("preview_program", """{$lifts4,"templateKey":"wendler-531-fsl","weekdays":{"D1":"MON","D2":"MON"}}""").isError())
     }
 
+    /** 단계마다 날 키가 다른 4주 16회 월·화·목·금: 다른 단계끼리 같은 요일 허용, 단계 전환 뒤에도 날짜가 이어진다 */
+    @Test
+    fun phased_program_shares_weekdays_across_phases_and_ends_on_expected_date() = a2Test {
+        val ctx = plainClient().ctx()
+        val keys = listOf("A1", "B1", "A2", "B2", "A1D", "B1D", "A2D", "B2D")
+        val days = keys.joinToString(",", "[", "]") { """{"key":"$it","name":"$it","exercises":[{"lift":"lat","sets":[{"count":1,"reps":8,"load":{"type":"WORKING"}}]}]}""" }
+        val def = """{"schemaVersion":1,"name":"Build3 Recover1","roundingKg":2.5,"barKg":0,"lifts":{"lat":{"exercise":{"id":"$latEx"}}},
+            "phases":[{"key":"build","name":"Build","weeks":3,"days":["A1","B1","A2","B2"]},{"key":"recover","name":"Recover","weeks":1,"days":["A1D","B1D","A2D","B2D"]}],
+            "days":$days}"""
+        val wd = """"weekdays":{"A1":"MON","B1":"TUE","A2":"THU","B2":"FRI","A1D":"MON","B1D":"TUE","A2D":"THU","B2D":"FRI"}"""
+        val r = ctx.call("preview_program", """{"definition":$def,"working":{"lat":40},"startDate":"2026-12-07","count":16,"skipPolicy":"FIXED_DATE",$wd}""")
+        assertFalse(r.isError(), r.toString())
+        val dates = r.sc().arr("sessions").map { it.str("scheduledDate") }
+        assertEquals(16, dates.size)
+        assertEquals("2026-12-07", dates.first())
+        assertEquals(listOf("2026-12-28", "2026-12-29", "2026-12-31", "2027-01-01"), dates.takeLast(4))
+        assertEquals("2027-01-01", r.sc()["schedule"]!!.jsonObject.str("lastDate"))
+        // 같은 단계 안에서 겹치면 여전히 오류
+        val dup = wd.replace(""""B1":"TUE"""", """"B1":"MON"""")
+        assertTrue(ctx.call("preview_program", """{"definition":$def,"working":{"lat":40},$dup}""").isError())
+    }
+
     @Test
     fun fixed_date_requires_weekday_on_every_day_and_shift_estimates_dates() = a2Test {
         val ctx = plainClient().ctx()
