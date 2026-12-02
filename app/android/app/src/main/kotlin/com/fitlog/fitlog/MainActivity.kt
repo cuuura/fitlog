@@ -5,7 +5,7 @@ import com.google.android.play.core.integrity.StandardIntegrityManager
 import com.google.android.play.core.integrity.StandardIntegrityManager.PrepareIntegrityTokenRequest
 import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenProvider
 import com.google.android.play.core.integrity.StandardIntegrityManager.StandardIntegrityTokenRequest
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -15,8 +15,9 @@ import io.flutter.plugin.common.MethodChannel
  *  - prepare(cloudProjectNumber: String) -> true. 토큰 제공자를 준비한다.
  *  - request(requestHash: String) -> 토큰 문자열. prepare가 안 됐으면 PREPARE_REQUIRED.
  * 모든 실패는 result.error로 돌려주고 Dart가 null(헤더 없음)로 처리한다.
+ * v2.0: health 플러그인(Health Connect 권한 요청)이 FragmentActivity 를 요구해 FlutterFragmentActivity 로 바꿨다.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     @Volatile
     private var tokenProvider: StandardIntegrityTokenProvider? = null
 
