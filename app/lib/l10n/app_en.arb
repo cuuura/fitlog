@@ -4486,5 +4486,10 @@
   "machCmpDiffersNoName": "Different machine",
   "machMixedRecords": "Records from several machines are mixed",
   "machOneRmLabel": "Machine",
-  "machOneRmNone": "Not set"
+  "machOneRmNone": "Not set",
+  "muscleMapSetsItem": "{name} {n} sets",
+  "muscleMapSemantics": "Muscle map, front and back. {list}",
+  "muscleMapRecoverySemantics": "Muscle map, muscles that need more recovery: {list}",
+  "muscleMapNote": "Darker means more sets",
+  "muscleMapRecoveryNote": "Darker means more recovery needed"
 }

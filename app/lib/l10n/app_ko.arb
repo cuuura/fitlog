@@ -4668,5 +4668,13 @@
   "machCmpDiffersNoName": "기구 다름",
   "machMixedRecords": "여러 기구 기록이 섞여 있어요",
   "machOneRmLabel": "기구",
-  "machOneRmNone": "지정 안 함"
+  "machOneRmNone": "지정 안 함",
+  "muscleMapSetsItem": "{name} {n}세트",
+  "@muscleMapSetsItem": {"placeholders": {"name": {"type": "String"}, "n": {"type": "String"}}},
+  "muscleMapSemantics": "근육 지도, 앞뒤 모습. {list}",
+  "@muscleMapSemantics": {"placeholders": {"list": {"type": "String"}}},
+  "muscleMapRecoverySemantics": "근육 지도, 회복이 더 필요한 부위: {list}",
+  "@muscleMapRecoverySemantics": {"placeholders": {"list": {"type": "String"}}},
+  "muscleMapNote": "진할수록 세트가 많아요",
+  "muscleMapRecoveryNote": "진할수록 회복이 더 필요해요"
 }
