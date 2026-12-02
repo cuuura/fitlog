@@ -78,12 +78,12 @@ private val machineS = S.obj(
     "removeExerciseIds" to S.arr(idS, "이 종목들의 연결만 해제. exerciseIds 와 같이 보내면 오류"),
     "weightSteps" to S.anyObj("이 기구의 중량 단계 프로필(set_exercise_weight_steps 의 프로필과 같은 모양). null 이면 단계 삭제(연결만 남김)"),
     "emptyWeightKg" to S.num("빈 무게 kg(썰매·스미스 바 등, 0~500). null 이면 삭제", min = 0.0, max = 500.0),
-    "loadBasis" to S.str("무게 표기: TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(스택 핀 숫자 그대로). 기록·처방의 weightKg 가 이 뜻입니다. null 이면 모름", enum = LOAD_BASES),
+    "loadBasis" to S.str("무게 표기: TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(스택 핀 숫자 그대로) | PER_ARM(한쪽 팔에 걸린 무게: 팔마다 따로 스택·원판이면 그 팔 숫자, 양쪽 40씩 = 40. 좌우 독립 기구 권장). 기록·처방의 weightKg 가 이 뜻입니다. null 이면 모름", enum = LOAD_BASES),
     "note" to S.str("메모 0~200자. 빈 문자열·null 이면 삭제"),
     "ratioOverride" to S.num("기준 기구 대비 비율 0.30~3.00(기구별 환산). 사용자가 '이 기구는 기준 기구보다 10% 가볍게 느껴진다'면 0.90. null 이면 지우고 자동 계산으로. 바벨 종목에는 쓰이지 않음", min = 0.30, max = 3.00),
     "brand" to S.str("제조사(예: Hammer Strength) 1~40자. 모르면 비우고 지어내지 마세요. null·빈 문자열이면 삭제"),
     "model" to S.str("모델명 1~60자. 모르면 비우고 지어내지 마세요. null·빈 문자열이면 삭제"),
-    "isoLateral" to S.bool("좌우 독립(iso-lateral) 기구인지: 양팔이 따로 움직이는 플레이트 로드·핀 머신. 기본 false. 한 팔씩 할 때는 한 손(PER_HAND) 종목에 같은 기구를 연결하세요"),
+    "isoLateral" to S.bool("좌우 독립(iso-lateral) 기구인지: 양팔이 따로 움직이는 플레이트 로드·핀 머신. 기본 false. 좌우 독립 기구는 loadBasis PER_ARM(한쪽 무게)으로 저장하세요"),
     "makeBase" to S.bool("true 면 이 기구를 연결된 종목들의 기준 기구로 지정(설정 baseMachine). 처방 비율이 이 기구 기준이 됩니다"),
     required = listOf("name"),
     desc = "기구 한 개. 기존 기구는 보낸 필드만 바뀝니다",
@@ -94,8 +94,10 @@ private val locationOutS = S.obj(
     "plates" to S.arr(S.anyObj("{kg, pairs?} pairs 가 없으면 충분히 있음")), "dumbbells" to S.arr(S.num()), "equipment" to S.arr(S.str()),
     "dumbbellsStatus" to S.str("덤벨 목록 상태: COMPLETE(전부) | PARTIAL(일부) | UNKNOWN. 전부가 아니면 목록 최솟값~최댓값 안의 무게만 목록으로 내림", enum = LIST_STATUSES),
     "platesStatus" to S.str("원판 목록 상태 COMPLETE | PARTIAL | UNKNOWN", enum = LIST_STATUSES),
+    "equipmentStatus" to S.str("장비 목록 상태: COMPLETE(목록에 없으면 실제로 없음) | PARTIAL(일부, 없는 것도 있을 수 있음) | UNKNOWN", enum = LIST_STATUSES),
+    "machinesStatus" to S.str("기구 목록 상태: COMPLETE(목록에 없으면 실제로 없음) | PARTIAL | UNKNOWN", enum = LIST_STATUSES),
     "platesAssumed" to S.str("원판 목록이 비어 있으면 STANDARD(표준 원판 기준 계산)"),
-    "reviewItems" to S.arr(S.anyObj("{code, message, machineId?, suggestions?[{exerciseId,name}], count?}"), "서버가 계산한 점검 목록(DUMBBELLS_PARTIAL, DUMBBELLS_EMPTY, PLATES_ASSUMED, MACHINE_UNLINKED, MACHINES_UNVERIFIED, ISO_LATERAL_NO_SINGLE). 사용자에게 알려 주세요"),
+    "reviewItems" to S.arr(S.anyObj("{code, message, machineId?, suggestions?[{exerciseId,name}], count?}"), "서버가 계산한 점검 목록(DUMBBELLS_PARTIAL, DUMBBELLS_EMPTY, PLATES_ASSUMED, MACHINE_UNLINKED, MACHINES_UNVERIFIED, ISO_LATERAL_NO_SINGLE, EQUIPMENT_PARTIAL, MACHINES_PARTIAL, ISO_LATERAL_BASIS). 사용자에게 알려 주세요"),
     "address" to S.str(), "lat" to S.num(), "lng" to S.num(), "placeProvider" to S.str(), "placeId" to S.str(),
     "machines" to S.arr(S.anyObj("기구 + exerciseNames(연결 종목 이름) + preview(단계 앞 10개, 프로필 단위)")),
     "isCurrent" to S.bool("현재 장소인지"),
@@ -119,6 +121,8 @@ private fun locationJson(loc: Location, current: Boolean, names: Map<String, Str
     put("dumbbells", JsonArray(loc.dumbbells.map { JsonPrimitive(it) }))
     put("dumbbellsStatus", loc.dumbbellsStatus)
     put("platesStatus", loc.platesStatus)
+    put("equipmentStatus", loc.equipmentStatus)
+    put("machinesStatus", loc.machinesStatus)
     loc.platesAssumed?.let { put("platesAssumed", it) }
     put("reviewItems", AppJson.encodeToJsonElement(ListSerializer(ReviewItem.serializer()), loc.reviewItems))
     put("equipment", JsonArray(loc.equipment.map { JsonPrimitive(it) }))
@@ -259,7 +263,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                 S.obj(
                     "id" to idS, "name" to S.str(), "kind" to S.str(enum = MACHINE_KINDS),
                     "preview" to S.arr(S.num(), "중량 단계 앞 10개(프로필 단위). 단계가 없으면 생략"),
-                    "emptyWeightKg" to S.num(), "loadBasis" to S.str("TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(핀 숫자 그대로)", enum = LOAD_BASES),
+                    "emptyWeightKg" to S.num(), "loadBasis" to S.str("TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(핀 숫자 그대로) | PER_ARM(한쪽 팔 무게)", enum = LOAD_BASES),
                     "isLastUsed" to S.bool("이 장소·종목에서 마지막으로 쓴 기구인지"),
                     "last" to S.obj("date" to S.str(format = "date"), "weightKg" to S.num(), "reps" to S.int(), desc = "이 기구로 한 가장 최근 세션의 가장 무거운 본세트. 기록이 없으면 생략"),
                     "ratio" to S.obj(
@@ -295,7 +299,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "save_location", title = "운동 장소 저장",
-        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. 다른 장소(집·다른 지점)를 비슷하게 만들 때는 새 장소에 copyFromLocationId 로 기존 장소를 복제한 뒤 달라진 것만 고치세요(기구·원판·덤벨·장비 복사, 주소·좌표는 비움). 사용자가 계속 다닐 곳일 때만 makeCurrent=true 로 현재 장소로 지정하세요(이후 처방 무게가 이 장소의 기구 단계를 따름). 잠깐 들르는 곳이면 makeCurrent 를 쓰지 말고 log_session 의 location 만 쓰세요. 덤벨은 모르면 전부 나열하지 말고 dumbbellRange({fromKg,toKg,stepKg,extra?})로 범위를 넣으세요(이 도구로 넣은 dumbbells 목록은 기본 PARTIAL이라 범위 밖 무게는 기본 반올림). 원판의 pairs(장 수)는 모르면 생략하세요. 기구의 brand·model(제조사·모델)은 모르면 비우고, 좌우 독립 기구면 isoLateral=true 로 하세요. 이 도구로 만들거나 바꾼 기구는 사용자가 앱에서 확인하기 전까지 미확인입니다. 응답의 reviewItems(점검 목록)와 unlinked(종목이 연결 안 된 기구와 후보)를 사용자에게 알려 주고 확인한 연결은 addExerciseIds 로 저장하세요. 헬스장을 검색해 저장할 땐 search_gyms 결과의 place 를 그대로 쓰세요. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates. Prefer dumbbellRange over listing dumbbells (a dumbbells list sent here is PARTIAL: weights outside its min..max use default rounding); plates pairs may be omitted; leave machine brand/model empty if unknown and set isoLateral for independent-arm machines. Report reviewItems and unlinked (machines without exercises, with suggestions) to the user. copyFromLocationId clones another gym (machines, plates, dumbbells, equipment; address and coordinates are cleared) when creating a new one. Use makeCurrent only for a gym the user keeps going to; for a one-off visit pass location to log_session instead.",
+        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. 다른 장소(집·다른 지점)를 비슷하게 만들 때는 새 장소에 copyFromLocationId 로 기존 장소를 복제한 뒤 달라진 것만 고치세요(기구·원판·덤벨·장비 복사, 주소·좌표는 비움). 사용자가 계속 다닐 곳일 때만 makeCurrent=true 로 현재 장소로 지정하세요(이후 처방 무게가 이 장소의 기구 단계를 따름). 잠깐 들르는 곳이면 makeCurrent 를 쓰지 말고 log_session 의 location 만 쓰세요. 덤벨은 모르면 전부 나열하지 말고 dumbbellRange({fromKg,toKg,stepKg,extra?})로 범위를 넣으세요(이 도구로 넣은 dumbbells 목록은 기본 PARTIAL이라 범위 밖 무게는 기본 반올림). 원판의 pairs(장 수)는 모르면 생략하세요. 기구의 brand·model(제조사·모델)은 모르면 비우고, 좌우 독립 기구면 isoLateral=true 로 하세요. 이 도구로 만들거나 바꾼 기구는 사용자가 앱에서 확인하기 전까지 미확인입니다. 응답의 reviewItems(점검 목록)와 unlinked(종목이 연결 안 된 기구와 후보)를 사용자에게 알려 주고 확인한 연결은 addExerciseIds 로 저장하세요. 장비·기구를 다 모르면 equipmentStatus/machinesStatus 를 PARTIAL 로 두고, 사용자가 전부라고 확인하면 COMPLETE 로 저장하세요(PARTIAL 이면 목록에 없는 것은 미등록일 뿐 미보유로 단정하지 않음). 좌우 독립 기구는 loadBasis PER_ARM(한쪽 무게)으로 저장하세요. 헬스장을 검색해 저장할 땐 search_gyms 결과의 place 를 그대로 쓰세요. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates. If you do not know all equipment/machines set equipmentStatus/machinesStatus PARTIAL and COMPLETE only once the user confirms the list is everything. Prefer dumbbellRange over listing dumbbells (a dumbbells list sent here is PARTIAL: weights outside its min..max use default rounding); plates pairs may be omitted; leave machine brand/model empty if unknown and set isoLateral for independent-arm machines. Report reviewItems and unlinked (machines without exercises, with suggestions) to the user. copyFromLocationId clones another gym (machines, plates, dumbbells, equipment; address and coordinates are cleared) when creating a new one. Use makeCurrent only for a gym the user keeps going to; for a one-off visit pass location to log_session instead.",
         write = true,
         input = S.obj(
             "id" to S.str("수정할 장소 id. 없으면 새로 만듦", format = "uuid"),
@@ -311,6 +315,8 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             "barKg" to S.num("바 무게(0~100)", min = 0.0, max = 100.0),
             "plates" to S.arr(S.obj("kg" to S.num(), "pairs" to S.int("원판 장 수(한 쌍=양쪽 한 장씩). 모르면 생략(충분히 있음으로 계산)", min = 1, max = 50), required = listOf("kg")), "원판 [{kg,pairs?}]. pairs 는 생략 가능. 생략=그대로"),
             "platesStatus" to S.str("원판 목록 상태. 생략하면 이 도구로 넣은 목록은 PARTIAL(일부일 수 있음)", enum = LIST_STATUSES),
+            "equipmentStatus" to S.str("장비 목록 상태 COMPLETE(전부) | PARTIAL(일부) | UNKNOWN. 생략하면 이 도구로 equipment 를 보낼 때 PARTIAL(안 보내면 그대로). 장비를 다 모르면 PARTIAL, 사용자가 전부라고 확인하면 COMPLETE", enum = LIST_STATUSES),
+            "machinesStatus" to S.str("기구 목록 상태 COMPLETE(전부) | PARTIAL(일부) | UNKNOWN. 생략하면 기구를 upsert 할 때 COMPLETE 가 아니면 PARTIAL(COMPLETE 는 유지). 기구를 다 모르면 PARTIAL, 사용자가 전부라고 확인하면 COMPLETE", enum = LIST_STATUSES),
             "dumbbells" to S.arr(S.num(), "덤벨 무게 목록(kg). 생략=그대로. 덤벨 종목의 단계가 없으면 이 목록으로 처방 무게를 내림. 이 도구로 넣은 목록은 기본 PARTIAL: 목록의 최솟값~최댓값 안의 무게만 목록으로 내리고 밖은 기본 반올림. dumbbellRange 와 같이 못 씀"),
             "dumbbellRange" to S.obj(
                 "fromKg" to S.num(min = 0.5, max = 200.0), "toKg" to S.num(min = 0.5, max = 200.0), "stepKg" to S.num("간격 0.5~10", min = 0.5, max = 10.0),
@@ -357,6 +363,8 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             if (dumbbellRange != null && a.o["dumbbells"]?.takeIf { it !is JsonNull } != null) validation("dumbbells and dumbbellRange cannot be sent together", "dumbbellRange")
             val dumbbellsStatus = a.str("dumbbellsStatus", max = 20)
             val platesStatus = a.str("platesStatus", max = 20)
+            val equipmentStatusArg = a.str("equipmentStatus", max = 20)
+            val machinesStatusArg = a.str("machinesStatus", max = 20)
             val dumbbells = opt("dumbbells") { e ->
                 (e as? JsonArray ?: validation("dumbbells must be an array", "dumbbells")).mapIndexed { i, x ->
                     (x as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull ?: validation("dumbbells[$i] must be a number", "dumbbells[$i]")
@@ -383,6 +391,9 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                     dumbbellRange = dumbbellRange,
                     dumbbellsStatus = dumbbellsStatus,
                     platesStatus = platesStatus,
+                    // 장비를 보내면 PARTIAL, 기구를 하나라도 upsert 하면 COMPLETE 가 아닐 때 PARTIAL(COMPLETE 유지). 안 보내면 그대로
+                    equipmentStatus = equipmentStatusArg ?: if (equipment != null) "PARTIAL" else null,
+                    machinesStatus = machinesStatusArg ?: if (!machinesRaw.isNullOrEmpty() && existing?.machinesStatus != "COMPLETE") "PARTIAL" else null,
                 ).validated()
                 val machines = if (machinesRaw != null || removeRaw.isNotEmpty() || existing == null) {
                     mergeMachines(existing?.machines.orEmpty(), removeRaw, machinesRaw)

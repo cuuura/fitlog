@@ -18,6 +18,8 @@ class LocationAvailability(
     private val byExercise: Map<String, List<Machine>>,
     /** 장소 이름(locationCheck 표시용) */
     val name: String = "",
+    /** V30: 장소 equipment 목록이 전부(COMPLETE)인가. 아니면 '없음'이 아니라 '등록 안 됨' */
+    val equipmentComplete: Boolean = true,
 ) {
     /** "MACHINE" | "EQUIPMENT" | null */
     fun at(exerciseId: UUID, exerciseEquipment: List<String>): String? = when {
@@ -50,5 +52,5 @@ fun Transaction.locationAvailability(uid: UUID, locationIdArg: UUID?): LocationA
     val loc = if (locationIdArg != null) loadLocation(uid, locId) else runCatching { loadLocation(uid, locId) }.getOrNull() ?: return null
     val byExercise = LinkedHashMap<String, MutableList<Machine>>()
     loc.machines.forEach { m -> m.exerciseIds.forEach { ex -> byExercise.getOrPut(ex) { mutableListOf() } += m } }
-    return LocationAvailability(locId, loc.equipment.toSet().takeIf { it.isNotEmpty() }, byExercise, loc.name)
+    return LocationAvailability(locId, loc.equipment.toSet().takeIf { it.isNotEmpty() }, byExercise, loc.name, loc.equipmentStatus == "COMPLETE")
 }

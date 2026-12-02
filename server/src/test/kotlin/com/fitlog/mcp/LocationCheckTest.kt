@@ -61,8 +61,8 @@ class LocationCheckTest {
         return id
     }
 
-    private suspend fun Ctx.location(equipment: String): String {
-        val r = c.post("/v1/locations") { auth(conn.userId); jsonBody(); setBody("""{"name":"덤벨짐","equipment":$equipment}""") }
+    private suspend fun Ctx.location(equipment: String, status: String = "COMPLETE"): String {
+        val r = c.post("/v1/locations") { auth(conn.userId); jsonBody(); setBody("""{"name":"덤벨짐","equipment":$equipment,"equipmentStatus":"$status"}""") }
         assertEquals(HttpStatusCode.Created, r.status, r.bodyAsText())
         return Json.parseToJsonElement(r.bodyAsText()).jsonObject["id"]!!.jsonPrimitive.content
     }
@@ -107,6 +107,23 @@ class LocationCheckTest {
         assertEquals(HttpStatusCode.OK, r.status, r.bodyAsText())
         val rc = Json.parseToJsonElement(r.bodyAsText()).jsonObject["locationCheck"]!!.jsonObject
         assertTrue(rc["unavailable"]!!.jsonArray.any { it.jsonObject["exerciseId"]!!.jsonPrimitive.content == squatEx })
+    }
+
+    @Test
+    fun partial_or_unknown_equipment_gives_not_registered_and_complete_gives_no_equipment() = a2Test {
+        val c = plainClient()
+        val x = c.ctx()
+        for (status in listOf("PARTIAL", "UNKNOWN")) {
+            val loc = x.location("""["DUMBBELL"]""", status)
+            val res = x.call("preview_program", """{"templateKey":"stronglifts-5x5","oneRm":{$all},"count":1,"locationId":"$loc"}""")
+            val squat = res.sc()["locationCheck"]!!.jsonObject["unavailable"]!!.jsonArray.map { it.jsonObject }.first { it["exerciseId"]!!.jsonPrimitive.content == squatEx }
+            assertEquals("NOT_REGISTERED", squat["reason"]!!.jsonPrimitive.content, status)
+            assertTrue(squat["missing"]!!.jsonArray.isNotEmpty())
+        }
+        val complete = x.location("""["DUMBBELL"]""", "COMPLETE")
+        val res = x.call("preview_program", """{"templateKey":"stronglifts-5x5","oneRm":{$all},"count":1,"locationId":"$complete"}""")
+        val squat = res.sc()["locationCheck"]!!.jsonObject["unavailable"]!!.jsonArray.map { it.jsonObject }.first { it["exerciseId"]!!.jsonPrimitive.content == squatEx }
+        assertEquals("NO_EQUIPMENT", squat["reason"]!!.jsonPrimitive.content)
     }
 
     @Test

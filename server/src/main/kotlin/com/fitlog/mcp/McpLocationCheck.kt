@@ -14,7 +14,7 @@ internal val locationCheckS = S.obj(
     "unavailable" to S.arr(
         S.obj(
             "liftKey" to S.str(), "exerciseId" to S.str(format = "uuid"), "exerciseName" to S.str(),
-            "reason" to S.str("NO_EQUIPMENT", enum = listOf("NO_EQUIPMENT")),
+            "reason" to S.str("NO_EQUIPMENT(장비 목록이 전부인데 없음) | NOT_REGISTERED(장비 목록이 일부·모름이라 등록 안 됨, 확인 필요)", enum = listOf("NO_EQUIPMENT", "NOT_REGISTERED")),
             "missing" to S.arr(S.str(), "장소에 없는 기구 코드"),
             "alternatives" to S.arr(
                 S.obj("exerciseId" to S.str(format = "uuid"), "name" to S.str(), "atLocation" to S.str(enum = listOf("MACHINE", "EQUIPMENT")), required = listOf("exerciseId", "name")),

@@ -1643,8 +1643,16 @@ def mcp_tools(R):
                 vf = api(R, "POST", f"/v1/locations/{loc['id']}/machines/verify", R.need("app_access"), {"all": True})
                 expect(vf.status == 200 and all(m["verified"] for m in vf.json()["machines"])
                        and "MACHINES_UNVERIFIED" not in {r["code"] for r in vf.json()["reviewItems"]}, f"machines/verify all: {vf.status} {vf.text[:300]}")
+                # AI 기구 등록 보완 2: equipmentStatus·machinesStatus 와 PER_ARM 왕복
+                es = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "equipment": ["BARBELL", "MACHINE"], "equipmentStatus": "COMPLETE",
+                    "machines": [{"name": "e2e MTS 로우", "kind": "PLATE_LOADED", "isoLateral": True, "loadBasis": "PER_ARM"}]})["location"]
+                mts = next((m for m in es["machines"] if m["name"] == "e2e MTS 로우"), None)
+                expect(es["equipmentStatus"] == "COMPLETE" and es["machinesStatus"] in ("PARTIAL", "COMPLETE") and mts and mts.get("loadBasis") == "PER_ARM",
+                       f"equipmentStatus·PER_ARM 왕복: {es.get('equipmentStatus')} {es.get('machinesStatus')} {mts}")
+                rest3 = next(l for l in api(R, "GET", "/v1/locations", R.need("app_access")).json() if l["id"] == loc["id"])
+                expect(rest3["equipmentStatus"] == "COMPLETE" and any(m["loadBasis"] == "PER_ARM" for m in rest3["machines"]), f"REST equipmentStatus·PER_ARM: {rest3.get('equipmentStatus')}")
                 # 삭제 요청(gym_location)
-                dq = tool_ok(R, conn["access"], sid, "request_deletion", {"entity": "gym_location", "id": loc["id"], "reason": "e2e 점검용 삭제 요청"})
+                dq =tool_ok(R, conn["access"], sid, "request_deletion", {"entity": "gym_location", "id": loc["id"], "reason": "e2e 점검용 삭제 요청"})
                 expect(dq["status"] == "PENDING" and dq["request"]["entity"] == "gym_location", f"gym_location 삭제 요청: {dq}")
             if name == "list_locations":
                 expect(any(l.get("machines") for l in sc.get("locations", [])), f"list_locations 에 기구가 있는 장소가 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")

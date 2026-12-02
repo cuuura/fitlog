@@ -554,6 +554,9 @@ object GymLocations : Table("gym_location") {
     /** V29: 덤벨·원판 목록이 전부인지 COMPLETE | PARTIAL | UNKNOWN */
     val dumbbellsStatus = text("dumbbells_status").default("UNKNOWN")
     val platesStatus = text("plates_status").default("UNKNOWN")
+    /** V30: 장비·기구 목록 상태 COMPLETE | PARTIAL | UNKNOWN */
+    val equipmentStatus = text("equipment_status").default("UNKNOWN")
+    val machinesStatus = text("machines_status").default("UNKNOWN")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()

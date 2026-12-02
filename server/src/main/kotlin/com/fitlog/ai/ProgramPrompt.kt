@@ -165,7 +165,10 @@ fun PromptTemplates.fillImport(text: String, base: String, today: String, tz: St
 
 data class LiftInfo(val key: String, val kg: Double, val source: String?, val measuredDate: String?)
 data class MachineInfo(val name: String, val loadBasis: String?)
-data class GymInfo(val name: String, val machines: List<MachineInfo>, val equipment: List<String>)
+data class GymInfo(
+    val name: String, val machines: List<MachineInfo>, val equipment: List<String>,
+    val machinesStatus: String = "UNKNOWN", val equipmentStatus: String = "UNKNOWN",
+)
 data class ProgramInfo(val name: String, val week: Int)
 
 /** DB 에서 읽은 내 정보. 값이 없으면 null·빈 목록 */
@@ -203,12 +206,14 @@ internal fun conditionLines(s: PromptSpec): String {
 
 private fun gymLine(g: GymInfo, machineLimit: Int): String {
     val shown = g.machines.take(machineLimit).joinToString(", ") { m ->
-        oneLine(m.name) + when (m.loadBasis) { "PER_SIDE" -> "(양쪽 원판 합계 표기)"; "STACK" -> "(핀 숫자)"; else -> "" }
+        oneLine(m.name) + when (m.loadBasis) { "PER_SIDE" -> "(양쪽 원판 합계 표기)"; "STACK" -> "(핀 숫자)"; "PER_ARM" -> "(한쪽 팔 무게)"; else -> "" }
     }
     val rest = g.machines.size - machineLimit
     val list = shown + if (rest > 0) ", 외 ${rest}개" else ""
     val eq = g.equipment.mapNotNull { EQUIPMENT_TEXT[it] }
-    return "- 운동 장소 '${oneLine(g.name, 40)}' 기구: $list" + if (eq.isNotEmpty()) " / 장비: " + eq.joinToString(", ") else ""
+    val complete = g.machinesStatus == "COMPLETE" && g.equipmentStatus == "COMPLETE"
+    val note = if (g.machines.isEmpty() && eq.isEmpty()) "" else if (complete) " (이 목록이 전부)" else " (목록은 일부, 없는 기구도 있을 수 있음)"
+    return "- 운동 장소 '${oneLine(g.name, 40)}' 기구: $list" + (if (eq.isNotEmpty()) " / 장비: " + eq.joinToString(", ") else "") + note
 }
 
 private fun infoBlock(s: PromptSpec, d: PersonalData, machineLimit: Int): Pair<String?, PromptInclude> {
@@ -303,7 +308,7 @@ internal fun Transaction.loadPersonalData(uid: UUID, s: PromptSpec, engine: Prog
             ?: currentLocId(uid)?.takeIf { cur -> GymLocations.selectAll().where { (GymLocations.userId eq uid) and (GymLocations.id eq cur) and GymLocations.deletedAt.isNull() }.any() }
         if (id != null) {
             val loc = loadLocation(uid, id)
-            gym = GymInfo(loc.name, loc.machines.map { MachineInfo(it.name, it.loadBasis) }, loc.equipment)
+            gym = GymInfo(loc.name, loc.machines.map { MachineInfo(it.name, it.loadBasis) }, loc.equipment, loc.machinesStatus, loc.equipmentStatus)
         }
     } else if (s.locationId != null) requireOwnLocation(uid, s.locationId, "locationId")
     var programs = emptyList<ProgramInfo>()

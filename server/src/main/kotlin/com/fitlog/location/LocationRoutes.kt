@@ -89,6 +89,9 @@ data class LocationInput(
     /** V29: COMPLETE | PARTIAL | UNKNOWN. 없으면 채널별 기본(범위=COMPLETE, MCP 목록=PARTIAL, 앱=COMPLETE) */
     val dumbbellsStatus: String? = null,
     val platesStatus: String? = null,
+    /** V30: 장비·기구 목록 상태. 없으면 그대로(새 장소는 UNKNOWN) */
+    val equipmentStatus: String? = null,
+    val machinesStatus: String? = null,
     /** v1.2: 없으면 그대로(PUT)·빈 값(POST), `{}` 면 지움. JsonElement 로 받아 "없음"과 "빈 값"을 구분한다 */
     val place: JsonElement? = null,
     /** v1.2: 없으면 그대로(PUT)·빈 목록(POST), 있으면 통째로 교체 */
@@ -107,6 +110,9 @@ data class Location(
     /** V29 */
     val dumbbellsStatus: String = "UNKNOWN",
     val platesStatus: String = "UNKNOWN",
+    /** V30 */
+    val equipmentStatus: String = "UNKNOWN",
+    val machinesStatus: String = "UNKNOWN",
     /** 원판 목록이 비어 있으면 "STANDARD"(표준 원판 기준으로 계산) */
     val platesAssumed: String? = null,
     val address: String? = null,
@@ -139,6 +145,8 @@ private fun ResultRow.toLocation(machines: List<Machine>) = Location(
     platesAssumed = if (AppJson.decodeFromString(platesSer, this[GymLocations.plates]).isEmpty()) "STANDARD" else null,
     dumbbellsStatus = this[GymLocations.dumbbellsStatus],
     platesStatus = this[GymLocations.platesStatus],
+    equipmentStatus = this[GymLocations.equipmentStatus],
+    machinesStatus = this[GymLocations.machinesStatus],
     dumbbells = AppJson.decodeFromString(dumbbellsSer, this[GymLocations.dumbbells]),
     equipment = this[GymLocations.equipment],
     address = this[GymLocations.address],
@@ -189,6 +197,8 @@ internal fun LocationInput.validated(): LocationInput {
     }
     dumbbellsStatus?.let { if (it !in LIST_STATUSES) validation("dumbbellsStatus must be one of $LIST_STATUSES", "dumbbellsStatus") }
     platesStatus?.let { if (it !in LIST_STATUSES) validation("platesStatus must be one of $LIST_STATUSES", "platesStatus") }
+    equipmentStatus?.let { if (it !in LIST_STATUSES) validation("equipmentStatus must be one of $LIST_STATUSES", "equipmentStatus") }
+    machinesStatus?.let { if (it !in LIST_STATUSES) validation("machinesStatus must be one of $LIST_STATUSES", "machinesStatus") }
     val range = dumbbellRange?.takeIf { it !is JsonNull }
     if (range != null && dumbbells.isNotEmpty()) validation("dumbbells and dumbbellRange cannot be sent together", "dumbbellRange")
     val list = if (range != null) expandDumbbellRange(range) else dumbbells
@@ -278,6 +288,8 @@ internal fun Transaction.createLocation(uid: UUID, input: LocationInput, place: 
         it[equipment] = input.equipment
         it[dumbbellsStatus] = input.dumbbellsStatus ?: defaultListStatus(input.dumbbells.isNotEmpty(), channel)
         it[platesStatus] = input.platesStatus ?: defaultListStatus(input.plates.isNotEmpty(), channel)
+        it[equipmentStatus] = input.equipmentStatus ?: "UNKNOWN"
+        it[machinesStatus] = input.machinesStatus ?: "UNKNOWN"
         it[address] = pl.address
         it[lat] = pl.lat?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
         it[lng] = pl.lng?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
@@ -300,6 +312,7 @@ internal fun Transaction.copyLocation(uid: UUID, sourceId: UUID, name: String, c
     val input = LocationInput(
         name = name, isDefault = false, barKg = src.barKg, plates = src.plates, dumbbells = src.dumbbells, equipment = src.equipment,
         dumbbellsStatus = src.dumbbellsStatus, platesStatus = src.platesStatus,
+        equipmentStatus = src.equipmentStatus, machinesStatus = src.machinesStatus,
     ).validated()
     val machines = src.machines.map { it.copy(id = Ids.newId().toString(), locationId = null, updatedAt = null, ratios = null) }
     return createLocation(uid, input, null, machines, channel)
@@ -321,6 +334,9 @@ internal fun Transaction.replaceLocation(uid: UUID, id: UUID, input: LocationInp
         // 상태를 안 보냈으면: 목록이 바뀐 경우에만 채널 기본값, 그대로면 지금 상태 유지
         it[dumbbellsStatus] = input.dumbbellsStatus ?: if (input.dumbbells == old.dumbbells) old.dumbbellsStatus else defaultListStatus(input.dumbbells.isNotEmpty(), channel)
         it[platesStatus] = input.platesStatus ?: if (input.plates == old.plates) old.platesStatus else defaultListStatus(input.plates.isNotEmpty(), channel)
+        // 장비·기구 상태는 보낸 값만 바꾼다(없으면 그대로). MCP 의 PARTIAL 기본은 도구가 채워 보낸다
+        input.equipmentStatus?.let { s -> it[equipmentStatus] = s }
+        input.machinesStatus?.let { s -> it[machinesStatus] = s }
         if (place != null) {
             it[address] = place.address
             it[lat] = place.lat?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
@@ -492,6 +508,12 @@ internal fun computeReviewItems(loc: Location, perHandIds: Set<String>, matcher:
     if (loc.dumbbells.isEmpty() && "DUMBBELL" in loc.equipment) {
         out += ReviewItem("DUMBBELLS_EMPTY", "덤벨이 있다고 했지만 덤벨 무게 목록이 없습니다. 있는 무게 범위를 알려 주세요(dumbbellRange).")
     }
+    if (loc.equipment.isNotEmpty() && loc.equipmentStatus != "COMPLETE") {
+        out += ReviewItem("EQUIPMENT_PARTIAL", "장비 목록이 일부일 수 있습니다. 확인 후 '전부'로 표시하세요(equipmentStatus COMPLETE).")
+    }
+    if (loc.machines.isNotEmpty() && loc.machinesStatus != "COMPLETE") {
+        out += ReviewItem("MACHINES_PARTIAL", "기구 목록이 일부일 수 있습니다. 확인 후 '전부'로 표시하세요(machinesStatus COMPLETE).")
+    }
     val needsPlates = "BARBELL" in loc.equipment || "SMITH" in loc.equipment || loc.machines.any { it.loadBasis == "PER_SIDE" || it.loadBasis == "TOTAL" }
     if (loc.plates.isEmpty() && needsPlates) {
         out += ReviewItem("PLATES_ASSUMED", "원판 목록이 없어 표준 원판 기준으로 계산합니다. 있는 원판을 알려 주세요.")
@@ -507,6 +529,11 @@ internal fun computeReviewItems(loc: Location, perHandIds: Set<String>, matcher:
     for (m in loc.machines) {
         if (m.isoLateral && m.exerciseIds.none { it in perHandIds }) {
             out += ReviewItem("ISO_LATERAL_NO_SINGLE", "'${m.name}' 은 좌우 독립 기구인데 한 손(PER_HAND) 종목이 연결돼 있지 않습니다. 한 팔씩 할 때 쓸 종목을 연결할 수 있습니다.", machineId = m.id)
+        }
+    }
+    for (m in loc.machines) {
+        if (m.isoLateral && (m.loadBasis == "PER_SIDE" || m.loadBasis == "TOTAL")) {
+            out += ReviewItem("ISO_LATERAL_BASIS", "'${m.name}' 은 좌우 독립 기구입니다. 좌우 독립 기구는 한쪽 무게(PER_ARM)로 적는 것을 권장합니다.", machineId = m.id)
         }
     }
     return out

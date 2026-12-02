@@ -727,6 +727,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 (if (e != null) ", 빈 무게 ${e}kg 제외" else ", 빈 무게 제외")
             "TOTAL" -> "TOTAL: " + (if (weight != null) "${w}kg = 빈 무게 포함 합계" else "weightKg 는 빈 무게 포함 합계") +
                 (if (e != null && weight != null) "(빈 무게 ${e}kg + 원판 ${f(maxOf(weight - empty!!, 0.0))}kg)" else if (e != null) "(빈 무게 ${e}kg)" else "")
+            "PER_ARM" -> "PER_ARM: " + (if (weight != null) "${w}kg = 한쪽 팔 무게" else "weightKg 는 한쪽 팔 무게") + " (양쪽 합계 아님)"
             else -> "STACK: " + (if (weight != null) "핀 ${w} 그대로" else "weightKg 는 핀 숫자 그대로")
         }
         return buildJsonObject {

@@ -55,6 +55,7 @@ fun Transaction.locationCheck(uid: UUID, def: ProgramDefinition, locationIdArg: 
             .toList()
         items += LocationCheckItem(
             liftKey = key, exerciseId = ex.id.toString(), exerciseName = ex.nameKo,
+            reason = if (avail.equipmentComplete) "NO_EQUIPMENT" else "NOT_REGISTERED",
             missing = ex.equipment.filter { have == null || it !in have },
             alternatives = alts,
         )

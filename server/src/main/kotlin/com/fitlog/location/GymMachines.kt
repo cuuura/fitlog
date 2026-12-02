@@ -92,7 +92,7 @@ data class PlaceVals(
 
 const val MAX_MACHINES = 60
 val MACHINE_KINDS = listOf("PIN", "PLATE_LOADED", "CABLE", "SMITH", "OTHER")
-val LOAD_BASES = listOf("TOTAL", "PER_SIDE", "STACK")
+val LOAD_BASES = listOf("TOTAL", "PER_SIDE", "STACK", "PER_ARM")
 
 private fun JsonElement?.isAbsent() = this == null || this is JsonNull
 
