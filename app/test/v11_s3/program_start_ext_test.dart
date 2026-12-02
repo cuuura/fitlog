@@ -383,7 +383,7 @@ void main() {
     testWidgets('같은 요일 두 날은 막고, 바꾼 요일이 미리 계산·시작 요청에 실린다', (tester) async {
       final env = _Env();
       await env.pump(tester, Routes.programStart('q'));
-      await _open(tester, '일정');
+      if (find.byKey(const Key('start-date')).evaluate().isEmpty) await _open(tester, '일정'); // 일정 카드는 처음부터 펼쳐져 있다
       expect(find.byKey(const Key('start-weekday-D1')), findsOneWidget);
       // D1(목)이 월요일 칩은 D0가 쓰고 있어 못 누른다
       final taken = tester.widget<ChoiceChip>(find.byKey(const Key('start-weekday-D1-MON')));

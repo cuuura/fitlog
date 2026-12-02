@@ -79,7 +79,8 @@ class _StartFormState extends ConsumerState<_StartForm> {
   final _details = ValueNotifier<List<StartDetail>>(const []);
   final _weightsOpen = ValueNotifier(true);
   final _optionalOpen = ValueNotifier(false);
-  final _scheduleOpen = ValueNotifier(false);
+  // 시작일을 바로 고를 수 있게 일정 카드는 펼친 채로 연다(2026-12-02 사용자: "시작일 고르는 게 안 보인다").
+  final _scheduleOpen = ValueNotifier(true);
   final _derivedOpen = ValueNotifier(false);
   final _accOpen = ValueNotifier(false);
   final _accessories = ValueNotifier<List<StartAccessory>>(const []);
@@ -432,6 +433,10 @@ class _StartFormState extends ConsumerState<_StartForm> {
         }
       }
       if (member == null) await ref.read(planCacheProvider).refresh(instanceId: id); // 회원 인스턴스는 내 기기 캐시와 무관
+      // '진행 중' 목록이 살아 있는 탭에 남아 있으면 새 프로그램이 안 보인다(내 프로그램 → 상세 → 시작 경로). 여기서 바로 새로 읽게 한다.
+      ref.invalidate(instanceListProvider);
+      ref.invalidate(finishedInstanceListProvider);
+      ref.invalidate(programListProvider);
       // 시작이 성공한 뒤에만 기존 것을 일시정지한다. 실패해도 시작은 그대로 두고 알린다.
       final failed = <String>[];
       if (_pauseOthers.value) {
