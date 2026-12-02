@@ -63,7 +63,7 @@ final webTableRowsProvider = Provider.autoDispose.family<AsyncValue<List<TableSe
 });
 
 const _widths = <TableColumn, double>{
-  TableColumn.date: 104,
+  TableColumn.date: 128,
   TableColumn.session: 210,
   TableColumn.location: 140,
   TableColumn.exercise: 180,
