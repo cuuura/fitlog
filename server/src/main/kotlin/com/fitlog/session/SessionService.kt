@@ -13,6 +13,8 @@ import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.less
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inSubQuery
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
@@ -128,11 +130,14 @@ internal fun Transaction.deleteSessionRest(userId: UUID, id: UUID, engine: Progr
     row[WorkoutSessions.programInstanceId]?.let { replayInstances(engine, userId, setOf(it)) }
 }
 
-internal fun Transaction.listSummaries(userId: UUID, before: Instant?, limit: Int): List<SessionSummary> {
+internal fun Transaction.listSummaries(userId: UUID, before: Instant?, limit: Int, from: Instant? = null, to: Instant? = null): List<SessionSummary> {
     val sessions = WorkoutSessions.selectAll()
         .where {
             val base = (WorkoutSessions.userId eq userId) and WorkoutSessions.deletedAt.isNull()
-            if (before != null) base and (WorkoutSessions.startedAt less before) else base
+            var c = if (before != null) base and (WorkoutSessions.startedAt less before) else base
+            if (from != null) c = c and (WorkoutSessions.startedAt greaterEq from)
+            if (to != null) c = c and (WorkoutSessions.startedAt lessEq to)
+            c
         }
         .orderBy(WorkoutSessions.startedAt to SortOrder.DESC, WorkoutSessions.id to SortOrder.DESC)
         .limit(limit)

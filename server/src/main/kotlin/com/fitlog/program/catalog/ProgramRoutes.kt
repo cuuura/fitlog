@@ -1,5 +1,7 @@
 package com.fitlog.program.catalog
 
+import com.fitlog.trainer.assignedByMap
+import com.fitlog.trainer.assignedByOf
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
@@ -38,6 +40,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.and
@@ -71,6 +74,8 @@ data class ProgramSummary(
     val phaseCount: Int? = null,
     /** v1.2 4차: 필요한 기구 코드 합집합(슬롯 제외). 계산 못 하면 생략. contracts/v1.2/templates-filters.md 2절 */
     val equipment: List<String>? = null,
+    /** v2.0: 트레이너가 배정한 프로그램이면 그 트레이너 */
+    val assignedBy: com.fitlog.trainer.AssignedBy? = null,
 )
 
 /** openapi Program. 저장 전 미리보기(validate)에서는 id 가 없다 */
@@ -92,11 +97,12 @@ data class Program(
     val definition: ProgramDefinition,
     @Serializable(with = UUIDSerializer::class) val importBatchId: UUID? = null,
     val sessionMinutes: SessionMinutes? = null,
+    val assignedBy: com.fitlog.trainer.AssignedBy? = null,
 )
 
 private fun decode(text: String): ProgramDefinition = AppJson.decodeFromString(ProgramDefinition.serializer(), text)
 
-private fun summary(r: ResultRow, equipmentById: Map<String, List<String>>? = null): ProgramSummary {
+internal fun summary(r: ResultRow, equipmentById: Map<String, List<String>>? = null, assigners: Map<UUID, com.fitlog.trainer.AssignedBy> = emptyMap()): ProgramSummary {
     val def = decode(r[Programs.definition])
     return ProgramSummary(
         id = r[Programs.id], templateKey = r[Programs.templateKey], name = r[Programs.name],
@@ -106,10 +112,11 @@ private fun summary(r: ResultRow, equipmentById: Map<String, List<String>>? = nu
         sessionMinutes = Durations.sessionMinutes(ProgramEngine, r[Programs.definition]),
         totalWeeks = def.phases?.sumOf { it.weeks } ?: def.durationWeeks, phaseCount = def.phases?.size,
         equipment = equipmentById?.let { ProgramEquipment.of(def, it) },
+        assignedBy = r[Programs.assignedBy]?.let { assigners[it] },
     )
 }
 
-private fun program(r: ResultRow): Program {
+private fun program(r: ResultRow, assigners: Map<UUID, com.fitlog.trainer.AssignedBy> = emptyMap()): Program {
     val def = decode(r[Programs.definition])
     return Program(
         id = r[Programs.id], templateKey = r[Programs.templateKey], name = r[Programs.name],
@@ -118,9 +125,12 @@ private fun program(r: ResultRow): Program {
         dayCount = def.days.size, source = r[Programs.sourceCol], definition = def,
         importBatchId = r[Programs.importBatchId],
         sessionMinutes = Durations.sessionMinutes(ProgramEngine, r[Programs.definition]),
+        assignedBy = r[Programs.assignedBy]?.let { assigners[it] },
     )
 }
 
+/** 프로그램 행 하나의 응답용 변환(assignedBy 이름 조회 포함) */
+internal fun Transaction.programView(r: ResultRow): Program = program(r, assignedByMap(listOf(r[Programs.assignedBy])))
 
 /**
  * PUT /v1/programs/{id} 와 MCP update_program 이 같이 쓴다. 내 프로그램만(기본 템플릿 403, 남의 것·없음 404).
@@ -158,7 +168,7 @@ suspend fun updateProgram(uid: UUID, id: UUID, name: String?, definition: JsonEl
             (ProgramInstances.programId eq id) and (ProgramInstances.userId eq uid) and
                 ProgramInstances.deletedAt.isNull() and (ProgramInstances.status inList listOf("ACTIVE", "PAUSED"))
         }.orderBy(ProgramInstances.createdAt).map { it[ProgramInstances.id].toString() }
-        val p = Programs.selectAll().where { Programs.id eq id }.first().let(::program)
+        val p = Programs.selectAll().where { Programs.id eq id }.first().let { programView(it) }
         JsonObject(
             (AppJson.encodeToJsonElement(Program.serializer(), p) as JsonObject) +
                 ("activeInstanceIds" to JsonArray(active.map(::JsonPrimitive))),
@@ -183,7 +193,8 @@ fun Route.programRoutes(config: AppConfig) {
             }
             val rows = Programs.selectAll().where { Programs.deletedAt.isNull() and visible }.toList()
             val eq = ProgramEquipment.lookup(this, rows.map { decode(it[Programs.definition]) })
-            rows.map { summary(it, eq) }
+            val assigners = assignedByMap(rows.map { it[Programs.assignedBy] })
+            rows.map { summary(it, eq, assigners) }
         }
         // 템플릿은 고정 순서(id 순), 내 것은 뒤
         call.respond(list.sortedWith(compareBy({ !it.builtIn }, { it.id.toString() })))
@@ -241,7 +252,7 @@ fun Route.programRoutes(config: AppConfig) {
                         it[deletedAt] = null
                     }
                 }
-                Programs.selectAll().where { Programs.id eq id }.first().let(::program)
+                Programs.selectAll().where { Programs.id eq id }.first().let { programView(it) }
             }
         } catch (e: ExposedSQLException) {
             // 같은 id 동시 등록 경합
@@ -256,7 +267,7 @@ fun Route.programRoutes(config: AppConfig) {
         val p = dbQuery {
             Programs.selectAll().where {
                 (Programs.id eq id) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
-            }.firstOrNull()?.let(::program)
+            }.firstOrNull()?.let { programView(it) }
         } ?: notFound("program not found")
         call.respond(p)
     }

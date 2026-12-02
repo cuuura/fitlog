@@ -9,6 +9,7 @@ import com.fitlog.account.revokeAllRefreshTokens
 import com.fitlog.auth.PasswordHasher
 import com.fitlog.auth.USERNAME_RE
 import com.fitlog.auth.normalizeUsername
+import com.fitlog.trainer.setTrainerEnabled
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppUsers
@@ -34,6 +35,7 @@ import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -74,6 +76,8 @@ data class AdminUser(
     val disabled: Boolean,
     val mustChangePassword: Boolean,
     val locked: Boolean,
+    /** v2.0: 트레이너 기능 켬 */
+    val trainerEnabled: Boolean = false,
     @Serializable(with = InstantSerializer::class) val createdAt: Instant,
     @Serializable(with = InstantSerializer::class) val lastLoginAt: Instant? = null,
 )
@@ -153,6 +157,7 @@ private fun Transaction.toAdminUsers(config: AppConfig, rows: List<ResultRow>): 
             disabled = r[AppUsers.disabledAt] != null,
             mustChangePassword = r.getOrNull(PasswordCredentials.mustChangePassword) ?: false,
             locked = locked != null && locked.isAfter(now),
+            trainerEnabled = r[AppUsers.trainerEnabled],
             createdAt = r[AppUsers.createdAt],
             lastLoginAt = lastLogin[r[AppUsers.id]],
         )
@@ -299,6 +304,18 @@ fun Route.adminRoutes(config: AppConfig) {
                 throw e
             } finally {
                 UserStatus.invalidate(id)
+            }
+            call.respond(user)
+        }
+
+        // v2.0 트레이너 기능 켜기·끄기(TRAINER_SELF_ENABLE=false 일 때 관리자만 켤 수 있다)
+        put("/{id}/trainer") {
+            requireAdmin(config, call.userId)
+            val id = Ids.parse(call.parameters["id"])
+            val enabled = call.receive<com.fitlog.trainer.SetRoleRequest>().enabled
+            val user = dbQuery {
+                setTrainerEnabled(id, enabled)
+                loadAdminUser(config, id)!!
             }
             call.respond(user)
         }

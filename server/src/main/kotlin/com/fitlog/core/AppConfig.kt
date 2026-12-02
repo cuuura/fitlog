@@ -94,6 +94,8 @@ data class AppConfig(
     val webStaticDir: String? = null,
     /** 관리자 아이디(비밀번호 계정) 또는 Google 이메일, 소문자(env ADMIN_USERNAMES, contracts/v1.5/account-admin.md) */
     val adminUsernames: Set<String> = emptySet(),
+    /** v2.0: false 면 트레이너 기능은 관리자만 켠다(env TRAINER_SELF_ENABLE, 기본 true) */
+    val trainerSelfEnable: Boolean = true,
 ) {
     /** Google ID 토큰 audience: GOOGLE_CLIENT_IDS ∪ GOOGLE_WEB_CLIENT_ID (공백 제거·중복 제거) */
     val googleAudience: List<String>
@@ -153,6 +155,7 @@ data class AppConfig(
             webAllowedOrigins = parseWebOrigins(env.v("WEB_ALLOWED_ORIGINS")),
             webStaticDir = env.v("WEB_STATIC_DIR"),
             adminUsernames = parseAdminUsernames(env.v("ADMIN_USERNAMES")),
+            trainerSelfEnable = env.v("TRAINER_SELF_ENABLE")?.toBoolean() ?: true,
         ).also { require(it.jwt.secret.length >= 32) { "JWT_SECRET must be at least 32 characters" } }
     }
 }
