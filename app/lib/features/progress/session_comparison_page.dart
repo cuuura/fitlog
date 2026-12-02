@@ -211,6 +211,18 @@ class _CompareView extends ConsumerWidget {
               ),
           ],
         ),
+        // 지난번이 다른 기구면 무게를 바로 비교하지 말라는 회색 안내(gym-machine-stage3.md 3-3).
+        if (c.machineDiffers)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              c.previousMachineName == null || c.previousMachineName!.isEmpty
+                  ? l.machCmpDiffersNoName
+                  : l.machCmpDiffers(c.previousMachineName!),
+              key: Key('machine-differs-${c.exerciseId}'),
+              style: TextStyle(fontSize: 13, color: colors.fg2),
+            ),
+          ),
         if (rows.isEmpty)
           Padding(padding: const EdgeInsets.all(16), child: Text(l.progressCompareEmpty))
         else ...[

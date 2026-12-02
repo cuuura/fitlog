@@ -101,7 +101,9 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
                 it[BodyMeasurements.updatedAt], it[BodyMeasurements.serverSeq],
             )
         }
-        "one_rm_measurement" -> OneRmMeasurements.selectAll().where { OneRmMeasurements.id inList ids }.map {
+        "one_rm_measurement" -> OneRmMeasurements.selectAll().where { OneRmMeasurements.id inList ids }.toList().let { rows ->
+          val machineNames = com.fitlog.records.machineNamesOf(null, rows.mapNotNull { r -> r[OneRmMeasurements.machineId] }.distinct())
+          rows.map {
             val del = it[OneRmMeasurements.deletedAt] != null
             Change(
                 entity, it[OneRmMeasurements.id], if (del) "DELETE" else "UPSERT", null,
@@ -110,10 +112,12 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
                         it[OneRmMeasurements.exerciseId], it[OneRmMeasurements.weightKg].toDouble(), it[OneRmMeasurements.measuredAt],
                         it[OneRmMeasurements.method], it[OneRmMeasurements.reps], it[OneRmMeasurements.sourceWeightKg]?.toDouble(),
                         it[OneRmMeasurements.note], it[OneRmMeasurements.importBatchId],
+                        it[OneRmMeasurements.machineId], it[OneRmMeasurements.machineId]?.let(machineNames::get),
                     ),
                 ),
                 it[OneRmMeasurements.updatedAt], it[OneRmMeasurements.serverSeq],
             )
+          }
         }
         "scheduled_workout" -> ScheduledWorkouts.selectAll().where { ScheduledWorkouts.id inList ids }.map {
             val del = it[ScheduledWorkouts.deletedAt] != null

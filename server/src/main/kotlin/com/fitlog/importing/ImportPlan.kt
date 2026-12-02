@@ -85,7 +85,11 @@ internal class WBody(
     val ext: BodyExt = BodyExt(),
 )
 
-internal class WOneRm(val id: UUID, val row: com.fitlog.records.OneRmRow, val label: String, val replace: Boolean)
+internal class WOneRm(
+    val id: UUID, val row: com.fitlog.records.OneRmRow, val label: String, val replace: Boolean,
+    /** log_one_rm 응답의 resolved 한 줄(기구를 해석한 경우) */
+    val resolved: kotlinx.serialization.json.JsonObject? = null,
+)
 
 internal class Old(val id: UUID, val label: String)
 

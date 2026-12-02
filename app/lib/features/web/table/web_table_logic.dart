@@ -108,16 +108,18 @@ List<TableSetRow> buildTableRows(
           bestEIdx = i;
         }
       }
-      final prevW = maxW[se.exerciseId] ?? double.negativeInfinity;
-      final prevE = maxE[se.exerciseId] ?? double.negativeInfinity;
+      // 같은 종목이라도 기구가 다르면 따로 비교한다(gym-machine-stage3.md 1-4).
+      final groupKey = '${se.exerciseId}|${se.machineId ?? ''}';
+      final prevW = maxW[groupKey] ?? double.negativeInfinity;
+      final prevE = maxE[groupKey] ?? double.negativeInfinity;
       final prIdx = <int>{};
       if (topIdx != null && top > prevW) {
         prIdx.add(topIdx);
-        maxW[se.exerciseId] = top;
+        maxW[groupKey] = top;
       }
       if (bestEIdx != null && bestE! > prevE) {
         prIdx.add(bestEIdx);
-        maxE[se.exerciseId] = bestE;
+        maxE[groupKey] = bestE;
       }
 
       var n = 0;

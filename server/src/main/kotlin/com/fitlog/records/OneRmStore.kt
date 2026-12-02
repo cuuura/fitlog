@@ -1,15 +1,22 @@
 package com.fitlog.records
 
+import com.fitlog.account.Patch
+import com.fitlog.core.AppJson
 import com.fitlog.core.ChangeSeq
+import com.fitlog.core.GymMachines
 import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.ProgramEngine
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.Transaction
+import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.statements.UpdateBuilder
+import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -39,6 +46,8 @@ internal class OneRmRow(
     val reps: Int?,
     val sourceWeightKg: BigDecimal?,
     val note: String?,
+    /** v1.2 기구 3단계: absent 면 기존 값 유지, 값 null 이면 지움 */
+    val machineId: Patch<UUID> = Patch.absent(),
 )
 
 private fun Double.kg(): BigDecimal = BigDecimal.valueOf(this).setScale(2, RoundingMode.HALF_UP)
@@ -50,7 +59,7 @@ private fun Double.kg(): BigDecimal = BigDecimal.valueOf(this).setScale(2, Round
  */
 internal fun normalizeOneRm(
     id: UUID, exerciseId: UUID, weightKg: Double?, measuredAt: Instant, method: String?, reps: Int?, sourceWeightKg: Double?,
-    note: String?, formula: E1rmFormula? = null, prefix: String = "",
+    note: String?, formula: E1rmFormula? = null, prefix: String = "", machineId: Patch<UUID> = Patch.absent(),
 ): OneRmRow {
     val m = method ?: "TESTED"
     if (m !in ONE_RM_METHODS) validation("method must be TESTED or CALCULATED", "${prefix}method")
@@ -75,11 +84,19 @@ internal fun normalizeOneRm(
     if (!weight.isFinite() || weight < ONE_RM_MIN_KG || weight > ONE_RM_MAX_KG) {
         validation("weightKg must be between 1 and 500", "${prefix}weightKg")
     }
-    return OneRmRow(id, exerciseId, weight.kg(), measuredAt, m, rp, src, n)
+    return OneRmRow(id, exerciseId, weight.kg(), measuredAt, m, rp, src, n, machineId)
 }
 
 /** 같은 id 가 있으면 갱신(삭제 표시도 풀린다), 없으면 만든다. 호출 전에 lockUser 를 부른다. 소유 확인은 호출자 몫 */
-internal fun Transaction.upsertOneRmRow(userId: UUID, r: OneRmRow, at: Instant, importBatchId: UUID? = null) {
+internal fun Transaction.upsertOneRmRow(
+    userId: UUID, r: OneRmRow, at: Instant, importBatchId: UUID? = null, machineField: String = "machineId",
+) {
+    // 내 기구여야 한다(삭제된 기구 허용). 아니면 400
+    val mid = r.machineId.value
+    if (r.machineId.present && mid != null) {
+        val ok = GymMachines.selectAll().where { (GymMachines.id eq mid) and (GymMachines.userId eq userId) }.any()
+        if (!ok) validation("unknown machine", machineField)
+    }
     fun fill(b: UpdateBuilder<*>) {
         b[OneRmMeasurements.exerciseId] = r.exerciseId
         b[OneRmMeasurements.weightKg] = r.weightKg
@@ -88,6 +105,7 @@ internal fun Transaction.upsertOneRmRow(userId: UUID, r: OneRmRow, at: Instant, 
         b[OneRmMeasurements.reps] = r.reps
         b[OneRmMeasurements.sourceWeightKg] = r.sourceWeightKg
         b[OneRmMeasurements.note] = r.note
+        if (r.machineId.present) b[OneRmMeasurements.machineId] = r.machineId.value
         b[OneRmMeasurements.updatedAt] = at
         b[OneRmMeasurements.deletedAt] = null
         b[OneRmMeasurements.serverSeq] = ChangeSeq.next
@@ -111,4 +129,13 @@ internal fun Transaction.softDeleteOneRmRow(id: UUID, at: Instant) {
         it[updatedAt] = at
         it[serverSeq] = ChangeSeq.next
     }
+}
+
+/** POST /exercises/{id}/one-rm 본문(원본 JSON)을 DTO 로. 모양이 틀리면 400 */
+internal fun decodeOneRmBody(raw: JsonObject): OneRmMeasurement = try {
+    AppJson.decodeFromJsonElement(OneRmMeasurement.serializer(), raw)
+} catch (e: SerializationException) {
+    validation(e.message ?: "invalid body", null)
+} catch (e: IllegalArgumentException) {
+    validation(e.message ?: "invalid body", null)
 }

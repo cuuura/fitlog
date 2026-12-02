@@ -5,6 +5,7 @@ import com.fitlog.body.BodyRanges
 import com.fitlog.body.BODY_EXT_KEYS
 import com.fitlog.body.putBodyExt
 import com.fitlog.body.withExt
+import com.fitlog.account.Patch
 import com.fitlog.account.parseExerciseUnits
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppJson
@@ -1492,8 +1493,19 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 ExRes.Pending -> continue
             }
             val cid = detId(uid, hash, o.ptr)
+            // 기구(기구 3단계 1-6): log_session 줄과 같은 해석. 장소는 기구 이름을 찾는 범위
+            val machineNamed = o.machine != null
+            val sloc = if (o.machine == null && o.location == null) SessLoc(null, null)
+                else resolveLocation(PSession(o.ptr, null, o.measuredAt, null, null, null, null, null, emptyList(), location = o.location), machineNamed)
+            val lm = resolveLineMachine(PSessionEx(o.ptr, o.ref, null, emptyList(), null, o.machine), ex, null, sloc)
+            if (sloc.pending || lm.pending) continue
+            val machinePatch: Patch<UUID> = when {
+                lm.set -> Patch(true, lm.id)
+                o.machineKey && o.machine == null -> Patch(true, null)
+                else -> Patch.absent()
+            }
             val row = try {
-                normalizeOneRm(o.id ?: cid, ex.id, o.weightKg, o.measuredAt, o.method, o.reps, o.sourceWeightKg, o.note, formula, "${o.ptr}/")
+                normalizeOneRm(o.id ?: cid, ex.id, o.weightKg, o.measuredAt, o.method, o.reps, o.sourceWeightKg, o.note, formula, "${o.ptr}/", machinePatch)
             } catch (e: ApiException) {
                 err("${o.ptr}/${e.field?.removeSuffix("/")?.substringAfterLast('/') ?: "weightKg"}", e.message); continue
             }
@@ -1504,7 +1516,8 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                         Ex(r[OneRmMeasurements.userId] == uid, r[OneRmMeasurements.deletedAt] != null) {
                             r[OneRmMeasurements.exerciseId] == ex.id && r[OneRmMeasurements.measuredAt].toEpochMilli() == o.measuredAt.toEpochMilli() &&
                                 r[OneRmMeasurements.weightKg].compareTo(row.weightKg) == 0 && r[OneRmMeasurements.method] == row.method &&
-                                r[OneRmMeasurements.reps] == row.reps && blankNull(r[OneRmMeasurements.note]) == blankNull(row.note)
+                                r[OneRmMeasurements.reps] == row.reps && blankNull(r[OneRmMeasurements.note]) == blankNull(row.note) &&
+                                (!machinePatch.present || r[OneRmMeasurements.machineId] == machinePatch.value)
                         }
                     }
                 },
@@ -1539,8 +1552,11 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 }
             }
             replaces.forEach { x -> if (plan.replacedOneRms.none { it.id == x.id }) plan.replacedOneRms += x }
-            val saved = OneRmRow(c.id, ex.id, row.weightKg, row.measuredAt, row.method, row.reps, row.sourceWeightKg, row.note)
-            plan.oneRms += WOneRm(c.id, saved, "$day ${ex.nameKo} ${row.weightKg.toDouble()}kg", c.inPlace)
+            val saved = OneRmRow(c.id, ex.id, row.weightKg, row.measuredAt, row.method, row.reps, row.sourceWeightKg, row.note, machinePatch)
+            plan.oneRms += WOneRm(
+                c.id, saved, "$day ${ex.nameKo} ${row.weightKg.toDouble()}kg", c.inPlace,
+                if (lm.set && lm.id != null) resolvedLine(ex, lm, listOf(row.weightKg.toDouble())) else null,
+            )
             count("oneRmMeasurements", if (c.inPlace || replaces.isNotEmpty()) "REPLACE" else "NEW")
         }
     }

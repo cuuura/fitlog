@@ -20,12 +20,12 @@ class FlakyRecords extends MemoryRecordsRepository {
   FlakyRecords(this.failures);
   int failures;
   @override
-  Future<ExerciseRecords> records(String exerciseId) async {
+  Future<ExerciseRecords> records(String exerciseId, {String? machineId}) async {
     if (failures > 0) {
       failures--;
       throw Exception('offline');
     }
-    return super.records(exerciseId);
+    return super.records(exerciseId, machineId: machineId);
   }
 }
 

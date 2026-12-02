@@ -252,7 +252,8 @@ abstract interface class ProgramRepository {
 /// v0.2 PR·1RM. v1.0부터 1RM 기록(실측·환산)은 로컬 우선: 저장은 로컬 DB + 동기화 outbox, 읽기는 로컬.
 /// [records]의 자동 추정(ESTIMATED)·최고 무게는 서버 집계라 온라인이 필요하고, 오프라인이면 측정값만 돌려준다.
 abstract interface class RecordsRepository {
-  Future<ExerciseRecords> records(String exerciseId);
+  /// [machineId]: 기구 id 또는 `none`(기구 미지정). 주면 그 묶음 세트만으로 최고 기록을 계산한다(3단계).
+  Future<ExerciseRecords> records(String exerciseId, {String? machineId});
   Future<List<OneRmMeasurement>> oneRms(String exerciseId);
   Future<OneRmMeasurement> addOneRm(String exerciseId, OneRmMeasurement m);
   Future<void> deleteOneRm(String id);
@@ -273,7 +274,7 @@ class InstancePlan {
 /// v0.2 계획 캐시(sync.md "계획 캐시"). B2가 data/plan_cache에 구현한다.
 /// v1.0 STA-4 그래프 데이터. 서버 집계 전용(온라인). 실패는 ApiException(오프라인이면 isNetwork).
 abstract interface class StatsRepository {
-  Future<ExerciseProgress> progress(String exerciseId, {DateTime? from, DateTime? to, int? limit});
+  Future<ExerciseProgress> progress(String exerciseId, {DateTime? from, DateTime? to, int? limit, String? machineId});
   Future<SessionComparison> comparison(String sessionId);
 
   /// v1.1 STA-7 최근 [weeks]주(1~26) 근육별 세트·볼륨. 오래된 주부터.

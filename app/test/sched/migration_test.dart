@@ -93,7 +93,7 @@ void main() {
   test('새 설치(onCreate)도 최신 버전', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, 12);
+    expect(db.schemaVersion, 13);
     expect(await db.select(db.scheduledWorkouts).get(), isEmpty);
     expect(await db.getLastServerSeq(), 0);
   });

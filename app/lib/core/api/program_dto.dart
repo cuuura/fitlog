@@ -1149,6 +1149,10 @@ class OneRmMeasurement {
   /// 환산일 때 근거(횟수 1~10, 무게).
   final int? reps;
   final double? sourceWeightKg;
+
+  /// 종목–기구 연동 3단계: 측정에 붙인 기구(선택). 이름은 스냅샷이라 삭제된 기구도 보인다.
+  final String? machineId;
+  final String? machineName;
   const OneRmMeasurement({
     required this.id,
     this.exerciseId,
@@ -1158,6 +1162,8 @@ class OneRmMeasurement {
     this.method = OneRmMethod.TESTED,
     this.reps,
     this.sourceWeightKg,
+    this.machineId,
+    this.machineName,
   });
 
   bool get calculated => method == OneRmMethod.CALCULATED;
@@ -1171,6 +1177,8 @@ class OneRmMeasurement {
     method: OneRmMethod.values.where((e) => e.name == j['method']).firstOrNull ?? OneRmMethod.TESTED,
     reps: (j['reps'] as num?)?.toInt(),
     sourceWeightKg: _num(j['sourceWeightKg']),
+    machineId: j['machineId'] is String ? j['machineId'] as String : null,
+    machineName: j['machineName'] is String ? j['machineName'] as String : null,
   );
 
   /// REST용: exerciseId는 readOnly라 보내지 않는다.
@@ -1182,6 +1190,8 @@ class OneRmMeasurement {
     'method': method.name,
     'reps': ?reps,
     'sourceWeightKg': ?sourceWeightKg,
+    'machineId': ?machineId,
+    'machineName': ?machineName,
   };
 
   /// 동기화 payload(body-strength.md §2): exerciseId를 포함한다. id는 Change.id가 따로 가진다.
@@ -1193,6 +1203,9 @@ class OneRmMeasurement {
     'reps': ?reps,
     'sourceWeightKg': ?sourceWeightKg,
     'note': ?note,
+    // 서버 보존 규칙(키 없음=유지, null=지움) 때문에 기구는 null 이어도 키를 항상 보낸다.
+    'machineId': machineId,
+    'machineName': machineName,
   };
 }
 
@@ -1203,6 +1216,10 @@ class RecordPoint {
   final String sessionId;
   final String setId;
   final DateTime achievedAt;
+
+  /// 3단계: 그 세트의 기구(없으면 기구 미지정). 옛 서버는 주지 않는다.
+  final String? machineId;
+  final String? machineName;
   const RecordPoint({
     required this.weightKg,
     required this.reps,
@@ -1210,6 +1227,8 @@ class RecordPoint {
     required this.sessionId,
     required this.setId,
     required this.achievedAt,
+    this.machineId,
+    this.machineName,
   });
 
   factory RecordPoint.fromJson(Map<String, Object?> j) => RecordPoint(
@@ -1219,8 +1238,67 @@ class RecordPoint {
     sessionId: j['sessionId'] as String,
     setId: j['setId'] as String,
     achievedAt: _dt(j['achievedAt'])!,
+    machineId: j['machineId'] is String ? j['machineId'] as String : null,
+    machineName: j['machineName'] is String ? j['machineName'] as String : null,
   );
 }
+
+/// 종목 기록에 나온 기구 묶음 한 개(3단계 `machines[]`). [machineId] null = '기구 미지정'.
+class RecordMachine {
+  final String? machineId;
+  final String machineName;
+  final String? locationName;
+  final double? bestWeightKg;
+
+  /// 최고 무게를 든 횟수. 서버가 최고 무게를 점(객체)으로 주면 채워진다.
+  final int? bestWeightReps;
+  final double? bestE1rmKg;
+  final DateTime? lastAt;
+  final int sessionCount;
+  const RecordMachine({
+    this.machineId,
+    required this.machineName,
+    this.locationName,
+    this.bestWeightKg,
+    this.bestWeightReps,
+    this.bestE1rmKg,
+    this.lastAt,
+    this.sessionCount = 0,
+  });
+
+  /// 묶음 키: 기구 id, 미지정은 'none'(서버 쿼리 값과 같다).
+  String get key => machineId ?? noMachineKey;
+
+  /// 최고값은 숫자 또는 {weightKg, reps, e1rmKg} 점 둘 다 받는다.
+  static (double?, int?) _best(Object? v, {bool e1rm = false}) {
+    if (v is num) return (v.toDouble(), null);
+    if (v is Map) {
+      final w = e1rm ? (v['e1rmKg'] ?? v['weightKg']) : v['weightKg'];
+      return (w is num ? w.toDouble() : null, v['reps'] is num ? (v['reps'] as num).toInt() : null);
+    }
+    return (null, null);
+  }
+
+  factory RecordMachine.fromJson(Map<String, Object?> j) {
+    final bw = _best(j['bestWeight']);
+    final be = _best(j['bestE1rm'], e1rm: true);
+    final id = j['machineId'];
+    final name = j['machineName'];
+    return RecordMachine(
+      machineId: id is String && id.isNotEmpty ? id : null,
+      machineName: name is String ? name : '',
+      locationName: j['locationName'] is String ? j['locationName'] as String : null,
+      bestWeightKg: bw.$1,
+      bestWeightReps: bw.$2,
+      bestE1rmKg: be.$1,
+      lastAt: j['lastAt'] is String ? DateTime.tryParse(j['lastAt'] as String)?.toUtc() : null,
+      sessionCount: j['sessionCount'] is num ? (j['sessionCount'] as num).toInt() : 0,
+    );
+  }
+}
+
+/// records·progress 의 machineId 쿼리 값: 기구 미지정 묶음.
+const noMachineKey = 'none';
 
 class ExerciseRecords {
   final String exerciseId;
@@ -1238,6 +1316,9 @@ class ExerciseRecords {
   final OneRmSource? oneRmSource;
   final String? inferredFrom;
   final double? inferenceRatio;
+
+  /// 3단계: 이 종목 기록에 나온 기구 묶음(최근 순). 옛 서버·기구 없는 종목은 빈 목록.
+  final List<RecordMachine> machines;
   const ExerciseRecords({
     required this.exerciseId,
     required this.formula,
@@ -1249,6 +1330,7 @@ class ExerciseRecords {
     this.oneRmSource,
     this.inferredFrom,
     this.inferenceRatio,
+    this.machines = const [],
   });
 
   factory ExerciseRecords.fromJson(Map<String, Object?> j) {
@@ -1271,6 +1353,10 @@ class ExerciseRecords {
     oneRmSource: OneRmSource.values.where((e) => e.name == (c?['source'] ?? j['oneRmSource'])).firstOrNull,
     inferredFrom: (c?['inferredFrom'] ?? j['inferredFrom']) is String ? (c?['inferredFrom'] ?? j['inferredFrom']) as String : null,
     inferenceRatio: (c?['inferenceRatio'] ?? j['inferenceRatio']) is num ? ((c?['inferenceRatio'] ?? j['inferenceRatio']) as num).toDouble() : null,
+    machines: [
+      for (final m in (j['machines'] is List ? j['machines'] as List : const []))
+        if (m is Map) RecordMachine.fromJson(m.cast()),
+    ],
   );
 }
 

@@ -122,7 +122,8 @@ class RemoteRecordsRepository implements RecordsRepository {
   RemoteRecordsRepository(this.api);
 
   @override
-  Future<ExerciseRecords> records(String exerciseId) => api.getRecords(exerciseId);
+  Future<ExerciseRecords> records(String exerciseId, {String? machineId}) =>
+      api.getRecords(exerciseId, machineId: machineId);
   @override
   Future<List<OneRmMeasurement>> oneRms(String exerciseId) => api.getOneRms(exerciseId);
   @override
@@ -136,8 +137,8 @@ class RemoteStatsRepository implements StatsRepository {
   RemoteStatsRepository(this.api);
 
   @override
-  Future<ExerciseProgress> progress(String exerciseId, {DateTime? from, DateTime? to, int? limit}) =>
-      api.getProgress(exerciseId, from: from, to: to, limit: limit);
+  Future<ExerciseProgress> progress(String exerciseId, {DateTime? from, DateTime? to, int? limit, String? machineId}) =>
+      api.getProgress(exerciseId, from: from, to: to, limit: limit, machineId: machineId);
   @override
   Future<SessionComparison> comparison(String sessionId) => api.getComparison(sessionId);
   @override

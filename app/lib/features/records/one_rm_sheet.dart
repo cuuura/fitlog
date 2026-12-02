@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/analysis_dto.dart' show GymLocation, GymMachine;
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart' show OneRmMeasurement, OneRmMethod;
 import '../../core/big3.dart';
@@ -15,6 +16,7 @@ import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../locations/locations_logic.dart' show currentLocationProvider;
 import '../progress/exercise_progress_page.dart' show exerciseProgressProvider;
 import '../session/session_format.dart';
 import 'exercise_records_page.dart' show exerciseRecordsProvider, formulaLabel, oneRmListProvider;
@@ -54,6 +56,8 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
   String? _repsError;
   late DateTime _date;
   late String _exerciseId;
+  String? _machineId; // 선택 기구(기본 지정 안 함)
+  GymLocation? _loc; // 지금 장소(장소 목록이 늦게 와도 build 에서 갱신)
   bool _bad = false;
   bool _range = false; // 양수지만 1~500kg 밖
 
@@ -81,6 +85,12 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
     );
     if (d != null) setState(() => _date = DateTime(d.year, d.month, d.day, _date.hour, _date.minute));
   }
+
+  /// 현재 장소에서 이 종목에 연결된 기구.
+  List<GymMachine> _machines() =>
+      (_loc?.machines ?? ref.read(currentLocationProvider)?.machines ?? const <GymMachine>[])
+          .where((m) => m.exerciseIds.contains(_exerciseId))
+          .toList();
 
   bool get _calc => _method == OneRmMethod.CALCULATED;
 
@@ -124,6 +134,7 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
       _repsError = null;
     });
     final note = _note.text.trim();
+    final machine = _machines().where((m) => m.id == _machineId).firstOrNull;
     await ref.read(recordsRepositoryProvider).addOneRm(
       _exerciseId,
       OneRmMeasurement(
@@ -134,6 +145,8 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
         method: _method,
         reps: reps,
         sourceWeightKg: _calc ? inputKg : null,
+        machineId: machine?.id,
+        machineName: machine?.name,
       ),
     );
     ref.invalidate(exerciseRecordsProvider(_exerciseId));
@@ -148,6 +161,7 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
     final l = AppLocalizations.of(context);
     final unit = ref.watch(exerciseUnitProvider(_exerciseId));
     final choices = widget.choices;
+    _loc = ref.watch(currentLocationProvider);
     final prev = ref.watch(exerciseRecordsProvider(_exerciseId)).value?.latestMeasured;
     return FormSheet<bool>(
       title: choices == null ? l.recordsOneRmAdd : l.big3SheetTitle,
@@ -240,6 +254,34 @@ class _AddOneRmSheetState extends ConsumerState<AddOneRmSheet> {
             style: Theme.of(context).textTheme.titleSmall,
           ),
         ],
+        if (_machines().isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l.machOneRmLabel, style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 6),
+              Wrap(
+                key: const Key('onerm-machines'),
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  ChoiceChip(
+                    key: const Key('onerm-machine-none'),
+                    label: Text(l.machOneRmNone),
+                    selected: _machineId == null,
+                    onSelected: (_) => setState(() => _machineId = null),
+                  ),
+                  for (final m in _machines())
+                    ChoiceChip(
+                      key: Key('onerm-machine-${m.id}'),
+                      label: Text(m.name),
+                      selected: _machineId == m.id,
+                      onSelected: (_) => setState(() => _machineId = m.id),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ListTile(
           key: const Key('onerm-date'),
           contentPadding: EdgeInsets.zero,

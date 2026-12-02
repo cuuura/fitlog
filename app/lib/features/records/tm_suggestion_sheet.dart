@@ -12,6 +12,8 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../session/session_controller.dart' show exerciseMapProvider;
+import 'exercise_records_page.dart' show exerciseRecordsProvider;
+import 'machine_filter.dart';
 
 /// 저장 직후 호출. 온라인이고 제안이 있을 때만 시트를 띄운다. 오프라인·실패는 조용히 넘어간다
 /// (다음에 종목 기록 화면에서 다시 제안하지 않는다).
@@ -81,6 +83,9 @@ class _TmSuggestionSheetState extends ConsumerState<TmSuggestionSheet> {
       onSubmit: _submit,
       children: [
         Text(l.tmSheetHelp),
+        // 근거 기록(이 종목)에 기구가 둘 이상 섞였으면 알린다(TM 계산은 기구를 구분하지 않는다).
+        if (groupsFromRecords(ref.watch(exerciseRecordsProvider(widget.exerciseId)).value?.machines ?? const []).length >= 2)
+          const MachineMixedNote(noteKey: Key('tm-machine-mixed')),
         for (var i = 0; i < widget.suggestions.length; i++)
           CheckboxListTile(
             key: Key('tm-row-${widget.suggestions[i].instanceId}-${widget.suggestions[i].liftKey}'),

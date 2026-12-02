@@ -31,6 +31,10 @@ class ChartPoint {
   final bool isPr;
   final double topWeightKg;
   final int topReps;
+
+  /// 기구 묶음 키(기구 id, 미지정은 'none')와 이름 스냅샷.
+  final String machineKey;
+  final String? machineName;
   const ChartPoint({
     required this.index,
     required this.sessionId,
@@ -39,6 +43,8 @@ class ChartPoint {
     required this.isPr,
     required this.topWeightKg,
     required this.topReps,
+    this.machineKey = 'none',
+    this.machineName,
   });
 }
 
@@ -65,10 +71,22 @@ List<ChartPoint> chartPoints(List<ProgressPoint> points, ProgressMetric metric) 
         },
         topWeightKg: p.topWeightKg,
         topReps: p.topReps,
+        machineKey: p.machineId ?? 'none',
+        machineName: p.machineName,
       ),
     );
   }
   return out;
+}
+
+/// 그래프에서 기구 묶음이 처음 나온 순서(색 배정용). 점이 오래된 것부터 온다고 본다.
+List<String> machineOrder(List<ProgressPoint> points) {
+  final seen = <String>[];
+  for (final p in points) {
+    final k = p.machineId ?? 'none';
+    if (!seen.contains(k)) seen.add(k);
+  }
+  return seen;
 }
 
 /// 전체 최고 수평선 값(kg). 볼륨은 없다.

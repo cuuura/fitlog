@@ -13,9 +13,9 @@ import '../support/app_env.dart';
 class FakeRecords extends MemoryRecordsRepository {
   Object? failure;
   @override
-  Future<ExerciseRecords> records(String id) async {
+  Future<ExerciseRecords> records(String id, {String? machineId}) async {
     if (failure != null) throw failure!;
-    return super.records(id);
+    return super.records(id, machineId: machineId);
   }
 
   @override

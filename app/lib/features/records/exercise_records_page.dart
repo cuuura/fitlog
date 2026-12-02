@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart' show WeightUnit;
-import '../../core/api/program_dto.dart' show ExerciseRecords, OneRmMeasurement, OneRmSource, RecordPoint;
+import '../../core/api/program_dto.dart' show ExerciseRecords, OneRmMeasurement, OneRmSource, RecordMachine, RecordPoint;
 import '../../core/ids.dart';
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
@@ -20,11 +20,20 @@ import '../exercise_picker/exercise_labels.dart';
 import '../me/big3_logic.dart' show big3Current;
 import '../session/session_controller.dart' show exerciseMapProvider;
 import '../session/session_format.dart';
+import 'machine_filter.dart';
 import 'one_rm_sheet.dart';
 
 final exerciseRecordsProvider = FutureProvider.autoDispose.family<ExerciseRecords, String>(
   (ref, id) => ref.watch(recordsRepositoryProvider).records(id),
   retry: (_, _) => null, // 오류는 바로 보여주고 사용자가 다시 시도한다
+);
+
+typedef RecordsMachineKey = ({String exerciseId, String machineId});
+
+/// 기구 칩을 골랐을 때의 기록(최고 무게·추정 1RM·횟수별이 그 묶음 기준). machineId 는 기구 id 또는 'none'.
+final exerciseRecordsByMachineProvider = FutureProvider.autoDispose.family<ExerciseRecords, RecordsMachineKey>(
+  (ref, key) => ref.watch(recordsRepositoryProvider).records(key.exerciseId, machineId: key.machineId),
+  retry: (_, _) => null,
 );
 
 final oneRmListProvider = FutureProvider.autoDispose.family<List<OneRmMeasurement>, String>(
@@ -44,6 +53,7 @@ class ExerciseRecordsPage extends ConsumerWidget {
 
   void _refresh(WidgetRef ref) {
     ref.invalidate(exerciseRecordsProvider(exerciseId));
+    ref.invalidate(exerciseRecordsByMachineProvider);
     ref.invalidate(oneRmListProvider(exerciseId));
   }
 
@@ -79,6 +89,8 @@ class ExerciseRecordsPage extends ConsumerWidget {
             method: m.method,
             reps: m.reps,
             sourceWeightKg: m.sourceWeightKg,
+            machineId: m.machineId,
+            machineName: m.machineName,
           ),
         );
         _refresh(ref);
@@ -143,12 +155,67 @@ class ExerciseRecordsPage extends ConsumerWidget {
     );
   }
 
+  /// PR 영역: 기구별 카드(기구 이름 · 최고 무게 × 횟수 · 장소 이름). 누르면 그 기구 칩을 고른다.
+  Widget _machineCards(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l,
+    List<RecordMachine> machines,
+    WeightUnit unit,
+    String? sel,
+  ) {
+    final c = AppColors.of(context);
+    final shown = [...machines.where((m) => m.machineId != null), ...machines.where((m) => m.machineId == null)];
+    return Column(
+      key: const Key('records-machine-cards'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(l.machPrSection, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: c.accentStrong)),
+        ),
+        for (final m in shown)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Card(
+              key: Key('machine-card-${m.key}'),
+              margin: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: sel == m.key ? c.accentStrong : c.line),
+              ),
+              child: ListTile(
+                minTileHeight: 56,
+                onTap: () => ref.read(machineFilterProvider(exerciseId).notifier).select(sel == m.key ? null : m.key),
+                title: Text(
+                  m.machineId == null ? l.machFilterNone : (m.machineName.isEmpty ? l.machOneRmLabel : m.machineName),
+                ),
+                subtitle: m.locationName == null ? null : Text(l.machPrPlace(m.locationName!), style: TextStyle(color: c.fg2)),
+                trailing: m.bestWeightKg == null
+                    ? Text(l.recordsNone)
+                    : Text(
+                        m.bestWeightReps == null
+                            ? l.machPrBestNoReps(Units.format(m.bestWeightKg!, unit))
+                            : l.machPrBest(Units.format(m.bestWeightKg!, unit), m.bestWeightReps!),
+                        style: AppNum.medium(context, color: c.pr),
+                      ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final unit = ref.watch(exerciseUnitProvider(exerciseId));
     final ex = ref.watch(exerciseMapProvider).value?[exerciseId];
     final records = ref.watch(exerciseRecordsProvider(exerciseId));
+    final sel = ref.watch(machineFilterProvider(exerciseId));
+    final byMachine = sel == null
+        ? null
+        : ref.watch(exerciseRecordsByMachineProvider((exerciseId: exerciseId, machineId: sel)));
     final oneRms = ref.watch(oneRmListProvider(exerciseId));
     final theme = Theme.of(context);
 
@@ -192,26 +259,43 @@ class ExerciseRecordsPage extends ConsumerWidget {
       );
     } else {
       final r = records.value!;
-      final byReps = {for (final e in r.byReps) e.reps: e.point};
+      final groups = groupsFromRecords(r.machines);
+      // 칩을 고르면 그 기구 묶음 기준 기록(최고 무게·추정 1RM·횟수별). 현재 1RM·최근 측정은 칩과 무관.
+      final s = byMachine == null ? r : byMachine.value;
+      final byReps = {for (final e in (s ?? r).byReps) e.reps: e.point};
       if (big3Current(r) != null || r.oneRmSource == OneRmSource.INFERRED) children.add(_currentOneRm(context, ref, l, r, unit));
+      if (hasMachineChips(groups)) {
+        children.add(MachineChips(exerciseId: exerciseId, groups: groups));
+        if (sel == null && groups.length >= 2) {
+          children.add(const Padding(padding: EdgeInsets.fromLTRB(16, 6, 16, 0), child: MachineCaution()));
+        }
+        children.add(_machineCards(context, ref, l, r.machines, unit, sel));
+      }
+      if (s == null) {
+        children.add(
+          byMachine!.hasError
+              ? error()
+              : const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+        );
+      } else {
       children.addAll([
         stat(
           'records-best-weight',
           l.recordsBestWeight,
-          r.bestWeight == null ? null : Units.format(r.bestWeight!.weightKg, unit),
-          sub: r.bestWeight == null
+          s.bestWeight == null ? null : Units.format(s.bestWeight!.weightKg, unit),
+          sub: s.bestWeight == null
               ? null
-              : '${l.recordsRepsValue(r.bestWeight!.reps)} · ${formatDate(r.bestWeight!.achievedAt.toLocal())}',
-          pr: r.bestWeight != null,
+              : '${l.recordsRepsValue(s.bestWeight!.reps)} · ${formatDate(s.bestWeight!.achievedAt.toLocal())}',
+          pr: s.bestWeight != null,
         ),
         stat(
           'records-best-e1rm',
           l.recordsBestE1rm,
-          r.bestE1rm?.e1rmKg == null ? null : Units.format(r.bestE1rm!.e1rmKg!, unit),
-          sub: r.bestE1rm == null
-              ? l.recordsFormulaUsed(formulaLabel(l, r.formula))
-              : '${point(r.bestE1rm!)} · ${l.recordsFormulaUsed(formulaLabel(l, r.formula))}',
-          pr: r.bestE1rm?.e1rmKg != null,
+          s.bestE1rm?.e1rmKg == null ? null : Units.format(s.bestE1rm!.e1rmKg!, unit),
+          sub: s.bestE1rm == null
+              ? l.recordsFormulaUsed(formulaLabel(l, s.formula))
+              : '${point(s.bestE1rm!)} · ${l.recordsFormulaUsed(formulaLabel(l, s.formula))}',
+          pr: s.bestE1rm?.e1rmKg != null,
         ),
         stat(
           'records-latest-measured',
@@ -257,6 +341,7 @@ class ExerciseRecordsPage extends ConsumerWidget {
           ),
         ),
       ]);
+      }
     }
 
     children.add(
@@ -282,6 +367,7 @@ class ExerciseRecordsPage extends ConsumerWidget {
                           ? l.onermRowCalc(Units.format(m.sourceWeightKg!, unit), m.reps!)
                           : l.onermModeCalc)
                     : l.onermRowTested,
+                if (m.machineName != null && m.machineName!.isNotEmpty) m.machineName!,
                 if (m.note != null) m.note!,
               ].join(' · '),
             ),
