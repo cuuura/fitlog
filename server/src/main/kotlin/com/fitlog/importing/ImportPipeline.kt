@@ -391,6 +391,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     }
     for (w in p.oneRms) {
         upsertOneRmRow(uid, w.row, now, batchId)
+        w.resolved?.let(resolved::add)
         items += Item("one_rm_measurement", w.id, "CREATED", w.label)
     }
     hook?.invoke("oneRms")
