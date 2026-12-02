@@ -17,6 +17,7 @@ import '../scheduled/save_as_scheduled.dart';
 import '../locations/locations_logic.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
+import 'session_view_mode.dart';
 
 Future<void> showSessionSettingsSheet(
   BuildContext context, {
@@ -93,6 +94,35 @@ class SessionSettingsSheet extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(l.refDSheetTitle, style: Theme.of(context).textTheme.titleLarge),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l.sessionViewLabel, style: Theme.of(context).textTheme.labelLarge),
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<SessionViewMode>(
+                      key: const Key('session-view-mode'),
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: SessionViewMode.list,
+                          label: Text(l.sessionViewList, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                        ButtonSegment(
+                          value: SessionViewMode.single,
+                          label: Text(l.sessionViewSingle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ],
+                      selected: {ref.watch(sessionViewModeProvider)},
+                      onSelectionChanged: (v) => ref.read(sessionViewModeProvider.notifier).set(v.first),
+                    ),
+                  ),
+                ],
+              ),
             ),
             if (s != null && start != null)
               ListTile(

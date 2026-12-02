@@ -1,4 +1,5 @@
 // 3대 운동 1RM 화면의 데이터 변환. 화면과 분리한 순수 함수.
+import '../../core/api/dto.dart' show Sex;
 import '../../core/api/program_dto.dart' show ExerciseRecords, OneRmMeasurement;
 import '../../core/api/stats_dto.dart' show ProgressPoint;
 
@@ -137,5 +138,50 @@ Big3Chart big3Chart({
     ],
     maxX: span < 1 ? 1 : span,
     origin: origin,
+  );
+}
+
+/// 3대 수준 5단계(체중 대비 추정, 공식 기준 아님).
+enum Big3Level { novice, beginner, intermediate, advanced, elite }
+
+/// 단계 경계(체중 배수): 초급·중급·상급·최상급이 시작되는 값. 남성 / 여성.
+const big3LevelMale = [2.0, 3.0, 4.0, 5.0];
+const big3LevelFemale = [1.2, 2.0, 2.8, 3.6];
+
+/// 성별 미입력은 남성·여성 기준의 중간값.
+const big3LevelNeutral = [1.6, 2.5, 3.4, 4.3];
+
+/// [sex]에 맞는 경계 4개.
+List<double> big3LevelBounds(Sex? sex) => switch (sex) {
+  Sex.MALE => big3LevelMale,
+  Sex.FEMALE => big3LevelFemale,
+  null => big3LevelNeutral,
+};
+
+class Big3LevelResult {
+  const Big3LevelResult({required this.level, required this.multiple, this.next, this.remainingKg});
+  final Big3Level level;
+
+  /// 3대 합계 ÷ 체중(반올림 안 함).
+  final double multiple;
+
+  /// 다음 단계(최상급이면 null)와 거기까지 남은 kg.
+  final Big3Level? next;
+  final double? remainingKg;
+}
+
+/// 3대 합계·체중·성별로 수준을 구한다. 합계나 체중이 없거나 0 이하면 null.
+Big3LevelResult? big3Level(double? totalKg, double? bodyWeightKg, Sex? sex) {
+  if (totalKg == null || bodyWeightKg == null || totalKg <= 0 || bodyWeightKg <= 0) return null;
+  final bounds = big3LevelBounds(sex);
+  final multiple = totalKg / bodyWeightKg;
+  final idx = bounds.where((b) => multiple >= b).length;
+  final level = Big3Level.values[idx];
+  if (idx >= bounds.length) return Big3LevelResult(level: level, multiple: multiple);
+  return Big3LevelResult(
+    level: level,
+    multiple: multiple,
+    next: Big3Level.values[idx + 1],
+    remainingKg: bounds[idx] * bodyWeightKg - totalKg,
   );
 }

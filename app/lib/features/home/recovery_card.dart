@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
 import '../../core/theme.dart';
+import '../../core/ui/muscle_map.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import 'plan_card_info.dart' show daysSince;
@@ -57,6 +58,33 @@ class RecoveryCard extends ConsumerWidget {
               ],
             ),
             if (r.muscles.isNotEmpty) const SizedBox(height: 8),
+            if (r.muscles.any((m) => m.level != RecoveryLevel.recovered)) ...[
+              MuscleMap(
+                key: const Key('muscle-map'),
+                height: 120,
+                intensity: {
+                  for (final m in r.muscles)
+                    m.muscle.name: switch (m.level) {
+                      RecoveryLevel.recovered => 0.0,
+                      RecoveryLevel.tomorrow => 0.5,
+                      RecoveryLevel.dayAfter => 1.0,
+                    },
+                },
+                semanticsLabel: l.muscleMapRecoverySemantics(
+                  [
+                    for (final m in r.muscles)
+                      if (m.level != RecoveryLevel.recovered) muscleLabel(l, m.muscle),
+                  ].join(', '),
+                ),
+              ),
+              Center(
+                child: Text(
+                  l.muscleMapRecoveryNote,
+                  style: text.bodySmall?.copyWith(color: c.fg2),
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
             for (final lv in RecoveryLevel.values.reversed)
               if (r.at(lv).isNotEmpty)
                 Padding(
