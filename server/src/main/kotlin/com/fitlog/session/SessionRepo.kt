@@ -1,5 +1,6 @@
 package com.fitlog.session
 
+import com.fitlog.account.Patch
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.Exercises
 import com.fitlog.core.SessionExercises
@@ -106,6 +107,8 @@ internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
                 liftKey = it[SessionExercises.liftKey],
                 accessory = it[SessionExercises.accessory],
                 supersetGroup = it[SessionExercises.supersetGroup],
+                machineId = it[SessionExercises.machineId],
+                machineName = it[SessionExercises.machineName],
             )
         },
         updatedAt = s[WorkoutSessions.updatedAt],
@@ -117,6 +120,7 @@ internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
         caloriesKcal = kcal,
         caloriesEstimated = kcal?.let { true },
         readiness = readinessOf(s),
+        locationId = s[WorkoutSessions.locationId],
     )
 }
 
@@ -126,8 +130,11 @@ internal fun Transaction.upsertSessionRow(
     userId: UUID, id: UUID, startedAt: Instant, endedAt: Instant?, tz: String, note: String?, at: Instant,
     programInstanceId: UUID? = null, planSeq: Int? = null, planDayKey: String? = null,
     scheduledWorkoutId: UUID? = null, readiness: Readiness? = null,
+    /** 키가 없으면(absent) 기존 값 유지, 새 행이면 null */
+    locationId: Patch<UUID> = Patch.absent(),
 ) {
     fun fill(b: UpdateBuilder<*>) {
+        if (locationId.present) b[WorkoutSessions.locationId] = locationId.value
         b[WorkoutSessions.readinessSleep] = readiness?.sleep?.toShort()
         b[WorkoutSessions.readinessEnergy] = readiness?.energy?.toShort()
         b[WorkoutSessions.readinessSoreness] = readiness?.soreness?.toShort()
@@ -156,8 +163,12 @@ internal fun Transaction.upsertSessionRow(
 internal fun Transaction.upsertSessionExerciseRow(
     id: UUID, sessionId: UUID, exerciseId: UUID, position: Int, note: String?, at: Instant,
     liftKey: String? = null, accessory: Boolean = false, supersetGroup: String? = null,
+    /** 키가 없으면(absent) 기존 값 유지, 새 행이면 null */
+    machineId: Patch<UUID> = Patch.absent(), machineName: Patch<String> = Patch.absent(),
 ) {
     fun fill(b: UpdateBuilder<*>) {
+        if (machineId.present) b[SessionExercises.machineId] = machineId.value
+        if (machineName.present) b[SessionExercises.machineName] = machineName.value
         b[SessionExercises.sessionId] = sessionId
         b[SessionExercises.exerciseId] = exerciseId
         b[SessionExercises.position] = position

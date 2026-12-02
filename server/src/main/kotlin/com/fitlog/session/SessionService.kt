@@ -30,7 +30,9 @@ import java.time.Instant
 import java.util.UUID
 
 /** PUT /sessions/{id}: 전체 업서트. 호출자는 lockUser 를 먼저 호출해야 한다 */
-internal fun Transaction.putSession(userId: UUID, id: UUID, body: Session, engine: ProgramCalculator): Session {
+internal fun Transaction.putSession(
+    userId: UUID, id: UUID, body: Session, engine: ProgramCalculator, columns: SessionColumnPatch = SessionColumnPatch.KEEP,
+): Session {
     // ---- 검증 (쓰기 전에 모두) ----
     checkTz(body.tz)
     if (body.endedAt != null && body.endedAt < body.startedAt) validation("endedAt must be >= startedAt", "endedAt")
@@ -80,6 +82,11 @@ internal fun Transaction.putSession(userId: UUID, id: UUID, body: Session, engin
 
     checkProgramLink(userId, id, body.programInstanceId, body.planSeq)
     checkReadiness(body.readiness)
+    // 새 칸: 키가 있고 값이면 내 장소·내 기구인지 확인(삭제된 것도 허용)
+    columns.location.value?.let { requireOwnLocationAny(userId, it, "locationId") }
+    val exColumns = body.exercises.mapIndexed { i, ex ->
+        ex.id to resolveMachineColumns(userId, columns.forExercise(ex.id), "exercises[$i].machineId", "exercises[$i].machineName")
+    }.toMap()
     body.scheduledWorkoutId?.let {
         if (!scheduledExists(userId, it)) validation("unknown scheduled workout", "scheduledWorkoutId")
         if (scheduledLinkTaken(id, it)) {
@@ -94,10 +101,12 @@ internal fun Transaction.putSession(userId: UUID, id: UUID, body: Session, engin
     val now = Times.now()
     upsertSessionRow(
         userId, id, body.startedAt, body.endedAt, body.tz, body.note, now,
-        body.programInstanceId, body.planSeq, body.planDayKey, body.scheduledWorkoutId, body.readiness,
+        body.programInstanceId, body.planSeq, body.planDayKey, body.scheduledWorkoutId, body.readiness, columns.location,
     )
     body.exercises.forEach { ex ->
-        upsertSessionExerciseRow(ex.id, id, ex.exerciseId, ex.position, ex.note, now, ex.liftKey, ex.accessory, ex.supersetGroup)
+        upsertSessionExerciseRow(ex.id, id, ex.exerciseId, ex.position, ex.note, now, ex.liftKey, ex.accessory, ex.supersetGroup,
+            exColumns.getValue(ex.id).machineId, exColumns.getValue(ex.id).machineName,
+        )
         checkedSets.getValue(ex.id).forEach { upsertSetRow(ex.id, it, now) }
     }
     // 본문에 없는 기존 종목·세트는 소프트 삭제

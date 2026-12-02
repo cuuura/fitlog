@@ -54,6 +54,7 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
                         it[WorkoutSessions.programInstanceId], it[WorkoutSessions.planSeq], it[WorkoutSessions.planDayKey],
                         it[WorkoutSessions.scheduledWorkoutId],
                         it[WorkoutSessions.sourceCol], it[WorkoutSessions.importBatchId], com.fitlog.session.readinessOf(it),
+                        it[WorkoutSessions.locationId],
                     ),
                 ),
                 it[WorkoutSessions.updatedAt], it[WorkoutSessions.serverSeq],
@@ -67,6 +68,7 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
                     SessionExercisePayload(
                         it[SessionExercises.exerciseId], it[SessionExercises.position], it[SessionExercises.note],
                         it[SessionExercises.liftKey], it[SessionExercises.accessory], it[SessionExercises.supersetGroup],
+                        it[SessionExercises.machineId], it[SessionExercises.machineName],
                     ),
                 ),
                 it[SessionExercises.updatedAt], it[SessionExercises.serverSeq],

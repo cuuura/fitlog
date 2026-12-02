@@ -58,6 +58,8 @@ internal data class SessionPayload(
     val importBatchId: UUID? = null,
     /** v1.1 FTG-2: 운동 전 컨디션(없으면 생략) */
     val readiness: com.fitlog.session.Readiness? = null,
+    /** v1.2 기구 1단계: 운동 장소(소프트 참조). push 에서 키가 없으면 기존 값 유지, null 이면 지움 */
+    val locationId: UUID? = null,
 )
 
 @Serializable
@@ -68,6 +70,9 @@ internal data class SessionExercisePayload(
     val liftKey: String? = null,
     val accessory: Boolean = false,
     val supersetGroup: String? = null,
+    /** v1.2 기구 1단계: push 에서 키가 없으면 기존 값 유지, null 이면 지움. machineName 이 없으면 기구 이름으로 채움 */
+    val machineId: UUID? = null,
+    val machineName: String? = null,
 )
 
 @Serializable

@@ -44,6 +44,10 @@ import com.fitlog.session.softDeleteSet
 import com.fitlog.session.upsertSessionExerciseRow
 import com.fitlog.session.upsertSessionRow
 import com.fitlog.session.upsertSetRow
+import com.fitlog.account.Patch
+import com.fitlog.session.requireOwnLocationAny
+import com.fitlog.session.ExerciseColumnPatch
+import com.fitlog.session.resolveMachineColumns
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -180,7 +184,10 @@ private fun Transaction.applySession(userId: UUID, c: Change, at: Instant): Chan
         if (!scheduledExists(userId, scheduledId)) parentMissing("scheduled workout not found")
         if (scheduledLinkTaken(c.id, scheduledId)) scheduledId = null
     }
-    upsertSessionRow(userId, c.id, p.startedAt, p.endedAt, p.tz, p.note, at, link.first, link.second, link.third, scheduledId, p.readiness)
+    // v1.2 기구 1단계: 키가 없으면 유지(옛 앱), null 이면 지움, 값이면 내 장소인지 확인
+    val locationPatch = Patch("locationId" in (c.payload?.keys ?: emptySet()), p.locationId)
+    p.locationId?.takeIf { locationPatch.present }?.let { requireOwnLocationAny(userId, it, "payload.locationId") }
+    upsertSessionRow(userId, c.id, p.startedAt, p.endedAt, p.tz, p.note, at, link.first, link.second, link.third, scheduledId, p.readiness, locationPatch)
     return applied(c)
 }
 
@@ -207,7 +214,12 @@ private fun Transaction.applySessionExercise(userId: UUID, c: Change, at: Instan
     checkSupersetGroup(p.supersetGroup, "payload.supersetGroup")
     val ref = exerciseRefs(listOf(p.exerciseId))[p.exerciseId] ?: parentMissing("exercise not found")
     if (ref.ownerId != null && ref.ownerId != userId) validation("unknown exercise", "payload.exerciseId")
-    upsertSessionExerciseRow(c.id, parentId, p.exerciseId, p.position, p.note, at, p.liftKey, p.accessory, p.supersetGroup)
+    val keys = c.payload?.keys ?: emptySet()
+    val cols = resolveMachineColumns(
+        userId, ExerciseColumnPatch(Patch("machineId" in keys, p.machineId), Patch("machineName" in keys, p.machineName)),
+        "payload.machineId", "payload.machineName",
+    )
+    upsertSessionExerciseRow(c.id, parentId, p.exerciseId, p.position, p.note, at, p.liftKey, p.accessory, p.supersetGroup, cols.machineId, cols.machineName)
     return applied(c)
 }
 

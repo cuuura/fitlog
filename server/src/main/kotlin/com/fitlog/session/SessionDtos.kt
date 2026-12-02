@@ -55,6 +55,9 @@ data class SessionExercise(
     val accessory: Boolean = false,
     /** v1.2: 슈퍼세트 묶음 글자(1~8자) 또는 null */
     val supersetGroup: String? = null,
+    /** v1.2 기구 1단계: 이 종목을 한 기구(gym_machine.id, 소프트 참조)와 표시용 이름 스냅샷. 없으면 생략 */
+    val machineId: UUID? = null,
+    val machineName: String? = null,
 )
 
 @Serializable
@@ -82,6 +85,8 @@ data class Session(
     val caloriesEstimated: Boolean? = null,
     /** v1.1 FTG-2: 운동 전 컨디션(없으면 생략) */
     val readiness: Readiness? = null,
+    /** v1.2 기구 1단계: 운동한 장소(gym_location.id, 소프트 참조). 없으면 생략 */
+    val locationId: UUID? = null,
 )
 
 /** 운동 전 컨디션. 각 1~5, 5가 가장 좋음(soreness 는 5 = 근육통 없음) */

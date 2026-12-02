@@ -36,11 +36,14 @@ fun Route.sessionRoutes(config: AppConfig) {
     put("/sessions/{id}") {
         val uid = call.userId
         val id = Ids.parse(call.parameters["id"])
-        val body = call.receive<Session>()
+        // 새 칸(locationId·machineId·machineName)은 키가 없으면 유지해야 하므로 원본 JSON 에서 키 유무를 읽는다
+        val raw = call.receive<kotlinx.serialization.json.JsonObject>()
+        val body = decodeSessionBody(raw)
         if (body.id != id) validation("path id and body id differ", "id")
+        val columns = sessionColumnPatch(raw, body)
         val saved = dbQuery {
             lockUser(uid)
-            putSession(uid, id, body, config.engine)
+            putSession(uid, id, body, config.engine, columns)
         }
         call.respond(HttpStatusCode.OK, saved)
     }
