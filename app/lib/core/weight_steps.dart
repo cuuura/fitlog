@@ -1,6 +1,7 @@
 // 종목별 중량 단계: 입력 초안 검증과 유효 무게 계산(순수 Dart).
 // 계약 contracts/v1.2/prescription-guard.md 1-1. 서버 검증과 같은 규칙을 앱에서 미리 보여 준다.
 import 'api/dto.dart';
+import 'units.dart';
 
 const weightStepMaxSegments = 10;
 const weightStepMaxValues = 60;
@@ -252,4 +253,39 @@ String weightStepCompactPreview(WeightStepProfile p) {
     return parts.join(' | ');
   }
   return weightStepPreview(p);
+}
+
+/// kg 무게 [kg]를 프로필이 허용하는 유효 무게로 **내린다**(서버의 처방 단계 내림과 같은 규칙, 오프라인용).
+/// 이미 유효하면 그대로(부동소수 오차를 만들지 않으려고 원래 kg를 돌려준다). 가장 작은 유효 무게보다 낮으면 그 값으로.
+/// 프로필이 비었거나 검증되지 않으면(유효 무게 없음) null — 호출 쪽은 무게를 바꾸지 않는다.
+double? floorToStepKg(WeightStepProfile p, double kg) {
+  final v = Units.toDisplay(kg, p.unit); // 프로필 단위 숫자
+  double picked;
+  switch (p.mode) {
+    case WeightStepMode.STEP:
+      final s = p.step;
+      if (s == null || s <= 0) return null;
+      final base = p.min ?? 0.0;
+      var k = ((v - base) / s + 1e-9).floor();
+      if (p.min == null && k < 1) k = 1; // min 이 없으면 0 은 유효 무게가 아니다
+      if (k < 0) k = 0;
+      var w = _r2(base + k * s);
+      if (p.max != null && w > p.max! + 1e-9) {
+        // 상한 위로는 상한 이하의 가장 큰 배수.
+        var kk = ((p.max! - base) / s + 1e-9).floor();
+        if (p.min == null && kk < 1) kk = 1;
+        w = _r2(base + kk * s);
+      }
+      picked = w;
+    case WeightStepMode.SEGMENTS:
+    case WeightStepMode.LIST:
+      final all = validWeights(p);
+      if (all.isEmpty) return null;
+      picked = all.first;
+      for (final w in all) {
+        if (w <= v + 1e-9) picked = w;
+      }
+  }
+  if ((picked - v).abs() < 1e-6) return kg;
+  return Units.fromDisplay(picked, p.unit);
 }

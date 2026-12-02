@@ -115,6 +115,7 @@ class MemorySessionRepository implements SessionRepository {
     DateTime? Function()? endedAt,
     String? Function()? note,
     List<SessionExercise>? exercises,
+    String? Function()? locationId,
   }) => Session(
     id: s.id,
     startedAt: startedAt ?? s.startedAt,
@@ -129,6 +130,7 @@ class MemorySessionRepository implements SessionRepository {
     planDayKey: s.planDayKey,
     scheduledWorkoutId: s.scheduledWorkoutId,
     readiness: s.readiness,
+    locationId: locationId != null ? locationId() : s.locationId,
   );
 
   SessionExercise _copySe(
@@ -138,6 +140,7 @@ class MemorySessionRepository implements SessionRepository {
     List<WorkoutSet>? sets,
     String? exerciseId,
     String? Function()? supersetGroup,
+    ({String? id, String? name})? machine,
   }) => SessionExercise(
     id: e.id,
     exerciseId: exerciseId ?? e.exerciseId,
@@ -147,6 +150,8 @@ class MemorySessionRepository implements SessionRepository {
     liftKey: e.liftKey,
     accessory: e.accessory,
     supersetGroup: supersetGroup != null ? supersetGroup() : e.supersetGroup,
+    machineId: machine != null ? machine.id : e.machineId,
+    machineName: machine != null ? machine.name : e.machineName,
   );
 
   void _put(Session s) {
@@ -240,11 +245,13 @@ class MemorySessionRepository implements SessionRepository {
     PlannedWorkout? plan,
     ScheduledWorkout? scheduled,
     Readiness? readiness,
+    String? locationId,
   }) async {
     final a = _active();
     if (a != null) return a;
     final s = Session(
       id: newId(),
+      locationId: locationId,
       startedAt: now(),
       tz: tz,
       source: SessionSource.APP,
@@ -281,6 +288,8 @@ class MemorySessionRepository implements SessionRepository {
               liftKey: plan.exercises[ei].key,
               accessory: plan.exercises[ei].accessory,
               supersetGroup: plan.exercises[ei].superset,
+              machineId: plan.exercises[ei].machine?.id,
+              machineName: plan.exercises[ei].machine?.name,
               sets: [
                 for (var si = 0; si < plan.exercises[ei].sets.length; si++)
                   WorkoutSet(
@@ -392,10 +401,23 @@ class MemorySessionRepository implements SessionRepository {
   }
 
   @override
-  Future<SessionExercise> addExercise(String sessionId, String exerciseId, {bool accessory = false}) async {
+  Future<SessionExercise> addExercise(
+    String sessionId,
+    String exerciseId, {
+    bool accessory = false,
+    String? machineId,
+    String? machineName,
+  }) async {
     final s = _sessions[sessionId]!;
     final pos = s.exercises.isEmpty ? 0 : s.exercises.map((e) => e.position).reduce((a, b) => a > b ? a : b) + 1;
-    final se = SessionExercise(id: newId(), exerciseId: exerciseId, position: pos, accessory: accessory);
+    final se = SessionExercise(
+      id: newId(),
+      exerciseId: exerciseId,
+      position: pos,
+      accessory: accessory,
+      machineId: machineId,
+      machineName: machineName,
+    );
     _put(_copy(s, exercises: [...s.exercises, se]));
     return se;
   }
@@ -465,12 +487,74 @@ class MemorySessionRepository implements SessionRepository {
   Future<void> deleteSet(String setId) async => _editSet(setId, (sets, i) => sets..removeAt(i));
 
   @override
-  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId}) async {
+  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId}) async {
     final list = _sessions.values.where((s) => !s.isActive && s.id != excludeSessionId).toList()
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     for (final s in list) {
-      final se = s.exercises.where((e) => e.exerciseId == exerciseId).firstOrNull;
+      final se = s.exercises
+          .where((e) => e.exerciseId == exerciseId && (machineId == null || e.machineId == machineId))
+          .firstOrNull;
       if (se != null && se.sets.isNotEmpty) return LastSets(sessionId: s.id, startedAt: s.startedAt, sets: se.sets);
+    }
+    return null;
+  }
+
+  @override
+  Future<void> setSessionLocation(String sessionId, String? locationId) async =>
+      _put(_copy(_sessions[sessionId]!, locationId: () => locationId));
+
+  @override
+  Future<void> setExerciseMachine(String sessionExerciseId, {String? machineId, String? machineName}) async {
+    final f = _findSe(sessionExerciseId)!;
+    final list = [...f.session.exercises];
+    list[f.exIndex] = _copySe(list[f.exIndex], machine: (id: machineId, name: machineName));
+    _put(_copy(f.session, exercises: list));
+  }
+
+  @override
+  Future<SessionExercise> splitExercise(
+    String sessionExerciseId, {
+    required List<String> moveSetIds,
+    String? machineId,
+    String? machineName,
+  }) async {
+    final f = _findSe(sessionExerciseId)!;
+    final se = f.session.exercises[f.exIndex];
+    final moving = [
+      for (final w in se.sets)
+        if (moveSetIds.contains(w.id)) w,
+    ];
+    final created = SessionExercise(
+      id: newId(),
+      exerciseId: se.exerciseId,
+      position: se.position + 1,
+      liftKey: se.liftKey,
+      accessory: se.accessory,
+      supersetGroup: se.supersetGroup,
+      machineId: machineId,
+      machineName: machineName,
+      sets: [for (var i = 0; i < moving.length; i++) moving[i].copyWith(id: newId(), position: i)],
+    );
+    final list = [...f.session.exercises];
+    list[f.exIndex] = _copySe(se, sets: [
+      for (final w in se.sets)
+        if (!moveSetIds.contains(w.id)) w,
+    ]);
+    list.insert(f.exIndex + 1, created);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].position != i) list[i] = _copySe(list[i], position: i);
+    }
+    _put(_copy(f.session, exercises: list));
+    return list[f.exIndex + 1];
+  }
+
+  @override
+  Future<String?> lastMachineIdFor(String locationId, String exerciseId, {String? excludeSessionId}) async {
+    final list = _sessions.values.where((s) => s.locationId == locationId && s.id != excludeSessionId).toList()
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    for (final s in list) {
+      final se = s.exercises.where((e) => e.exerciseId == exerciseId && e.machineId != null).firstOrNull;
+      if (se != null) return se.machineId;
     }
     return null;
   }

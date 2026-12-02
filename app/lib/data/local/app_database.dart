@@ -63,6 +63,9 @@ class Sessions extends Table {
   IntColumn get readinessEnergy => integer().nullable()();
   IntColumn get readinessSoreness => integer().nullable()();
 
+  // v12: 이 운동을 한 장소(종목–기구 연동 2단계, 소프트 참조)
+  TextColumn get locationId => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -85,6 +88,10 @@ class SessionExercises extends Table {
 
   // v5: 슈퍼세트 묶음(문자열 1~8, 같은 세션에서 같은 값끼리)
   TextColumn get supersetGroup => text().nullable()();
+
+  // v12: 종목을 한 기구(소프트 참조)와 그때의 이름 스냅샷(종목–기구 연동 2단계)
+  TextColumn get machineId => text().nullable()();
+  TextColumn get machineName => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -266,7 +273,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 11;
+  int get schemaVersion => 12;
 
   /// v11 체성분 확장 열.
   List<GeneratedColumn> get _bodyCompositionColumns => [
@@ -355,6 +362,12 @@ class AppDatabase extends _$AppDatabase {
         for (final c in _bodyCompositionColumns) {
           await m.addColumn(bodyMeasurements, c);
         }
+      }
+      if (from < 12) {
+        // 종목–기구 연동 2단계: 기존 행은 모두 null(장소·기구 모름).
+        await m.addColumn(sessions, sessions.locationId);
+        await m.addColumn(sessionExercises, sessionExercises.machineId);
+        await m.addColumn(sessionExercises, sessionExercises.machineName);
       }
     },
   );

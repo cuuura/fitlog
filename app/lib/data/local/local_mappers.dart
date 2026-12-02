@@ -72,6 +72,8 @@ SessionExercise sessionExerciseOf(SessionExerciseRow r, List<WorkoutSet> sets) =
   liftKey: r.liftKey,
   accessory: r.accessory,
   supersetGroup: r.supersetGroup,
+  machineId: r.machineId,
+  machineName: r.machineName,
 );
 
 Session sessionOf(SessionRow r, List<SessionExercise> exercises) => Session(
@@ -93,6 +95,7 @@ Session sessionOf(SessionRow r, List<SessionExercise> exercises) => Session(
     'energy': r.readinessEnergy,
     'soreness': r.readinessSoreness,
   }),
+  locationId: r.locationId,
 );
 
 List<ScheduledItem> parseScheduledItems(String json) {
@@ -223,6 +226,7 @@ SessionsCompanion sessionCompanion(Session s, {required DateTime updatedAt}) => 
   readinessSleep: Value(s.readiness?.sleep),
   readinessEnergy: Value(s.readiness?.energy),
   readinessSoreness: Value(s.readiness?.soreness),
+  locationId: Value(s.locationId),
 );
 
 ScheduledWorkoutsCompanion scheduledCompanion(ScheduledWorkout w, {required DateTime updatedAt}) =>
@@ -325,6 +329,8 @@ extension ApplyServerChange on AppDatabase {
               liftKey: Value(se.liftKey),
               accessory: Value(se.accessory),
               supersetGroup: Value(se.supersetGroup),
+              machineId: Value(se.machineId),
+              machineName: Value(se.machineName),
             ),
           );
         case SyncEntity.workout_set:

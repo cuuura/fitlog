@@ -1,6 +1,8 @@
 // ignore_for_file: constant_identifier_names
 // contracts/v0.2/openapi.yaml 스키마를 손으로 옮긴 DTO(프로그램·인스턴스·계획·기록). 트랙 리드 소유.
 // 프로그램 정의(program.schema.json)는 앱이 해석하지 않고 Map 그대로 다룬다(계산은 서버에서만).
+import 'analysis_dto.dart' show GymMachine, LoadBasis, loadBasisFrom;
+import 'dto.dart' show WeightStepProfile;
 import 'trainer_dto.dart' show UserRef;
 
 DateTime? _dt(Object? v) => v == null ? null : DateTime.parse(v as String).toUtc();
@@ -875,6 +877,60 @@ class PlannedLadder {
   Map<String, Object?> toJson() => {'index': index, 'count': count};
 }
 
+/// v1.2 기구 2단계: 계획이 고른 기구. source = LAST_USED(마지막으로 쓴 기구) | ONLY(하나뿐) | FIRST(순서 첫째).
+class PlannedMachine {
+  final String id;
+  final String name;
+  final String source;
+  const PlannedMachine({required this.id, required this.name, this.source = 'FIRST'});
+
+  static PlannedMachine? tryFromJson(Object? raw) {
+    if (raw is! Map || raw['id'] is! String) return null;
+    return PlannedMachine(id: raw['id'] as String, name: (raw['name'] as String?) ?? '', source: (raw['source'] as String?) ?? 'FIRST');
+  }
+
+  Map<String, Object?> toJson() => {'id': id, 'name': name, 'source': source};
+}
+
+/// v1.2 기구 2단계: 그 장소에서 그 종목에 연결된 기구 하나(앱이 오프라인으로 기구를 바꿀 때 단계 내림 계산용).
+class PlannedMachineOption {
+  final String id;
+  final String name;
+  final WeightStepProfile? weightSteps;
+  final double? emptyWeightKg;
+  final LoadBasis? loadBasis;
+  const PlannedMachineOption({required this.id, required this.name, this.weightSteps, this.emptyWeightKg, this.loadBasis});
+
+  static PlannedMachineOption? tryFromJson(Object? raw) {
+    if (raw is! Map || raw['id'] is! String) return null;
+    return PlannedMachineOption(
+      id: raw['id'] as String,
+      name: (raw['name'] as String?) ?? '',
+      weightSteps: WeightStepProfile.tryFromJson(raw['weightSteps']),
+      emptyWeightKg: (raw['emptyWeightKg'] as num?)?.toDouble(),
+      loadBasis: loadBasisFrom(raw['loadBasis']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    if (weightSteps != null) 'weightSteps': weightSteps!.toJson(),
+    'emptyWeightKg': ?emptyWeightKg,
+    if (loadBasis != null) 'loadBasis': loadBasis!.name,
+  };
+
+  /// 장소 캐시의 기구와 같은 모양으로(내림 계산·표시에 같이 쓴다).
+  GymMachine toMachine(String exerciseId) => GymMachine(
+    id: id,
+    name: name,
+    exerciseIds: [exerciseId],
+    weightSteps: weightSteps,
+    emptyWeightKg: emptyWeightKg,
+    loadBasis: loadBasis,
+  );
+}
+
 class PlannedExercise {
   /// lifts 키. 인스턴스 보조운동은 `acc:<accessoryId>`.
   final String key;
@@ -892,6 +948,12 @@ class PlannedExercise {
 
   /// v1.2 3차: 사다리 lift.
   final PlannedLadder? ladder;
+
+  /// v1.2 기구 2단계: 현재(또는 요청) 장소에서 이 종목에 쓸 기구. 연결 기구가 없으면 null(서버가 생략).
+  final PlannedMachine? machine;
+
+  /// v1.2 기구 2단계: 그 장소에서 이 종목에 연결된 기구 전부. 없으면 빈 목록.
+  final List<PlannedMachineOption> machineOptions;
   const PlannedExercise({
     required this.key,
     this.exerciseId,
@@ -900,6 +962,8 @@ class PlannedExercise {
     this.superset,
     this.slot,
     this.ladder,
+    this.machine,
+    this.machineOptions = const [],
   });
 
   /// 슬롯인데 아직 종목을 안 골랐다.
@@ -913,12 +977,18 @@ class PlannedExercise {
     superset: j['superset'] as String?,
     slot: j['slot'] is Map ? PlannedSlot.fromJson((j['slot'] as Map).cast()) : null,
     ladder: j['ladder'] is Map ? PlannedLadder.fromJson((j['ladder'] as Map).cast()) : null,
+    machine: PlannedMachine.tryFromJson(j['machine']),
+    machineOptions: [
+      for (final o in (j['machineOptions'] as List? ?? const [])) ?PlannedMachineOption.tryFromJson(o),
+    ],
   );
   Map<String, Object?> toJson() => {
     'key': key,
     'exerciseId': ?exerciseId,
     if (slot != null) 'slot': slot!.toJson(),
     if (ladder != null) 'ladder': ladder!.toJson(),
+    if (machine != null) 'machine': machine!.toJson(),
+    if (machineOptions.isNotEmpty) 'machineOptions': [for (final o in machineOptions) o.toJson()],
     'accessory': accessory,
     'superset': ?superset,
     'sets': [for (final s in sets) s.toJson()],

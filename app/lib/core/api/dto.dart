@@ -436,6 +436,9 @@ class Settings {
   /// 가장 작은 원판 단위(kg). null이면 기본 [defaultMinPlateStepKg]. 허용 [minPlateStepOptions].
   final double? minPlateStepKg;
 
+  /// v1.2 기구 2단계: 장소·종목별 마지막으로 쓴 기구(locationId → exerciseId → machineId). 읽기 전용(서버가 채운다).
+  final Map<String, Map<String, String>> lastMachine;
+
   static const defaultMinPlateStepKg = 2.5;
   static const minPlateStepOptions = [0.5, 1.0, 1.25, 2.5, 5.0];
 
@@ -457,6 +460,7 @@ class Settings {
     this.exerciseUnits = const {},
     this.exerciseWeightSteps = const {},
     this.minPlateStepKg,
+    this.lastMachine = const {},
   });
 
   factory Settings.fromJson(Map<String, Object?> j) => Settings(
@@ -483,6 +487,7 @@ class Settings {
       final String t => double.tryParse(t),
       _ => null,
     },
+    lastMachine: _lastMachineOf(j['lastMachine']),
   );
 
   /// v0.2: PUT은 JSON merge-patch. heightCm·sex·birthYear는 null을 명시해서 보내야 서버에서 비워진다.
@@ -500,13 +505,15 @@ class Settings {
     'exerciseUnits': {for (final e in exerciseUnits.entries) e.key: e.value.name},
     'exerciseWeightSteps': {for (final e in exerciseWeightSteps.entries) e.key: e.value.toJson()},
     'minPlateStepKg': minPlateStepKg,
+    'lastMachine': lastMachine,
   };
 
-  /// PUT 본문. 전역 weightUnit(무시됨)·exerciseUnits(전용 merge-patch로만 보냄)는 뺀다.
+  /// PUT 본문. 전역 weightUnit(무시됨)·exerciseUnits(전용 merge-patch로만 보냄)·읽기 전용 lastMachine은 뺀다.
   Map<String, Object?> toPutJson() => toJson()
     ..remove('weightUnit')
     ..remove('exerciseUnits')
-    ..remove('exerciseWeightSteps');
+    ..remove('exerciseWeightSteps')
+    ..remove('lastMachine');
 
   Settings copyWith({
     WeightUnit? weightUnit,
@@ -522,6 +529,7 @@ class Settings {
     Map<String, WeightUnit>? exerciseUnits,
     Map<String, WeightStepProfile>? exerciseWeightSteps,
     double? Function()? minPlateStepKg,
+    Map<String, Map<String, String>>? lastMachine,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
     defaultRestSec: defaultRestSec ?? this.defaultRestSec,
@@ -536,7 +544,20 @@ class Settings {
     exerciseUnits: exerciseUnits ?? this.exerciseUnits,
     exerciseWeightSteps: exerciseWeightSteps ?? this.exerciseWeightSteps,
     minPlateStepKg: minPlateStepKg != null ? minPlateStepKg() : this.minPlateStepKg,
+    lastMachine: lastMachine ?? this.lastMachine,
   );
+}
+
+Map<String, Map<String, String>> _lastMachineOf(Object? raw) {
+  if (raw is! Map) return const {};
+  return {
+    for (final loc in raw.entries)
+      if (loc.value is Map)
+        loc.key.toString(): {
+          for (final e in (loc.value as Map).entries)
+            if (e.value is String) e.key.toString(): e.value as String,
+        },
+  };
 }
 
 class ConsentInput {
@@ -770,6 +791,7 @@ class WorkoutSet {
 
   /// nullable 필드는 `() => null`처럼 함수로 넘겨야 null로 바꿀 수 있다.
   WorkoutSet copyWith({
+    String? id,
     int? position,
     bool? isWarmup,
     double? Function()? weightKg,
@@ -786,7 +808,7 @@ class WorkoutSet {
     SetType? setType,
     double? Function()? targetWeightKg,
   }) => WorkoutSet(
-    id: id,
+    id: id ?? this.id,
     position: position ?? this.position,
     isWarmup: isWarmup ?? this.isWarmup,
     weightKg: weightKg != null ? weightKg() : this.weightKg,
@@ -829,6 +851,11 @@ class SessionExercise {
 
   /// v1.2: 슈퍼세트 묶음(문자열 1~8) 또는 null. 한 세션에서 같은 값끼리 묶인다.
   final String? supersetGroup;
+
+  /// v1.2 기구 2단계: 이 종목을 한 기구(소프트 참조)와 그때의 이름(기구가 지워져도 기록에 남는 표시용 스냅샷).
+  /// 기구를 안 고르면 둘 다 null. 보낼 때는 null도 키를 싣는다(서버: 키 없음=유지, null=지움).
+  final String? machineId;
+  final String? machineName;
   const SessionExercise({
     required this.id,
     required this.exerciseId,
@@ -838,6 +865,8 @@ class SessionExercise {
     this.liftKey,
     this.accessory = false,
     this.supersetGroup,
+    this.machineId,
+    this.machineName,
   });
 
   factory SessionExercise.fromJson(Map<String, Object?> j) => SessionExercise(
@@ -849,17 +878,23 @@ class SessionExercise {
     liftKey: j['liftKey'] as String?,
     accessory: j['accessory'] as bool? ?? false,
     supersetGroup: j['supersetGroup'] as String?,
+    machineId: j['machineId'] as String?,
+    machineName: j['machineName'] as String?,
   );
-  Map<String, Object?> toJson() => _compact({
-    'id': id,
-    'exerciseId': exerciseId,
-    'position': position,
-    'note': note,
-    'liftKey': liftKey,
-    'accessory': accessory,
-    'supersetGroup': supersetGroup,
+  Map<String, Object?> toJson() => {
+    ..._compact({
+      'id': id,
+      'exerciseId': exerciseId,
+      'position': position,
+      'note': note,
+      'liftKey': liftKey,
+      'accessory': accessory,
+      'supersetGroup': supersetGroup,
+    }),
+    'machineId': machineId,
+    'machineName': machineName,
     'sets': [for (final s in sets) s.toJson()],
-  });
+  };
 }
 
 /// v1.1 운동 전 컨디션(analysis.md §2 FTG-2). 각 1~5(5가 가장 좋음, soreness 5 = 근육통 없음), 모두 선택.
@@ -914,6 +949,9 @@ class Session {
 
   /// v1.1 운동 전 컨디션(없으면 null, 보낼 때 생략).
   final Readiness? readiness;
+
+  /// v1.2 기구 2단계: 이 운동을 한 장소(소프트 참조). 보낼 때는 null도 키를 싣는다.
+  final String? locationId;
   const Session({
     required this.id,
     required this.startedAt,
@@ -931,6 +969,7 @@ class Session {
     this.caloriesKcal,
     this.caloriesEstimated = false,
     this.readiness,
+    this.locationId,
   });
 
   /// AI가 넣은 데이터(출처 배지 대상).
@@ -957,22 +996,26 @@ class Session {
     caloriesKcal: (j['caloriesKcal'] as num?)?.toInt(),
     caloriesEstimated: j['caloriesEstimated'] as bool? ?? false,
     readiness: Readiness.fromJson(j['readiness']),
+    locationId: j['locationId'] as String?,
   );
 
-  /// source, updatedAt, importBatchId는 readOnly라 보내지 않는다.
-  Map<String, Object?> toJson() => _compact({
-    'id': id,
-    'startedAt': _iso(startedAt),
-    'endedAt': _iso(endedAt),
-    'tz': tz,
-    'note': note,
-    'programInstanceId': programInstanceId,
-    'planSeq': planSeq,
-    'planDayKey': planDayKey,
-    'scheduledWorkoutId': scheduledWorkoutId,
-    'readiness': readiness == null || readiness!.isEmpty ? null : readiness!.toJson(),
+  /// source, updatedAt, importBatchId는 readOnly라 보내지 않는다. locationId는 null이어도 키를 싣는다.
+  Map<String, Object?> toJson() => {
+    ..._compact({
+      'id': id,
+      'startedAt': _iso(startedAt),
+      'endedAt': _iso(endedAt),
+      'tz': tz,
+      'note': note,
+      'programInstanceId': programInstanceId,
+      'planSeq': planSeq,
+      'planDayKey': planDayKey,
+      'scheduledWorkoutId': scheduledWorkoutId,
+      'readiness': readiness == null || readiness!.isEmpty ? null : readiness!.toJson(),
+    }),
+    'locationId': locationId,
     'exercises': [for (final e in exercises) e.toJson()],
-  });
+  };
 }
 
 class SessionSummary {

@@ -361,6 +361,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
     PlannedWorkout? plan,
     ScheduledWorkout? scheduled,
     Readiness? readiness,
+    String? locationId,
   }) async {
     final session = await db.transaction(() async {
       final active = await _activeRow();
@@ -383,6 +384,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
               readinessSleep: Value(readiness?.sleep),
               readinessEnergy: Value(readiness?.energy),
               readinessSoreness: Value(readiness?.soreness),
+              locationId: Value(locationId),
             ),
           );
       await _enqSession(await _sessionRow(id));
@@ -405,6 +407,8 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
                   liftKey: Value(pe.key),
                   accessory: Value(pe.accessory),
                   supersetGroup: Value(pe.superset),
+                  machineId: Value(pe.machine?.id),
+                  machineName: Value(pe.machine?.name),
                 ),
               );
           await _enqSe(await _seRow(seId));
@@ -619,7 +623,13 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   // ---- 종목 ----
 
   @override
-  Future<SessionExercise> addExercise(String sessionId, String exerciseId, {bool accessory = false}) async {
+  Future<SessionExercise> addExercise(
+    String sessionId,
+    String exerciseId, {
+    bool accessory = false,
+    String? machineId,
+    String? machineName,
+  }) async {
     final se = await db.transaction(() async {
       final maxPos = db.sessionExercises.position.max();
       final top =
@@ -639,6 +649,8 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
               position: top == null ? 0 : top + 1,
               updatedAt: stamp(null),
               accessory: Value(accessory),
+              machineId: Value(machineId),
+              machineName: Value(machineName),
             ),
           );
       final r = await _seRow(id);
@@ -726,6 +738,137 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
     scheduleSync();
   }
 
+  // ---- 장소·기구 (종목–기구 연동 2단계) ----
+
+  @override
+  Future<void> setSessionLocation(String sessionId, String? locationId) async {
+    await db.transaction(() async {
+      final r = await _sessionRow(sessionId);
+      await (db.update(db.sessions)..where((t) => t.id.equals(sessionId))).write(
+        SessionsCompanion(locationId: Value(locationId), updatedAt: Value(stamp(r.updatedAt))),
+      );
+      await _enqSession(await _sessionRow(sessionId));
+    });
+    scheduleSync();
+  }
+
+  @override
+  Future<void> setExerciseMachine(String sessionExerciseId, {String? machineId, String? machineName}) async {
+    await db.transaction(() async {
+      final se = await _seRow(sessionExerciseId);
+      await (db.update(db.sessionExercises)..where((t) => t.id.equals(se.id))).write(
+        SessionExercisesCompanion(
+          machineId: Value(machineId),
+          machineName: Value(machineName),
+          updatedAt: Value(stamp(se.updatedAt)),
+        ),
+      );
+      await _enqSe(await _seRow(se.id));
+    });
+    scheduleSync();
+  }
+
+  @override
+  Future<SessionExercise> splitExercise(
+    String sessionExerciseId, {
+    required List<String> moveSetIds,
+    String? machineId,
+    String? machineName,
+  }) async {
+    final out = await db.transaction(() async {
+      final se = await _seRow(sessionExerciseId);
+      // 새 카드를 바로 아래에 끼우고 뒤 카드들의 position 을 밀어낸다.
+      final all =
+          await (db.select(db.sessionExercises)
+                ..where((t) => t.sessionId.equals(se.sessionId) & t.deletedAt.isNull())
+                ..orderBy([(t) => OrderingTerm.asc(t.position), (t) => OrderingTerm.asc(t.id)]))
+              .get();
+      final createdId = newId();
+      final order = <String>[];
+      for (final e in all) {
+        order.add(e.id);
+        if (e.id == se.id) order.add(createdId);
+      }
+      await db
+          .into(db.sessionExercises)
+          .insert(
+            SessionExercisesCompanion.insert(
+              id: createdId,
+              sessionId: se.sessionId,
+              exerciseId: se.exerciseId,
+              position: order.indexOf(createdId),
+              updatedAt: stamp(null),
+              liftKey: Value(se.liftKey),
+              accessory: Value(se.accessory),
+              supersetGroup: Value(se.supersetGroup),
+              machineId: Value(machineId),
+              machineName: Value(machineName),
+            ),
+          );
+      await _enqSe(await _seRow(createdId));
+      for (final e in all) {
+        final pos = order.indexOf(e.id);
+        if (e.position == pos) continue;
+        await (db.update(db.sessionExercises)..where((t) => t.id.equals(e.id))).write(
+          SessionExercisesCompanion(position: Value(pos), updatedAt: Value(stamp(e.updatedAt))),
+        );
+        await _enqSe(await _seRow(e.id));
+      }
+      // 세트: 새 id 로 복사해 새 카드에 붙이고 원래 세트는 지운다(부모가 바뀌는 업서트를 서버에 보내지 않는다).
+      final olds =
+          await (db.select(db.workoutSets)
+                ..where((t) => t.sessionExerciseId.equals(se.id) & t.deletedAt.isNull() & t.id.isIn(moveSetIds))
+                ..orderBy([(t) => OrderingTerm.asc(t.position), (t) => OrderingTerm.asc(t.id)]))
+              .get();
+      var i = 0;
+      for (final o in olds) {
+        final copy = setOf(o).copyWith(id: newId(), position: i++);
+        await db.into(db.workoutSets).insert(setCompanion(copy, sessionExerciseId: createdId, updatedAt: stamp(null)));
+        await _enqSet(await (db.select(db.workoutSets)..where((t) => t.id.equals(copy.id))).getSingle());
+        final at = stamp(o.updatedAt);
+        await (db.update(
+          db.workoutSets,
+        )..where((t) => t.id.equals(o.id))).write(WorkoutSetsCompanion(deletedAt: Value(at), updatedAt: Value(at)));
+        await db.enqueue(
+          entity: SyncEntity.workout_set,
+          entityId: o.id,
+          op: ChangeOp.DELETE,
+          parentId: se.id,
+          clientUpdatedAt: at,
+        );
+      }
+      final row = await _seRow(createdId);
+      final sets =
+          await (db.select(db.workoutSets)
+                ..where((t) => t.sessionExerciseId.equals(createdId) & t.deletedAt.isNull())
+                ..orderBy([(t) => OrderingTerm.asc(t.position), (t) => OrderingTerm.asc(t.id)]))
+              .get();
+      return sessionExerciseOf(row, [for (final w in sets) setOf(w)]);
+    });
+    scheduleSync();
+    return out;
+  }
+
+  @override
+  Future<String?> lastMachineIdFor(String locationId, String exerciseId, {String? excludeSessionId}) async {
+    final q =
+        db.select(db.sessions).join([
+            innerJoin(db.sessionExercises, db.sessionExercises.sessionId.equalsExp(db.sessions.id)),
+          ])
+          ..where(
+            db.sessions.deletedAt.isNull() &
+                db.sessions.locationId.equals(locationId) &
+                db.sessionExercises.deletedAt.isNull() &
+                db.sessionExercises.exerciseId.equals(exerciseId) &
+                db.sessionExercises.machineId.isNotNull() &
+                (excludeSessionId == null ? const Constant(true) : db.sessions.id.equals(excludeSessionId).not()),
+          )
+          ..orderBy([OrderingTerm.desc(db.sessions.startedAt)])
+          ..limit(1);
+    final r = await q.getSingleOrNull();
+    return r?.readTable(db.sessionExercises).machineId;
+  }
+
   // ---- 세트 ----
 
   @override
@@ -788,7 +931,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   }
 
   @override
-  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId}) async {
+  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId}) async {
     final q =
         db.select(db.sessions).join([
             innerJoin(db.sessionExercises, db.sessionExercises.sessionId.equalsExp(db.sessions.id)),
@@ -798,6 +941,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
                 db.sessions.endedAt.isNotNull() &
                 db.sessionExercises.deletedAt.isNull() &
                 db.sessionExercises.exerciseId.equals(exerciseId) &
+                (machineId == null ? const Constant(true) : db.sessionExercises.machineId.equals(machineId)) &
                 (excludeSessionId == null ? const Constant(true) : db.sessions.id.equals(excludeSessionId).not()),
           )
           ..orderBy([OrderingTerm.desc(db.sessions.startedAt)]);

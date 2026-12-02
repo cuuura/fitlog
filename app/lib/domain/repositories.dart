@@ -64,7 +64,33 @@ abstract interface class SessionRepository {
   /// weightKg=targetWeightKg, reps=targetReps로 미리 채운다(미완료). 진행 중 세션이 있으면 그것을 돌려준다.
   ///
   /// readiness(v1.1)가 있으면 세션에 운동 전 컨디션으로 저장한다.
-  Future<Session> startSession({required String tz, PlannedWorkout? plan, ScheduledWorkout? scheduled, Readiness? readiness});
+  ///
+  /// locationId(v1.2 기구 2단계)는 세션에 저장하는 운동 장소. plan 종목에 machine 이 있으면 그 종목의 기구(id·이름)로 채운다.
+  Future<Session> startSession({
+    required String tz,
+    PlannedWorkout? plan,
+    ScheduledWorkout? scheduled,
+    Readiness? readiness,
+    String? locationId,
+  });
+
+  /// v1.2 기구 2단계: 세션의 운동 장소를 바꾼다(null이면 지움).
+  Future<void> setSessionLocation(String sessionId, String? locationId);
+
+  /// v1.2 기구 2단계: 종목 카드의 기구를 정한다. 둘 다 null이면 '기구 지정 안 함'(서버에는 null 키로 간다).
+  Future<void> setExerciseMachine(String sessionExerciseId, {String? machineId, String? machineName});
+
+  /// v1.2 기구 2단계: 기구를 바꿀 때 카드를 나눈다. [moveSetIds]의 세트를 새 id로 복사해 같은 종목의 새 카드(바로 아래,
+  /// 같은 liftKey·accessory·supersetGroup)로 옮기고 원래 세트는 지운다. 새 카드는 [machineId]·[machineName] 기구.
+  Future<SessionExercise> splitExercise(
+    String sessionExerciseId, {
+    required List<String> moveSetIds,
+    String? machineId,
+    String? machineName,
+  });
+
+  /// v1.2 기구 2단계: 이 장소에서 이 종목에 마지막으로 쓴 기구 id(없으면 null). 현재 세션은 제외한다.
+  Future<String?> lastMachineIdFor(String locationId, String exerciseId, {String? excludeSessionId});
   Future<void> endSession(String sessionId);
   Future<void> updateSessionNote(String sessionId, String? note);
 
@@ -72,7 +98,14 @@ abstract interface class SessionRepository {
   Future<void> deleteSession(String sessionId);
 
   /// 세션 끝에 종목을 붙인다(position 자동). 프로그램 세션에 즉석으로 붙이는 보조운동이면 accessory=true(LOG-11).
-  Future<SessionExercise> addExercise(String sessionId, String exerciseId, {bool accessory = false});
+  /// [machineId]·[machineName](v1.2 기구 2단계)을 주면 카드의 기구로 저장한다.
+  Future<SessionExercise> addExercise(
+    String sessionId,
+    String exerciseId, {
+    bool accessory = false,
+    String? machineId,
+    String? machineName,
+  });
 
   /// 종목 순서 변경. ids는 그 세션의 (삭제 안 된) 종목 id 전체를 새 순서로. position을 0부터 다시 매긴다.
   Future<void> reorderExercises(String sessionId, List<String> sessionExerciseIds);
@@ -108,7 +141,9 @@ abstract interface class SessionRepository {
   Future<void> deleteSet(String setId);
 
   /// 이 종목을 한 가장 최근의 "끝난" 세션의 세트들. 없으면 null. 세트 입력 기본값용.
-  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId});
+  ///
+  /// [machineId]를 주면(v1.2 기구 2단계) 같은 기구로 한 세션만 본다("지난번 이 기구").
+  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId});
 }
 
 /// 예정 운동 하나와 그것으로 시작한 세션 하나의 연결(상태 계산용).

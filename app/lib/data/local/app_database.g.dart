@@ -894,6 +894,17 @@ class $SessionsTable extends Sessions
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _locationIdMeta = const VerificationMeta(
+    'locationId',
+  );
+  @override
+  late final GeneratedColumn<String> locationId = GeneratedColumn<String>(
+    'location_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -912,6 +923,7 @@ class $SessionsTable extends Sessions
     readinessSleep,
     readinessEnergy,
     readinessSoreness,
+    locationId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1044,6 +1056,12 @@ class $SessionsTable extends Sessions
         ),
       );
     }
+    if (data.containsKey('location_id')) {
+      context.handle(
+        _locationIdMeta,
+        locationId.isAcceptableOrUnknown(data['location_id']!, _locationIdMeta),
+      );
+    }
     return context;
   }
 
@@ -1117,6 +1135,10 @@ class $SessionsTable extends Sessions
         DriftSqlType.int,
         data['${effectivePrefix}readiness_soreness'],
       ),
+      locationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}location_id'],
+      ),
     );
   }
 
@@ -1143,6 +1165,7 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
   final int? readinessSleep;
   final int? readinessEnergy;
   final int? readinessSoreness;
+  final String? locationId;
   const SessionRow({
     required this.id,
     required this.startedAt,
@@ -1160,6 +1183,7 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     this.readinessSleep,
     this.readinessEnergy,
     this.readinessSoreness,
+    this.locationId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1204,6 +1228,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     if (!nullToAbsent || readinessSoreness != null) {
       map['readiness_soreness'] = Variable<int>(readinessSoreness);
     }
+    if (!nullToAbsent || locationId != null) {
+      map['location_id'] = Variable<String>(locationId);
+    }
     return map;
   }
 
@@ -1247,6 +1274,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       readinessSoreness: readinessSoreness == null && nullToAbsent
           ? const Value.absent()
           : Value(readinessSoreness),
+      locationId: locationId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(locationId),
     );
   }
 
@@ -1276,6 +1306,7 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       readinessSleep: serializer.fromJson<int?>(json['readinessSleep']),
       readinessEnergy: serializer.fromJson<int?>(json['readinessEnergy']),
       readinessSoreness: serializer.fromJson<int?>(json['readinessSoreness']),
+      locationId: serializer.fromJson<String?>(json['locationId']),
     );
   }
   @override
@@ -1298,6 +1329,7 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       'readinessSleep': serializer.toJson<int?>(readinessSleep),
       'readinessEnergy': serializer.toJson<int?>(readinessEnergy),
       'readinessSoreness': serializer.toJson<int?>(readinessSoreness),
+      'locationId': serializer.toJson<String?>(locationId),
     };
   }
 
@@ -1318,6 +1350,7 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     Value<int?> readinessSleep = const Value.absent(),
     Value<int?> readinessEnergy = const Value.absent(),
     Value<int?> readinessSoreness = const Value.absent(),
+    Value<String?> locationId = const Value.absent(),
   }) => SessionRow(
     id: id ?? this.id,
     startedAt: startedAt ?? this.startedAt,
@@ -1347,6 +1380,7 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     readinessSoreness: readinessSoreness.present
         ? readinessSoreness.value
         : this.readinessSoreness,
+    locationId: locationId.present ? locationId.value : this.locationId,
   );
   SessionRow copyWithCompanion(SessionsCompanion data) {
     return SessionRow(
@@ -1380,6 +1414,9 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
       readinessSoreness: data.readinessSoreness.present
           ? data.readinessSoreness.value
           : this.readinessSoreness,
+      locationId: data.locationId.present
+          ? data.locationId.value
+          : this.locationId,
     );
   }
 
@@ -1401,7 +1438,8 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
           ..write('scheduledWorkoutId: $scheduledWorkoutId, ')
           ..write('readinessSleep: $readinessSleep, ')
           ..write('readinessEnergy: $readinessEnergy, ')
-          ..write('readinessSoreness: $readinessSoreness')
+          ..write('readinessSoreness: $readinessSoreness, ')
+          ..write('locationId: $locationId')
           ..write(')'))
         .toString();
   }
@@ -1424,6 +1462,7 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
     readinessSleep,
     readinessEnergy,
     readinessSoreness,
+    locationId,
   );
   @override
   bool operator ==(Object other) =>
@@ -1444,7 +1483,8 @@ class SessionRow extends DataClass implements Insertable<SessionRow> {
           other.scheduledWorkoutId == this.scheduledWorkoutId &&
           other.readinessSleep == this.readinessSleep &&
           other.readinessEnergy == this.readinessEnergy &&
-          other.readinessSoreness == this.readinessSoreness);
+          other.readinessSoreness == this.readinessSoreness &&
+          other.locationId == this.locationId);
 }
 
 class SessionsCompanion extends UpdateCompanion<SessionRow> {
@@ -1464,6 +1504,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
   final Value<int?> readinessSleep;
   final Value<int?> readinessEnergy;
   final Value<int?> readinessSoreness;
+  final Value<String?> locationId;
   final Value<int> rowid;
   const SessionsCompanion({
     this.id = const Value.absent(),
@@ -1482,6 +1523,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     this.readinessSleep = const Value.absent(),
     this.readinessEnergy = const Value.absent(),
     this.readinessSoreness = const Value.absent(),
+    this.locationId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SessionsCompanion.insert({
@@ -1501,6 +1543,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     this.readinessSleep = const Value.absent(),
     this.readinessEnergy = const Value.absent(),
     this.readinessSoreness = const Value.absent(),
+    this.locationId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        startedAt = Value(startedAt),
@@ -1523,6 +1566,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     Expression<int>? readinessSleep,
     Expression<int>? readinessEnergy,
     Expression<int>? readinessSoreness,
+    Expression<String>? locationId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1543,6 +1587,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
       if (readinessSleep != null) 'readiness_sleep': readinessSleep,
       if (readinessEnergy != null) 'readiness_energy': readinessEnergy,
       if (readinessSoreness != null) 'readiness_soreness': readinessSoreness,
+      if (locationId != null) 'location_id': locationId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1564,6 +1609,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     Value<int?>? readinessSleep,
     Value<int?>? readinessEnergy,
     Value<int?>? readinessSoreness,
+    Value<String?>? locationId,
     Value<int>? rowid,
   }) {
     return SessionsCompanion(
@@ -1583,6 +1629,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
       readinessSleep: readinessSleep ?? this.readinessSleep,
       readinessEnergy: readinessEnergy ?? this.readinessEnergy,
       readinessSoreness: readinessSoreness ?? this.readinessSoreness,
+      locationId: locationId ?? this.locationId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1638,6 +1685,9 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
     if (readinessSoreness.present) {
       map['readiness_soreness'] = Variable<int>(readinessSoreness.value);
     }
+    if (locationId.present) {
+      map['location_id'] = Variable<String>(locationId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1663,6 +1713,7 @@ class SessionsCompanion extends UpdateCompanion<SessionRow> {
           ..write('readinessSleep: $readinessSleep, ')
           ..write('readinessEnergy: $readinessEnergy, ')
           ..write('readinessSoreness: $readinessSoreness, ')
+          ..write('locationId: $locationId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1785,6 +1836,28 @@ class $SessionExercisesTable extends SessionExercises
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _machineIdMeta = const VerificationMeta(
+    'machineId',
+  );
+  @override
+  late final GeneratedColumn<String> machineId = GeneratedColumn<String>(
+    'machine_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _machineNameMeta = const VerificationMeta(
+    'machineName',
+  );
+  @override
+  late final GeneratedColumn<String> machineName = GeneratedColumn<String>(
+    'machine_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1797,6 +1870,8 @@ class $SessionExercisesTable extends SessionExercises
     liftKey,
     accessory,
     supersetGroup,
+    machineId,
+    machineName,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1880,6 +1955,21 @@ class $SessionExercisesTable extends SessionExercises
         ),
       );
     }
+    if (data.containsKey('machine_id')) {
+      context.handle(
+        _machineIdMeta,
+        machineId.isAcceptableOrUnknown(data['machine_id']!, _machineIdMeta),
+      );
+    }
+    if (data.containsKey('machine_name')) {
+      context.handle(
+        _machineNameMeta,
+        machineName.isAcceptableOrUnknown(
+          data['machine_name']!,
+          _machineNameMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1929,6 +2019,14 @@ class $SessionExercisesTable extends SessionExercises
         DriftSqlType.string,
         data['${effectivePrefix}superset_group'],
       ),
+      machineId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}machine_id'],
+      ),
+      machineName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}machine_name'],
+      ),
     );
   }
 
@@ -1950,6 +2048,8 @@ class SessionExerciseRow extends DataClass
   final String? liftKey;
   final bool accessory;
   final String? supersetGroup;
+  final String? machineId;
+  final String? machineName;
   const SessionExerciseRow({
     required this.id,
     required this.sessionId,
@@ -1961,6 +2061,8 @@ class SessionExerciseRow extends DataClass
     this.liftKey,
     required this.accessory,
     this.supersetGroup,
+    this.machineId,
+    this.machineName,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1983,6 +2085,12 @@ class SessionExerciseRow extends DataClass
     if (!nullToAbsent || supersetGroup != null) {
       map['superset_group'] = Variable<String>(supersetGroup);
     }
+    if (!nullToAbsent || machineId != null) {
+      map['machine_id'] = Variable<String>(machineId);
+    }
+    if (!nullToAbsent || machineName != null) {
+      map['machine_name'] = Variable<String>(machineName);
+    }
     return map;
   }
 
@@ -2004,6 +2112,12 @@ class SessionExerciseRow extends DataClass
       supersetGroup: supersetGroup == null && nullToAbsent
           ? const Value.absent()
           : Value(supersetGroup),
+      machineId: machineId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(machineId),
+      machineName: machineName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(machineName),
     );
   }
 
@@ -2023,6 +2137,8 @@ class SessionExerciseRow extends DataClass
       liftKey: serializer.fromJson<String?>(json['liftKey']),
       accessory: serializer.fromJson<bool>(json['accessory']),
       supersetGroup: serializer.fromJson<String?>(json['supersetGroup']),
+      machineId: serializer.fromJson<String?>(json['machineId']),
+      machineName: serializer.fromJson<String?>(json['machineName']),
     );
   }
   @override
@@ -2039,6 +2155,8 @@ class SessionExerciseRow extends DataClass
       'liftKey': serializer.toJson<String?>(liftKey),
       'accessory': serializer.toJson<bool>(accessory),
       'supersetGroup': serializer.toJson<String?>(supersetGroup),
+      'machineId': serializer.toJson<String?>(machineId),
+      'machineName': serializer.toJson<String?>(machineName),
     };
   }
 
@@ -2053,6 +2171,8 @@ class SessionExerciseRow extends DataClass
     Value<String?> liftKey = const Value.absent(),
     bool? accessory,
     Value<String?> supersetGroup = const Value.absent(),
+    Value<String?> machineId = const Value.absent(),
+    Value<String?> machineName = const Value.absent(),
   }) => SessionExerciseRow(
     id: id ?? this.id,
     sessionId: sessionId ?? this.sessionId,
@@ -2066,6 +2186,8 @@ class SessionExerciseRow extends DataClass
     supersetGroup: supersetGroup.present
         ? supersetGroup.value
         : this.supersetGroup,
+    machineId: machineId.present ? machineId.value : this.machineId,
+    machineName: machineName.present ? machineName.value : this.machineName,
   );
   SessionExerciseRow copyWithCompanion(SessionExercisesCompanion data) {
     return SessionExerciseRow(
@@ -2083,6 +2205,10 @@ class SessionExerciseRow extends DataClass
       supersetGroup: data.supersetGroup.present
           ? data.supersetGroup.value
           : this.supersetGroup,
+      machineId: data.machineId.present ? data.machineId.value : this.machineId,
+      machineName: data.machineName.present
+          ? data.machineName.value
+          : this.machineName,
     );
   }
 
@@ -2098,7 +2224,9 @@ class SessionExerciseRow extends DataClass
           ..write('deletedAt: $deletedAt, ')
           ..write('liftKey: $liftKey, ')
           ..write('accessory: $accessory, ')
-          ..write('supersetGroup: $supersetGroup')
+          ..write('supersetGroup: $supersetGroup, ')
+          ..write('machineId: $machineId, ')
+          ..write('machineName: $machineName')
           ..write(')'))
         .toString();
   }
@@ -2115,6 +2243,8 @@ class SessionExerciseRow extends DataClass
     liftKey,
     accessory,
     supersetGroup,
+    machineId,
+    machineName,
   );
   @override
   bool operator ==(Object other) =>
@@ -2129,7 +2259,9 @@ class SessionExerciseRow extends DataClass
           other.deletedAt == this.deletedAt &&
           other.liftKey == this.liftKey &&
           other.accessory == this.accessory &&
-          other.supersetGroup == this.supersetGroup);
+          other.supersetGroup == this.supersetGroup &&
+          other.machineId == this.machineId &&
+          other.machineName == this.machineName);
 }
 
 class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
@@ -2143,6 +2275,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
   final Value<String?> liftKey;
   final Value<bool> accessory;
   final Value<String?> supersetGroup;
+  final Value<String?> machineId;
+  final Value<String?> machineName;
   final Value<int> rowid;
   const SessionExercisesCompanion({
     this.id = const Value.absent(),
@@ -2155,6 +2289,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
     this.liftKey = const Value.absent(),
     this.accessory = const Value.absent(),
     this.supersetGroup = const Value.absent(),
+    this.machineId = const Value.absent(),
+    this.machineName = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SessionExercisesCompanion.insert({
@@ -2168,6 +2304,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
     this.liftKey = const Value.absent(),
     this.accessory = const Value.absent(),
     this.supersetGroup = const Value.absent(),
+    this.machineId = const Value.absent(),
+    this.machineName = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        sessionId = Value(sessionId),
@@ -2185,6 +2323,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
     Expression<String>? liftKey,
     Expression<bool>? accessory,
     Expression<String>? supersetGroup,
+    Expression<String>? machineId,
+    Expression<String>? machineName,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2198,6 +2338,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
       if (liftKey != null) 'lift_key': liftKey,
       if (accessory != null) 'accessory': accessory,
       if (supersetGroup != null) 'superset_group': supersetGroup,
+      if (machineId != null) 'machine_id': machineId,
+      if (machineName != null) 'machine_name': machineName,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2213,6 +2355,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
     Value<String?>? liftKey,
     Value<bool>? accessory,
     Value<String?>? supersetGroup,
+    Value<String?>? machineId,
+    Value<String?>? machineName,
     Value<int>? rowid,
   }) {
     return SessionExercisesCompanion(
@@ -2226,6 +2370,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
       liftKey: liftKey ?? this.liftKey,
       accessory: accessory ?? this.accessory,
       supersetGroup: supersetGroup ?? this.supersetGroup,
+      machineId: machineId ?? this.machineId,
+      machineName: machineName ?? this.machineName,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2263,6 +2409,12 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
     if (supersetGroup.present) {
       map['superset_group'] = Variable<String>(supersetGroup.value);
     }
+    if (machineId.present) {
+      map['machine_id'] = Variable<String>(machineId.value);
+    }
+    if (machineName.present) {
+      map['machine_name'] = Variable<String>(machineName.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2282,6 +2434,8 @@ class SessionExercisesCompanion extends UpdateCompanion<SessionExerciseRow> {
           ..write('liftKey: $liftKey, ')
           ..write('accessory: $accessory, ')
           ..write('supersetGroup: $supersetGroup, ')
+          ..write('machineId: $machineId, ')
+          ..write('machineName: $machineName, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7557,6 +7711,7 @@ typedef $$SessionsTableCreateCompanionBuilder = SessionsCompanion Function({
   Value<int?> readinessSleep,
   Value<int?> readinessEnergy,
   Value<int?> readinessSoreness,
+  Value<String?> locationId,
   Value<int> rowid,
 });
 typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
@@ -7576,6 +7731,7 @@ typedef $$SessionsTableUpdateCompanionBuilder = SessionsCompanion Function({
   Value<int?> readinessSleep,
   Value<int?> readinessEnergy,
   Value<int?> readinessSoreness,
+  Value<String?> locationId,
   Value<int> rowid,
 });
 
@@ -7665,6 +7821,11 @@ class $$SessionsTableFilterComposer
 
   ColumnFilters<int> get readinessSoreness => $composableBuilder(
     column: $table.readinessSoreness,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get locationId => $composableBuilder(
+    column: $table.locationId,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7757,6 +7918,11 @@ class $$SessionsTableOrderingComposer
     column: $table.readinessSoreness,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get locationId => $composableBuilder(
+    column: $table.locationId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SessionsTableAnnotationComposer
@@ -7829,6 +7995,11 @@ class $$SessionsTableAnnotationComposer
     column: $table.readinessSoreness,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get locationId => $composableBuilder(
+    column: $table.locationId,
+    builder: (column) => column,
+  );
 }
 
 class $$SessionsTableTableManager
@@ -7878,6 +8049,7 @@ class $$SessionsTableTableManager
                 Value<int?> readinessSleep = const Value.absent(),
                 Value<int?> readinessEnergy = const Value.absent(),
                 Value<int?> readinessSoreness = const Value.absent(),
+                Value<String?> locationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionsCompanion(
                 id: id,
@@ -7896,6 +8068,7 @@ class $$SessionsTableTableManager
                 readinessSleep: readinessSleep,
                 readinessEnergy: readinessEnergy,
                 readinessSoreness: readinessSoreness,
+                locationId: locationId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7916,6 +8089,7 @@ class $$SessionsTableTableManager
                 Value<int?> readinessSleep = const Value.absent(),
                 Value<int?> readinessEnergy = const Value.absent(),
                 Value<int?> readinessSoreness = const Value.absent(),
+                Value<String?> locationId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionsCompanion.insert(
                 id: id,
@@ -7934,6 +8108,7 @@ class $$SessionsTableTableManager
                 readinessSleep: readinessSleep,
                 readinessEnergy: readinessEnergy,
                 readinessSoreness: readinessSoreness,
+                locationId: locationId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7979,6 +8154,8 @@ typedef $$SessionExercisesTableCreateCompanionBuilder =
       Value<String?> liftKey,
       Value<bool> accessory,
       Value<String?> supersetGroup,
+      Value<String?> machineId,
+      Value<String?> machineName,
       Value<int> rowid,
     });
 typedef $$SessionExercisesTableUpdateCompanionBuilder =
@@ -7993,6 +8170,8 @@ typedef $$SessionExercisesTableUpdateCompanionBuilder =
       Value<String?> liftKey,
       Value<bool> accessory,
       Value<String?> supersetGroup,
+      Value<String?> machineId,
+      Value<String?> machineName,
       Value<int> rowid,
     });
 
@@ -8052,6 +8231,16 @@ class $$SessionExercisesTableFilterComposer
 
   ColumnFilters<String> get supersetGroup => $composableBuilder(
     column: $table.supersetGroup,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get machineId => $composableBuilder(
+    column: $table.machineId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get machineName => $composableBuilder(
+    column: $table.machineName,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -8114,6 +8303,16 @@ class $$SessionExercisesTableOrderingComposer
     column: $table.supersetGroup,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get machineId => $composableBuilder(
+    column: $table.machineId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get machineName => $composableBuilder(
+    column: $table.machineName,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SessionExercisesTableAnnotationComposer
@@ -8156,6 +8355,14 @@ class $$SessionExercisesTableAnnotationComposer
 
   GeneratedColumn<String> get supersetGroup => $composableBuilder(
     column: $table.supersetGroup,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get machineId =>
+      $composableBuilder(column: $table.machineId, builder: (column) => column);
+
+  GeneratedColumn<String> get machineName => $composableBuilder(
+    column: $table.machineName,
     builder: (column) => column,
   );
 }
@@ -8207,6 +8414,8 @@ class $$SessionExercisesTableTableManager
                 Value<String?> liftKey = const Value.absent(),
                 Value<bool> accessory = const Value.absent(),
                 Value<String?> supersetGroup = const Value.absent(),
+                Value<String?> machineId = const Value.absent(),
+                Value<String?> machineName = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionExercisesCompanion(
                 id: id,
@@ -8219,6 +8428,8 @@ class $$SessionExercisesTableTableManager
                 liftKey: liftKey,
                 accessory: accessory,
                 supersetGroup: supersetGroup,
+                machineId: machineId,
+                machineName: machineName,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8233,6 +8444,8 @@ class $$SessionExercisesTableTableManager
                 Value<String?> liftKey = const Value.absent(),
                 Value<bool> accessory = const Value.absent(),
                 Value<String?> supersetGroup = const Value.absent(),
+                Value<String?> machineId = const Value.absent(),
+                Value<String?> machineName = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionExercisesCompanion.insert(
                 id: id,
@@ -8245,6 +8458,8 @@ class $$SessionExercisesTableTableManager
                 liftKey: liftKey,
                 accessory: accessory,
                 supersetGroup: supersetGroup,
+                machineId: machineId,
+                machineName: machineName,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
