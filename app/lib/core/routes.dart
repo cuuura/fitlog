@@ -72,5 +72,8 @@ abstract final class Routes {
   static String memberDetail(String memberId) => '/members/$memberId';
   static String memberSession(String memberId, String sessionId) => '/members/$memberId/sessions/$sessionId'; // 읽기 전용 + 피드백
   static String memberProgramStart(String memberId, String programId) => '/members/$memberId/programs/$programId/start';
+  static String memberProgramEdit(String memberId, String programId) => '/members/$memberId/programs/$programId/edit'; // 내가 배정한 프로그램 고치기
+  static String memberAnalysis(String memberId) => '/members/$memberId/analysis';
+  static String memberAnalysisTool(String memberId, String tool) => '/members/$memberId/analysis/$tool';
   static String memberInstanceEdit(String memberId, String instanceId) => '/members/$memberId/instances/$instanceId/edit';
 }

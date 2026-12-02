@@ -1,5 +1,5 @@
-// 트레이너의 회원 상세: 개요 / 기록 / 프로그램 탭.
-// (분석 탭은 이번엔 넣지 않았다. 기존 분석 화면이 전역 저장소 Provider 에 묶여 있어 회원 경로로 갈아 끼우려면 별도 정리가 필요하다.)
+// 트레이너의 회원 상세: 개요 / 기록 / 프로그램 / 분석 탭.
+// 분석 탭은 기존 분석 화면을 MemberAnalysisScope(ProviderScope 덮어쓰기)로 회원 경로에 붙여 재사용한다.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -15,6 +15,8 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../programs/program_common.dart' show ErrorRetry;
 import '../session/session_format.dart';
+import '../analysis/analysis_dashboard_page.dart';
+import 'member_analysis_scope.dart';
 import 'trainer_providers.dart';
 
 class MemberDetailPage extends ConsumerWidget {
@@ -28,7 +30,7 @@ class MemberDetailPage extends ConsumerWidget {
     final summary = members.where((m) => m.member.id == memberId).firstOrNull;
     final title = summary?.title ?? ref.watch(memberOverviewProvider(memberId)).value?.member.label ?? l.trainerNavMembers;
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text(title),
@@ -37,6 +39,7 @@ class MemberDetailPage extends ConsumerWidget {
               Tab(key: const Key('member-tab-overview'), text: l.memberTabOverview),
               Tab(key: const Key('member-tab-records'), text: l.memberTabRecords),
               Tab(key: const Key('member-tab-programs'), text: l.memberTabPrograms),
+              Tab(key: const Key('member-tab-analysis'), text: l.memberTabAnalysis),
             ],
           ),
         ),
@@ -45,6 +48,7 @@ class MemberDetailPage extends ConsumerWidget {
             _OverviewTab(memberId: memberId),
             _RecordsTab(memberId: memberId),
             _ProgramsTab(memberId: memberId),
+            MemberAnalysisScope(memberId: memberId, child: const AnalysisDashboardPage()),
           ],
         ),
       ),
@@ -247,6 +251,12 @@ class _ProgramsTab extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final async = ref.watch(memberInstancesProvider(memberId));
+    // 프로그램 목록은 보조 정보: 못 읽어도 진행 현황은 보이게 값만 쓴다.
+    final programs = ref.watch(memberProgramsProvider(memberId)).value ?? const <MemberProgramRow>[];
+    Widget header(String t) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+      child: Text(t, style: Theme.of(context).textTheme.titleSmall),
+    );
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
@@ -258,11 +268,38 @@ class _ProgramsTab extends ConsumerWidget {
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorRetry(error: e, onRetry: () => ref.invalidate(memberInstancesProvider(memberId))),
-        data: (list) => list.isEmpty
+        data: (list) => list.isEmpty && programs.isEmpty
             ? Center(child: Text(l.membersNoProgram, key: const Key('member-programs-empty')))
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                 children: [
+                  if (programs.isNotEmpty) header(l.memberProgramsHeader),
+                  for (final p in programs)
+                    Card(
+                      key: Key('member-program-${p.id}'),
+                      child: ListTile(
+                        title: Text(p.name),
+                        subtitle: Text(
+                          p.assignedByMe
+                              ? l.memberAssignedByMe
+                              : p.assignedBy != null
+                              ? l.memberAssignedByOther(p.assignedBy!.displayName)
+                              : l.memberOwnProgram,
+                          style: TextStyle(color: c.fg2),
+                        ),
+                        // 내가 배정한 프로그램만 정의를 직접 고칠 수 있다(PUT /v1/trainer/members/{m}/programs/{id}).
+                        trailing: p.assignedByMe
+                            ? RowMenu<String>(
+                                items: [RowMenuItem(value: 'edit', label: l.commonEdit, key: Key('member-program-edit-${p.id}'))],
+                                onSelected: (_) async {
+                                  await context.push(Routes.memberProgramEdit(memberId, p.id));
+                                  ref.invalidate(memberProgramsProvider(memberId));
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
+                  if (list.isNotEmpty && programs.isNotEmpty) header(l.memberInstancesHeader),
                   for (final i in list)
                     Card(
                       key: Key('member-instance-${i.id}'),

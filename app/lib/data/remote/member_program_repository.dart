@@ -1,5 +1,6 @@
 // v2.0 트레이너가 회원에게 프로그램을 배정·시작·고칠 때 쓰는 프로그램 저장소.
 // 기존 RemoteProgramRepository 를 그대로 쓰고, 회원 데이터에 닿는 메서드만 회원 경로(/v1/trainer/members/{m}/…)로 돌린다.
+import '../../core/api/analysis_dto.dart' show AccessoryRecommendation, FatigueResult;
 import '../../core/api/api_client.dart';
 import '../../core/api/program_dto.dart';
 import 'remote_repositories.dart';
@@ -15,22 +16,39 @@ class MemberAssigningProgramRepository extends RemoteProgramRepository {
   /// 같은 호출을 회원 경로로 보내는 클라이언트.
   final ApiClient member;
 
-  // 시작 화면은 "원본" 프로그램(내 프로그램·템플릿)을 내 계정으로 읽는다: getProgram·suggest·previewStart 는 상속 그대로.
-
-  /// 제안값은 트레이너 본인의 1RM 으로 계산된 것이라 회원에게 맞지 않는다. 필요한 칸만 남기고 값은 비워 트레이너가 입력하게 한다.
+  // 계약 3.6: 읽기·계산은 회원 기준 경로로 보낸다. 원본 프로그램(트레이너 본인 것·템플릿·회원 것)을 서버가 범위 안에서 읽고,
+  // 제안 무게·미리보기는 회원의 1RM·단위 설정으로 계산된다. 아무것도 저장하지 않는다.
   @override
-  Future<List<SuggestItem>> suggest(String programId) async => [
-    for (final i in await super.suggest(programId))
-      SuggestItem(
-        key: i.key,
-        exerciseId: i.exerciseId,
-        needs: i.needs,
-        optional: i.optional,
-        derivedFrom: i.derivedFrom,
-        derivedRatio: i.derivedRatio,
-        percent: i.percent,
-      ),
-  ];
+  Future<Program> getProgram(String id) => member.getProgram(id);
+
+  @override
+  Future<Program> validateProgram(Map<String, Object?> definition) => member.validateProgram(definition);
+
+  @override
+  Future<List<SuggestItem>> suggest(String programId) => member.suggest(programId);
+
+  @override
+  Future<StartPreview> previewStart(String programId, StartPreviewRequest request) => member.previewStart(programId, request);
+
+  /// 내가 배정한 회원 프로그램 고치기(PUT /v1/trainer/members/{m}/programs/{id}). 서버가 assigned_by 를 확인한다.
+  @override
+  Future<Program> updateProgram(String id, {String? name, required Map<String, Object?> definition}) =>
+      member.putProgram(id, name: name, definition: definition);
+
+  @override
+  Future<List<Accessory>> accessories(String instanceId) => member.getAccessories(instanceId);
+
+  @override
+  Future<FatigueResult> fatigue(String instanceId, {int? sleep, int? energy, int? soreness}) =>
+      member.getFatigue(instanceId, sleep: sleep, energy: energy, soreness: soreness);
+
+  @override
+  Future<List<SlotCandidate>> slotCandidates(String instanceId, String liftKey, {String? locationId}) =>
+      member.getSlotCandidates(instanceId, liftKey, locationId: locationId);
+
+  @override
+  Future<List<AccessoryRecommendation>> recommendAccessories(String instanceId, {String? locationId, int limit = 5}) =>
+      member.getAccessoryRecommendations(instanceId: instanceId, locationId: locationId, limit: limit);
 
   /// 겹침 안내·현재 진행 목록은 회원의 인스턴스.
   @override

@@ -20,6 +20,8 @@ class FakeTrainerRepository implements TrainerRepository {
   List<TrainerFeedback> feedback;
   int unread;
   Map<String, Session> sessions;
+  List<MemberProgramRow> programRows = const [];
+  List<MemberInstanceRow> instanceRows = const [];
 
   /// 켜기·끄기가 이 오류로 실패하게(활성 회원 있음 등).
   ApiException? modeError;
@@ -153,10 +155,10 @@ class FakeTrainerRepository implements TrainerRepository {
   Future<Session> memberSession(String memberId, String sessionId) async => sessions[sessionId]!;
 
   @override
-  Future<List<MemberProgramRow>> memberPrograms(String memberId) async => [];
+  Future<List<MemberProgramRow>> memberPrograms(String memberId) async => programRows;
 
   @override
-  Future<List<MemberInstanceRow>> memberInstances(String memberId) async => [];
+  Future<List<MemberInstanceRow>> memberInstances(String memberId) async => instanceRows;
 
   @override
   Future<String> assignProgram(String memberId, {required String sourceProgramId}) async => 'assigned-$sourceProgramId';

@@ -82,6 +82,7 @@ final periodSummaryProvider = FutureProvider.autoDispose.family<PeriodSummary, S
       .watch(statsRepositoryProvider)
       .summary(key.period, DateTime.parse(key.date), tz: await ref.read(deviceTimezoneProvider)()),
   retry: (_, _) => null,
+  dependencies: [statsRepositoryProvider],
 );
 
 final weeklyVolumeProvider = FutureProvider.autoDispose<WeeklyVolume>(

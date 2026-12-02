@@ -108,7 +108,7 @@ class ApiClient {
 
   /// [forMember] 가 바꾸는 경로 규칙. 해당 없는 경로는 그대로.
   static String memberScopedPath(String path, String memberId) {
-    const roots = ['/v1/programs', '/v1/program-instances', '/v1/sessions', '/v1/body/measurements', '/v1/stats/', '/v1/analysis/'];
+    const roots = ['/v1/programs', '/v1/program-instances', '/v1/sessions', '/v1/body/measurements', '/v1/stats/', '/v1/analysis/', '/v1/recommendations/'];
     for (final r in roots) {
       if (path == r || path.startsWith(r.endsWith('/') ? r : '$r/') || path.startsWith('$r?')) {
         return '/v1/trainer/members/$memberId${path.substring('/v1'.length)}';

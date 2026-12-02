@@ -99,6 +99,10 @@ class RemoteAnalysisRepository implements AnalysisRepository {
       MuscleFatigueResult.fromJson(await _get('/v1/analysis/muscle-fatigue', {'tz': tz}));
 }
 
+/// 트레이너가 회원의 분석을 볼 때 ProviderScope 가 회원 id 로 덮어쓴다. null 이면 내 분석.
+/// 회원 모드에서는 화면 이동이 회원 경로로 가고, 목표 편집 같은 쓰기 버튼은 숨는다(읽기 전용).
+final analysisMemberIdProvider = Provider<String?>((ref) => null);
+
 final analysisRepositoryProvider = Provider<AnalysisRepository>(
   (ref) => RemoteAnalysisRepository(ref.watch(apiClientProvider)),
 );
@@ -116,38 +120,47 @@ Future<String?> _tz(Ref ref) async {
 final analysisDashboardProvider = FutureProvider.autoDispose.family<AnalysisDashboard, int>(
   (ref, weeks) async => ref.watch(analysisRepositoryProvider).dashboard(weeks: weeks, tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisPlateauProvider = FutureProvider.autoDispose<PlateauResult>(
   (ref) async => ref.watch(analysisRepositoryProvider).plateau(tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisBalanceProvider = FutureProvider.autoDispose<BalanceResult>(
   (ref) async => ref.watch(analysisRepositoryProvider).balance(tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisIntensityProvider = FutureProvider.autoDispose<IntensityResult>(
   (ref) async => ref.watch(analysisRepositoryProvider).intensity(tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisProgramReviewProvider = FutureProvider.autoDispose<ProgramReview>(
   (ref) async => ref.watch(analysisRepositoryProvider).programReview(tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisGoalsProvider = FutureProvider.autoDispose<List<AnalysisGoal>>(
   (ref) => ref.watch(analysisRepositoryProvider).goals(),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisGoalForecastProvider = FutureProvider.autoDispose<List<GoalForecast>>(
   (ref) async => ref.watch(analysisRepositoryProvider).goalForecast(tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisPatternsProvider = FutureProvider.autoDispose<SuccessPatterns>(
   (ref) async => ref.watch(analysisRepositoryProvider).successPatterns(tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 final analysisMuscleFatigueProvider = FutureProvider.autoDispose<MuscleFatigueResult>(
   (ref) async => ref.watch(analysisRepositoryProvider).muscleFatigue(tz: await _tz(ref)),
   retry: (_, _) => null,
+  dependencies: [analysisRepositoryProvider],
 );
 
 /// 진행 중 프로그램 인스턴스 id(바로 적용 버튼이 기존 화면으로 보내는 대상). 없거나 못 읽으면 null.
@@ -158,4 +171,4 @@ final analysisActiveInstanceIdProvider = FutureProvider.autoDispose<String?>((re
   } catch (_) {
     return null;
   }
-}, retry: (_, _) => null);
+}, retry: (_, _) => null, dependencies: [programRepositoryProvider]);

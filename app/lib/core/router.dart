@@ -49,6 +49,7 @@ import '../features/progress/exercise_progress_page.dart';
 import '../features/progress/session_comparison_page.dart';
 import '../features/analysis/analysis_dashboard_page.dart';
 import '../features/analysis/analysis_detail_page.dart';
+import '../features/trainer/member_analysis_scope.dart';
 import '../features/web/big3/web_big3_page.dart';
 import '../features/web/plan/web_plan_page.dart';
 import '../features/web/web_history_page.dart';
@@ -166,6 +167,21 @@ final routerProvider = Provider<GoRouter>((ref) {
     GoRoute(
       path: '/members/:id/programs/:pid/start',
       builder: (_, s) => ProgramStartPage(programId: s.pathParameters['pid']!, memberId: s.pathParameters['id']),
+    ),
+    GoRoute(
+      path: '/members/:id/programs/:pid/edit',
+      builder: (_, s) => ProgramEditorPage(programId: s.pathParameters['pid'], memberId: s.pathParameters['id']),
+    ),
+    GoRoute(
+      path: '/members/:id/analysis',
+      builder: (_, s) => MemberAnalysisScope(memberId: s.pathParameters['id']!, child: const AnalysisDashboardPage()),
+    ),
+    GoRoute(
+      path: '/members/:id/analysis/:tool',
+      builder: (_, s) => MemberAnalysisScope(
+        memberId: s.pathParameters['id']!,
+        child: AnalysisDetailPage(tool: s.pathParameters['tool']!),
+      ),
     ),
     GoRoute(
       path: '/members/:id/instances/:iid/edit',
