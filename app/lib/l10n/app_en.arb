@@ -4769,5 +4769,14 @@
   "machIsoLateral": "Independent sides",
   "machIsoLateralHelp": "Each arm moves on its own. For one arm at a time, link the same machine to a one-hand exercise.",
   "machBrand": "Brand (optional)",
-  "machModel": "Model (optional)"
+  "machModel": "Model (optional)",
+  "instanceWeekdaysTitle": "Workout days",
+  "instanceWeekdaysNone": "Not set",
+  "instanceWeekdaysItem": "{day} {weekday}",
+  "@instanceWeekdaysItem": {"placeholders": {"day": {"type": "String"}, "weekday": {"type": "String"}}},
+  "instanceWeekdaysEdit": "Change days",
+  "instanceWeekdaysSheetTitle": "Change workout days",
+  "instanceWeekdaysDuplicate": "Two days share the same weekday. Pick a different weekday for each day.",
+  "instanceWeekdaysFixedHint": "To fix to weekdays, pick a weekday for every day.",
+  "instanceSkipFixedNeedsWeekdays": "Available once weekdays are set"
 }

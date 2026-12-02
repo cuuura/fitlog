@@ -772,11 +772,22 @@ class InstancePatch {
   final Map<String, double>? adjustTm;
   final Map<String, double>? adjustWorking;
   final Map<String, double>? adjustE1rm;
-  const InstancePatch({this.status, this.skipPolicy, this.adjustTm, this.adjustWorking, this.adjustE1rm});
+
+  /// v1.2: 날 키 → 요일(MON..SUN). 바뀐 날만 보낸다. 비면 보내지 않는다.
+  final Map<String, String> weekdays;
+  const InstancePatch({
+    this.status,
+    this.skipPolicy,
+    this.adjustTm,
+    this.adjustWorking,
+    this.adjustE1rm,
+    this.weekdays = const {},
+  });
 
   Map<String, Object?> toJson() => {
     if (status != null) 'status': status!.name,
     if (skipPolicy != null) 'skipPolicy': skipPolicy!.name,
+    if (weekdays.isNotEmpty) 'weekdays': weekdays,
     if (adjustTm != null || adjustWorking != null || adjustE1rm != null)
       'adjust': {'tm': ?adjustTm, 'working': ?adjustWorking, 'e1rm': ?adjustE1rm},
   };

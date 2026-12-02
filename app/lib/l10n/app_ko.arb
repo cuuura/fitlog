@@ -4957,5 +4957,14 @@
   "machIsoLateral": "좌우 독립",
   "machIsoLateralHelp": "왼팔·오른팔이 따로 움직이는 기구예요. 한 팔씩 할 때는 한 손 종목에 같은 기구를 연결해요.",
   "machBrand": "제조사 (선택)",
-  "machModel": "모델 (선택)"
+  "machModel": "모델 (선택)",
+  "instanceWeekdaysTitle": "운동 요일",
+  "instanceWeekdaysNone": "정해지지 않음",
+  "instanceWeekdaysItem": "{day} {weekday}",
+  "@instanceWeekdaysItem": {"placeholders": {"day": {"type": "String"}, "weekday": {"type": "String"}}},
+  "instanceWeekdaysEdit": "요일 바꾸기",
+  "instanceWeekdaysSheetTitle": "운동 요일 바꾸기",
+  "instanceWeekdaysDuplicate": "같은 요일을 쓰는 날이 있어요. 날마다 다른 요일을 골라 주세요.",
+  "instanceWeekdaysFixedHint": "요일 고정을 쓰려면 날마다 요일을 골라 주세요.",
+  "instanceSkipFixedNeedsWeekdays": "요일을 정하면 쓸 수 있어요"
 }
