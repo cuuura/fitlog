@@ -45,7 +45,17 @@ internal class WSet(
 
 internal class WSessionEx(
     val id: UUID, val exerciseId: UUID, val position: Int, val note: String?, val sets: List<WSet>, val supersetGroup: String? = null,
+    /** 기구 2단계: machineSet 이 false 면 기구 칸은 건드리지 않는다(기존 값 유지). true 면 machineId(null 이면 지움)·machineName 저장 */
+    val machineSet: Boolean = false, val machineId: UUID? = null, val machineName: String? = null,
+    /** log_session 응답의 resolved 한 줄(종목·기구·matchedBy) */
+    val resolved: kotlinx.serialization.json.JsonObject? = null,
 )
+
+/** 가져오기가 새로 만드는 기구(CREATE_MACHINE · USE_EXISTING_WITH_MACHINE). 만든 뒤 exerciseIds 를 연결한다 */
+internal class WMachine(val id: UUID, val locationId: UUID, val name: String, val exerciseIds: MutableSet<UUID>)
+
+/** 이미 있는 기구에 종목 연결만 더한다(같은 이름 기구 재사용) */
+internal class WLink(val machineId: UUID, val exerciseId: UUID)
 
 internal class WSession(
     val id: UUID, val startedAt: Instant, val endedAt: Instant, val tz: String, val note: String?,
@@ -53,6 +63,8 @@ internal class WSession(
     /** 이 세션이 수행한 예정 운동(최종 확정된 id). 분석 마지막에 정한다 */
     var scheduledId: UUID? = null,
     val readiness: com.fitlog.session.Readiness? = null,
+    /** 기구 2단계: locationSet 이 false 면 세션 장소는 건드리지 않는다. true 면 locationId(null 이면 지움) 저장 */
+    val locationSet: Boolean = false, val locationId: UUID? = null,
 )
 
 internal class WScheduled(val id: UUID, val workout: ScheduledWorkout, val label: String, val replace: Boolean)
@@ -82,8 +94,11 @@ internal class WritePlan {
     val unitPatch = linkedMapOf<UUID, String>()
     val scheduled = mutableListOf<WScheduled>()
     val replacedScheduled = mutableListOf<Old>()
+    /** 기구 2단계: 새로 만들 기구와 기존 기구에 더할 종목 연결 */
+    val machines = mutableListOf<WMachine>()
+    val machineLinks = mutableListOf<WLink>()
 
-    fun isEmpty() = exercises.isEmpty() && programs.isEmpty() && replacedPrograms.isEmpty() && instances.isEmpty() &&
+    fun isEmpty() = exercises.isEmpty() && machines.isEmpty() && machineLinks.isEmpty() && programs.isEmpty() && replacedPrograms.isEmpty() && instances.isEmpty() &&
         sessions.isEmpty() && replacedSessions.isEmpty() && bodies.isEmpty() && replacedBodies.isEmpty() &&
         scheduled.isEmpty() && replacedScheduled.isEmpty() && oneRms.isEmpty() && replacedOneRms.isEmpty() && unitPatch.isEmpty()
 }

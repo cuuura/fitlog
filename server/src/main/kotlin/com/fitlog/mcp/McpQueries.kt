@@ -99,14 +99,14 @@ internal suspend fun userFormulaOf(uid: UUID): E1rmFormula = com.fitlog.core.dbQ
 
 
 internal fun Transaction.mcpPlannedWorkouts(
-    engine: ProgramCalculator, ctx: InstanceCtx, state: ProgramState, count: Int, anchor: LocalDate?,
-): List<PlannedWorkout> = plannedWorkouts(engine, ctx, state, count, anchor)
+    engine: ProgramCalculator, ctx: InstanceCtx, state: ProgramState, count: Int, anchor: LocalDate?, locationId: UUID? = null,
+): List<PlannedWorkout> = plannedWorkouts(engine, ctx, state, count, anchor, locationId = locationId)
 
 /** 호출자는 lockUser 를 먼저 호출한다(FIXED_DATE 는 조회 중 replay 가 쓴다) */
 internal fun Transaction.mcpInstanceView(engine: ProgramCalculator, row: ResultRow, withNext: Boolean = true): Instance =
     instanceView(engine, row, withNext)
 
-internal fun Transaction.mcpPlan(engine: ProgramCalculator, uid: UUID, id: UUID, count: Int): List<PlannedWorkout> {
+internal fun Transaction.mcpPlan(engine: ProgramCalculator, uid: UUID, id: UUID, count: Int, locationId: UUID? = null): List<PlannedWorkout> {
     lockUser(uid)
     var row = loadInstanceRow(uid, id) ?: notFound("program instance not found")
     var anchor: LocalDate? = null
@@ -119,7 +119,7 @@ internal fun Transaction.mcpPlan(engine: ProgramCalculator, uid: UUID, id: UUID,
     } else {
         state = AppJson.decodeFromString(row[ProgramInstances.state])
     }
-    return mcpPlannedWorkouts(engine, InstanceCtx(row), state, count, anchor)
+    return mcpPlannedWorkouts(engine, InstanceCtx(row), state, count, anchor, locationId)
 }
 
 /** v0.2 PATCH /program-instances/{id} 를 그대로 쓴다. MCP 는 status ACTIVE|PAUSED 만(호출자가 검사) */

@@ -444,17 +444,30 @@ internal val READ_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "get_plan", title = "다음 회차 계획",
-        description = "인스턴스의 다음 운동 계획(세트별 목표 무게·횟수)을 조회합니다. / Get upcoming planned workouts for a program instance.",
+        description = "인스턴스의 다음 운동 계획(세트별 목표 무게·횟수)을 조회합니다. 종목마다 machine(이 장소에서 쓸 기구와 source: LAST_USED|ONLY|FIRST)·machineOptions(그 종목에 연결된 기구들)가 있으면 나오고, 처방 무게는 machine 의 중량 단계를 따릅니다. locationId 를 주면 현재 장소 대신 그 장소 기준으로 계산합니다(설정은 바뀌지 않음). / Get upcoming planned workouts for a program instance. Each exercise carries machine (chosen machine + source) and machineOptions when machines are linked; weights follow the chosen machine's steps. locationId computes for another gym without changing settings.",
         write = false,
-        input = S.obj("instanceId" to idS, "count" to S.int("기본 3, 1~8", 1, 8), required = listOf("instanceId")),
-        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[sets[plannedSetKey,targetReps,targetWeightKg,displayWeight,displayUnit]]")),
+        input = S.obj(
+            "instanceId" to idS, "count" to S.int("기본 3, 1~8", 1, 8),
+            "locationId" to S.str("이 장소 기준으로 기구·단계를 계산(설정은 안 바꿈). 생략=현재 장소", format = "uuid"),
+            required = listOf("instanceId"),
+        ),
+        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[machine?{id,name,source}, machineOptions?[{id,name,emptyWeightKg?,loadBasis?}], sets[plannedSetKey,targetReps,targetWeightKg,displayWeight,displayUnit]]")),
         run = { ctx, a ->
             val id = a.uuid("instanceId")
             val count = a.int("count", 1, 8, 3)!!
-            val (plan, lbIds) = dbQuery { mcpPlan(ctx.config.engine, ctx.userId, id, count) to lbExerciseIds(ctx.userId) }
+            val locationId = if (a.has("locationId")) a.uuid("locationId") else null
+            val (plan, lbIds, names) = dbQuery {
+                val plan = mcpPlan(ctx.config.engine, ctx.userId, id, count, locationId)
+                Triple(plan, lbExerciseIds(ctx.userId), exerciseNames(plan.flatMap { it.exercises }))
+            }
+            val machineText = plan.firstOrNull()?.exercises.orEmpty().mapNotNull { e ->
+                val m = e.machine ?: return@mapNotNull null
+                "${e.exerciseId?.let { names[it] } ?: e.key} → ${m.name}"
+            }
             ToolOutput(
-                "다음 ${plan.size}회차 계획" + (plan.firstOrNull()?.let { ": ${it.dayName} (planSeq ${it.planSeq})부터" } ?: ""),
-                list("plan", withDisplayWeights(enc(plan), lbIds), plan.size),
+                "다음 ${plan.size}회차 계획" + (plan.firstOrNull()?.let { ": ${it.dayName} (planSeq ${it.planSeq})부터" } ?: "") +
+                    (if (machineText.isNotEmpty()) ". 기구: " + machineText.joinToString(", ") else ""),
+                list("plan", withoutMachineSteps(withDisplayWeights(enc(plan), lbIds)), plan.size),
             )
         },
     ),

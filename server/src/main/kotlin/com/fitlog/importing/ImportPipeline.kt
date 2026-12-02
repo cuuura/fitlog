@@ -15,6 +15,14 @@ import com.fitlog.core.AppJson
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.Exercises
+import com.fitlog.core.GymLocations
+import com.fitlog.core.GymMachineExercises
+import com.fitlog.core.GymMachines
+import com.fitlog.account.Patch
+import com.fitlog.session.ExerciseColumnPatch
+import com.fitlog.session.SessionColumnPatch
+import org.jetbrains.exposed.sql.insertIgnore
+import org.jetbrains.exposed.sql.select
 import com.fitlog.core.Ids
 import com.fitlog.core.ImportBatches
 import com.fitlog.core.ImportItems
@@ -146,6 +154,35 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     }
     hook?.invoke("exercises")
 
+    // ---- 기구(기구 2단계: CREATE_MACHINE · USE_EXISTING_WITH_MACHINE)
+    for (m in p.machines) {
+        val pos = (GymMachines.select(GymMachines.position).where { (GymMachines.locationId eq m.locationId) and GymMachines.deletedAt.isNull() }
+            .maxOfOrNull { it[GymMachines.position] } ?: -1) + 1
+        GymMachines.insert {
+            it[id] = m.id
+            it[userId] = uid
+            it[locationId] = m.locationId
+            it[name] = m.name
+            it[kind] = "OTHER"
+            it[position] = pos
+            it[createdAt] = now
+            it[updatedAt] = now
+        }
+        GymMachineExercises.batchInsert(m.exerciseIds.toList(), shouldReturnGeneratedValues = false) {
+            this[GymMachineExercises.machineId] = m.id
+            this[GymMachineExercises.exerciseId] = it
+        }
+        GymLocations.update({ GymLocations.id eq m.locationId }) { it[updatedAt] = now }
+        // import_item 의 entity 검사 제약(V8)에 기구가 없어 항목은 남기지 않는다: 가져오기 되돌리기는 기구를 지우지 않는다
+    }
+    for (l in p.machineLinks) {
+        GymMachineExercises.insertIgnore {
+            it[machineId] = l.machineId
+            it[exerciseId] = l.exerciseId
+        }
+        GymMachines.update({ GymMachines.id eq l.machineId }) { it[updatedAt] = now }
+    }
+
     // ---- 프로그램
     for (o in p.replacedPrograms) {
         Programs.update({ (Programs.id eq o.id) and (Programs.ownerId eq uid) }) {
@@ -255,6 +292,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
         }
         return list.getOrNull(seq - link.startSeq - 1)
     }
+    val resolved = mutableListOf<kotlinx.serialization.json.JsonObject>()
     for (ws in p.sessions) {
         val day = dayFor(ws)
         val used = mutableSetOf<Int>()
@@ -278,13 +316,22 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
                     )
                 },
                 liftKey = pe?.key, accessory = pe?.accessory ?: false, supersetGroup = e.supersetGroup,
+                machineId = e.machineId, machineName = e.machineName,
             )
         }
         val body = Session(
             id = ws.id, startedAt = ws.startedAt, endedAt = ws.endedAt, tz = ws.tz, note = ws.note, exercises = exs,
             programInstanceId = ws.link?.id, planSeq = if (ws.link != null) ws.planSeq else null, planDayKey = day?.dayKey, readiness = ws.readiness,
         )
-        putSession(uid, ws.id, body, ProgramEngine)
+        // 기구 2단계: 키가 있는 칸만 쓴다(없으면 기존 값 유지)
+        val columns = SessionColumnPatch(
+            if (ws.locationSet) Patch(true, ws.locationId) else Patch.absent(),
+            ws.exercises.associate { e ->
+                e.id to if (e.machineSet) ExerciseColumnPatch(Patch(true, e.machineId), Patch(true, e.machineName)) else ExerciseColumnPatch.KEEP
+            },
+        )
+        putSession(uid, ws.id, body, ProgramEngine, columns)
+        ws.exercises.forEach { e -> e.resolved?.let(resolved::add) }
         WorkoutSessions.update({ WorkoutSessions.id eq ws.id }) {
             it[sourceCol] = src
             it[importBatchId] = batchId
@@ -343,6 +390,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     put("bodyMeasurements", p.bodies.size)
     put("oneRmMeasurements", p.oneRms.size)
     put("exerciseUnits", p.unitPatch.size)
+    put("machines", p.machines.size)
     put("scheduledWorkouts", p.scheduled.size)
     put(
         "replaced",
@@ -352,5 +400,5 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     )
     ImportBatches.update({ ImportBatches.id eq batchId }) { it[ImportBatches.summary] = AppJson.encodeToString(summary) }
     val row = ImportBatches.selectAll().where { ImportBatches.id eq batchId }.single()
-    return ImportOutcome.Saved(row.toImportBatch(), true)
+    return ImportOutcome.Saved(row.toImportBatch(), true, resolved)
 }

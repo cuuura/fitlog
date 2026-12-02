@@ -101,6 +101,9 @@ internal fun sessionJson(
             val lb = e.exerciseId in lbIds
             add(buildJsonObject {
                 put("name", e.exerciseId?.let { names[it] } ?: e.key)
+                e.machine?.let { m ->
+                    put("machine", buildJsonObject { put("id", m.id); put("name", m.name); put("source", m.source) })
+                }
                 put("sets", buildJsonArray {
                     e.sets.forEachIndexed { setIdx, s ->
                         add(buildJsonObject {
@@ -180,7 +183,9 @@ internal fun Transaction.programReport(uid: UUID, inst: Instance, given: Map<Str
         buildString {
             append("다음 회차: ").append(w.dayName)
             w.exercises.forEach { e ->
-                append("\n- ").append(e.exerciseId?.let { names[it] } ?: e.key).append(": ").append(setsSummary(e.sets))
+                append("\n- ").append(e.exerciseId?.let { names[it] } ?: e.key)
+                e.machine?.let { append(" [기구 ").append(it.name).append("]") }
+                append(": ").append(setsSummary(e.sets))
             }
         }
     }
@@ -192,6 +197,10 @@ internal val nextSessionS = S.obj(
     "exercises" to S.arr(
         S.obj(
             "name" to S.str("종목 이름"),
+            "machine" to S.obj(
+                "id" to S.str(format = "uuid"), "name" to S.str(), "source" to S.str("LAST_USED | ONLY | FIRST", enum = listOf("LAST_USED", "ONLY", "FIRST")),
+                required = listOf("id", "name", "source"), desc = "이 장소에서 쓸 기구(처방 단계는 이 기구 기준). 연결 기구가 없으면 생략",
+            ),
             "sets" to S.arr(
                 S.obj(
                     "weightKg" to S.num("목표 무게(kg). 맨몸이면 생략"),

@@ -31,6 +31,12 @@ internal sealed interface PExRef {
     data class ByName(val name: String) : PExRef
 }
 
+/** 장소·기구 참조(v1.2 기구 2단계): id 또는 이름 하나 */
+internal sealed interface PNameRef {
+    data class ById(val id: UUID) : PNameRef
+    data class ByName(val name: String) : PNameRef
+}
+
 internal sealed interface PProgRef {
     data class ById(val id: UUID) : PProgRef
     data class Template(val key: String) : PProgRef
@@ -65,12 +71,14 @@ internal class PSet(
 
 internal class PSessionEx(
     val ptr: String, val ref: PExRef, val note: String?, val sets: List<PSet>, val supersetGroup: String? = null,
+    val machine: PNameRef? = null,
 )
 
 internal class PSession(
     val ptr: String, val id: UUID?, val startedAt: Instant, val endedAt: Instant?, val tz: String?, val note: String?,
     val instanceId: UUID?, val planSeq: Int?, val exercises: List<PSessionEx>, val scheduledWorkoutId: UUID? = null,
     val readiness: com.fitlog.session.Readiness? = null,
+    val location: PNameRef? = null,
 )
 
 internal class PSchedItem(val ptr: String, val ref: PExRef, val note: String?, val restSec: Int?, val sets: List<ScheduledSet>)
@@ -421,7 +429,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
     fun session(el: JsonElement, path: String): PSession? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "startedAt", "endedAt", "tz", "note", "program", "exercises", "scheduledWorkoutId", "readiness"), setOf("startedAt", "exercises"))
+        keys(o, path, setOf("id", "startedAt", "endedAt", "tz", "note", "program", "exercises", "scheduledWorkoutId", "readiness", "location"), setOf("startedAt", "exercises"))
         val id = uuid(o, "id", path)
         val started = dateTime(o, "startedAt", path)
         val ended = dateTime(o, "endedAt", path)
@@ -439,6 +447,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
             }
         }
         val scheduledId = uuid(o, "scheduledWorkoutId", path)
+        val location = nameRef(o["location"], "$path/location")
         var readiness: com.fitlog.session.Readiness? = null
         o["readiness"]?.let { r ->
             val rp = "$path/readiness"
@@ -452,13 +461,13 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         }
         val exs = arr(o, "exercises", path, 1, 30)?.mapIndexedNotNull { i, e -> sessionEx(e, "$path/exercises/$i") }.orEmpty()
         if (errors.size > before || started == null) return null
-        return PSession(path, id, started, ended, tz, note, instanceId, planSeq, exs, scheduledId, readiness)
+        return PSession(path, id, started, ended, tz, note, instanceId, planSeq, exs, scheduledId, readiness, location)
     }
 
     private fun sessionEx(el: JsonElement, path: String): PSessionEx? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("exercise", "note", "sets", "supersetGroup"), setOf("exercise", "sets"))
+        keys(o, path, setOf("exercise", "note", "sets", "supersetGroup", "machine"), setOf("exercise", "sets"))
         var ref: PExRef? = null
         o["exercise"]?.let { e ->
             val ep = "$path/exercise"
@@ -472,10 +481,23 @@ private class Run(val errors: MutableList<ErrorDetail>) {
             }
         }
         val note = str(o, "note", path)
+        val machine = nameRef(o["machine"], "$path/machine")
         val group = if (o["supersetGroup"] is JsonNull) null else str(o, "supersetGroup", path, 1, 8)
         val sets = arr(o, "sets", path, 1, 50)?.mapIndexedNotNull { i, s -> set(s, "$path/sets/$i") }.orEmpty()
         if (errors.size > before || ref == null) return null
-        return PSessionEx(path, ref!!, note, sets, group)
+        return PSessionEx(path, ref!!, note, sets, group, machine)
+    }
+
+    /** {id} 또는 {name} 하나. 키가 없으면 null */
+    private fun nameRef(el: JsonElement?, path: String): PNameRef? {
+        if (el == null || el is JsonNull) return null
+        val eo = obj(el, path) ?: return null
+        val k = eo.keys.toSet()
+        return when {
+            k == setOf("id") -> uuid(eo, "id", path)?.let { PNameRef.ById(it) }
+            k == setOf("name") -> str(eo, "name", path, 1)?.let { PNameRef.ByName(it) }
+            else -> { err(path, "must have exactly one of 'id' or 'name'"); null }
+        }
     }
 
     fun scheduledSet(el: JsonElement, path: String): ScheduledSet? {

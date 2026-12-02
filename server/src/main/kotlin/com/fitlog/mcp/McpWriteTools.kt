@@ -56,7 +56,7 @@ import java.time.ZoneId
 import java.util.UUID
 
 private val idS = S.str("UUID", format = "uuid")
-internal const val UNIT_DESC = "이 종목의 표시 단위. 사용자가 lb 로 말한 종목(기구 등)은 LB — 무게 값은 항상 kg 로 바꿔 넣음"
+internal const val UNIT_DESC = "이 종목의 표시 단위. 사용자가 lb 로 말한 종목은 LB — 무게 값은 항상 kg 로 바꿔 넣음"
 internal val noteS = S.str("이력 화면에 표시할 설명(최대 500자)")
 internal val onConflictS = S.str("ASK(기본): 충돌이 남으면 저장하지 않고 목록 반환 / SKIP_ALL: 충돌 항목을 건너뛰고 저장", enum = listOf("ASK", "SKIP_ALL"))
 internal val resolutionsS = S.map(
@@ -74,6 +74,15 @@ internal val writeOut = S.obj(
     "counts" to S.anyObj(),
     "message" to S.str(),
     "programWarnings" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
+    "resolved" to S.arr(
+        S.obj(
+            "exercise" to S.obj("id" to idS, "name" to S.str(), required = listOf("id", "name")),
+            "machine" to S.obj("id" to idS, "name" to S.str(), "locationName" to S.str(), required = listOf("id", "name")),
+            "matchedBy" to S.str("기구를 어떻게 정했는지: ID | NAME | CREATED(이번에 새로 만듦). 기구가 없는 줄은 생략", enum = listOf("ID", "NAME", "CREATED")),
+            required = listOf("exercise"),
+        ),
+        "저장한 세션의 종목 줄마다 사용된 종목과 기구(기구 2단계). 새로 저장한 세션이 없으면 생략",
+    ),
     required = listOf("status"),
 )
 
@@ -109,7 +118,15 @@ internal suspend fun importBundle(
         is ImportOutcome.Saved -> {
             val b = out.batch
             val sum = b.summary.entries.filter { it.value != 0 }.joinToString(", ") { "${it.key} ${it.value}" }
-            val msg = if (out.created) "저장했습니다" + (if (sum.isNotEmpty()) " ($sum)" else "") + ". $SAVED_NOTICE."
+            val machineLines = out.resolved.mapNotNull { r ->
+                val m = r["machine"] as? JsonObject ?: return@mapNotNull null
+                val ex = ((r["exercise"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content ?: return@mapNotNull null
+                val loc = (m["locationName"] as? JsonPrimitive)?.content
+                val by = (r["matchedBy"] as? JsonPrimitive)?.content
+                "$ex → ${(m["name"] as JsonPrimitive).content}" + (loc?.let { " ($it)" } ?: "") + (if (by == "CREATED") " [새 기구]" else "")
+            }
+            val msg = if (out.created) "저장했습니다" + (if (sum.isNotEmpty()) " ($sum)" else "") + ". $SAVED_NOTICE." +
+                (if (machineLines.isNotEmpty()) " 기구: " + machineLines.joinToString("; ") + "." else "")
             else "이미 저장된 같은 묶음입니다. 바뀐 것이 없습니다."
             ToolOutput(
                 msg,
@@ -118,6 +135,7 @@ internal suspend fun importBundle(
                     put("created", out.created)
                     put("importBatchId", b.id.toString())
                     put("batch", enc(b))
+                    if (out.resolved.isNotEmpty()) put("resolved", JsonArray(out.resolved))
                     put("message", "$SAVED_NOTICE")
                 },
             )
@@ -389,10 +407,10 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "log_session", title = "운동 기록 추가",
-        description = "이미 한 운동 세션 한 건(종목·세트)을 기록합니다. 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 set_exercise_units 로 LB 지정하세요. 종목은 id 또는 이름으로 지정합니다. exercises·sets 배열 순서가 수행 순서입니다. 앞으로 할 하루짜리 운동 계획은 schedule_workout, 여러 주 반복 규칙은 create_program 을 쓰세요. / Log one workout session that was already done; exercises by id or name. For a future one-day plan use schedule_workout; for a multi-week program use create_program.",
+        description = "이미 한 운동 세션 한 건(종목·세트)을 기록합니다. 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 set_exercise_units 로 LB 지정하세요. 종목은 id 또는 이름으로 지정합니다. 기구·브랜드·그립이 다른 것은 새 종목이 아니라 기본 종목 + 줄의 machine({name} 또는 {id})으로 기록하세요(장소는 session.location, 생략하면 현재 장소; list_exercise_machines 로 기구 확인). 기구 이름을 못 찾거나 여럿이면 UNKNOWN_MACHINE 충돌(MAP_TO | CREATE_MACHINE | NO_MACHINE)을 돌려줍니다. 응답의 resolved 에 종목 줄마다 쓰인 기구가 나옵니다. exercises·sets 배열 순서가 수행 순서입니다. 앞으로 할 하루짜리 운동 계획은 schedule_workout, 여러 주 반복 규칙은 create_program 을 쓰세요. / Log one workout session that was already done; exercises by id or name. For a future one-day plan use schedule_workout; for a multi-week program use create_program.",
         write = true,
         input = S.obj(
-            "session" to S.anyObj("import.schema.json 의 session: startedAt, exercises[{exercise:{id|name}, supersetGroup?(1~8자, 같은 값끼리 슈퍼세트), sets[{weightKg, reps, setType?(NORMAL|DROP|FAILURE), isWarmup?,...}]}] ..."),
+            "session" to S.anyObj("import.schema.json 의 session: startedAt, location?({id}|{name}, 생략=현재 장소), exercises[{exercise:{id|name}, machine?({id}|{name}: 그 장소에서 쓴 기구, 모르면 생략·지어내지 말 것), supersetGroup?(1~8자, 같은 값끼리 슈퍼세트), sets[{weightKg, reps, setType?(NORMAL|DROP|FAILURE), isWarmup?,...}]}] ..."),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("session"),
         ),
@@ -494,7 +512,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "create_exercise", title = "종목 만들기",
-        description = "내 종목을 하나 만듭니다. 같은 이름이 있으면 충돌로 알려줍니다. 사용자가 lb 로 쓰는 종목(기구 등)이면 unit: LB 를 함께 주세요. / Create a custom exercise; a same-name exercise is reported as a conflict. Pass unit: LB if the user works in lb for it.",
+        description = "내 종목을 하나 만듭니다. 같은 이름이 있으면 충돌로 알려줍니다. 기구·브랜드·그립이 다른 것은 새 종목이 아닙니다: 기본 종목 + 기구(machine)로 기록하세요(list_exercise_machines). 기존 종목 이름에 기구·브랜드 낱말이 붙은 이름(예: 해머 랫풀다운)은 저장하지 않고 EXERCISE_LOOKS_LIKE_MACHINE 충돌(USE_EXISTING_WITH_MACHINE | CREATE_ANYWAY)로 되묻습니다. 사용자가 lb 로 쓰는 종목이면 unit: LB 를 함께 주세요. / Create a custom exercise; a same-name exercise is reported as a conflict. Machine/brand/grip variants are NOT new exercises: log the base exercise with a machine (list_exercise_machines); names that look like a base exercise plus a machine/brand word return EXERCISE_LOOKS_LIKE_MACHINE. Pass unit: LB if the user works in lb for it.",
         write = true,
         input = S.obj(
             "id" to idS, "nameKo" to S.str(), "nameEn" to S.str(), "type" to S.str(enum = EXERCISE_TYPES.toList()),
