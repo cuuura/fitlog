@@ -368,7 +368,7 @@ class StrengthApiTest {
         assertEquals(2, json["oneRmMeasurements"]!!.jsonArray.size)
         assertEquals("18.5", json["bodyMeasurements"]!!.jsonArray[0].str("bodyFatPct"))
         val csv = c.get("/v1/export.csv?kind=one_rm") { auth(uid) }.bodyAsText().removePrefix("﻿")
-        assertTrue(csv.startsWith("date,exercise_ko,exercise_en,weight_kg,method,reps,source_weight_kg,note\n"), csv)
+        assertTrue(csv.startsWith("date,exercise_ko,exercise_en,weight_kg,method,reps,source_weight_kg,note,machine\n"), csv)
         assertEquals(3, csv.trim().lines().size)
         val bcsv = c.get("/v1/export.csv?kind=body") { auth(uid) }.bodyAsText().removePrefix("﻿")
         assertTrue(bcsv.contains("body_fat_pct,skeletal_muscle_kg"), bcsv)
