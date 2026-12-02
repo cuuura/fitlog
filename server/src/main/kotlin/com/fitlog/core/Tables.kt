@@ -237,6 +237,8 @@ object Programs : Table("program") {
     val importBatchId = uuid("import_batch_id").nullable()
     /** V19: 트레이너가 배정했으면 그 트레이너 id (트레이너 탈퇴 시 null) */
     val assignedBy = uuid("assigned_by").nullable()
+    /** V22: 정의 버전(바뀔 때마다 +1). contracts/v1.2/program-history.md */
+    val revision = integer("revision").default(1)
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -262,6 +264,8 @@ object ProgramInstances : Table("program_instance") {
     val dayOrder = jsonbText("day_order").default("{}")
     /** V7: 교체 시점의 마지막 이벤트 날짜 */
     val baseDate = date("base_date").nullable()
+    /** V22: 마지막으로 맞춘 원본 프로그램 revision. null = V22 이전 시작 */
+    val definitionRevision = integer("definition_revision").nullable()
     /** V9: 프로그램이 끝난(FINISHED) 시각 */
     val finishedAt = timestamp("finished_at").nullable()
     /** V9: 이 인스턴스가 NEXT_PROGRAM 으로 이어진 것이면 앞 인스턴스 id(멱등 키) */
@@ -536,4 +540,38 @@ object TrainerFeedbackReads : Table("trainer_feedback_read") {
     val userId = uuid("user_id")
     val readAt = timestamp("read_at")
     override val primaryKey = PrimaryKey(feedbackId, userId)
+}
+
+/** V22: 프로그램 정의 스냅샷(contracts/v1.2/program-history.md 1절) */
+object ProgramRevisions : Table("program_revision") {
+    val id = uuid("id")
+    val programId = uuid("program_id")
+    val userId = uuid("user_id")
+    val revision = integer("revision")
+    val name = text("name")
+    val definition = jsonbText("definition")
+    /** USER | AI | TRAINER | SYSTEM */
+    val actor = text("actor")
+    val actorLabel = text("actor_label").nullable()
+    val reason = text("reason").nullable()
+    val restoredFrom = integer("restored_from").nullable()
+    val createdAt = timestamp("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** V22: 진행 중 인스턴스 변경 이력(contracts/v1.2/program-history.md 3절) */
+object ProgramInstanceChanges : Table("program_instance_change") {
+    val id = uuid("id")
+    val instanceId = uuid("instance_id")
+    val userId = uuid("user_id")
+    /** START | DEFINITION | SWAP | ADJUST | STATUS | REVERT */
+    val kind = text("kind")
+    val actor = text("actor")
+    val actorLabel = text("actor_label").nullable()
+    val reason = text("reason").nullable()
+    val before = jsonbText("before").nullable()
+    val after = jsonbText("after").nullable()
+    val revertedBy = uuid("reverted_by").nullable()
+    val createdAt = timestamp("created_at")
+    override val primaryKey = PrimaryKey(id)
 }
