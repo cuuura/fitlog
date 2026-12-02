@@ -223,7 +223,7 @@ class McpHistoryToolsTest {
         assertTrue(set.containsKey("displayWeight"))
         assertEquals(before, rowCounts(ctx.conn.userId))
         // 범위 밖 count·여러 출처·없는 프로그램은 오류
-        assertTrue(ctx.call("preview_program", """{"templateKey":"stronglifts-5x5","oneRm":{$all},"count":13}""").isError())
+        assertTrue(ctx.call("preview_program", """{"templateKey":"stronglifts-5x5","oneRm":{$all},"count":61}""").isError())
         assertTrue(ctx.call("preview_program", """{"templateKey":"stronglifts-5x5","oneRm":{$all},"count":0}""").isError())
         assertTrue(ctx.call("preview_program", """{"templateKey":"stronglifts-5x5","programId":"${UUID.randomUUID()}"}""").isError())
         assertTrue(ctx.call("preview_program", """{"templateKey":"no-such-template","oneRm":{$all}}""").isError())

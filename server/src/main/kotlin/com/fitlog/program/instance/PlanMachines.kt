@@ -46,12 +46,15 @@ private fun applyRatio(s: PlannedSet, r: Double, m: Machine, ctx: MachineContext
     if (base == null || base <= 0.0) return s
     if (r == 1.0) return s.copy(baseWeightKg = base)
     val raw = base * r
+    val assisted = settings != null && exerciseId in settings.assistedExerciseIds
     val profile: WeightStepProfile? = m.weightSteps ?: settings?.weightSteps?.get(exerciseId)
     val target = when {
-        profile != null -> profile.floorValidKg(raw)
+        // 보조(ASSISTED) 종목은 올림: 보조를 내리면 오히려 강도가 올라간다
+        profile != null -> if (assisted) profile.ceilValidKg(raw) else profile.floorValidKg(raw)
         else -> {
             val step = settings?.minStepKg?.takeIf { it > 0 } ?: 2.5
-            round2(kotlin.math.floor(raw / step + 1e-9) * step)
+            if (assisted) round2(kotlin.math.ceil(raw / step - 1e-9) * step)
+            else round2(kotlin.math.floor(raw / step + 1e-9) * step)
         }
     }
     val changed = kotlin.math.abs(raw - target) > 0.004
