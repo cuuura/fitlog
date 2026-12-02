@@ -11,6 +11,7 @@ import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../locations/locations_logic.dart';
+import 'machine_logic.dart' show locateMachine;
 
 /// 표시할 문구. 설정이 꺼져 있거나 해당 없으면 null. 순수 함수라 화면 없이 시험한다.
 String? plateHintTextFor({
@@ -19,8 +20,11 @@ String? plateHintTextFor({
   required double? weightKg,
   required WeightUnit unit,
   required GymLocation? location,
+  GymMachine? machine,
 }) {
   if (weightKg == null || weightKg <= 0) return null;
+  // 세트에 기구가 있으면 기구의 무게 표기(loadBasis) 기준(contracts/v1.2/location-uses-bundle1.md 1-2). STACK·모름은 안내 없음.
+  if (machine != null) return _machineHint(l, weightKg, unit, location, machine);
   if (type == ExerciseType.BARBELL) {
     final plan = computePlates(weightKg: weightKg, unit: unit, location: location);
     if (plan == null) return null;
@@ -34,9 +38,32 @@ String? plateHintTextFor({
   return null;
 }
 
+String? _machineHint(AppLocalizations l, double weightKg, WeightUnit unit, GymLocation? location, GymMachine m) {
+  final basis = m.loadBasis;
+  if (basis != LoadBasis.TOTAL && basis != LoadBasis.PER_SIDE) return null;
+  final empty = m.emptyWeightKg ?? 0;
+  String kg(double v) => '${Units.format(v, WeightUnit.KG, withUnit: false)}kg';
+  final shown = Units.format(weightKg, unit);
+  if (basis == LoadBasis.TOTAL) {
+    if (weightKg < empty) return null;
+    final plan = computePlates(weightKg: weightKg, unit: WeightUnit.KG, location: location, barKg: empty);
+    if (plan == null) return null;
+    final inner = plan.isBarOnly
+        ? l.plateMachTotalBarOnly(kg(empty))
+        : l.plateMachTotal(kg(empty), groupedBreakdown(plan.plates));
+    return plan.exact ? '$shown ($inner)' : '$shown ≈ ${kg(plan.achieved)} ($inner)';
+  }
+  final plan = computePlates(weightKg: weightKg, unit: WeightUnit.KG, location: location, barKg: 0);
+  if (plan == null || plan.isBarOnly) return null;
+  final side = l.plateMachPerSide(groupedBreakdown(plan.plates));
+  final inner = empty > 0 ? '$side, ${l.plateMachEmptySeparate(kg(empty))}' : side;
+  return plan.exact ? '$shown ($inner)' : '$shown ≈ ${kg(plan.achieved)} ($inner)';
+}
+
 class PlateHint extends ConsumerWidget {
-  const PlateHint({super.key, required this.hintKey, required this.exerciseId, required this.type, required this.weightKg});
+  const PlateHint({super.key, required this.hintKey, required this.exerciseId, required this.type, required this.weightKg, this.machineId});
   final String hintKey;
+  final String? machineId;
   final String exerciseId;
   final ExerciseType type;
   final double? weightKg;
@@ -50,6 +77,7 @@ class PlateHint extends ConsumerWidget {
       weightKg: weightKg,
       unit: ref.watch(exerciseUnitProvider(exerciseId)),
       location: ref.watch(currentLocationProvider),
+      machine: machineId == null ? null : locateMachine(ref.watch(locationsProvider).value ?? const [], machineId)?.machine,
     );
     if (text == null) return const SizedBox.shrink();
     return Padding(

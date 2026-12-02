@@ -70,13 +70,17 @@ int _h(double v) => (v * 100).round();
 /// - 정확히 못 만들면 [PlatePlan.exact]=false, [PlatePlan.achieved]=가장 가까운 아래 무게.
 ///
 /// 장소 원판은 kg로 저장돼 있어 lb 표시여도 장소가 있으면 결과 숫자는 kg다([PlatePlan.unit]).
-PlatePlan? computePlates({required double weightKg, required WeightUnit unit, GymLocation? location}) {
+///
+/// [barKg]를 주면 기구 기준 계산: 단위는 kg 고정, 봉(빈 무게) 대신 이 값을 쓴다(한쪽 합계만 볼 때는 0).
+PlatePlan? computePlates({required double weightKg, required WeightUnit unit, GymLocation? location, double? barKg}) {
   final hasStock = location != null && location.plates.isNotEmpty;
-  final useLocationUnits = location != null; // 장소가 있으면 kg 기준(봉도 장소 값)
+  final useLocationUnits = location != null || barKg != null; // 장소·기구가 있으면 kg 기준
   final calcUnit = useLocationUnits || unit == WeightUnit.KG ? WeightUnit.KG : WeightUnit.LB;
 
   final double bar;
-  if (location != null) {
+  if (barKg != null) {
+    bar = barKg;
+  } else if (location != null) {
     bar = location.barKg;
   } else {
     bar = calcUnit == WeightUnit.KG ? defaultBarKg : defaultBarLb;
@@ -153,4 +157,20 @@ String formatPlateHint({
   if (plan.exact) return '$shown ($inner)';
   final ach = '${_trim(plan.achieved)}${unitName(plan.unit)}';
   return '$shown ≈ $ach ($inner)';
+}
+
+/// 같은 원판을 묶어 "20×2+5"로. 한 장이면 숫자만("25+15").
+String groupedBreakdown(List<double> plates) {
+  final out = <String>[];
+  var i = 0;
+  while (i < plates.length) {
+    var j = i;
+    while (j < plates.length && plates[j] == plates[i]) {
+      j++;
+    }
+    final n = j - i;
+    out.add(n > 1 ? '${_trim(plates[i])}×$n' : _trim(plates[i]));
+    i = j;
+  }
+  return out.join('+');
 }
