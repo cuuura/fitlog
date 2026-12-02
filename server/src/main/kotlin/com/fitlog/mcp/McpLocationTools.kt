@@ -1,0 +1,291 @@
+package com.fitlog.mcp
+
+import com.fitlog.account.ensureSettings
+import com.fitlog.core.AppJson
+import com.fitlog.core.Exercises
+import com.fitlog.core.GymLocations
+import com.fitlog.core.UserSettingsTable
+import com.fitlog.core.Times
+import com.fitlog.core.dbQuery
+import com.fitlog.core.lockUser
+import com.fitlog.core.validation
+import com.fitlog.location.Location
+import com.fitlog.location.LocationInput
+import com.fitlog.location.Machine
+import com.fitlog.location.MACHINE_KINDS
+import com.fitlog.location.MAX_MACHINES
+import com.fitlog.location.PlaceVals
+import com.fitlog.location.Plate
+import com.fitlog.location.alive
+import com.fitlog.location.createLocation
+import com.fitlog.location.loadLocation
+import com.fitlog.location.parseMachine
+import com.fitlog.location.parsePlace
+import com.fitlog.location.placeVals
+import com.fitlog.location.replaceLocation
+import com.fitlog.location.validated
+import com.fitlog.engine.WeightStepProfile
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.Transaction
+import org.jetbrains.exposed.sql.SortOrder
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.update
+import java.util.UUID
+
+private val idS = S.str("UUID", format = "uuid")
+
+private val machineS = S.obj(
+    "id" to S.str("기구 id(선택). 같은 id 의 기구가 있으면 수정", format = "uuid"),
+    "name" to S.str("기구 이름 1~40자. 같은 장소에서 대소문자 무시 중복 불가. id 가 없으면 이름이 같은 기구를 수정"),
+    "kind" to S.str("PIN(핀·스택) | PLATE_LOADED | CABLE | SMITH | OTHER", enum = MACHINE_KINDS),
+    "exerciseIds" to S.arr(idS, "연결 종목 id 0~20개(보이는 종목만). 한 종목은 한 장소의 한 기구에만 연결 가능. 보내면 통째로 교체"),
+    "weightSteps" to S.anyObj("이 기구의 중량 단계 프로필(set_exercise_weight_steps 의 프로필과 같은 모양). null 이면 단계 삭제(연결만 남김)"),
+    "note" to S.str("메모 0~200자. 빈 문자열·null 이면 삭제"),
+    required = listOf("name"),
+    desc = "기구 한 개. 기존 기구는 보낸 필드만 바뀝니다",
+)
+
+private val locationOutS = S.obj(
+    "id" to idS, "name" to S.str(), "isDefault" to S.bool(), "barKg" to S.num(),
+    "plates" to S.arr(S.anyObj()), "dumbbells" to S.arr(S.num()), "equipment" to S.arr(S.str()),
+    "address" to S.str(), "lat" to S.num(), "lng" to S.num(), "placeProvider" to S.str(), "placeId" to S.str(),
+    "machines" to S.arr(S.anyObj("기구 + exerciseNames(연결 종목 이름) + preview(단계 앞 10개, 프로필 단위)")),
+    "isCurrent" to S.bool("현재 장소인지"),
+    required = listOf("id", "name", "machines"),
+)
+
+private fun Transaction.exerciseNames(ids: Collection<String>): Map<String, String> {
+    val u = ids.distinct().mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
+    if (u.isEmpty()) return emptyMap()
+    return Exercises.selectAll().where { Exercises.id inList u }.associate { it[Exercises.id].toString() to it[Exercises.nameKo] }
+}
+
+private fun fmtNum(x: Double): String = if (x == Math.rint(x)) x.toLong().toString() else x.toString()
+
+private fun locationJson(loc: Location, current: Boolean, names: Map<String, String>): JsonObject = buildJsonObject {
+    put("id", loc.id.toString())
+    put("name", loc.name)
+    put("isDefault", loc.isDefault)
+    put("barKg", loc.barKg)
+    put("plates", AppJson.encodeToJsonElement(ListSerializer(Plate.serializer()), loc.plates))
+    put("dumbbells", JsonArray(loc.dumbbells.map { JsonPrimitive(it) }))
+    put("equipment", JsonArray(loc.equipment.map { JsonPrimitive(it) }))
+    loc.address?.let { put("address", it) }
+    loc.lat?.let { put("lat", it) }
+    loc.lng?.let { put("lng", it) }
+    loc.placeProvider?.let { put("placeProvider", it) }
+    loc.placeId?.let { put("placeId", it) }
+    put("machines", buildJsonArray {
+        loc.machines.forEach { m ->
+            add(buildJsonObject {
+                put("id", m.id)
+                put("name", m.name)
+                put("kind", m.kind)
+                put("exerciseIds", JsonArray(m.exerciseIds.map { JsonPrimitive(it) }))
+                put("exerciseNames", JsonArray(m.exerciseIds.map { JsonPrimitive(names[it] ?: it) }))
+                m.weightSteps?.let { p ->
+                    put("weightSteps", AppJson.encodeToJsonElement(WeightStepProfile.serializer(), p))
+                    put("preview", JsonArray(p.previewValues(10).map { JsonPrimitive(it) }))
+                }
+                m.note?.let { put("note", it) }
+            })
+        }
+    })
+    put("isCurrent", current)
+}
+
+private fun locationText(loc: Location, current: Boolean, names: Map<String, String>): String {
+    val head = buildString {
+        append(loc.name)
+        if (current) append(" (현재 장소)")
+        loc.address?.let { append(" · $it") }
+        append(" · 기구 ${loc.machines.size}개")
+    }
+    val lines = loc.machines.map { m ->
+        val ex = m.exerciseIds.joinToString(", ") { names[it] ?: it }.ifEmpty { "연결 종목 없음" }
+        val st = m.weightSteps?.let { p -> " · " + p.previewValues(10).joinToString("/") { fmtNum(it) } + " ${(p.unit ?: "KG").lowercase()} …" } ?: ""
+        "  - ${m.name} [${m.kind}] $ex$st"
+    }
+    return (listOf(head) + lines).joinToString("\n")
+}
+
+private fun Transaction.currentLocationId(uid: UUID): UUID? =
+    UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()?.get(UserSettingsTable.currentLocationId)
+
+private fun JsonElement.asStringList(path: String): List<String> {
+    val arr = this as? JsonArray ?: validation("$path must be an array", path)
+    return arr.mapIndexed { i, e ->
+        val p = e as? JsonPrimitive
+        if (p == null || !p.isString) validation("$path[$i] must be a string", "$path[$i]")
+        p.content
+    }
+}
+
+/** 보낸 기구 목록을 기존 기구 위에 반영한다: removeMachines 먼저, 그다음 upsert(id → 이름 순으로 찾아 보낸 필드만 병합) */
+private fun mergeMachines(current: List<Machine>, remove: List<String>, upsert: JsonArray?): List<Machine> {
+    var list = current
+    remove.forEachIndexed { i, ref ->
+        val key = ref.trim()
+        val hit = list.firstOrNull { it.id == key } ?: list.firstOrNull { it.name.equals(key, ignoreCase = true) }
+            ?: validation("machine to remove not found: '$ref'", "removeMachines[$i]")
+        list = list.filter { it.id != hit.id }
+    }
+    upsert?.forEachIndexed { i, e ->
+        val path = "machines[$i]"
+        val o = e as? JsonObject ?: validation("$path must be an object", path)
+        val givenId = (o["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+        val givenName = (o["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+        val hit = list.firstOrNull { givenId != null && it.id == givenId }
+            ?: list.firstOrNull { givenName != null && it.name.equals(givenName, ignoreCase = true) }
+        if (hit == null) {
+            list = list + parseMachine(o, path)
+        } else {
+            val base = AppJson.encodeToJsonElement(Machine.serializer(), hit) as JsonObject
+            val merged = LinkedHashMap<String, JsonElement>(base)
+            for ((k, v) in o) {
+                if (k == "id") continue
+                if (v is JsonNull) merged.remove(k) else merged[k] = v
+            }
+            merged["id"] = JsonPrimitive(hit.id)
+            val m = parseMachine(JsonObject(merged), path)
+            list = list.map { if (it.id == hit.id) m else it }
+        }
+    }
+    return list
+}
+
+/** 운동 장소·보유 기구 도구(contracts/v1.2/gym-equipment.md 5절) */
+internal val LOCATION_TOOLS: List<Tool> = listOf(
+    Tool(
+        name = "list_locations", title = "운동 장소 목록",
+        description = "사용자의 운동 장소(헬스장)와 보유 기구·기구별 중량 단계 미리보기를 읽습니다. currentLocationId 는 지금 처방 무게 계산에 쓰이는 장소입니다. / Lists the user's gyms with owned machines, linked exercise names and weight-step previews. currentLocationId is the gym used for prescription weights.",
+        write = false,
+        input = S.obj(),
+        output = S.obj(
+            "currentLocationId" to S.str("현재 장소 id. 없으면 생략"),
+            "locations" to S.arr(locationOutS),
+            required = listOf("locations"),
+        ),
+        run = { ctx, _ ->
+            val (cur, locs, names) = dbQuery {
+                val cur = currentLocationId(ctx.userId)
+                val rows = GymLocations.selectAll().where { alive(ctx.userId) }
+                    .orderBy(GymLocations.createdAt to SortOrder.ASC, GymLocations.id to SortOrder.ASC)
+                    .map { loadLocation(ctx.userId, it[GymLocations.id]) }
+                Triple(cur, rows, exerciseNames(rows.flatMap { l -> l.machines.flatMap { it.exerciseIds } }))
+            }
+            val liveCur = cur?.takeIf { c -> locs.any { it.id == c } }
+            ToolOutput(
+                if (locs.isEmpty()) "저장된 운동 장소가 없습니다." else locs.joinToString("\n") { locationText(it, it.id == liveCur, names) },
+                buildJsonObject {
+                    liveCur?.let { put("currentLocationId", it.toString()) }
+                    put("locations", buildJsonArray { locs.forEach { add(locationJson(it, it.id == liveCur, names)) } })
+                },
+            )
+        },
+    ),
+    Tool(
+        name = "save_location", title = "운동 장소 저장",
+        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. makeCurrent=true 면 현재 장소로 지정해 이후 처방 무게가 이 장소의 기구 단계를 따릅니다. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. Do not invent address or coordinates.",
+        write = true,
+        input = S.obj(
+            "id" to S.str("수정할 장소 id. 없으면 새로 만듦", format = "uuid"),
+            "name" to S.str("장소 이름 1~40자(새 장소는 필수)"),
+            "isDefault" to S.bool("기본 장소로 지정"),
+            "makeCurrent" to S.bool("true 면 현재 장소(설정 currentLocationId)로 지정"),
+            "place" to S.obj(
+                "address" to S.str("주소 1~200자"), "lat" to S.num(min = -90.0, max = 90.0), "lng" to S.num(min = -180.0, max = 180.0),
+                "provider" to S.str("지도 제공자(KAKAO 등). 지금은 비워 두세요"), "placeId" to S.str(),
+                desc = "주소·좌표. 생략=그대로, 있으면 통째로 교체, {} 면 위치 정보 삭제. lat·lng 는 함께",
+            ),
+            "barKg" to S.num("바 무게(0~100)", min = 0.0, max = 100.0),
+            "plates" to S.arr(S.obj("kg" to S.num(), "pairs" to S.int(min = 1, max = 50), required = listOf("kg", "pairs")), "원판 [{kg,pairs}]. 생략=그대로"),
+            "dumbbells" to S.arr(S.num(), "덤벨 무게 목록(kg). 생략=그대로. 덤벨 종목의 단계가 없으면 이 목록으로 처방 무게를 내림"),
+            "equipment" to S.arr(S.str(), "보유 장비 코드. 생략=그대로"),
+            "machines" to S.arr(machineS, "기구 upsert(최대 ${MAX_MACHINES}개)"),
+            "removeMachines" to S.arr(S.str(), "삭제할 기구의 id 또는 이름(없으면 오류). machines 보다 먼저 적용"),
+        ),
+        output = S.obj(
+            "location" to locationOutS,
+            "created" to S.bool("새 장소를 만들었으면 true"),
+            "isCurrent" to S.bool(),
+            "message" to S.str(),
+            required = listOf("location", "created"),
+        ),
+        idempotent = true,
+        run = { ctx, a ->
+            val uid = ctx.userId
+            val id = if (a.has("id")) a.uuid("id") else null
+            val removeRaw = a.o["removeMachines"]?.takeIf { it !is JsonNull }?.asStringList("removeMachines").orEmpty()
+            val machinesRaw = a.o["machines"]?.takeIf { it !is JsonNull }?.let { it as? JsonArray ?: validation("machines must be an array", "machines") }
+            val placeRaw = a.o["place"]?.takeIf { it !is JsonNull }?.let { parsePlace(it) }
+            val name = a.str("name", required = id == null, max = 80)
+            val makeCurrent = a.bool("makeCurrent") == true
+            fun <T> opt(key: String, f: (JsonElement) -> T): T? = a.o[key]?.takeIf { it !is JsonNull }?.let(f)
+            val plates = opt("plates") { e ->
+                try { AppJson.decodeFromJsonElement(ListSerializer(Plate.serializer()), e) } catch (ex: SerializationException) { validation("plates is invalid", "plates") }
+            }
+            val dumbbells = opt("dumbbells") { e ->
+                (e as? JsonArray ?: validation("dumbbells must be an array", "dumbbells")).mapIndexed { i, x ->
+                    (x as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull ?: validation("dumbbells[$i] must be a number", "dumbbells[$i]")
+                }
+            }
+            val equipment = opt("equipment") { it.asStringList("equipment") }
+            val isDefault = a.bool("isDefault")
+            val barKg = a.num("barKg")
+
+            val (loc, created, isCurrent, names) = dbQuery {
+                lockUser(uid)
+                val existing = id?.let { loadLocation(uid, it) }
+                val input = LocationInput(
+                    id = id,
+                    name = name ?: existing!!.name,
+                    isDefault = isDefault ?: existing?.isDefault ?: false,
+                    barKg = barKg ?: existing?.barKg ?: 20.0,
+                    plates = plates ?: existing?.plates ?: emptyList(),
+                    dumbbells = dumbbells ?: existing?.dumbbells ?: emptyList(),
+                    equipment = equipment ?: existing?.equipment ?: emptyList(),
+                ).validated()
+                val machines = if (machinesRaw != null || removeRaw.isNotEmpty() || existing == null) {
+                    mergeMachines(existing?.machines.orEmpty(), removeRaw, machinesRaw)
+                } else null
+                val saved = if (existing != null) replaceLocation(uid, existing.id, input, placeRaw, machines)
+                else createLocation(uid, input, placeRaw, machines)
+                if (makeCurrent) {
+                    ensureSettings(uid)
+                    UserSettingsTable.update({ UserSettingsTable.userId eq uid }) {
+                        it[currentLocationId] = saved.id
+                        it[updatedAt] = Times.now()
+                    }
+                }
+                val cur = currentLocationId(uid) == saved.id
+                val fresh = loadLocation(uid, saved.id)
+                LocSaved(fresh, existing == null, cur, exerciseNames(fresh.machines.flatMap { it.exerciseIds }))
+            }
+            ToolOutput(
+                (if (created) "운동 장소를 만들었습니다.\n" else "운동 장소를 저장했습니다.\n") + locationText(loc, isCurrent, names),
+                buildJsonObject {
+                    put("location", locationJson(loc, isCurrent, names))
+                    put("created", created)
+                    put("isCurrent", isCurrent)
+                    put("message", if (isCurrent) "저장했습니다. 현재 장소이므로 처방 무게가 이 장소의 기구 단계를 따릅니다." else "저장했습니다. 현재 장소로 지정하려면 makeCurrent=true 로 다시 부르거나 앱에서 장소를 바꾸세요.")
+                },
+            )
+        },
+    ),
+)
+
+private data class LocSaved<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

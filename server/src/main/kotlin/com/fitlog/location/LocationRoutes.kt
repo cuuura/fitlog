@@ -27,6 +27,8 @@ import io.ktor.server.routing.put
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -56,6 +58,10 @@ data class LocationInput(
     val plates: List<Plate> = emptyList(),
     val dumbbells: List<Double> = emptyList(),
     val equipment: List<String> = emptyList(),
+    /** v1.2: 없으면 그대로(PUT)·빈 값(POST), `{}` 면 지움. JsonElement 로 받아 "없음"과 "빈 값"을 구분한다 */
+    val place: JsonElement? = null,
+    /** v1.2: 없으면 그대로(PUT)·빈 목록(POST), 있으면 통째로 교체 */
+    val machines: JsonElement? = null,
 )
 
 @Serializable
@@ -67,14 +73,20 @@ data class Location(
     val plates: List<Plate>,
     val dumbbells: List<Double>,
     val equipment: List<String>,
+    val address: String? = null,
+    val lat: Double? = null,
+    val lng: Double? = null,
+    val placeProvider: String? = null,
+    val placeId: String? = null,
+    val machines: List<Machine> = emptyList(),
     @Serializable(with = InstantSerializer::class) val createdAt: Instant,
     @Serializable(with = InstantSerializer::class) val updatedAt: Instant,
 )
 
 const val MAX_LOCATIONS = 10
 
-private val platesSer = ListSerializer(Plate.serializer())
-private val dumbbellsSer = ListSerializer(Double.serializer())
+internal val platesSer = ListSerializer(Plate.serializer())
+internal val dumbbellsSer = ListSerializer(Double.serializer())
 
 private fun ResultRow.toLocation() = Location(
     id = this[GymLocations.id],
@@ -84,11 +96,17 @@ private fun ResultRow.toLocation() = Location(
     plates = AppJson.decodeFromString(platesSer, this[GymLocations.plates]),
     dumbbells = AppJson.decodeFromString(dumbbellsSer, this[GymLocations.dumbbells]),
     equipment = this[GymLocations.equipment],
+    address = this[GymLocations.address],
+    lat = this[GymLocations.lat]?.toDouble(),
+    lng = this[GymLocations.lng]?.toDouble(),
+    placeProvider = this[GymLocations.placeProvider],
+    placeId = this[GymLocations.placeId],
+    machines = decodeMachines(this[GymLocations.machines]),
     createdAt = this[GymLocations.createdAt],
     updatedAt = this[GymLocations.updatedAt],
 )
 
-private fun alive(uid: UUID) = (GymLocations.userId eq uid) and GymLocations.deletedAt.isNull()
+internal fun alive(uid: UUID) = (GymLocations.userId eq uid) and GymLocations.deletedAt.isNull()
 
 /** 내 장소(삭제 안 됨). 없으면 404. 트랜잭션 안에서 호출한다 */
 fun Transaction.loadLocation(uid: UUID, id: UUID): Location =
@@ -101,7 +119,7 @@ fun Transaction.requireOwnLocation(uid: UUID, id: UUID, field: String) {
     if (!ok) validation("location not found", field)
 }
 
-private fun LocationInput.validated(): LocationInput {
+internal fun LocationInput.validated(): LocationInput {
     val n = name.trim()
     if (n.isEmpty() || n.length > 40) validation("name must be 1..40 characters", "name")
     if (!barKg.isFinite() || barKg < 0.0 || barKg > 100.0) validation("barKg must be 0..100", "barKg")
@@ -134,6 +152,89 @@ private fun Transaction.clearOtherDefaults(uid: UUID, keep: UUID, now: Instant) 
     }
 }
 
+internal fun Location.placeVals() = PlaceVals(address, lat, lng, placeProvider, placeId)
+
+/** 요청 본문의 place·machines 를 모양 검증해 돌려준다(없거나 null 이면 null = 그대로/빈 값) */
+internal fun LocationInput.parsedPlace(): PlaceVals? = place?.takeIf { it !is JsonNull }?.let { parsePlace(it) }
+internal fun LocationInput.parsedMachines(): List<Machine>? = machines?.takeIf { it !is JsonNull }?.let { parseMachines(it) }
+
+/** 새 장소를 저장한다(input 은 validated). place·machines 가 null 이면 빈 값. 한도 409. 사용자 락은 호출자가 잡는다 */
+internal fun Transaction.createLocation(uid: UUID, input: LocationInput, place: PlaceVals?, machines: List<Machine>?): Location {
+    val count = GymLocations.selectAll().where { alive(uid) }.count()
+    if (count >= MAX_LOCATIONS) throw ApiException(ErrorCode.CONFLICT, "at most $MAX_LOCATIONS locations per user", "locations")
+    val id = input.id ?: Ids.newId()
+    if (GymLocations.selectAll().where { GymLocations.id eq id }.any()) {
+        throw ApiException(ErrorCode.CONFLICT, "location id already in use", "id")
+    }
+    val ms = finalizeMachines(uid, machines.orEmpty())
+    val pl = place ?: PlaceVals()
+    val now = Times.now()
+    if (input.isDefault) clearOtherDefaults(uid, id, now)
+    GymLocations.insert {
+        it[GymLocations.id] = id
+        it[userId] = uid
+        it[name] = input.name
+        it[isDefault] = input.isDefault
+        it[barKg] = BigDecimal.valueOf(input.barKg)
+        it[plates] = AppJson.encodeToString(platesSer, input.plates)
+        it[dumbbells] = AppJson.encodeToString(dumbbellsSer, input.dumbbells)
+        it[equipment] = input.equipment
+        it[address] = pl.address
+        it[lat] = pl.lat?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
+        it[lng] = pl.lng?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
+        it[placeProvider] = pl.provider
+        it[placeId] = pl.placeId
+        it[GymLocations.machines] = encodeMachines(ms)
+        it[createdAt] = now
+        it[updatedAt] = now
+    }
+    return loadLocation(uid, id)
+}
+
+/** 장소를 갱신한다. 이름 등 기본 필드는 전체 교체, place·machines 는 null 이면 그대로. 사용자 락은 호출자가 잡는다 */
+internal fun Transaction.replaceLocation(uid: UUID, id: UUID, input: LocationInput, place: PlaceVals?, machines: List<Machine>?): Location {
+    loadLocation(uid, id)
+    val ms = machines?.let { finalizeMachines(uid, it) }
+    val now = Times.now()
+    if (input.isDefault) clearOtherDefaults(uid, id, now)
+    GymLocations.update({ alive(uid) and (GymLocations.id eq id) }) {
+        it[name] = input.name
+        it[isDefault] = input.isDefault
+        it[barKg] = BigDecimal.valueOf(input.barKg)
+        it[plates] = AppJson.encodeToString(platesSer, input.plates)
+        it[dumbbells] = AppJson.encodeToString(dumbbellsSer, input.dumbbells)
+        it[equipment] = input.equipment
+        if (place != null) {
+            it[address] = place.address
+            it[lat] = place.lat?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
+            it[lng] = place.lng?.let { v -> BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP) }
+            it[placeProvider] = place.provider
+            it[placeId] = place.placeId
+        }
+        if (ms != null) it[GymLocations.machines] = encodeMachines(ms)
+        it[updatedAt] = now
+    }
+    return loadLocation(uid, id)
+}
+
+/** REST DELETE 와 승인된 삭제 요청 공용: 소프트 삭제 + 현재 장소였다면 비움. 이미 삭제됐으면 false */
+internal fun Transaction.softDeleteLocation(uid: UUID, id: UUID): Boolean {
+    val row = GymLocations.selectAll().where { (GymLocations.id eq id) and (GymLocations.userId eq uid) }.singleOrNull()
+        ?: notFound("location not found")
+    if (row[GymLocations.deletedAt] != null) return false
+    val now = Times.now()
+    GymLocations.update({ GymLocations.id eq id }) {
+        it[deletedAt] = now
+        it[updatedAt] = now
+        it[isDefault] = false
+    }
+    UserSettingsTable.update({ (UserSettingsTable.userId eq uid) and (UserSettingsTable.currentLocationId eq id) }) {
+        it[currentLocationId] = null
+        it[updatedAt] = now
+    }
+    return true
+}
+
 /** v1.1 (EXR-3) 운동 장소. 동기화 대상 아님. 경로는 /v1 아래 상대 경로 */
 fun Route.locationRoutes(config: AppConfig) {
     get("/locations") {
@@ -150,29 +251,11 @@ fun Route.locationRoutes(config: AppConfig) {
     post("/locations") {
         val uid = call.userId
         val input = call.receive<LocationInput>().validated()
+        val place = input.parsedPlace()
+        val machines = input.parsedMachines()
         val saved = dbQuery {
             lockUser(uid)
-            val count = GymLocations.selectAll().where { alive(uid) }.count()
-            if (count >= MAX_LOCATIONS) throw ApiException(ErrorCode.CONFLICT, "at most $MAX_LOCATIONS locations per user", "locations")
-            val id = input.id ?: Ids.newId()
-            if (GymLocations.selectAll().where { GymLocations.id eq id }.any()) {
-                throw ApiException(ErrorCode.CONFLICT, "location id already in use", "id")
-            }
-            val now = Times.now()
-            if (input.isDefault) clearOtherDefaults(uid, id, now)
-            GymLocations.insert {
-                it[GymLocations.id] = id
-                it[userId] = uid
-                it[name] = input.name
-                it[isDefault] = input.isDefault
-                it[barKg] = BigDecimal.valueOf(input.barKg)
-                it[plates] = AppJson.encodeToString(platesSer, input.plates)
-                it[dumbbells] = AppJson.encodeToString(dumbbellsSer, input.dumbbells)
-                it[equipment] = input.equipment
-                it[createdAt] = now
-                it[updatedAt] = now
-            }
-            loadLocation(uid, id)
+            createLocation(uid, input, place, machines)
         }
         call.respond(HttpStatusCode.Created, saved)
     }
@@ -182,21 +265,11 @@ fun Route.locationRoutes(config: AppConfig) {
         val id = Ids.parse(call.parameters["id"])
         val input = call.receive<LocationInput>().validated()
         if (input.id != null && input.id != id) validation("body id must match path id", "id")
+        val place = input.parsedPlace()
+        val machines = input.parsedMachines()
         val saved = dbQuery {
             lockUser(uid)
-            loadLocation(uid, id)
-            val now = Times.now()
-            if (input.isDefault) clearOtherDefaults(uid, id, now)
-            GymLocations.update({ alive(uid) and (GymLocations.id eq id) }) {
-                it[name] = input.name
-                it[isDefault] = input.isDefault
-                it[barKg] = BigDecimal.valueOf(input.barKg)
-                it[plates] = AppJson.encodeToString(platesSer, input.plates)
-                it[dumbbells] = AppJson.encodeToString(dumbbellsSer, input.dumbbells)
-                it[equipment] = input.equipment
-                it[updatedAt] = now
-            }
-            loadLocation(uid, id)
+            replaceLocation(uid, id, input, place, machines)
         }
         call.respond(saved)
     }
@@ -206,21 +279,7 @@ fun Route.locationRoutes(config: AppConfig) {
         val id = Ids.parse(call.parameters["id"])
         dbQuery {
             lockUser(uid)
-            val row = GymLocations.selectAll().where { (GymLocations.id eq id) and (GymLocations.userId eq uid) }.singleOrNull()
-                ?: notFound("location not found")
-            if (row[GymLocations.deletedAt] == null) {
-                val now = Times.now()
-                GymLocations.update({ GymLocations.id eq id }) {
-                    it[deletedAt] = now
-                    it[updatedAt] = now
-                    it[isDefault] = false
-                }
-                // 현재 장소였다면 비운다
-                UserSettingsTable.update({ (UserSettingsTable.userId eq uid) and (UserSettingsTable.currentLocationId eq id) }) {
-                    it[currentLocationId] = null
-                    it[updatedAt] = now
-                }
-            }
+            softDeleteLocation(uid, id)
         }
         call.respond(HttpStatusCode.NoContent)
     }

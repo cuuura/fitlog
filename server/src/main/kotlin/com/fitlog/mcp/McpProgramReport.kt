@@ -103,6 +103,8 @@ private fun nextSessionJson(w: PlannedWorkout, names: Map<String, String>, lbIds
                                 put("displayWeight", v); put("displayUnit", u)
                             }
                             s.rawWeightKg?.let { put("rawWeightKg", it) }
+                            s.stepSource?.let { put("stepSource", it) }
+                            s.stepLabel?.let { put("stepLabel", it) }
                             put("reps", s.targetReps)
                             s.targetRepsMax?.let { put("repsMax", it) }
                             if (s.isWarmup) put("warmup", true)
@@ -192,6 +194,8 @@ internal val nextSessionS = S.obj(
                     "tooHeavy" to S.bool("현재 1RM 기준 이 횟수로는 너무 무거우면 true"),
                     "maxKgForReps" to S.num("tooHeavy 일 때 그 횟수로 가능한 최대 추정 무게(kg)"),
                     "rawWeightKg" to S.num("종목 중량 단계로 내림하기 전 값(kg). 단계 때문에 바뀐 세트만"),
+                    "stepSource" to S.str("단계 출처(rawWeightKg 가 있을 때)", enum = listOf("LOCATION_MACHINE", "EXERCISE", "LOCATION_DUMBBELLS")),
+                    "stepLabel" to S.str("사람이 읽는 출처. 예 \"짐박스 강남 · 라잉 레그컬\". 사용자에게 보여 줄 때 쓰세요"),
                     required = listOf("reps"),
                 ),
             ),

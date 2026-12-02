@@ -484,6 +484,14 @@ object GymLocations : Table("gym_location") {
     /** [2,4,6]. jsonb */
     val dumbbells = jsonbText("dumbbells")
     val equipment = array<String>("equipment")
+    /** v1.2 (V23, gym-equipment.md) 주소·좌표·지도 제공자. 모두 선택 */
+    val address = text("address").nullable()
+    val lat = decimal("lat", 9, 6).nullable()
+    val lng = decimal("lng", 9, 6).nullable()
+    val placeProvider = text("place_provider").nullable()
+    val placeId = text("place_id").nullable()
+    /** 보유 기구 [{id,name,kind,exerciseIds,weightSteps?,note?}]. jsonb */
+    val machines = jsonbText("machines").default("[]")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()

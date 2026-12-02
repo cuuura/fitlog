@@ -3,6 +3,7 @@ package com.fitlog.mcp
 import com.fitlog.account.patchExerciseUnits
 import com.fitlog.core.AppJson
 import com.fitlog.core.DeletionRequests
+import com.fitlog.core.GymLocations
 import com.fitlog.core.Exercises
 import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.Ids
@@ -153,6 +154,7 @@ private val DELETE_ENTITIES = mapOf(
     "body_measurement" to "body_measurement",
     "scheduled_workout" to "scheduled_workout",
     "one_rm_measurement" to "one_rm_measurement",
+    "gym_location" to "gym_location",
 )
 
 /** 내 것이고 삭제되지 않은 대상이면 요약(label), 아니면 404 */
@@ -183,6 +185,11 @@ private fun org.jetbrains.exposed.sql.Transaction.deletionLabel(userId: UUID, ta
             val r = Exercises.selectAll().where { (Exercises.id eq id) and (Exercises.ownerId eq userId) and Exercises.deletedAt.isNull() }
                 .singleOrNull() ?: notFound(missing)
             "종목 ${r[Exercises.nameKo]}"
+        }
+        "gym_location" -> {
+            val r = GymLocations.selectAll().where { (GymLocations.id eq id) and (GymLocations.userId eq userId) and GymLocations.deletedAt.isNull() }
+                .singleOrNull() ?: notFound(missing)
+            "운동 장소 ${r[GymLocations.name]}"
         }
         "scheduled_workout" -> {
             val w = findScheduled(userId, id) ?: notFound(missing)
