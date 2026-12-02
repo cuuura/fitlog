@@ -25,6 +25,9 @@ const _v7 = [
   'CREATE TABLE workout_sets (id TEXT NOT NULL PRIMARY KEY)',
   // v11 마이그레이션(체성분 열 추가)이 붙을 표. 이 시험은 열 하나도 안 본다.
   'CREATE TABLE body_measurements (id TEXT NOT NULL PRIMARY KEY)',
+  // v12(종목–기구 연동 2단계) 마이그레이션이 이 두 표에 열을 더한다.
+  'CREATE TABLE IF NOT EXISTS sessions (id TEXT NOT NULL PRIMARY KEY)',
+  'CREATE TABLE IF NOT EXISTS session_exercises (id TEXT NOT NULL PRIMARY KEY)',
   'PRAGMA user_version = 7',
 ];
 
@@ -108,7 +111,7 @@ void main() {
     final s = await db.select(db.sessions).getSingle();
     expect((s.id, s.programInstanceId, s.planSeq), ('s1', 'inst-1', 3));
     expect((s.readinessSleep, s.readinessEnergy, s.readinessSoreness), (null, null, null));
-    expect(db.schemaVersion, 11);
+    expect(db.schemaVersion, 12);
   });
 
   test('drift: 컨디션이 세션 행·읽기·동기화 payload에 실리고, 없으면 payload에서 빠진다', () async {

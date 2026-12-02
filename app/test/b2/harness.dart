@@ -100,6 +100,7 @@ class Harness {
     scheduledWorkoutRepositoryProvider.overrideWithValue(scheduled),
     programRepositoryProvider.overrideWithValue(programs),
     planCacheProvider.overrideWithValue(planCache),
+    locationRepositoryProvider.overrideWithValue(MemoryLocationRepository()),
     deletionRequestRepositoryProvider.overrideWithValue(
       MemoryDeletionRequestRepository(),
     ),

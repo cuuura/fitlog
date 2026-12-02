@@ -20,6 +20,9 @@ const _v10 = [
       "VALUES ('b1', '2026-11-20T01:00:00.000Z', 78.5, 19.0, 'MANUAL', '2026-11-20T01:00:00.000Z')",
   "INSERT INTO body_measurements (id, measured_at, weight_kg, source, updated_at, deleted_at) "
       "VALUES ('b0', '2026-11-19T01:00:00.000Z', 79, 'MANUAL', '2026-11-19T01:00:00.000Z', '2026-11-19T02:00:00.000Z')",
+  // v12(종목–기구 연동 2단계) 마이그레이션이 이 두 표에 열을 더한다.
+  'CREATE TABLE IF NOT EXISTS sessions (id TEXT NOT NULL PRIMARY KEY)',
+  'CREATE TABLE IF NOT EXISTS session_exercises (id TEXT NOT NULL PRIMARY KEY)',
   'PRAGMA user_version = 10',
 ];
 
@@ -64,10 +67,10 @@ void main() {
       expect(upd.externalKey, 'HEALTH_CONNECT:2026-11-20T01:00Z');
     });
 
-    test('새 설치도 최신 스키마(11)', () async {
+    test('새 설치도 최신 스키마(12)', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 11);
+      expect(db.schemaVersion, 12);
       expect(await db.select(db.bodyMeasurements).get(), isEmpty);
     });
 

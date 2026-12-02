@@ -29,6 +29,9 @@ const _v5 = [
     deleted_at TEXT, source TEXT, import_batch_id TEXT)''',
   // v9 마이그레이션(workout_sets.target_rpe)이 붙을 표. 이 시험은 열 하나도 안 본다.
   'CREATE TABLE workout_sets (id TEXT NOT NULL PRIMARY KEY)',
+  // v12(종목–기구 연동 2단계) 마이그레이션이 이 두 표에 열을 더한다.
+  'CREATE TABLE IF NOT EXISTS sessions (id TEXT NOT NULL PRIMARY KEY)',
+  'CREATE TABLE IF NOT EXISTS session_exercises (id TEXT NOT NULL PRIMARY KEY)',
   'PRAGMA user_version = 5',
 ];
 
@@ -93,10 +96,10 @@ void main() {
       expect(o.reps, isNull);
     });
 
-    test('새 설치도 최신 스키마(11)', () async {
+    test('새 설치도 최신 스키마(12)', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 11);
+      expect(db.schemaVersion, 12);
       expect(await db.select(db.oneRmMeasurements).get(), isEmpty);
     });
   });
