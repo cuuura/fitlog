@@ -142,6 +142,13 @@ Gemini CLI의 `settings.json`(사용자 전체는 `~/.gemini/settings.json`, 프
 
 Gemini CLI의 인증 명령과 설정 키는 버전에 따라 다를 수 있으니 `/help`와 공식 문서를 함께 본다.
 
+## 프롬프트 메뉴(make_program)
+
+서버는 MCP `prompts` 기능으로 `make_program`("운동 프로그램 만들기") 프롬프트를 내보낸다. 목표·주당 횟수·기간·시간·경력·피할 곳·추가 요청을 인자로 받아, 도구(`get_profile`, `search_exercises`, `validate_program`, `preview_program` 등)를 쓰는 순서와 저장 전 동의 절차를 안내하는 문구를 만든다. 내 데이터는 문구에 넣지 않고 AI가 도구로 읽는다.
+
+- Claude, Gemini CLI: 연결한 Fitlog 커넥터의 프롬프트 메뉴에서 `make_program`을 골라 쓴다(Gemini CLI는 `/make_program`처럼 슬래시 명령으로 보일 수 있다). 인자는 비워도 된다.
+- ChatGPT: 커넥터의 프롬프트 메뉴를 쓰지 않는다. Fitlog 앱의 "AI에게 프로그램 만들어 달라기" 화면에서 문구를 복사해 채팅에 붙여 넣는다(같은 문구는 `POST /v1/ai/program-prompt`로도 받는다).
+
 ## 5. 연결 끊기·문제 해결
 
 - **연결 끊기**: Fitlog 앱의 AI 연결 목록에서 끊는다. 끊으면 그 연결의 토큰이 즉시 무효가 된다(AI 쪽에서 다시 연결하면 새로 동의한다).

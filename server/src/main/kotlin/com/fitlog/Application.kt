@@ -1,6 +1,7 @@
 package com.fitlog
 
 import com.fitlog.account.accountRoutes
+import com.fitlog.ai.aiPromptRoutes
 import com.fitlog.admin.adminRoutes
 import com.fitlog.analysis.analysisRoutes
 import com.fitlog.auth.authRoutes
@@ -115,6 +116,7 @@ fun Application.module(config: AppConfig) {
                     // v1.5
                     analysisRoutes(config)
                     adminRoutes(config)
+                    aiPromptRoutes(config)
                     // v2.0 트레이너 모드
                     trainerRoutes(config)
                     trainerReadRoutes(config)

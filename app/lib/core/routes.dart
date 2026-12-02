@@ -76,4 +76,5 @@ abstract final class Routes {
   static String memberAnalysis(String memberId) => '/members/$memberId/analysis';
   static String memberAnalysisTool(String memberId, String tool) => '/members/$memberId/analysis/$tool';
   static String memberInstanceEdit(String memberId, String instanceId) => '/members/$memberId/instances/$instanceId/edit';
+  static const aiProgramPrompt = '/ai/program-prompt'; // v1.2 AI에게 줄 프로그램 요청 문구 만들기
 }

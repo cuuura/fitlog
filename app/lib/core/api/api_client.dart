@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../integrity/integrity.dart';
 import 'ai_dto.dart';
+import 'ai_prompt_dto.dart';
 import 'analysis_dto.dart';
 import 'csv_import_dto.dart';
 import 'dto.dart';
@@ -954,4 +955,14 @@ class ApiClient {
   Future<void> deleteFeedback(String id) => _call(() async => dio.delete('/v1/feedback/$id'));
   Future<void> markFeedbackRead(List<String> ids) =>
       _call(() async => dio.post('/v1/feedback/read', data: {'ids': ids}));
+
+  // v1.2 AI 프로그램 요청 문구
+  Future<ProgramPromptResult> postProgramPrompt(ProgramPromptRequest req) => _call(
+    () async => ProgramPromptResult.fromJson(_map(await dio.post('/v1/ai/program-prompt', data: req.toJson()))),
+  );
+  Future<ImportPromptResult> getImportPrompt({String? tz, String? today}) => _call(
+    () async => ImportPromptResult.fromJson(
+      _map(await dio.get('/v1/ai/import-prompt', queryParameters: {'tz': ?tz, 'today': ?today})),
+    ),
+  );
 }

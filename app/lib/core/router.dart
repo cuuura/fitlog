@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/ai_prompt/program_prompt_page.dart';
 import '../features/admin/admin_page.dart';
 import '../features/auth/change_password_page.dart';
 import '../features/auth/consent_page.dart';
@@ -147,6 +148,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     GoRoute(path: Routes.body, builder: (_, _) => const BodyWeightPage()),
     GoRoute(path: Routes.ai, builder: (_, _) => const AiHubPage()),
     GoRoute(path: Routes.importJson, builder: (_, _) => const ImportPage()),
+    GoRoute(path: Routes.aiProgramPrompt, builder: (_, _) => const ProgramPromptPage()),
     GoRoute(path: Routes.aiHistory, builder: (_, _) => const AiHistoryPage()),
     GoRoute(path: '/ai/history/:id', builder: (_, s) => AiHistoryDetailPage(batchId: s.pathParameters['id']!)),
     GoRoute(path: Routes.deletionRequests, builder: (_, _) => const DeletionRequestsPage()),

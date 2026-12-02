@@ -1154,6 +1154,7 @@ def mcp_protocol(R):
             sid, res = mcp_init(R, a["access"], ver)
             expect(res["protocolVersion"] == ver, f"initialize({ver}) 응답 protocolVersion={res['protocolVersion']}")
             expect("tools" in res["capabilities"], f"capabilities 에 tools 없음: {res['capabilities']}")
+            expect("prompts" in res["capabilities"], f"capabilities 에 prompts 없음: {res['capabilities']}")
             expect(res["serverInfo"]["name"], "serverInfo.name 없음")
             expect(res.get("instructions"), "instructions 없음")
             tools = mcp_list_tools(R, a["access"], sid, ver)
@@ -1229,6 +1230,28 @@ def mcp_protocol(R):
         expect(a["access"] not in txt, "추적 응답에 액세스 토큰이 들어 있음")
         return f"{len(rows)}행"
     R.run("mcp.trace_endpoint_shows_requests", trace)
+
+    # --- MCP prompts (contracts/v1.2/ai-program-prompt.md 3절)
+    def prompts_list():
+        sid = R.need("mcp_sid")
+        r = mcp_rpc(R, a["access"], "prompts/list", {}, sid=sid)
+        expect_status(r, 200, "prompts/list")
+        res = r.json().get("result") or {}
+        names = [p.get("name") for p in res.get("prompts", [])]
+        expect("make_program" in names, f"prompts/list 에 make_program 없음: {r.text[:300]}")
+    R.run("mcp.prompts_list", prompts_list)
+
+    def prompts_get():
+        sid = R.need("mcp_sid")
+        r = mcp_rpc(R, a["access"], "prompts/get", {"name": "make_program", "arguments": {"goal": "근력", "days_per_week": "3"}}, sid=sid)
+        expect_status(r, 200, "prompts/get")
+        msgs = (r.json().get("result") or {}).get("messages") or []
+        expect(msgs and msgs[0].get("role") == "user", f"prompts/get messages 형식 이상: {r.text[:300]}")
+        text = msgs[0]["content"]["text"]
+        expect("validate_program" in text and "preview_program" in text, "프롬프트 문구에 validate_program/preview_program 이 없음")
+        bad = mcp_rpc(R, a["access"], "prompts/get", {"name": "no_such_prompt"}, sid=sid)
+        expect(bad.json().get("error", {}).get("code") == -32602, f"없는 프롬프트는 -32602 기대: {bad.text[:200]}")
+    R.run("mcp.prompts_get_make_program", prompts_get)
 
 
 def schema_bad_args(schema):
@@ -1363,6 +1386,38 @@ CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program",
               "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "list_exercise_machines", "search_gyms", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
+
+
+# =============================================================================================
+# AI 처방 프롬프트 REST (contracts/v1.2/ai-program-prompt.md 1절)
+# =============================================================================================
+def c_ai_prompt(R):
+    tok = lambda: R.need("app_access")  # noqa: E731
+
+    def program_prompt():
+        body = {"mode": "MCP", "goal": "STRENGTH", "daysPerWeek": 3, "weeks": 12}
+        r = api(R, "POST", "/v1/ai/program-prompt", tok(), json_body=body)
+        expect_status(r, 200, "POST /v1/ai/program-prompt")
+        j = r.json()
+        expect(j.get("mode") == "MCP" and j.get("version") and j.get("chars") == len(j.get("text", "")), f"응답 필드 이상: {r.text[:300]}")
+        expect("validate_program" in j["text"], "MCP 모드 문구에 validate_program 이 없음")
+        expect(j.get("included") == {"oneRm": False, "gym": False, "programs": False}, f"MCP 모드 included 는 모두 false: {j.get('included')}")
+        jm = api(R, "POST", "/v1/ai/program-prompt", tok(), json_body={**body, "mode": "JSON"})
+        expect_status(jm, 200, "POST /v1/ai/program-prompt (JSON)")
+        expect(jm.json()["text"].rstrip().endswith("내 요청: 위 조건으로 프로그램을 만들어 줘."), "JSON 모드 문구 끝이 이상함")
+        bad = api(R, "POST", "/v1/ai/program-prompt", tok(), json_body={**body, "daysPerWeek": 9})
+        expect(bad.status == 400 and bad.json().get("error", {}).get("code") == "VALIDATION_FAILED", f"검증 실패 400 기대: {bad.status} {bad.text[:200]}")
+    R.run("ai.program_prompt_rest", program_prompt)
+
+    def import_prompt():
+        r = api(R, "GET", "/v1/ai/import-prompt?tz=Asia/Seoul&today=2026-12-02", tok())
+        expect_status(r, 200, "GET /v1/ai/import-prompt")
+        j = r.json()
+        expect(j["text"].rstrip().endswith("내 요청:") and "{SCHEMA_URL}" not in j["text"] and "/v1/public/schema/import.json" in j["text"],
+               f"import 문구 채우기 이상: {j['text'][-200:]}")
+        expect(j.get("chars") == len(j["text"]) and j.get("version"), "chars/version 이상")
+    R.run("ai.import_prompt_rest", import_prompt)
+
 
 
 def mcp_tools(R):
@@ -2227,6 +2282,7 @@ def main():
         section("[계정 관리(관리자)]", c_admin)
         section("[OAuth 등록·인가·토큰]", c_oauth)
         section("[MCP 프로토콜]", mcp_protocol)
+        section("[AI 처방 프롬프트]", c_ai_prompt)
         section("[MCP 도구]", mcp_tools)
         print("[리프레시 재사용 감지(유예 대기 포함)]")
         c_reuse_after_grace(R)

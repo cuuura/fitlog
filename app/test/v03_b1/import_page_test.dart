@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fitlog/core/api/ai_dto.dart';
+import 'package:fitlog/core/api/ai_prompt_dto.dart';
 import 'package:fitlog/core/api/api_client.dart';
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/auth/auth_controller.dart';
@@ -9,6 +10,7 @@ import 'package:fitlog/core/routes.dart';
 import 'package:fitlog/core/settings/settings_controller.dart';
 import 'package:fitlog/data/memory/memory_repositories.dart';
 import 'package:fitlog/data/providers.dart';
+import 'package:fitlog/features/ai_prompt/ai_prompt_repository.dart';
 import 'package:fitlog/features/importing/import_page.dart';
 import 'package:fitlog/features/session/session_controller.dart' show deviceTimezoneProvider;
 import 'package:fitlog/l10n/gen/app_localizations.dart';
@@ -49,8 +51,15 @@ String _bundleJson({int sessions = 1}) => jsonEncode({
   'sessions': [for (var i = 0; i < sessions; i++) {'startedAt': '2026-01-01T00:00:00+09:00', 'n': i}],
 });
 
+/// 서버 문구를 못 받는 경우(오프라인): 앱에 박아 둔 문구로 대신해야 한다.
+class _OfflinePrompt extends MemoryAiPromptRepository {
+  @override
+  Future<ImportPromptResult> importPrompt({String? tz, String? today}) async => throw Exception('offline');
+}
+
 class _Env {
   final repo = _Repo();
+  AiPromptRepository promptRepo = _OfflinePrompt();
   final Settings settings;
   Uint8List? pickedFile;
   String? clipboard;
@@ -73,6 +82,7 @@ class _Env {
       authControllerProvider.overrideWith(() => FixedAuthStatus(AuthStatus.signedIn)),
       settingsProvider.overrideWith(() => FixedSettings(settings)),
       importRepositoryProvider.overrideWithValue(repo),
+      aiPromptRepositoryProvider.overrideWithValue(promptRepo),
       exerciseRepositoryProvider.overrideWithValue(
         MemoryExerciseRepository(
           seed: [
@@ -215,6 +225,15 @@ void main() {
     expect(p, contains('kg이지만'));
     expect(RegExp(r'오늘은 2026-11-2[67]\.').hasMatch(p), isTrue);
     expect(p, isNot(contains('{SCHEMA_URL}')));
+    expect(find.textContaining('프롬프트를 복사했어요'), findsOneWidget);
+  });
+
+  testWidgets('프롬프트 복사: 서버 문구가 있으면 그것을 쓴다', (tester) async {
+    final env = _Env()..promptRepo = MemoryAiPromptRepository();
+    await env.pump(tester);
+    await tester.tap(find.byKey(const ValueKey('import-copy-prompt')));
+    await tester.pumpAndSettle();
+    expect(env.clipboard, 'MEMORY IMPORT PROMPT');
     expect(find.textContaining('프롬프트를 복사했어요'), findsOneWidget);
   });
 

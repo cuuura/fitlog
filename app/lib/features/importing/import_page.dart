@@ -122,13 +122,22 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     final now = ref.read(clockProvider)().toLocal();
     const unit = 'kg'; // 가져오기 프롬프트는 kg 고정
     String two(int n) => n.toString().padLeft(2, '0');
-    final prompt = buildImportPrompt(
-      schemaUrl: repo.importSchemaUrl,
-      programSchemaUrl: repo.programSchemaUrl,
-      today: '${now.year.toString().padLeft(4, '0')}-${two(now.month)}-${two(now.day)}',
-      tz: tz,
-      unit: unit,
-    );
+    final today = '${now.year.toString().padLeft(4, '0')}-${two(now.month)}-${two(now.day)}';
+    var prompt = '';
+    try {
+      // 서버 문구가 원본. 오류·빈 응답이면 앱에 박아 둔 문구로 대신한다.
+      final r = await ref.read(aiPromptRepositoryProvider).importPrompt(tz: tz, today: today).timeout(const Duration(seconds: 5));
+      prompt = r.text;
+    } catch (_) {}
+    if (prompt.trim().isEmpty) {
+      prompt = buildImportPrompt(
+        schemaUrl: repo.importSchemaUrl,
+        programSchemaUrl: repo.programSchemaUrl,
+        today: today,
+        tz: tz,
+        unit: unit,
+      );
+    }
     await Clipboard.setData(ClipboardData(text: prompt));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.importPromptCopied)));

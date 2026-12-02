@@ -316,7 +316,10 @@ fun Route.mcpRoutes(config: AppConfig) {
                     HttpStatusCode.OK,
                     rpcResult(id, buildJsonObject {
                         put("protocolVersion", version)
-                        put("capabilities", buildJsonObject { put("tools", buildJsonObject { }) })
+                        put("capabilities", buildJsonObject {
+                            put("tools", buildJsonObject { })
+                            put("prompts", buildJsonObject { put("listChanged", false) })
+                        })
                         put("serverInfo", buildJsonObject { put("name", "fitlog"); put("title", "Fitlog"); put("version", "0.3.0") })
                         put("instructions", INSTRUCTIONS)
                     }),
@@ -331,6 +334,27 @@ fun Route.mcpRoutes(config: AppConfig) {
                 "ping" -> call.rpc(HttpStatusCode.OK, rpcResult(id, buildJsonObject { }))
                 "tools/list" -> call.rpc(HttpStatusCode.OK, rpcResult(id, buildJsonObject { put("tools", TOOLS_LIST) }))
                 "tools/call" -> call.rpc(HttpStatusCode.OK, callTool(config, principal, id, params, tr))
+                "prompts/list", "prompts/get" -> {
+                    val startNs = System.nanoTime()
+                    val pname = (params?.get("name") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    if (method == "prompts/get" && pname == PROMPT_MAKE_PROGRAM) tr.tool = PROMPT_TRACE_NAME
+                    if (!callLimiter.tryAcquire(principal.tokenId)) {
+                        if (tr.tool != null) logCall(principal, PROMPT_TRACE_NAME, "RATE_LIMITED", startNs)
+                        call.rpc(HttpStatusCode.OK, rpcError(id, ERR_RATE_LIMITED, "RATE_LIMITED"))
+                    } else if (method == "prompts/list") {
+                        call.rpc(HttpStatusCode.OK, rpcResult(id, promptsListResult()))
+                    } else if (pname == null) {
+                        call.rpc(HttpStatusCode.OK, rpcError(id, ERR_INVALID_PARAMS, "params.name is required"))
+                    } else {
+                        val res = promptGetResult(pname, params["arguments"] as? JsonObject, config.publicBaseUrl)
+                        if (res == null) {
+                            call.rpc(HttpStatusCode.OK, rpcError(id, ERR_INVALID_PARAMS, "Unknown prompt: ${pname.take(64)}"))
+                        } else {
+                            logCall(principal, PROMPT_TRACE_NAME, "OK", startNs)
+                            call.rpc(HttpStatusCode.OK, rpcResult(id, res))
+                        }
+                    }
+                }
                 else -> call.rpc(HttpStatusCode.OK, rpcError(id, ERR_METHOD_NOT_FOUND, "Method not found: $method"))
             }
             } finally {

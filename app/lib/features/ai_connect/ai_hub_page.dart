@@ -100,6 +100,7 @@ class AiHubPage extends ConsumerWidget {
             Routes.aiConnect,
           ),
           tile(Icons.content_paste_go_outlined, l.aiHubImport, l.aiHubImportDesc, Routes.importJson),
+          tile(Icons.psychology_outlined, l.aiPromptTitle, l.aiHubPromptDesc, Routes.aiProgramPrompt),
           tile(Icons.history, l.aiHubHistory, l.aiHubHistoryDesc, Routes.aiHistory),
           tile(
             Icons.delete_sweep_outlined,

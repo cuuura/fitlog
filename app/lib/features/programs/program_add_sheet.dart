@@ -8,6 +8,7 @@ import '../../core/api/program_dto.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ai_prompt/ai_prompt_entry_tile.dart';
 import '../locations/locations_logic.dart';
 import '../source_badge/source_badge.dart';
 import 'program_common.dart';
@@ -901,6 +902,7 @@ class _OtherWays extends StatelessWidget {
           l.progOtherAiHint,
           Routes.importJson,
         ),
+        const AiPromptEntryTile(),
         tile(
           const Key('programs-scheduled-new'),
           Icons.event_outlined,

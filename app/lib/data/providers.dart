@@ -3,6 +3,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/repositories.dart';
+import '../features/ai_prompt/ai_prompt_repository.dart';
 import '../core/api/api_providers.dart';
 import '../core/settings/settings_controller.dart';
 import 'local/local_providers.dart';
@@ -53,4 +54,9 @@ final statsRepositoryProvider = Provider<StatsRepository>((ref) => RemoteStatsRe
 // v1.1
 final locationRepositoryProvider = Provider<LocationRepository>(
   (ref) => RemoteLocationRepository(ref.watch(apiClientProvider)),
+);
+
+// v1.2
+final aiPromptRepositoryProvider = Provider<AiPromptRepository>(
+  (ref) => RemoteAiPromptRepository(ref.watch(apiClientProvider)),
 );
