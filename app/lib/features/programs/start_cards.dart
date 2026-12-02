@@ -9,6 +9,7 @@ import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
+import '../../core/ui/one_rm_notice.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
@@ -895,6 +896,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               return b == null ? const SizedBox.shrink() : Text(b, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2));
             },
           ),
+          OneRmNotice(freshness: s.freshness, unit: widget.unit),
           const SizedBox(height: 6),
           ListenableBuilder(
             listenable: Listenable.merge([widget.controller, widget.submitted, widget.details]),

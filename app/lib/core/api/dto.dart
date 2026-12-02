@@ -51,6 +51,12 @@ enum ConsentKind { TERMS, PRIVACY, HEALTH_DATA }
 
 enum WeightUnit { KG, LB }
 
+/// v1.2 3단계: 종목 무게 의미. PER_HAND=덤벨 한 개 무게, ASSISTED=어시스트 기구의 보조 무게(낮을수록 어렵다).
+/// 서버 응답의 NORMAL·없음·모르는 값은 모두 null(보통)이다. 설정 덮어쓰기에서만 NORMAL을 명시로 쓴다.
+enum WeightMeaning { PER_HAND, ASSISTED }
+
+WeightMeaning? weightMeaningOrNull(Object? v) => WeightMeaning.values.where((e) => e.name == v).firstOrNull;
+
 /// 1RM 추정식 (v0.2 engine.md §9).
 enum E1rmFormula { EPLEY, BRZYCKI, LOMBARDI }
 
@@ -433,6 +439,10 @@ class Settings {
   /// 종목별 중량 단계(exerciseId → 프로필). 없으면 기존 반올림. 전용 merge-patch로만 보낸다.
   final Map<String, WeightStepProfile> exerciseWeightSteps;
 
+  /// v1.2 3단계: 종목별 무게 의미 덮어쓰기(exerciseId → PER_HAND|ASSISTED|NORMAL). NORMAL은 '보통으로 덮어씀'.
+  /// 없으면 종목 기본값. 전용 merge-patch로만 보낸다. 모르는 값은 건너뛴다(보통 취급).
+  final Map<String, String> exerciseWeightMeanings;
+
   /// 가장 작은 원판 단위(kg). null이면 기본 [defaultMinPlateStepKg]. 허용 [minPlateStepOptions].
   final double? minPlateStepKg;
 
@@ -459,6 +469,7 @@ class Settings {
     this.readinessCheckEnabled = false,
     this.exerciseUnits = const {},
     this.exerciseWeightSteps = const {},
+    this.exerciseWeightMeanings = const {},
     this.minPlateStepKg,
     this.lastMachine = const {},
   });
@@ -482,6 +493,10 @@ class Settings {
       for (final e in ((j['exerciseWeightSteps'] as Map?) ?? const {}).entries)
         e.key as String: ?WeightStepProfile.tryFromJson(e.value),
     },
+    exerciseWeightMeanings: {
+      for (final e in ((j['exerciseWeightMeanings'] as Map?) ?? const {}).entries)
+        if (e.value is String && (e.value == 'NORMAL' || weightMeaningOrNull(e.value) != null)) e.key as String: e.value as String,
+    },
     minPlateStepKg: switch (j['minPlateStepKg']) {
       final num n => n.toDouble(),
       final String t => double.tryParse(t),
@@ -504,6 +519,7 @@ class Settings {
     'readinessCheckEnabled': readinessCheckEnabled,
     'exerciseUnits': {for (final e in exerciseUnits.entries) e.key: e.value.name},
     'exerciseWeightSteps': {for (final e in exerciseWeightSteps.entries) e.key: e.value.toJson()},
+    'exerciseWeightMeanings': exerciseWeightMeanings,
     'minPlateStepKg': minPlateStepKg,
     'lastMachine': lastMachine,
   };
@@ -513,6 +529,7 @@ class Settings {
     ..remove('weightUnit')
     ..remove('exerciseUnits')
     ..remove('exerciseWeightSteps')
+    ..remove('exerciseWeightMeanings')
     ..remove('lastMachine');
 
   Settings copyWith({
@@ -528,6 +545,7 @@ class Settings {
     bool? readinessCheckEnabled,
     Map<String, WeightUnit>? exerciseUnits,
     Map<String, WeightStepProfile>? exerciseWeightSteps,
+    Map<String, String>? exerciseWeightMeanings,
     double? Function()? minPlateStepKg,
     Map<String, Map<String, String>>? lastMachine,
   }) => Settings(
@@ -543,6 +561,7 @@ class Settings {
     readinessCheckEnabled: readinessCheckEnabled ?? this.readinessCheckEnabled,
     exerciseUnits: exerciseUnits ?? this.exerciseUnits,
     exerciseWeightSteps: exerciseWeightSteps ?? this.exerciseWeightSteps,
+    exerciseWeightMeanings: exerciseWeightMeanings ?? this.exerciseWeightMeanings,
     minPlateStepKg: minPlateStepKg != null ? minPlateStepKg() : this.minPlateStepKg,
     lastMachine: lastMachine ?? this.lastMachine,
   );
@@ -591,6 +610,9 @@ class ExerciseInput {
 
   /// v1.1 필요한 기구 코드(analysis.md §3). 빈 목록이면 장소 필터에서 항상 보인다.
   final List<String> equipment;
+
+  /// v1.2 3단계: 무게 의미(내 종목 폼에서 고른 값, 서버 응답에서는 유효 값). null = 보통.
+  final WeightMeaning? weightMeaning;
   const ExerciseInput({
     required this.id,
     required this.nameKo,
@@ -599,6 +621,7 @@ class ExerciseInput {
     required this.primaryMuscle,
     this.secondaryMuscles = const [],
     this.equipment = const [],
+    this.weightMeaning,
   });
 
   Map<String, Object?> toJson() => _compact({
@@ -609,6 +632,7 @@ class ExerciseInput {
     'primaryMuscle': primaryMuscle.name,
     'secondaryMuscles': [for (final m in secondaryMuscles) m.name],
     if (equipment.isNotEmpty) 'equipment': equipment,
+    if (weightMeaning != null) 'weightMeaning': weightMeaning!.name,
   });
 }
 
@@ -627,6 +651,7 @@ class Exercise extends ExerciseInput {
     required super.primaryMuscle,
     super.secondaryMuscles,
     super.equipment,
+    super.weightMeaning,
     required this.builtIn,
     required this.updatedAt,
     this.source,
@@ -641,6 +666,7 @@ class Exercise extends ExerciseInput {
     primaryMuscle: _enumByName(Muscle.values, j['primaryMuscle']),
     secondaryMuscles: [for (final m in (j['secondaryMuscles'] as List? ?? const [])) _enumByName(Muscle.values, m)],
     equipment: [for (final e in (j['equipment'] as List? ?? const [])) e as String],
+    weightMeaning: weightMeaningOrNull(j['weightMeaning']),
     builtIn: j['builtIn'] as bool,
     updatedAt: _dt(j['updatedAt'])!,
     source: j['source'] == null ? null : _enumByName(SessionSource.values, j['source']),

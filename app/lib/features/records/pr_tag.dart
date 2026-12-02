@@ -4,13 +4,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
+import '../../core/ui/weight_meaning.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 
 /// 세션 id -> PR 난 종목 수. 설정 추정식이 바뀌면 다시 계산한다. 오프라인에서도 로컬 기록으로 나온다.
 final sessionPrCountsProvider = StreamProvider<Map<String, int>>((ref) {
   final formula = ref.watch(settingsProvider.select((s) => s.e1rmFormula));
-  return ref.watch(sessionRepositoryProvider).watchPrCounts(formula);
+  final lower = ref.watch(lowerIsBetterIdsProvider); // ASSISTED 종목은 낮은 보조 무게가 PR
+  return ref.watch(sessionRepositoryProvider).watchPrCounts(formula, lowerIsBetter: lower);
 });
 
 /// 별(색+모양) + 'PR n'. [count]가 0 이하면 아무것도 그리지 않는다.

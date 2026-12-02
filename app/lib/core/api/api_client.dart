@@ -288,6 +288,19 @@ class ApiClient {
       ),
     ),
   );
+  /// 종목별 무게 의미 merge-patch. [meaning]은 'PER_HAND'|'ASSISTED'|'NORMAL', null이면 덮어쓰기를 지운다(= 종목 기본값).
+  Future<Settings> putExerciseWeightMeaning(String exerciseId, String? meaning) => _call(
+    () async => Settings.fromJson(
+      _map(
+        await dio.put(
+          '/v1/me/settings',
+          data: {
+            'exerciseWeightMeanings': {exerciseId: meaning},
+          },
+        ),
+      ),
+    ),
+  );
   Future<List<Consent>> getConsents() =>
       _call(() async => [for (final j in _list(await dio.get('/v1/me/consents'))) Consent.fromJson(j)]);
   Future<Consent> postConsent(ConsentInput c) =>

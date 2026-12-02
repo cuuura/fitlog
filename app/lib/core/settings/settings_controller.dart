@@ -145,6 +145,26 @@ class SettingsController extends Notifier<Settings> {
     _queue = run.then((_) {}, onError: (_) {});
     return run;
   }
+
+  /// 종목별 무게 의미 덮어쓰기 저장(merge-patch). [meaning]은 'PER_HAND'|'ASSISTED'|'NORMAL', null이면 덮어쓰기를 지운다.
+  /// 서버 저장이 성공한 뒤에 로컬 상태·캐시를 갱신한다. 실패하면 예외를 던지고 상태는 그대로다.
+  Future<void> setExerciseWeightMeaning(String exerciseId, String? meaning) {
+    final run = _queue.then((_) async {
+      await ref.read(apiClientProvider).putExerciseWeightMeaning(exerciseId, meaning);
+      if (!ref.mounted) return;
+      _rev++;
+      final m = {...state.exerciseWeightMeanings};
+      if (meaning == null) {
+        m.remove(exerciseId);
+      } else {
+        m[exerciseId] = meaning;
+      }
+      state = state.copyWith(exerciseWeightMeanings: m);
+      await _saveCache(state);
+    });
+    _queue = run.then((_) {}, onError: (_) {});
+    return run;
+  }
 }
 
 final settingsProvider = NotifierProvider<SettingsController, Settings>(SettingsController.new);

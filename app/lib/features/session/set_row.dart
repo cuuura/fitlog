@@ -11,6 +11,7 @@ import '../../core/routes.dart';
 import '../../core/units.dart';
 import '../../core/ui/undo.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/weight_meaning.dart';
 import '../../core/ui/weight_step.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -471,7 +472,15 @@ class _SetRowState extends ConsumerState<SetRow> {
                       ),
                     ),
                   ),
-                  Expanded(flex: 2, child: cell(wText)),
+                  Expanded(
+                    flex: 2,
+                    child: Row(
+                      children: [
+                        Flexible(child: cell(wText)),
+                        if (w != null) ...[const SizedBox(width: 2), WeightMeaningTag(exerciseId: widget.sessionExercise.exerciseId)],
+                      ],
+                    ),
+                  ),
                   Expanded(
                     flex: 2,
                     child: cell(

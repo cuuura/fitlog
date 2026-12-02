@@ -110,6 +110,44 @@ class InstancePhase {
 /// v1.0(body-strength.md §3): MEASURED(실측)·CALCULATED(환산)·ESTIMATED(기록 자동 추정)·INFERRED(3대에서 유추).
 enum OneRmSource { MEASURED, CALCULATED, ESTIMATED, INFERRED }
 
+/// v1.2 3단계: 1RM 신뢰도. 모르는 값은 null.
+enum OneRmConfidence { HIGH, MEDIUM, LOW }
+
+/// v1.2 3단계: 현재 1RM의 나이·신뢰도·최근 추정·오래됨 경고. 모든 필드가 선택이다(옛 서버면 전부 null).
+class OneRmFreshness {
+  const OneRmFreshness({this.ageDays, this.confidence, this.recentEstimateKg, this.staleWarning});
+  final int? ageDays;
+  final OneRmConfidence? confidence;
+  final double? recentEstimateKg;
+
+  /// STALE_ONE_RM 경고. 서버가 문자열·객체({message})·true 어느 쪽으로 줘도 '있음'이며, 메시지가 없으면 빈 문자열.
+  final String? staleWarning;
+
+  static const none = OneRmFreshness();
+
+  bool get isEmpty => ageDays == null && confidence == null && recentEstimateKg == null && staleWarning == null;
+
+  /// 값이 'currentOneRm' 객체든 항목 자체든, 있는 필드만 읽는다. 형식이 달라도 예외 없이 null.
+  factory OneRmFreshness.fromJson(Map<String, Object?>? j) {
+    if (j == null) return none;
+    final w = j['staleWarning'];
+    final warn = switch (w) {
+      final String t when t.isNotEmpty => t,
+      final Map m => (m['message'] ?? m['code'] ?? '').toString(),
+      true => '',
+      _ => null,
+    };
+    final age = j['ageDays'];
+    final recent = j['recentEstimateKg'];
+    return OneRmFreshness(
+      ageDays: age is num ? age.toInt() : null,
+      confidence: OneRmConfidence.values.where((e) => e.name == j['confidence']).firstOrNull,
+      recentEstimateKg: recent is num ? recent.toDouble() : null,
+      staleWarning: warn,
+    );
+  }
+}
+
 class ProgramSummary {
   final String id;
   final String? templateKey;
@@ -301,6 +339,9 @@ class SuggestItem {
 
   /// v1.2: 1RM에 곱해 이 칸 값을 만드는 비율(TM 0.9·작업 무게 0.8 등). 옛 서버면 null.
   final double? percent;
+
+  /// v1.2 3단계: 1RM 나이·신뢰도·오래됨 경고(없으면 [OneRmFreshness.none]).
+  final OneRmFreshness freshness;
   const SuggestItem({
     required this.key,
     required this.exerciseId,
@@ -314,6 +355,7 @@ class SuggestItem {
     this.inferredFrom,
     this.inferenceRatio,
     this.percent,
+    this.freshness = OneRmFreshness.none,
   });
 
   /// 1RM → 이 칸 값 비율. 서버가 안 주면 엔진 기본값(TM 0.9, 작업 무게 0.8).
@@ -347,6 +389,7 @@ class SuggestItem {
     inferredFrom: j['inferredFrom'] is String ? j['inferredFrom'] as String : null,
     inferenceRatio: j['inferenceRatio'] is num ? (j['inferenceRatio'] as num).toDouble() : null,
     percent: j['percent'] is num && (j['percent'] as num) > 0 ? (j['percent'] as num).toDouble() : null,
+    freshness: OneRmFreshness.fromJson(j),
   );
 }
 
@@ -1238,6 +1281,12 @@ class ExerciseRecords {
   final OneRmSource? oneRmSource;
   final String? inferredFrom;
   final double? inferenceRatio;
+
+  /// v1.2 3단계: 현재 1RM의 나이·신뢰도·오래됨 경고(currentOneRm 안).
+  final OneRmFreshness freshness;
+
+  /// v1.2 3단계: true면 최고 무게가 '가장 낮은 보조 무게'(ASSISTED 종목).
+  final bool lowerIsBetter;
   const ExerciseRecords({
     required this.exerciseId,
     required this.formula,
@@ -1249,6 +1298,8 @@ class ExerciseRecords {
     this.oneRmSource,
     this.inferredFrom,
     this.inferenceRatio,
+    this.freshness = OneRmFreshness.none,
+    this.lowerIsBetter = false,
   });
 
   factory ExerciseRecords.fromJson(Map<String, Object?> j) {
@@ -1271,6 +1322,8 @@ class ExerciseRecords {
     oneRmSource: OneRmSource.values.where((e) => e.name == (c?['source'] ?? j['oneRmSource'])).firstOrNull,
     inferredFrom: (c?['inferredFrom'] ?? j['inferredFrom']) is String ? (c?['inferredFrom'] ?? j['inferredFrom']) as String : null,
     inferenceRatio: (c?['inferenceRatio'] ?? j['inferenceRatio']) is num ? ((c?['inferenceRatio'] ?? j['inferenceRatio']) as num).toDouble() : null,
+    freshness: OneRmFreshness.fromJson(c ?? j),
+    lowerIsBetter: j['lowerIsBetter'] == true,
   );
 }
 
