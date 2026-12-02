@@ -156,7 +156,9 @@ private fun roundTo(kg: Double, step: Double): Double {
 }
 
 /** 제안 무게를 유효 반올림 단위(max(프로그램 단위, 사용자 최소 원판))로 반올림. lb 종목은 lb 원판 기준 (contracts/v1.2/weight-unit.md) */
-internal fun roundSuggestion(raw: Double, def: ProgramDefinition, lb: Boolean, minStepKg: Double): Double {
+internal fun roundSuggestion(raw: Double, def: ProgramDefinition, lb: Boolean, minStepKg: Double, profile: com.fitlog.engine.WeightStepProfile? = null): Double {
+    // 종목 중량 단계가 있으면 그 안에서 내림(prescription-guard.md 1-2). 작업 무게 값에만 넘긴다
+    if (profile != null && raw > 0) return profile.floorValidKg(raw)
     val step = WeightUnits.effectiveStepKg(def, minStepKg)
     return if (lb) WeightUnits.roundWeightLb(raw, WeightUnits.lbFriendly(step), null, false) else roundTo(raw, step)
 }
@@ -182,10 +184,10 @@ internal fun Transaction.tmSuggestions(uid: UUID, exerciseId: UUID, oneRmKg: Dou
             if (need != Needs.TM) continue
             if (def.lifts[key]?.exercise?.id?.lowercase() != exIdText) continue
             val current = ctx.state.tm[key] ?: continue
-            val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(startPercent(def, key, Needs.TM))).toDouble()
+            val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(startPercent(def, key, Needs.TM, settings.e1rmFormula))).toDouble()
             val suggested = roundSuggestion(raw, def, exIdText in settings.lbExerciseIds, settings.minStepKg)
             if (BigDecimal.valueOf(suggested).compareTo(BigDecimal.valueOf(current).setScale(2, RoundingMode.HALF_UP)) == 0) continue
-            out += TmSuggestion(ctx.id, def.name, key, current, suggested, startPercent(def, key, Needs.TM))
+            out += TmSuggestion(ctx.id, def.name, key, current, suggested, startPercent(def, key, Needs.TM, settings.e1rmFormula))
         }
     }
     return TmSuggestions(oneRm, out)

@@ -22,6 +22,8 @@ data class ImportContext(
     /** MCP 는 OAuth 클라이언트 이름, 앱은 사용자가 고른 AI 이름 */
     val clientName: String? = null,
     val aiConnectionId: UUID? = null,
+    /** 저장이 새로 일어난 직후 같은 트랜잭션 안에서 불린다. 던지면 전체가 롤백된다(MCP 처방 차단용, prescription-guard.md) */
+    val afterSave: (org.jetbrains.exposed.sql.Transaction.(ImportOutcome.Saved) -> Unit)? = null,
 )
 
 @Serializable

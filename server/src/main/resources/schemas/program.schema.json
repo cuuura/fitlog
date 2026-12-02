@@ -85,6 +85,12 @@
       "maximum": 1,
       "description": "1RM에서 작업 무게를 제안할 때 비율. 없으면 목표 횟수·RIR로 역산(contracts/v1.2/start-from-1rm.md 1절), 역산할 세트가 없으면 0.8"
     },
+    "defaultRir": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "선택. 세트·종목(lifts.<key>.rir)에 rir 가 없을 때 쓰는 프로그램 기본 목표 여유 횟수(contracts/v1.2/prescription-guard.md 4절). 없으면 2"
+    },
     "roundingKg": {
       "type": "number",
       "enum": [
@@ -237,6 +243,12 @@
           "uniqueItems": true,
           "items": { "type": "string", "description": "종목 id(UUID) 또는 이름" },
           "description": "맨몸 사다리: 쉬운 것부터 어려운 순서의 종목. 있으면 progression 에 LADDER 규칙(또는 NONE)이 필요. 현재 단계는 서버가 상태로 관리"
+        },
+        "rir": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "선택. 이 종목 세트의 기본 목표 여유 횟수. 세트 rir 가 없을 때 쓰고 lifts 값이 프로그램 defaultRir 보다 우선(contracts/v1.2/prescription-guard.md 4절)"
         },
         "startPercent": {
           "type": "number",

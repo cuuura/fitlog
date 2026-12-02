@@ -30,6 +30,8 @@ data class ProgramDefinition(
     val tmPercent: Double = 0.9,
     /** 명시 안 하면(null) 목표 횟수·RIR 로 역산한다(StartWeights.startPercent). 옛 기본값은 0.8 */
     val workingPercent: Double? = null,
+    /** 선택(0~5): 세트·종목에 rir 가 없을 때 쓰는 프로그램 기본 목표 여유 횟수. 없으면 2(prescription-guard.md 4절) */
+    val defaultRir: Int? = null,
     /** 없으면(null) 엔진이 진행 규칙에서 유효 반올림 단위를 정한다(WeightUnits.effectiveStepKg) */
     val roundingKg: Double? = null,
     val barKg: Double = 20.0,
@@ -85,6 +87,8 @@ data class Lift(
     val ladder: List<String>? = null,
     /** 선택(0.3~1.0): 1RM → 이 키의 시작 TM·작업 무게 비율. StartWeights.startPercent 가 가장 먼저 본다 */
     val startPercent: Double? = null,
+    /** 선택(0~5): 이 종목 세트의 기본 목표 여유 횟수. 세트 rir 가 없을 때 쓴다(prescription-guard.md 4절) */
+    val rir: Int? = null,
 )
 
 /** 슬롯 조건: 후보 종목의 주동근(하나 이상)과 종목 type 필터(선택) */

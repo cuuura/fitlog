@@ -65,6 +65,7 @@ object ImportPipeline : Importer {
         val a = Analyzer(ctx, req).run()
         val out: ImportOutcome =
             if (a.unresolved.isNotEmpty()) ImportOutcome.NeedsResolution(a.preview()) else persist(ctx, a)
+        if (out is ImportOutcome.Saved && out.created) ctx.afterSave?.invoke(this, out)
         out
     }
 }

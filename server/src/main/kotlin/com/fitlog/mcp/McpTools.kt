@@ -404,7 +404,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
             val index = ExerciseIndex.load(ctx.userId)
             when (val r = ProgramValidator.validate(def, index.resolver)) {
                 is ValidationResult.Valid -> {
-                    val warnings = com.fitlog.engine.programWarnings(r.definition)
+                    val warnings = com.fitlog.engine.programWarnings(r.definition, userFormulaOf(ctx.userId))
                     ToolOutput(
                         "유효한 프로그램 정의입니다 ('${r.definition.name}', ${r.definition.days.size}일)" + programWarningText(warnings),
                         buildJsonObject {
@@ -444,14 +444,14 @@ internal val READ_TOOLS: List<Tool> = listOf(
         description = "인스턴스의 다음 운동 계획(세트별 목표 무게·횟수)을 조회합니다. / Get upcoming planned workouts for a program instance.",
         write = false,
         input = S.obj("instanceId" to idS, "count" to S.int("기본 3, 1~8", 1, 8), required = listOf("instanceId")),
-        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[sets[plannedSetKey,targetReps,targetWeightKg]]")),
+        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[sets[plannedSetKey,targetReps,targetWeightKg,displayWeight,displayUnit]]")),
         run = { ctx, a ->
             val id = a.uuid("instanceId")
             val count = a.int("count", 1, 8, 3)!!
-            val plan = dbQuery { mcpPlan(ctx.config.engine, ctx.userId, id, count) }
+            val (plan, lbIds) = dbQuery { mcpPlan(ctx.config.engine, ctx.userId, id, count) to lbExerciseIds(ctx.userId) }
             ToolOutput(
                 "다음 ${plan.size}회차 계획" + (plan.firstOrNull()?.let { ": ${it.dayName} (planSeq ${it.planSeq})부터" } ?: ""),
-                list("plan", enc(plan), plan.size),
+                list("plan", withDisplayWeights(enc(plan), lbIds), plan.size),
             )
         },
     ),

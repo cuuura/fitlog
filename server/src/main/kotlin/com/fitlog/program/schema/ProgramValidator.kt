@@ -190,7 +190,7 @@ private class Run(val resolver: ExerciseResolver) {
         val o = obj(json, "") ?: return null
         checkKeys(
             o, "",
-            setOf("schemaVersion", "name", "description", "category", "level", "family", "variantLabel", "aka", "rules", "tmPercent", "workingPercent", "roundingKg", "barKg", "cycleWeeks", "lifts", "progression", "days", "phases", "durationWeeks", "onEnd"),
+            setOf("schemaVersion", "name", "description", "category", "level", "family", "variantLabel", "aka", "rules", "tmPercent", "workingPercent", "defaultRir", "roundingKg", "barKg", "cycleWeeks", "lifts", "progression", "days", "phases", "durationWeeks", "onEnd"),
             setOf("schemaVersion", "name", "lifts", "days"),
         )
         if ("schemaVersion" in o && numberOrNull(o["schemaVersion"]) != 1.0) err("/schemaVersion", "must be 1")
@@ -205,6 +205,7 @@ private class Run(val resolver: ExerciseResolver) {
         val rules = rules(o)
         val tmPercent = num(o, "tmPercent", "", exclMin = 0.0, max = 1.0)
         val workingPercent = num(o, "workingPercent", "", exclMin = 0.0, max = 1.0)
+        val defaultRir = int(o, "defaultRir", "", 0, 5)
         val roundingKg = if ("roundingKg" in o) {
             val d = numberOrNull(o["roundingKg"])
             if (d == null || d !in ROUNDING) { err("/roundingKg", "must be one of 0.5, 1, 1.25, 2.5, 5"); null } else d
@@ -243,6 +244,7 @@ private class Run(val resolver: ExerciseResolver) {
             rules = rules,
             tmPercent = tmPercent ?: 0.9,
             workingPercent = workingPercent,
+            defaultRir = defaultRir,
             roundingKg = roundingKg,
             barKg = barKg ?: 20.0,
             cycleWeeks = cycleWeeks,
@@ -344,7 +346,7 @@ private class Run(val resolver: ExerciseResolver) {
 
     fun lift(el: JsonElement, path: String): Lift? {
         val o = obj(el, path) ?: return null
-        checkKeys(o, path, setOf("exercise", "tmFrom", "derive", "fromFirstSession", "slot", "ladder", "startPercent"), emptySet())
+        checkKeys(o, path, setOf("exercise", "tmFrom", "derive", "fromFirstSession", "slot", "ladder", "startPercent", "rir"), emptySet())
         if ("exercise" !in o && "slot" !in o && "ladder" !in o) err(path, "missing required property 'exercise'")
         if ("slot" in o && "ladder" in o) err(path, "'slot' and 'ladder' cannot be used together")
         val ex = o["exercise"]?.let { exerciseRef(it, "$path/exercise") }
@@ -353,6 +355,7 @@ private class Run(val resolver: ExerciseResolver) {
         val derive = o["derive"]?.let { derive(it, "$path/derive") }
         val ffs = bool(o, "fromFirstSession", path)
         val startPercent = num(o, "startPercent", path, min = 0.3, max = 1.0)
+        val rir = int(o, "rir", path, 0, 5)
         val slot = o["slot"]?.let { slot(it, "$path/slot") }
         val ladder = if ("ladder" in o) ladder(o, "$path/ladder") else null
         if ("slot" in o) {
@@ -368,8 +371,9 @@ private class Run(val resolver: ExerciseResolver) {
         val exOk = if ("exercise" in o) ex != null else true
         val hasOne = "exercise" in o || "slot" in o || "ladder" in o
         val partsOk = (!o.containsKey("fromFirstSession") || ffs != null) && (!o.containsKey("derive") || derive != null) &&
-            (!o.containsKey("slot") || slot != null) && (!o.containsKey("ladder") || ladder != null) && (!o.containsKey("startPercent") || startPercent != null)
-        return if (hasOne && exOk && partsOk) Lift(exercise ?: ExerciseRef(), tmFrom, derive, ffs ?: false, slot, ladder, startPercent) else null
+            (!o.containsKey("slot") || slot != null) && (!o.containsKey("ladder") || ladder != null) && (!o.containsKey("startPercent") || startPercent != null) &&
+            (!o.containsKey("rir") || rir != null)
+        return if (hasOne && exOk && partsOk) Lift(exercise ?: ExerciseRef(), tmFrom, derive, ffs ?: false, slot, ladder, startPercent, rir) else null
     }
 
     fun slot(el: JsonElement, path: String): SlotSpec? {

@@ -90,7 +90,10 @@ private fun parseResolutions(a: Args): Map<String, Resolution> {
 }
 
 /** 쓰기 도구 공통: 묶음을 만들어 config.importer 로 가져온다 (import.md 파이프라인) */
-internal suspend fun importBundle(ctx: ToolCtx, a: Args, bundle: JsonObject, tz: String? = null): ToolOutput {
+internal suspend fun importBundle(
+    ctx: ToolCtx, a: Args, bundle: JsonObject, tz: String? = null,
+    afterSave: (org.jetbrains.exposed.sql.Transaction.(ImportOutcome.Saved) -> Unit)? = null,
+): ToolOutput {
     val onConflict = a.enum("onConflict", listOf("ASK", "SKIP_ALL")) ?: "ASK"
     val req = ImportRequest(
         bundle = bundle,
@@ -100,7 +103,7 @@ internal suspend fun importBundle(ctx: ToolCtx, a: Args, bundle: JsonObject, tz:
         onConflict = onConflict,
         resolutions = parseResolutions(a),
     )
-    val ictx = ImportContext(ctx.userId, ImportChannel.MCP, ctx.principal.clientName, ctx.principal.connectionId)
+    val ictx = ImportContext(ctx.userId, ImportChannel.MCP, ctx.principal.clientName, ctx.principal.connectionId, afterSave)
     return when (val out = ctx.config.importer.import(ictx, req)) {
         is ImportOutcome.Saved -> {
             val b = out.batch
@@ -253,7 +256,9 @@ private suspend fun createDeletionRequest(ctx: ToolCtx, entity: String, id: UUID
 }
 
 /** start_program 결과가 저장됐으면 만들어진(또는 이미 있던 같은) 인스턴스의 nextSession·warnings 를 더한다. 저장 안 됐으면 그대로 */
-private suspend fun withStartReport(ctx: ToolCtx, out: ToolOutput, tm: Map<String, Double>, working: Map<String, Double>): ToolOutput {
+private suspend fun withStartReport(
+    ctx: ToolCtx, out: ToolOutput, given: GivenWeights, override: Pair<String, List<String>>? = null,
+): ToolOutput {
     if ((out.data["status"] as? JsonPrimitive)?.content != "SAVED") return out
     val batchId = (out.data["importBatchId"] as? JsonPrimitive)?.content?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return out
     val report = dbQuery {
@@ -263,10 +268,15 @@ private suspend fun withStartReport(ctx: ToolCtx, out: ToolOutput, tm: Map<Strin
             .firstOrNull()?.get(ImportItems.entityId) ?: return@dbQuery null
         val row = loadInstanceRow(ctx.userId, instanceId) ?: return@dbQuery null
         val inst = mcpInstanceView(ctx.config.engine, row)
-        programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working)) to inst.id
+        Triple(programReport(ctx.userId, inst, mapOf("tm" to given.tm, "working" to given.working)), inst.id, basisFor(ctx.userId, inst.id, given))
     } ?: return out
-    val (r, instanceId) = report
-    return ToolOutput(out.text + r.text(), r.applyTo(JsonObject(out.data + ("instanceId" to JsonPrimitive(instanceId.toString())))), out.code)
+    val (r, instanceId, basis) = report
+    val extra = buildMap<String, JsonElement> {
+        put("instanceId", JsonPrimitive(instanceId.toString()))
+        if (basis.isNotEmpty()) put("basis", basis)
+        override?.let { put("overridden", overriddenJson(it.first, it.second)) }
+    }
+    return ToolOutput(out.text + r.text(), r.applyTo(JsonObject(out.data + extra)), out.code)
 }
 
 // ---------------------------------------------------------------- 쓰기 도구 (fitlog.write)
@@ -299,14 +309,14 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             val out = importBundle(ctx, a, bundleOf(a, "programs" to buildJsonArray { add(buildJsonObject { put("definition", def) }) }))
             // 저장을 막지 않는 주의 사항(불가능한 시작 비율, 설명에만 있는 RIR)을 같이 돌려준다
             val warnings = (com.fitlog.program.schema.ProgramValidator.validate(def, com.fitlog.program.catalog.ExerciseIndex.load(ctx.userId).resolver) as? com.fitlog.program.schema.ValidationResult.Valid)
-                ?.let { com.fitlog.engine.programWarnings(it.definition) }.orEmpty()
+                ?.let { com.fitlog.engine.programWarnings(it.definition, userFormulaOf(ctx.userId)) }.orEmpty()
             if (warnings.isEmpty()) out
             else ToolOutput(out.text + programWarningText(warnings), JsonObject(out.data + ("programWarnings" to programWarningJson(warnings))), out.code)
         },
     ),
     Tool(
         name = "start_program", title = "프로그램 시작",
-        description = "프로그램(내 것 또는 템플릿)을 시작일과 시작 무게로 시작합니다. 사용자의 1RM 을 알면 oneRm 으로 넘기세요: 서버가 프로그램 의도(횟수·RIR)에 맞춰 TM·작업 무게를 계산합니다. working 은 첫 본세트에 실제로 드는 무게이지 1RM 이 아닙니다(1RM 을 working 에 넣으면 너무 무겁게 처방됩니다). 응답의 nextSession 으로 세트별 무게를 확인하고 warnings 가 있으면 사용자에게 알리세요. startDate 가 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays. 값이 모자라면 INSTANCE_NEEDS_VALUE 충돌과 제안값을 돌려줍니다. / Start a program with start date and starting weights. If you know the user's 1RM pass it as oneRm: the server computes TM/working from it using the program's rep/RIR intent. working is the weight actually lifted for the first working set, NOT a 1RM. Check nextSession in the response (per-set prescription) and relay any warnings. Missing values are returned as conflicts with suggestions.",
+        description = "프로그램(내 것 또는 템플릿)을 시작일과 시작 무게로 시작합니다. 사용자의 1RM 을 알면 oneRm 으로 넘기세요: 서버가 프로그램 의도(횟수·RIR)에 맞춰 TM·작업 무게를 계산합니다. working 은 첫 본세트에 실제로 드는 무게이지 1RM 이 아닙니다(1RM 을 working 에 넣으면 너무 무겁게 처방됩니다). 응답의 nextSession 으로 세트별 무게를 확인하고 warnings 가 있으면 사용자에게 알리세요. basis 에 키별 계산 근거(1RM·비율·횟수·RIR)가 나옵니다. 서버는 다음 3회차의 작업 무게가 현재 1RM(실측·환산·기록 추정) 기준 그 횟수로 불가능하거나 oneRm 과 tm/working 이 5% 넘게 다르면 저장하지 않고 오류(violations·suggested)를 돌려줍니다. 사용자가 명시적으로 원할 때만 override: {reason} 을 쓰고, 썼다면 그 사실을 사용자에게 말하세요. startDate 가 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays. 값이 모자라면 INSTANCE_NEEDS_VALUE 충돌과 제안값을 돌려줍니다. / Start a program with start date and starting weights. If you know the user's 1RM pass it as oneRm: the server computes TM/working from it using the program's rep/RIR intent. working is the weight actually lifted for the first working set, NOT a 1RM. Check nextSession in the response (per-set prescription) and relay any warnings; basis shows how each value was computed. If the next 3 sessions exceed what the user's current 1RM allows (or oneRm and tm/working disagree by >5%), nothing is saved and an error with violations and suggested values is returned. Use override: {reason} only when the user explicitly wants it, and tell the user you did. Missing values are returned as conflicts with suggestions.",
         write = true,
         input = S.obj(
             "program" to S.obj("id" to idS, "templateKey" to S.str("예: stronglifts-5x5"), desc = "id 또는 templateKey 중 하나"),
@@ -324,10 +334,11 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 required = listOf("type"), desc = "끝나는 시점의 동작. 끝이 있는(phases 또는 durationWeeks) 프로그램에만. 기본: phases 면 REPEAT, durationWeeks 만 있으면 FINISH",
             ),
             "slotChoices" to S.map(idS, "선택형 보조 슬롯 키 → 종목 id. 슬롯은 프로그램 정의의 lifts.<key>.slot 이 있는 곳(라벨·근육 조건). 주동근이 조건에 맞는 종목만 가능. 안 주면 앱에서 나중에 고름"),
+            "override" to overrideS,
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("program", "startDate"),
         ),
-        output = withProps(writeOut, "nextSession" to nextSessionS, "warnings" to warningsS),
+        output = withProps(writeOut, "nextSession" to nextSessionS, "warnings" to warningsS, "basis" to basisS, "overridden" to overriddenS),
         run = { ctx, a ->
             val program = a.obj("program", required = true)!!
             val startDate = a.str("startDate", required = true)!!
@@ -345,8 +356,20 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                 if (a.has("onEnd")) put("onEnd", a.obj("onEnd")!!)
                 if (a.has("slotChoices")) put("slotChoices", a.obj("slotChoices")!!)
             }
-            val out = importBundle(ctx, a, bundleOf(a, "startPrograms" to JsonArray(listOf(sp))), tz = a.str("tz"))
-            withStartReport(ctx, out, a.numMap("tm"), a.numMap("working"))
+            val given = GivenWeights(a.numMap("oneRm"), a.numMap("tm"), a.numMap("working"), a.numMap("e1rm"))
+            val reason = a.overrideReason()
+            var codes: List<String> = emptyList()
+            // 저장과 같은 트랜잭션에서 다음 3회차를 검사한다(막으면 되돌려 아무것도 저장하지 않는다)
+            val out = importBundle(
+                ctx, a, bundleOf(a, "startPrograms" to JsonArray(listOf(sp))), tz = a.str("tz"),
+                afterSave = { saved ->
+                    val instanceId = ImportItems.selectAll()
+                        .where { (ImportItems.batchId eq saved.batch.id) and (ImportItems.entity eq "program_instance") }
+                        .firstOrNull()?.get(ImportItems.entityId)
+                    if (instanceId != null) codes = checkPrescription(ctx.config.engine, ctx.userId, instanceId, "start_program", given, reason)
+                },
+            )
+            withStartReport(ctx, out, given, reason?.takeIf { out.data["created"]?.jsonPrimitive?.content == "true" }?.let { it to codes })
         },
     ),
     Tool(
@@ -517,7 +540,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "adjust_program_instance", title = "프로그램 무게·상태 조정",
-        description = "진행 중인 프로그램의 TM·작업 무게를 조정하거나 일시중지/재개합니다. 한 종목만 바꿔도 됩니다. 첫 운동에서 정하기로 비워 둔 작업 무게(선택 입력)도 여기서 넣을 수 있습니다. 1RM 을 알면 oneRm 으로 넘기세요(서버가 TM·작업 무게로 계산). working 은 첫 본세트에 실제로 드는 무게이지 1RM 이 아닙니다. 응답의 nextSession 으로 세트별 무게를 확인하고 warnings 를 사용자에게 알리세요. 모르는 키는 오류로 쓸 수 있는 키 목록을 돌려줍니다. 종료(FINISHED)와 삭제는 할 수 없습니다. / Adjust TM/working weights (one lift is fine) or pause/resume a program instance; also fills a start weight left blank for the first session. If you know the 1RM pass oneRm (server converts it). working is the weight actually lifted for the first working set, NOT a 1RM. Check nextSession and relay warnings. Unknown keys return an error listing usable keys. Finishing and deleting are not allowed.",
+        description = "진행 중인 프로그램의 TM·작업 무게를 조정하거나 일시중지/재개합니다. 한 종목만 바꿔도 됩니다. 첫 운동에서 정하기로 비워 둔 작업 무게(선택 입력)도 여기서 넣을 수 있습니다. 1RM 을 알면 oneRm 으로 넘기세요(서버가 TM·작업 무게로 계산). working 은 첫 본세트에 실제로 드는 무게이지 1RM 이 아닙니다. 응답의 nextSession 으로 세트별 무게를 확인하고 warnings 를 사용자에게 알리세요. basis 에 키별 계산 근거가 나옵니다. 서버는 다음 3회차의 작업 무게가 현재 1RM(실측·환산·기록 추정) 기준 그 횟수로 불가능하거나 oneRm 과 tm/working 이 5% 넘게 다르면 저장하지 않고 오류(violations·suggested)를 돌려줍니다. 사용자가 명시적으로 원할 때만 override: {reason} 을 쓰고, 썼다면 그 사실을 사용자에게 말하세요. 모르는 키는 오류로 쓸 수 있는 키 목록을 돌려줍니다. 종료(FINISHED)와 삭제는 할 수 없습니다. / Adjust TM/working weights (one lift is fine) or pause/resume a program instance; also fills a start weight left blank for the first session. If you know the 1RM pass oneRm (server converts it). working is the weight actually lifted for the first working set, NOT a 1RM. Check nextSession and relay warnings; basis shows the computation. If the next 3 sessions exceed what the user's current 1RM allows (or oneRm and tm/working disagree by >5%), nothing is saved and an error with violations and suggested values is returned. Use override: {reason} only when the user explicitly wants it, and tell the user you did. Unknown keys return an error listing usable keys. Finishing and deleting are not allowed.",
         write = true,
         input = S.obj(
             "instanceId" to idS, "tm" to S.map(S.num(min = 0.0), "리프트 키 → 새 TM(kg). 1RM 이 아님(보통 1RM 의 90%)"),
@@ -525,9 +548,10 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             "oneRm" to S.map(S.num(min = 0.0), "리프트 키 → 그 종목의 1RM(kg). 서버가 키에 맞춰 tm/working(RPE 하중은 e1rm)으로 계산. 같은 키를 tm/working 에 직접 주면 그 값이 우선 / 1RM per lift key; converted by the server"),
             "e1rm" to S.map(S.num(min = 0.0), "리프트 키 → 새 기준 1RM(kg, RPE 하중용)"),
             "status" to S.str(enum = listOf("ACTIVE", "PAUSED")),
+            "override" to overrideS,
             required = listOf("instanceId"),
         ),
-        output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), "nextSession" to nextSessionS, "warnings" to warningsS, required = listOf("instance")),
+        output = S.obj("instance" to S.anyObj("Instance"), "message" to S.str(), "nextSession" to nextSessionS, "warnings" to warningsS, "basis" to basisS, "overridden" to overriddenS, required = listOf("instance")),
         idempotent = true,
         run = { ctx, a ->
             val id = a.uuid("instanceId")
@@ -537,13 +561,22 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             val oneRm = a.numMap("oneRm")
             val status = a.enum("status", listOf("ACTIVE", "PAUSED"))
             if (tm.isEmpty() && working.isEmpty() && e1rm.isEmpty() && oneRm.isEmpty() && status == null) validation("tm, working, e1rm, oneRm or status is required", "tm")
-            val (inst, report) = dbQuery {
+            val given = GivenWeights(oneRm, tm, working, e1rm)
+            val reason = a.overrideReason()
+            val (inst, report, basis, codes) = dbQuery {
                 val inst = mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm, oneRm)
-                inst to programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working))
+                // 무게를 바꾼 호출만 검사한다(일시중지·재개만이면 건너뜀). 막으면 같은 트랜잭션이라 되돌려진다
+                val codes = if (given.hasWeights()) checkPrescription(ctx.config.engine, ctx.userId, id, "adjust_program_instance", given, reason) else emptyList()
+                Quad(inst, programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working)), basisFor(ctx.userId, id, given), codes)
             }
             ToolOutput(
                 "프로그램 '${inst.name}' 조정 완료 (상태 ${inst.status})" + report.text(),
-                report.applyTo(buildJsonObject { put("instance", enc(inst)); put("message", "조정했습니다. 앱의 프로그램 화면에서 확인할 수 있습니다.") }),
+                report.applyTo(buildJsonObject {
+                    put("instance", enc(inst))
+                    put("message", "조정했습니다. 앱의 프로그램 화면에서 확인할 수 있습니다.")
+                    if (basis.isNotEmpty()) put("basis", basis)
+                    if (reason != null) put("overridden", overriddenJson(reason, codes))
+                }),
             )
         },
     ),

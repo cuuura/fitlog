@@ -229,7 +229,7 @@ internal fun Transaction.programSuggestions(uid: UUID, programId: UUID, extraOwn
             ?: return@mapNotNull null
         val current = currentOneRm(uid, exerciseId, formula, now)
         val oneRm = current?.oneRmKg
-        val percent = startPercent(def, key, needs)
+        val percent = startPercent(def, key, needs, formula)
         SuggestItem(
             key = key,
             exerciseId = exerciseId,
@@ -237,7 +237,8 @@ internal fun Transaction.programSuggestions(uid: UUID, programId: UUID, extraOwn
             oneRmKg = oneRm,
             oneRmSource = current?.source,
             suggestedKg = oneRm?.let {
-                roundSuggestion(BigDecimal.valueOf(it).multiply(BigDecimal.valueOf(percent)).toDouble(), def, exerciseId.toString() in settings.lbExerciseIds, settings.minStepKg)
+                roundSuggestion(BigDecimal.valueOf(it).multiply(BigDecimal.valueOf(percent)).toDouble(), def, exerciseId.toString() in settings.lbExerciseIds, settings.minStepKg,
+                    if (needs == Needs.WORKING) settings.weightSteps[exerciseId.toString()] else null)
             },
             optional = if (key in optionalKeys) true else null,
             derivedFrom = def.lifts[key]?.derive?.from,
