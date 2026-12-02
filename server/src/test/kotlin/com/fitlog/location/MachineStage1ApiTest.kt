@@ -174,10 +174,12 @@ class MachineStage1ApiTest {
             assertEquals(10.0, steps.getValue(ex).step)
             assertEquals(m2, src.getValue(ex).machineId)
         }
-        // last_machine 이 가리키는 기구에 단계가 없으면 position 순으로 돌아간다
+        // last_machine 이 가리키는 기구에 단계가 없으면 다른 기구 것을 빌리지 않는다
         transaction {
             UserSettingsTable.update({ UserSettingsTable.userId eq uid }) { it[lastMachine] = """{"$loc":{"$ex":"$m3"}}""" }
-            assertEquals(m1, effectiveWeightSteps(uid, emptyMap(), emptySet()).second.getValue(ex).machineId)
+            val (steps3, src3) = effectiveWeightSteps(uid, emptyMap(), emptySet())
+            assertEquals(null, steps3[ex])
+            assertEquals(null, src3[ex])
         }
     }
 

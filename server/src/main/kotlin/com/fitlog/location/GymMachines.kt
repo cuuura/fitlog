@@ -470,7 +470,7 @@ fun Transaction.machineContext(uid: UUID, locationId: UUID? = null): MachineCont
 /**
  * 장소 기준 유효 중량 단계와 출처(gym-equipment.md 4절 + gym-machine-stage1·2.md).
  * 우선순위: 기구 > 종목별 > 덤벨 장소. 한 종목에 연결 기구가 여럿이면 last_machine 의 기구, 없으면 position 이 가장 작은 기구(계획의 machine 과 같은 기구).
- * 그 기구에 단계가 없으면 1단계 규칙대로 단계 있는 기구 중에서 고른다
+ * 그 기구에 단계가 없으면 다른 기구 것을 빌리지 않는다(종목별 → 덤벨 → 기본 반올림)
  * [locationId] 가 null 이면 현재 장소
  */
 fun Transaction.effectiveWeightSteps(
@@ -486,12 +486,8 @@ fun Transaction.effectiveWeightSteps(
     val locId = mc.locationId.toString()
     val locName = mc.locationName
     for (ex in mc.byExercise.keys) {
-        // 고른 기구(계획의 machine)에 단계가 있으면 그것. 없으면 1단계 규칙: 단계 있는 기구 중 last_machine → position 가장 작은 것
-        val chosen = mc.choose(ex)?.first
-        val m = chosen?.takeIf { it.weightSteps != null } ?: run {
-            val cands = mc.byExercise.getValue(ex).filter { it.weightSteps != null }
-            mc.last[ex]?.let { id -> cands.firstOrNull { it.id == id } } ?: cands.firstOrNull()
-        } ?: continue
+        // 고른 기구(계획의 machine)를 그대로 따른다. 그 기구에 단계가 없으면 다른 기구 것을 빌리지 않고 종목별 → 덤벨 → 기본 반올림으로 둔다
+        val m = mc.choose(ex)?.first?.takeIf { it.weightSteps != null } ?: continue
         steps[ex] = m.weightSteps!!
         src[ex] = StepSource("LOCATION_MACHINE", locId, locName, m.id, m.name)
     }
