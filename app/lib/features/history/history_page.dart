@@ -4,12 +4,16 @@ import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/analysis_dto.dart' show GymLocation;
 import '../../core/api/dto.dart';
 import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
+import '../../domain/repositories.dart' show noLocationFilter;
+import '../locations/locations_logic.dart' show locationsProvider;
+import 'session_location_label.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../session/session_controller.dart'
     show exerciseMapProvider, sessionByIdProvider;
@@ -40,13 +44,60 @@ final historyLimitProvider = NotifierProvider.autoDispose<HistoryLimit, int>(
   HistoryLimit.new,
 );
 
+/// 장소 필터: null = 전체, [noLocationFilter] = 장소 없음, 그 밖 = 그 장소 id. 기기 로컬 DB로 거르므로 오프라인에서도 된다.
+class HistoryLocationFilter extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void set(String? v) => state = v;
+}
+
+final historyLocationFilterProvider = NotifierProvider.autoDispose<HistoryLocationFilter, String?>(
+  HistoryLocationFilter.new,
+);
+
 final historySessionsProvider =
     StreamProvider.autoDispose<List<SessionSummary>>((ref) {
       final limit = ref.watch(historyLimitProvider);
+      final filter = ref.watch(historyLocationFilterProvider);
       return ref
           .watch(sessionRepositoryProvider)
-          .watchRecentSessions(limit: limit);
+          .watchRecentSessions(limit: limit, locationFilter: filter);
     });
+
+/// 기록 목록 위 장소 필터 칩(전체 / 장소들 / 장소 없음). 장소가 하나도 없으면 그리지 않는다.
+class HistoryLocationFilterBar extends ConsumerWidget {
+  const HistoryLocationFilterBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final all = ref.watch(locationsProvider).value ?? const <GymLocation>[];
+    if (all.isEmpty) return const SizedBox.shrink();
+    final l = AppLocalizations.of(context);
+    final sel = ref.watch(historyLocationFilterProvider);
+    void pick(String? v) => ref.read(historyLocationFilterProvider.notifier).set(v);
+    Widget chip(Key key, String label, String? value) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        key: key,
+        label: Text(label),
+        selected: sel == value,
+        onSelected: (_) => pick(value),
+      ),
+    );
+    return SingleChildScrollView(
+      key: const Key('history-location-filter'),
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          chip(const Key('hist-loc-all'), l.histLocFilterAll, null),
+          for (final loc in all) chip(Key('hist-loc-${loc.id}'), loc.name, loc.id),
+          chip(const Key('hist-loc-none'), l.histLocFilterNone, noLocationFilter),
+        ],
+      ),
+    );
+  }
+}
 
 /// 월 머리글과 세션을 한 줄로 늘어놓은 목록 항목.
 sealed class HistoryItem {}
@@ -234,6 +285,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final slivers = <Widget>[
       const SliverToBoxAdapter(child: HistorySummaryCard()),
       SliverToBoxAdapter(child: header),
+      const SliverToBoxAdapter(child: HistoryLocationFilterBar()),
     ];
     if (sel != null) {
       // 고른 날: 그날의 예정 운동 + 그날의 세션(불러온 범위와 무관하게 날짜로 조회).
@@ -496,6 +548,11 @@ class _SessionTile extends ConsumerWidget {
                       exLine,
                       style: TextStyle(fontSize: 13, color: c.fg2),
                       overflow: TextOverflow.ellipsis,
+                    ),
+                    SessionLocationLine(
+                      locationId: s.locationId ?? full?.locationId,
+                      serverName: s.locationName ?? full?.locationName,
+                      serverDeleted: s.locationDeleted || (full?.locationDeleted ?? false),
                     ),
                     if (full != null && full.isFromAi)
                       Padding(

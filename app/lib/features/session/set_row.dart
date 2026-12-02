@@ -492,7 +492,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                   padding: const EdgeInsets.only(left: kSetColWidth),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: PlateHint(hintKey: 'c-${s.id}', exerciseId: widget.sessionExercise.exerciseId, type: widget.type, weightKg: s.weightKg),
+                    child: PlateHint(hintKey: 'c-${s.id}', exerciseId: widget.sessionExercise.exerciseId, type: widget.type, weightKg: s.weightKg, machineId: widget.sessionExercise.machineId),
                   ),
                 ),
               if (failed || differsFromPlan(s))
@@ -800,7 +800,7 @@ class _SetRowState extends ConsumerState<SetRow> {
       case SetKind.weightReps:
         return [
           _isBodyweight ? addedField : weightField,
-          if (!_isBodyweight) PlateHint(hintKey: 'p-${s.id}', exerciseId: widget.sessionExercise.exerciseId, type: widget.type, weightKg: s.weightKg),
+          if (!_isBodyweight) PlateHint(hintKey: 'p-${s.id}', exerciseId: widget.sessionExercise.exerciseId, type: widget.type, weightKg: s.weightKg, machineId: widget.sessionExercise.machineId),
           const SizedBox(height: 8),
           repsField,
         ];

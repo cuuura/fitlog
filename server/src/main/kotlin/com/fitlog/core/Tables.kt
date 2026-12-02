@@ -88,6 +88,8 @@ object UserSettingsTable : Table("user_settings") {
     val exerciseWeightSteps = jsonbText("exercise_weight_steps").default("{}")
     /** V24: {"<locationId>":{"<exerciseId>":"<machineId>"}} 장소·종목별 마지막으로 쓴 기구(2단계에서 채움) */
     val lastMachine = jsonbText("last_machine").default("{}")
+    /** V26: 종목별 무게 의미 덮어쓰기 {"<exerciseId>":"PER_HAND"|"ASSISTED"|"NORMAL"} */
+    val exerciseWeightMeanings = jsonbText("exercise_weight_meanings").default("{}")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
 }
@@ -113,6 +115,8 @@ object Exercises : Table("exercise") {
     val inferenceRatio = decimal("inference_ratio", 4, 3).nullable()
     /** V11 (EXR-3): 필요한 기구 코드. 빈 배열 = 제한 없음 */
     val equipment = array<String>("equipment").default(emptyList())
+    /** V26: 무게 의미 PER_HAND | ASSISTED, null = 보통. contracts/v1.2/precision-stage3.md 1절 */
+    val weightMeaning = text("weight_meaning").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

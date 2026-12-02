@@ -166,8 +166,11 @@ class MemorySessionRepository implements SessionRepository {
   Stream<Session?> watchSession(String id) => _bus.watch(() => _sessions[id]).cast<Session?>();
 
   @override
-  Stream<List<SessionSummary>> watchRecentSessions({int limit = 20}) => _bus.watch(() {
-    final list = _sessions.values.toList()..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+  Stream<List<SessionSummary>> watchRecentSessions({int limit = 20, String? locationFilter}) => _bus.watch(() {
+    final list = _sessions.values
+        .where((s) => locationFilter == null || (locationFilter == noLocationFilter ? s.locationId == null : s.locationId == locationFilter))
+        .toList()
+      ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     return list.take(limit).map(summarize).toList();
   }).cast<List<SessionSummary>>();
 
@@ -227,6 +230,7 @@ class MemorySessionRepository implements SessionRepository {
       exerciseCount: s.exercises.length,
       setCount: sets,
       totalVolumeKg: volume,
+      locationId: s.locationId,
     );
   }
 

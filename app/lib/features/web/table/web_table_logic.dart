@@ -27,12 +27,22 @@ class TableSetRow {
     required this.e1rmKg,
     required this.isPr,
     required this.note,
+    this.locationId,
+    this.locationText = '',
+    this.machineName = '',
   });
 
   /// 이 줄이 가리키는 세트 id(편집·삭제·포커스 추적용)와 그 세트가 든 세션 종목 id.
   final String setId;
   final String sessionExerciseId;
   final String sessionId;
+
+  /// 세션의 장소 id(없으면 null)와 표에 보일 장소 이름(삭제된 장소는 "이름(삭제됨)", 없으면 빈 글자).
+  final String? locationId;
+  final String locationText;
+
+  /// 그 종목에 붙인 기구 이름(없으면 빈 글자).
+  final String machineName;
 
   /// 로컬 시각.
   final DateTime startedAt;
@@ -65,6 +75,7 @@ List<TableSetRow> buildTableRows(
   required E1rmFormula formula,
   required String Function(String exerciseId) exerciseName,
   required ExerciseType Function(String exerciseId) exerciseType,
+  String Function(Session session)? locationText,
 }) {
   final ordered = [...sessions]
     ..sort((a, b) {
@@ -76,6 +87,7 @@ List<TableSetRow> buildTableRows(
   final rows = <TableSetRow>[];
   for (final s in ordered) {
     final local = s.startedAt.toLocal();
+    final locText = locationText?.call(s) ?? '';
     for (final se in s.exercises) {
       final type = exerciseType(se.exerciseId);
       final name = exerciseName(se.exerciseId);
@@ -139,6 +151,9 @@ List<TableSetRow> buildTableRows(
             e1rmKg: e1,
             isPr: prIdx.contains(i),
             note: w.note,
+            locationId: s.locationId,
+            locationText: locText,
+            machineName: se.machineName ?? '',
           ),
         );
       }
@@ -168,19 +183,26 @@ enum TablePeriod {
 /// 프로그램 필터에서 "프로그램 없는 자유 운동".
 const freeProgramKey = '__free__';
 
+/// 장소 필터에서 "장소 없음".
+const noLocationKey = '__none__';
+
 const _keep = Object();
 
 /// 걸러 낼 조건. exerciseId·programKey 가 null 이면 전체. programKey 는 인스턴스 id 이거나 [freeProgramKey].
 class TableFilter {
-  const TableFilter({this.period = TablePeriod.m3, this.exerciseId, this.programKey});
+  const TableFilter({this.period = TablePeriod.m3, this.exerciseId, this.programKey, this.locationKey});
   final TablePeriod period;
   final String? exerciseId;
   final String? programKey;
 
-  TableFilter copyWith({TablePeriod? period, Object? exerciseId = _keep, Object? programKey = _keep}) => TableFilter(
+  /// 장소 id 이거나 [noLocationKey]. null이면 전체.
+  final String? locationKey;
+
+  TableFilter copyWith({TablePeriod? period, Object? exerciseId = _keep, Object? programKey = _keep, Object? locationKey = _keep}) => TableFilter(
     period: period ?? this.period,
     exerciseId: identical(exerciseId, _keep) ? this.exerciseId : exerciseId as String?,
     programKey: identical(programKey, _keep) ? this.programKey : programKey as String?,
+    locationKey: identical(locationKey, _keep) ? this.locationKey : locationKey as String?,
   );
 }
 
@@ -190,16 +212,19 @@ List<TableSetRow> filterRows(List<TableSetRow> rows, TableFilter f, DateTime tod
     for (final r in rows)
       if ((cut == null || !r.startedAt.isBefore(cut)) &&
           (f.exerciseId == null || r.exerciseId == f.exerciseId) &&
-          (f.programKey == null || (f.programKey == freeProgramKey ? r.programInstanceId == null : r.programInstanceId == f.programKey)))
+          (f.programKey == null || (f.programKey == freeProgramKey ? r.programInstanceId == null : r.programInstanceId == f.programKey)) &&
+          (f.locationKey == null || (f.locationKey == noLocationKey ? r.locationId == null : r.locationId == f.locationKey)))
         r,
   ];
 }
 
-enum TableColumn { date, session, exercise, setNo, weight, reps, effort, e1rm, pr, note }
+enum TableColumn { date, session, location, exercise, machine, setNo, weight, reps, effort, e1rm, pr, note }
 
 bool _missing(TableSetRow r, TableColumn col) => switch (col) {
   TableColumn.weight => r.weightKg == null,
   TableColumn.e1rm => r.e1rmKg == null,
+  TableColumn.location => r.locationText.isEmpty,
+  TableColumn.machine => r.machineName.isEmpty,
   TableColumn.reps => r.reps == null && r.durationSec == null,
   TableColumn.effort => r.rpe == null && r.rir == null,
   _ => false,
@@ -210,7 +235,9 @@ List<TableSetRow> sortRows(List<TableSetRow> rows, TableColumn col, {required bo
   int base(TableSetRow a, TableSetRow b) => switch (col) {
     TableColumn.date => a.startedAt.compareTo(b.startedAt),
     TableColumn.session => sessionLabel(a).compareTo(sessionLabel(b)),
+    TableColumn.location => a.locationText.compareTo(b.locationText),
     TableColumn.exercise => a.exerciseName.compareTo(b.exerciseName),
+    TableColumn.machine => a.machineName.compareTo(b.machineName),
     TableColumn.setNo => a.setNo.compareTo(b.setNo),
     TableColumn.weight => (a.weightKg ?? 0).compareTo(b.weightKg ?? 0),
     TableColumn.reps => (a.reps ?? a.durationSec ?? 0).compareTo(b.reps ?? b.durationSec ?? 0),
@@ -271,7 +298,9 @@ String buildTableCsv(
       [
         dateText(r.startedAt),
         sessionLabel(r),
+        r.locationText,
         r.exerciseName,
+        r.machineName,
         r.isWarmup ? warmupLabel : '${r.setNo}',
         weightText(r, unitOf(r.exerciseId)),
         Units.unitName(unitOf(r.exerciseId)),

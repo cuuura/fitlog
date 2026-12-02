@@ -70,7 +70,11 @@ Future<void> changeMachineFlow(
     }
   }
   if (choice.machineId == currentSe.machineId && choice.machineId != null) return;
-  if (choice.machineId == null && !hasMachine(currentSe)) return;
+  if (choice.machineId == null && !hasMachine(currentSe)) {
+    // 이미 기구가 없던 카드에서 '기구 지정 안 함'을 직접 골랐다: 장소를 바꿔도 자동 선택으로 되살리지 않는다.
+    ref.read(explicitNoMachineProvider).add(currentSe.id);
+    return;
+  }
 
   final to = choice.ref;
   var split = false;
@@ -104,9 +108,12 @@ String? machineStepSummary(AppLocalizations l, WeightStepProfile? p) {
 
 /// 기구 고르기 시트: 이 장소 기구들 / 기구 지정 안 함 / 기구 추가(온라인만) / 접힌 다른 헬스장 기구.
 class MachinePickerSheet extends ConsumerStatefulWidget {
-  const MachinePickerSheet({super.key, required this.session, required this.se});
+  const MachinePickerSheet({super.key, required this.session, required this.se, this.strictLocation = false});
   final Session session;
   final SessionExercise se;
+
+  /// true면 세션에 저장된 장소만 쓴다(지금 운동 장소로 대신하지 않는다). 끝난 세션 수정이 쓴다.
+  final bool strictLocation;
 
   @override
   ConsumerState<MachinePickerSheet> createState() => _MachinePickerSheetState();
@@ -116,7 +123,7 @@ class _MachinePickerSheetState extends ConsumerState<MachinePickerSheet> {
   late String? _sel = widget.se.machineId;
 
   GymLocation? _location(List<GymLocation> all) =>
-      locationById(all, widget.session.locationId) ?? ref.read(currentLocationProvider);
+      locationById(all, widget.session.locationId) ?? (widget.strictLocation ? null : ref.read(currentLocationProvider));
 
   Future<MachineChoice?> _submit() async {
     final l = AppLocalizations.of(context);

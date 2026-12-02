@@ -134,7 +134,7 @@ void main() {
         warmupLabel: 'W',
       );
       expect(csv.startsWith('﻿날짜,세션\n'), isTrue);
-      expect(csv, contains('2026-10-01,자유 운동,벤치프레스,1,100,kg,5,8.5,,116.67,PR,"좋음, ""굿"""\n'));
+      expect(csv, contains('2026-10-01,자유 운동,,벤치프레스,,1,100,kg,5,8.5,,116.67,PR,"좋음, ""굿"""\n'));
       expect(csvCell('a\nb'), '"a\nb"');
     });
 
@@ -246,7 +246,7 @@ void main() {
       expect(f.content.startsWith('﻿날짜,'), isTrue);
       expect(f.content.trim().split('\n').length, 1 + 4);
       expect(f.content, isNot(contains('2026-05-01')));
-      expect(f.content, contains('스쿼트,1,220.5,lb,5'));
+      expect(f.content, contains('스쿼트,,1,220.5,lb,5'));
     });
 
     testWidgets('날짜 칸의 열기 아이콘을 누르면 세션 상세로', (t) async {

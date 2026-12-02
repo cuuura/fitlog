@@ -38,7 +38,8 @@ abstract interface class SessionRepository {
   Stream<Session?> watchSession(String id);
 
   /// 최근 세션 요약(startedAt 내림차순). 진행 중 세션도 포함.
-  Stream<List<SessionSummary>> watchRecentSessions({int limit = 20});
+  /// [locationFilter]: null이면 전체, [noLocationFilter]면 장소 없는 세션만, 그 밖에는 그 장소 id의 세션만(로컬 DB라 오프라인 가능).
+  Stream<List<SessionSummary>> watchRecentSessions({int limit = 20, String? locationFilter});
 
   /// 예정 운동을 가리키는(삭제 안 된) 세션들. 예정의 계산 상태(PLANNED·IN_PROGRESS·DONE·SKIPPED)를 구하는 재료.
   Stream<List<ScheduledLink>> watchScheduledLinks();
@@ -400,3 +401,6 @@ abstract interface class SyncService {
 abstract interface class LocalDataStore {
   Future<void> clearAll();
 }
+
+/// [SessionRepository.watchRecentSessions]의 '장소 없음' 필터 값.
+const noLocationFilter = 'none';
