@@ -238,6 +238,9 @@ private val instanceOut = S.obj(
     "skipPolicy" to S.str(), "startDate" to S.str(format = "date"),
     "state" to S.anyObj("tm·working(kg), stage, failStreak, week, cycle, seq"),
     "next" to S.anyObj("다음 회차 계획(PlannedWorkout)"),
+    "definitionRevision" to S.int("마지막으로 맞춘 원본 프로그램 revision. 템플릿 인스턴스는 생략"),
+    "programRevision" to S.int("원본 프로그램의 현재 revision. 템플릿이면 생략"),
+    "stale" to S.bool("원본 프로그램이 바뀌어 이 인스턴스 정의가 옛 것이면 true"),
     required = listOf("id", "programId", "name", "status", "startDate", "state"),
 )
 private val sessionSummaryOut = S.obj(

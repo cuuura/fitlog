@@ -127,6 +127,7 @@ internal fun Transaction.mcpAdjustInstance(
     engine: ProgramCalculator, uid: UUID, id: UUID,
     status: String?, tm: Map<String, Double>, working: Map<String, Double>, e1rm: Map<String, Double> = emptyMap(),
     oneRm: Map<String, Double> = emptyMap(),
+    actor: com.fitlog.program.history.ChangeActor = com.fitlog.program.history.ChangeActor.USER,
 ): Instance {
     if (status != null && status != "ACTIVE" && status != "PAUSED") validation("status must be ACTIVE or PAUSED", "status")
     var t = tm
@@ -142,7 +143,7 @@ internal fun Transaction.mcpAdjustInstance(
         t = conv.tm; w = conv.working; e = conv.e1rm
     }
     val adjust = if (t.isEmpty() && w.isEmpty() && e.isEmpty()) null else AdjustInput(t, w, e)
-    return patchInstance(engine, uid, id, PatchInstance(status = status, adjust = adjust))
+    return patchInstance(engine, uid, id, PatchInstance(status = status, adjust = adjust), actor)
 }
 
 // ---------------------------------------------------------------- 기록(records) — RecordsRoutes 와 같은 판정

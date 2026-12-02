@@ -147,6 +147,12 @@ data class Instance(
     val result: InstanceResult? = null,
     /** v2.0: 트레이너가 배정한 인스턴스면 그 트레이너(탈퇴했으면 생략) */
     val assignedBy: com.fitlog.trainer.AssignedBy? = null,
+    /** v1.2 2단계: 마지막으로 맞춘 원본 프로그램 revision. 템플릿 인스턴스는 생략, null = 인스턴스만 고쳤거나 V22 이전 */
+    val definitionRevision: Int? = null,
+    /** 원본 프로그램의 현재 revision. 템플릿이면 생략 */
+    val programRevision: Int? = null,
+    /** 원본이 바뀌어 인스턴스 정의가 옛 것이면 true. 원본이 삭제됐거나 템플릿이면 false */
+    val stale: Boolean = false,
 )
 
 /** contracts/v1.2/sync-targets.md 3절 */
@@ -210,3 +216,7 @@ data class Accessory(
     val reps: Int,
     val weightKg: Double? = null,
 )
+
+/** POST /program-instances/{id}/changes/{changeId}/revert 응답 */
+@Serializable
+data class InstanceRevertResponse(val instance: Instance, val revertChangeId: UUID, val message: String)

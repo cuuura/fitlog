@@ -27,6 +27,10 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.ChangeKind
+import com.fitlog.program.history.recordInstanceChange
+import com.fitlog.program.history.startValuesJson
 import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insert
@@ -114,8 +118,9 @@ private fun Transaction.startNext(engine: ProgramCalculator, ctx: InstanceCtx, s
     val start = (lastDate ?: InstanceClock.today(tz)).plusDays(1)
     val stateText = AppJson.encodeToString(ProgramState.serializer(), initial)
     val now = Times.now()
+    val newId = Ids.newId()
     ProgramInstances.insert {
-        it[id] = Ids.newId()
+        it[id] = newId
         it[userId] = ctx.userId
         it[programId] = targetId
         it[definition] = program[Programs.definition]
@@ -128,9 +133,12 @@ private fun Transaction.startNext(engine: ProgramCalculator, ctx: InstanceCtx, s
         it[ProgramInstances.state] = stateText
         it[stateSeq] = initial.seq
         it[previousInstanceId] = ctx.id
+        it[definitionRevision] = program[Programs.revision]
         it[createdAt] = now
         it[updatedAt] = now
     }
+    // program-history.md 3절: 자동 이어가기도 START 이력(주체 SYSTEM)
+    recordInstanceChange(newId, ctx.userId, ChangeKind.START, ChangeActor.SYSTEM, null, startValuesJson(initial.tm, initial.working, initial.e1rm))
     return null
 }
 

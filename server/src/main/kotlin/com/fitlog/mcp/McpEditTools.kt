@@ -116,6 +116,7 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             val e1rm = a.numMap("e1rm")
             val given = GivenWeights(emptyMap(), tm, working, e1rm)
             val reason = a.overrideReason()
+            val actor = com.fitlog.program.history.ChangeActor.ai(ctx.principal.clientName, reason)
             // 바꾼 뒤 다음 3회차를 같은 트랜잭션에서 검사한다(막으면 되돌려 아무것도 저장하지 않는다)
             suspend fun applied(change: Transaction.() -> Instance): Triple<Instance, ProgramReport, List<String>> = dbQuery {
                 val inst = change()
@@ -124,14 +125,14 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             }
             val (inst, report, codes) = if (defEl != null) {
                 val def = validateDefinition(ctx.userId, defEl)
-                applied { replaceInstanceDefinition(ctx.config.engine, ctx.userId, id, def, tm, working, e1rm) }
+                applied { replaceInstanceDefinition(ctx.config.engine, ctx.userId, id, def, tm, working, e1rm, actor = actor) }
             } else {
                 val liftKey = swapEl!!["liftKey"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                     ?: validation("swap.liftKey is required", "swap.liftKey")
                 val exerciseId = swapEl["exerciseId"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                     ?.let { com.fitlog.core.Ids.parse(it, "swap.exerciseId") }
                     ?: validation("swap.exerciseId is required", "swap.exerciseId")
-                applied { swapInstanceLift(ctx.config.engine, ctx.userId, id, SwapLift(liftKey, exerciseId, tm[liftKey], working[liftKey], e1rm[liftKey])) }
+                applied { swapInstanceLift(ctx.config.engine, ctx.userId, id, SwapLift(liftKey, exerciseId, tm[liftKey], working[liftKey], e1rm[liftKey]), actor) }
             }
             ToolOutput(
                 "프로그램 '${inst.name}' 에 적용했습니다. 다음 회차부터 반영됩니다." + report.text(),

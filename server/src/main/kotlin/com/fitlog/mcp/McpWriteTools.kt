@@ -366,7 +366,15 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                     val instanceId = ImportItems.selectAll()
                         .where { (ImportItems.batchId eq saved.batch.id) and (ImportItems.entity eq "program_instance") }
                         .firstOrNull()?.get(ImportItems.entityId)
-                    if (instanceId != null) codes = checkPrescription(ctx.config.engine, ctx.userId, instanceId, "start_program", given, reason)
+                    if (instanceId != null) {
+                        codes = checkPrescription(ctx.config.engine, ctx.userId, instanceId, "start_program", given, reason)
+                        // 차단을 넘겼으면 START 이력에 override 사유를 남긴다
+                        if (reason != null && codes.isNotEmpty()) {
+                            com.fitlog.core.ProgramInstanceChanges.update({
+                                (com.fitlog.core.ProgramInstanceChanges.instanceId eq instanceId) and (com.fitlog.core.ProgramInstanceChanges.kind eq "START")
+                            }) { it[com.fitlog.core.ProgramInstanceChanges.reason] = reason.take(200) }
+                        }
+                    }
                 },
             )
             withStartReport(ctx, out, given, reason?.takeIf { out.data["created"]?.jsonPrimitive?.content == "true" }?.let { it to codes })
@@ -564,7 +572,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             val given = GivenWeights(oneRm, tm, working, e1rm)
             val reason = a.overrideReason()
             val (inst, report, basis, codes) = dbQuery {
-                val inst = mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm, oneRm)
+                val inst = mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm, oneRm, com.fitlog.program.history.ChangeActor.ai(ctx.principal.clientName, reason))
                 // 무게를 바꾼 호출만 검사한다(일시중지·재개만이면 건너뜀). 막으면 같은 트랜잭션이라 되돌려진다
                 val codes = if (given.hasWeights()) checkPrescription(ctx.config.engine, ctx.userId, id, "adjust_program_instance", given, reason) else emptyList()
                 Quad(inst, programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working)), basisFor(ctx.userId, id, given), codes)
