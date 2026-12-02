@@ -22,8 +22,10 @@ fun startPercent(def: ProgramDefinition, key: String, needs: Needs): Double {
             // 명시값(종목 > 프로그램)도 "그 횟수를 실제로 할 수 있는 한계"는 넘지 못한다.
             // AI 가 workingPercent 1.0 을 적어 1RM 100% × 6~8회가 처방된 사례(2026-12-02) 방지.
             val explicit = lift ?: def.workingPercent
-            if (explicit == null) workingLimit(def, key, DEFAULT_RIR)?.coerceIn(0.5, 0.9) ?: 0.8
-            else minOf(explicit, workingLimit(def, key, 0) ?: explicit)
+            val auto = workingLimit(def, key, DEFAULT_RIR)?.coerceIn(0.5, 0.9) ?: 0.8
+            val limit = workingLimit(def, key, 0)
+            // 한계를 넘는 명시값은 잘못 적은 값으로 보고 자동 계산(기본 여유 2회)으로 대신한다
+            if (explicit == null || (limit != null && explicit > limit + 0.005)) auto else explicit
         }
     }
 }
@@ -69,7 +71,7 @@ fun programWarnings(def: ProgramDefinition): List<ProgramWarning> {
             out += ProgramWarning(
                 path,
                 "$key: 시작 비율 ${pct(explicit)} 는 이 종목 세트의 목표 횟수로는 불가능합니다(1RM 의 약 ${pct(limit)} 가 한계). " +
-                    "서버가 ${pct(limit)} 로 낮춰 계산합니다. workingPercent 는 '1RM 대비 첫 본세트 무게' 비율입니다(예: 0.75). 비우면 횟수·rir 로 자동 계산합니다. " +
+                    "서버는 이 값을 무시하고 횟수·rir 로 자동 계산합니다. workingPercent 는 '1RM 대비 첫 본세트 무게' 비율입니다(예: 0.75). 비우면 횟수·rir 로 자동 계산합니다. " +
                     "/ start percent exceeds what the target reps allow; it will be capped. Leave it out to auto-calculate from reps and rir.",
             )
         }

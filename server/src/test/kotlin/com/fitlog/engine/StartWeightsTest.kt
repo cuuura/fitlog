@@ -93,14 +93,15 @@ class StartWeightsTest {
 
     @Test
     fun explicit_percent_is_capped_by_what_the_reps_allow() {
-        // AI 가 workingPercent 1.0 을 적은 사례: 6~8회 탑세트 → 1/(1+8/30) = 0.789 로 낮춘다
+        // AI 가 workingPercent 1.0 을 적은 사례: 6~8회로는 불가능(한계 0.789) → 무시하고 자동 계산(여유 2회) 1/(1+10/30) = 0.75
         val top = SetSpec(reps = 6, repsMax = 8, load = w())
-        assertEquals(0.789, startPercent(def(listOf(top), workingPercent = 1.0), "bench", Needs.WORKING), 0.001)
-        // 세트에 rir 이 있으면 그만큼 더 낮춘다: 1/(1+11/30) = 0.732
+        assertEquals(0.75, startPercent(def(listOf(top), workingPercent = 1.0), "bench", Needs.WORKING), 0.001)
+        // 세트에 rir 이 있으면 그 값으로: 1/(1+11/30) = 0.732
         assertEquals(0.732, startPercent(def(listOf(top.copy(rir = 3)), workingPercent = 1.0), "bench", Needs.WORKING), 0.001)
-        // 종목 startPercent 도 같은 한계를 넘지 못한다. 한계 아래 값은 그대로
-        assertEquals(0.789, startPercent(def(listOf(top), startPercent = 0.95), "bench", Needs.WORKING), 0.001)
+        // 종목 startPercent 도 같은 규칙. 한계 아래 값은 그대로
+        assertEquals(0.75, startPercent(def(listOf(top), startPercent = 0.95), "bench", Needs.WORKING), 0.001)
         assertEquals(0.7, startPercent(def(listOf(top), workingPercent = 0.7), "bench", Needs.WORKING), 0.001)
+        assertEquals(0.78, startPercent(def(listOf(top), workingPercent = 0.78), "bench", Needs.WORKING), 0.001)
     }
 
     @Test

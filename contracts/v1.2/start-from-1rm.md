@@ -50,6 +50,8 @@
 
 ## 5. 명시 비율의 한계와 주의 사항 (2026-12-02)
 
+(개정: 한계를 넘는 명시값은 한계로 낮추지 않고 **무시하고 자동 계산(기본 rir 2)** 한다. 예: workingPercent 1.0, 6~8회 → 0.75.)
+
 사용자 사례: AI가 프로그램에 `workingPercent: 1.0`을 적어 1RM 100%가 시작 무게가 됨.
 
 - WORKING의 명시 비율(`lifts.<key>.startPercent` 또는 `workingPercent`)은 **그 키 세트를 목표 횟수(+세트 rir, 없으면 0)로 해낼 수 있는 한계** `workingLimit(def, key, 0)`를 넘으면 한계값으로 낮춰 쓴다. 예: 6~8회 → 0.789, 6~8회 rir 3 → 0.732.
