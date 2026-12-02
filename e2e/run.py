@@ -318,7 +318,7 @@ def server_consent_version():
 def server_tool_names():
     d = os.path.join(ROOT, "server", "src", "main", "kotlin", "com", "fitlog", "mcp")
     names = []
-    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt", "McpWeightStepTools.kt", "McpHistoryTools.kt", "McpLocationTools.kt"):
+    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt", "McpWeightStepTools.kt", "McpHistoryTools.kt", "McpLocationTools.kt", "McpMergeTools.kt"):
         p = os.path.join(d, f)
         if not os.path.exists(p):
             return None
