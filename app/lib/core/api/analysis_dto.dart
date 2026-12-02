@@ -191,6 +191,63 @@ double? _numOrNull(Object? v) => v is num ? v.toDouble() : (v is String ? double
 const maxMachinesPerLocation = 60;
 const maxMachineExercises = 20;
 
+/// v1.2 기구 4단계: 기준 기구 대비 환산 비율과 그 출처.
+class MachineRatio {
+  /// 기준 기구 무게 × [value] = 이 기구 무게.
+  final double value;
+
+  /// MANUAL | BASE | AUTO | UNKNOWN | NONE(모르는 값도 그대로 둔다).
+  final String source;
+  final int? basisSessions;
+
+  /// 기준이 되는 기구(없으면 null).
+  final ({String id, String name})? baseMachine;
+  const MachineRatio({required this.value, this.source = 'UNKNOWN', this.basisSessions, this.baseMachine});
+
+  bool get isManual => source == 'MANUAL';
+  bool get isBase => source == 'BASE';
+  bool get isAuto => source == 'AUTO';
+  bool get isUnknown => source == 'UNKNOWN';
+  bool get isNone => source == 'NONE';
+
+  /// 기구 칩 옆에 "기준 대비 85%"를 보여 줄 비율인가(BASE·NONE 은 숨긴다).
+  bool get showsOnCard => !isBase && !isNone;
+
+  /// 퍼센트 정수(0.85 → 85).
+  int get percent => (value * 100).round();
+
+  static MachineRatio? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final v = raw['value'];
+    final value = v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
+    if (value == null || value <= 0) return null;
+    final bm = raw['baseMachine'];
+    return MachineRatio(
+      value: value,
+      source: raw['source'] is String ? raw['source'] as String : 'UNKNOWN',
+      basisSessions: (raw['basisSessions'] as num?)?.toInt(),
+      baseMachine: bm is Map && bm['id'] is String ? (id: bm['id'] as String, name: (bm['name'] as String?) ?? '') : null,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'value': value,
+    'source': source,
+    'basisSessions': ?basisSessions,
+    if (baseMachine != null) 'baseMachine': {'id': baseMachine!.id, 'name': baseMachine!.name},
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MachineRatio &&
+      other.value == value &&
+      other.source == source &&
+      other.basisSessions == basisSessions &&
+      other.baseMachine == baseMachine;
+  @override
+  int get hashCode => Object.hash(value, source, basisSessions, baseMachine);
+}
+
 /// 장소의 보유 기구 하나.
 class GymMachine {
   final String id;
@@ -206,6 +263,12 @@ class GymMachine {
   /// 무게 표기 방식. null = 모름.
   final LoadBasis? loadBasis;
 
+  /// v1.2 기구 4단계: 사용자가 정한 기준 대비 비율(0.30~3.00). null = 자동.
+  final double? ratioOverride;
+
+  /// v1.2 기구 4단계: 서버가 계산한 연결 종목별 비율(exerciseId → 비율). 읽기 전용.
+  final Map<String, MachineRatio> ratios;
+
   /// 서버가 채우는 값(보낼 때는 쓰지 않는다).
   final int? position;
   final String? locationId;
@@ -219,6 +282,8 @@ class GymMachine {
     this.note,
     this.emptyWeightKg,
     this.loadBasis,
+    this.ratioOverride,
+    this.ratios = const {},
     this.position,
     this.locationId,
     this.updatedAt,
@@ -233,6 +298,8 @@ class GymMachine {
     note: j['note'] as String?,
     emptyWeightKg: _numOrNull(j['emptyWeightKg']),
     loadBasis: loadBasisFrom(j['loadBasis']),
+    ratioOverride: _numOrNull(j['ratioOverride']),
+    ratios: _ratiosFrom(j['ratios']),
     position: (j['position'] as num?)?.toInt(),
     locationId: j['locationId'] as String?,
     updatedAt: j['updatedAt']?.toString(),
@@ -248,13 +315,27 @@ class GymMachine {
     if (note != null && note!.isNotEmpty) 'note': note,
     'emptyWeightKg': ?emptyWeightKg,
     if (loadBasis != null) 'loadBasis': loadBasis!.name,
+    'ratioOverride': ?ratioOverride,
   };
+
+  /// 기기 캐시 모양: 본문 + 서버가 계산한 비율(오프라인 기구 변경·표시용).
+  Map<String, Object?> toCacheJson() => {
+    ...toJson(),
+    if (ratios.isNotEmpty)
+      'ratios': [
+        for (final e in ratios.entries) {'exerciseId': e.key, ...e.value.toJson()},
+      ],
+  };
+
+  /// 종목 [exerciseId]의 비율(없으면 null).
+  MachineRatio? ratioFor(String exerciseId) => ratios[exerciseId];
 
   GymMachine copyWith({
     String? name,
     MachineKind? kind,
     List<String>? exerciseIds,
     int? position,
+    double? Function()? ratioOverride,
   }) => GymMachine(
     id: id,
     name: name ?? this.name,
@@ -264,6 +345,8 @@ class GymMachine {
     note: note,
     emptyWeightKg: emptyWeightKg,
     loadBasis: loadBasis,
+    ratioOverride: ratioOverride != null ? ratioOverride() : this.ratioOverride,
+    ratios: ratios,
     position: position ?? this.position,
     locationId: locationId,
     updatedAt: updatedAt,
@@ -288,6 +371,7 @@ class GymMachine {
       if (before.emptyWeightKg != after.emptyWeightKg) 'emptyWeightKg': after.emptyWeightKg,
       if (before.loadBasis != after.loadBasis) 'loadBasis': after.loadBasis?.name,
       if (n(before.note) != n(after.note)) 'note': n(after.note),
+      if (before.ratioOverride != after.ratioOverride) 'ratioOverride': after.ratioOverride,
       if (add.isNotEmpty) 'addExerciseIds': add,
       if (remove.isNotEmpty) 'removeExerciseIds': remove,
     };
@@ -299,6 +383,7 @@ class GymMachine {
       other.id == id &&
       other.emptyWeightKg == emptyWeightKg &&
       other.loadBasis == loadBasis &&
+      other.ratioOverride == ratioOverride &&
       other.name == name &&
       other.kind == kind &&
       other.note == note &&
@@ -306,7 +391,7 @@ class GymMachine {
       other.exerciseIds.length == exerciseIds.length &&
       [for (var i = 0; i < exerciseIds.length; i++) exerciseIds[i] == other.exerciseIds[i]].every((e) => e);
   @override
-  int get hashCode => Object.hash(id, name, kind, note, weightSteps, emptyWeightKg, loadBasis, Object.hashAll(exerciseIds));
+  int get hashCode => Object.hash(id, name, kind, note, weightSteps, emptyWeightKg, loadBasis, ratioOverride, Object.hashAll(exerciseIds));
 }
 
 class GymLocation {
@@ -367,6 +452,7 @@ class GymLocation {
   /// 기기 캐시용: 모든 필드.
   Map<String, Object?> toJson() => {
     ...toRequestJson(sendMachines: true, sendPlace: true),
+    'machines': [for (final m in machines) m.toCacheJson()],
   };
 
   /// 장소 PUT·POST 본문. 기구·장소 정보는 사용자가 건드렸을 때만 보낸다(안 보내면 서버가 그대로 둔다).
@@ -515,4 +601,12 @@ class FatigueResult {
 
   /// 배너를 보일지: 추천이고 최근 결정으로 억제되지 않았을 때만.
   bool get showBanner => recommendDeload && !suppressed;
+}
+
+Map<String, MachineRatio> _ratiosFrom(Object? raw) {
+  if (raw is! List) return const {};
+  return {
+    for (final e in raw)
+      if (e is Map && e['exerciseId'] is String) e['exerciseId'] as String: ?MachineRatio.tryFromJson(e),
+  };
 }

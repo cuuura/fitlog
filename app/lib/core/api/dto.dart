@@ -449,6 +449,9 @@ class Settings {
   /// v1.2 기구 2단계: 장소·종목별 마지막으로 쓴 기구(locationId → exerciseId → machineId). 읽기 전용(서버가 채운다).
   final Map<String, Map<String, String>> lastMachine;
 
+  /// v1.2 기구 4단계: 종목별 기준 기구(exerciseId → machineId). 전용 merge-patch로만 보낸다(null = 지정 해제).
+  final Map<String, String> baseMachine;
+
   static const defaultMinPlateStepKg = 2.5;
   static const minPlateStepOptions = [0.5, 1.0, 1.25, 2.5, 5.0];
 
@@ -472,6 +475,7 @@ class Settings {
     this.exerciseWeightMeanings = const {},
     this.minPlateStepKg,
     this.lastMachine = const {},
+    this.baseMachine = const {},
   });
 
   factory Settings.fromJson(Map<String, Object?> j) => Settings(
@@ -503,6 +507,10 @@ class Settings {
       _ => null,
     },
     lastMachine: _lastMachineOf(j['lastMachine']),
+    baseMachine: {
+      for (final e in ((j['baseMachine'] as Map?) ?? const {}).entries)
+        if (e.value is String) e.key.toString(): e.value as String,
+    },
   );
 
   /// v0.2: PUT은 JSON merge-patch. heightCm·sex·birthYear는 null을 명시해서 보내야 서버에서 비워진다.
@@ -522,6 +530,7 @@ class Settings {
     'exerciseWeightMeanings': exerciseWeightMeanings,
     'minPlateStepKg': minPlateStepKg,
     'lastMachine': lastMachine,
+    'baseMachine': baseMachine,
   };
 
   /// PUT 본문. 전역 weightUnit(무시됨)·exerciseUnits(전용 merge-patch로만 보냄)·읽기 전용 lastMachine은 뺀다.
@@ -530,7 +539,8 @@ class Settings {
     ..remove('exerciseUnits')
     ..remove('exerciseWeightSteps')
     ..remove('exerciseWeightMeanings')
-    ..remove('lastMachine');
+    ..remove('lastMachine')
+    ..remove('baseMachine');
 
   Settings copyWith({
     WeightUnit? weightUnit,
@@ -548,6 +558,7 @@ class Settings {
     Map<String, String>? exerciseWeightMeanings,
     double? Function()? minPlateStepKg,
     Map<String, Map<String, String>>? lastMachine,
+    Map<String, String>? baseMachine,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
     defaultRestSec: defaultRestSec ?? this.defaultRestSec,
@@ -564,6 +575,7 @@ class Settings {
     exerciseWeightMeanings: exerciseWeightMeanings ?? this.exerciseWeightMeanings,
     minPlateStepKg: minPlateStepKg != null ? minPlateStepKg() : this.minPlateStepKg,
     lastMachine: lastMachine ?? this.lastMachine,
+    baseMachine: baseMachine ?? this.baseMachine,
   );
 }
 

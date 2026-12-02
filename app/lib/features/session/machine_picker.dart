@@ -21,6 +21,7 @@ import '../locations/machine_sheet.dart';
 import '../sync_status/sync_status_provider.dart';
 import 'machine_chips.dart' show lastOnMachineProvider;
 import 'machine_logic.dart';
+import 'machine_ratio.dart';
 import 'session_controller.dart';
 
 /// 지금 온라인인가(기구 추가처럼 서버에 바로 쓰는 일의 가능 여부). 동기화 상태가 오프라인이면 false. 테스트는 override 한다.
@@ -187,7 +188,13 @@ class _MachinePickerSheetState extends ConsumerState<MachinePickerSheet> {
     key: Key('machine-pick-${m.id}'),
     selected: _sel == m.id,
     title: m.name,
-    subtitle: _MachineSubtitle(machine: m, session: widget.session, exerciseId: widget.se.exerciseId, placeName: placeName),
+    subtitle: _MachineSubtitle(
+      machine: m,
+      session: widget.session,
+      exerciseId: widget.se.exerciseId,
+      liftKey: widget.se.liftKey,
+      placeName: placeName,
+    ),
     onTap: () => setState(() => _sel = m.id),
   );
 
@@ -266,10 +273,17 @@ class _MachinePickerSheetState extends ConsumerState<MachinePickerSheet> {
 
 /// 기구 줄 보조 글: "5kg 단계 · 최근 55 × 10"(다른 헬스장 기구면 장소 이름이 앞에 붙는다).
 class _MachineSubtitle extends ConsumerWidget {
-  const _MachineSubtitle({required this.machine, required this.session, required this.exerciseId, this.placeName});
+  const _MachineSubtitle({
+    required this.machine,
+    required this.session,
+    required this.exerciseId,
+    this.liftKey,
+    this.placeName,
+  });
   final GymMachine machine;
   final Session session;
   final String exerciseId;
+  final String? liftKey;
   final String? placeName;
 
   @override
@@ -281,9 +295,12 @@ class _MachineSubtitle extends ConsumerWidget {
         .whenOrNull(data: (v) => v);
     final work = last?.sets.where((w) => !w.isWarmup && w.reps != null && w.weightKg != null).toList();
     final top = work == null || work.isEmpty ? null : work.last;
+    final plan = ref.watch(sessionRatioInfoProvider(session.id)).value;
+    final ratio = machine.ratioFor(exerciseId) ?? plan?.ratioOf(liftKey, machine.id);
     final parts = [
       ?placeName,
       ?machineStepSummary(l, machine.weightSteps),
+      ?machineRatioShort(l, ratio),
       if (top != null) l.machPickRecent('${Units.format(top.weightKg!, unit)} × ${top.reps}'),
     ];
     if (parts.isEmpty) return const SizedBox.shrink();
@@ -322,6 +339,12 @@ class _MachineChangeSheetState extends ConsumerState<MachineChangeSheet> {
     final plan = widget.plan;
     final hint = plan.previewFromKg == null || plan.previewToKg == null
         ? null
+        : plan.ratioPercent != null
+        ? l.machChangeHintRatio(
+            Units.format(plan.previewFromKg!, unit, withUnit: false),
+            Units.format(plan.previewToKg!, unit),
+            plan.ratioPercent!,
+          )
         : (plan.fromHistory ? l.machChangeHintHistory : l.machChangeHintStep)(
             Units.format(plan.previewFromKg!, unit, withUnit: false),
             Units.format(plan.previewToKg!, unit),

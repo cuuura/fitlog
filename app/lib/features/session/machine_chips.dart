@@ -13,6 +13,7 @@ import '../locations/location_switch.dart';
 import '../locations/locations_logic.dart';
 import 'machine_logic.dart';
 import 'machine_picker.dart';
+import 'machine_ratio.dart';
 import 'plan_logic.dart' show formatPastSets;
 
 /// 같은 종목·같은 기구의 마지막 끝난 세션의 세트(로컬 DB). 없으면 null. 오류는 "기록 없음"으로 본다.
@@ -87,19 +88,51 @@ class MachineChipRow extends ConsumerWidget {
         : ref
               .watch(lastOnMachineProvider((exerciseId: se.exerciseId, machineId: se.machineId!, sessionId: session.id)))
               .whenOrNull(data: (v) => v);
+    final plan = ref.watch(sessionRatioInfoProvider(session.id)).value;
+    final ratio = resolveMachineRatio(
+      machineId: se.machineId,
+      exerciseId: se.exerciseId,
+      locations: all,
+      plan: plan,
+      liftKey: se.liftKey,
+    );
+    // 계획이 '처음 쓰는 기구'라고 한 그 기구가 아직 붙어 있고 끝낸 세트가 없을 때만 안내한다.
+    final plannedId = plan?.selected[se.liftKey]?.machineId;
+    final firstUse =
+        plan?.notes[se.liftKey] == 'FIRST_USE' &&
+        se.machineId != null &&
+        (plannedId == null || plannedId == se.machineId) &&
+        !se.sets.any((w) => w.completedAt != null);
     final pastText = last == null ? '' : formatPastSets(last.sets, type, unit);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: _MachineChip(
-            key: Key('machine-chip-${se.id}'),
-            label: chosen ? l.machChipLabel(se.machineName ?? '') : l.machChipSelect,
-            chosen: chosen,
-            onTap: () => changeMachineFlow(context, ref, session: session, se: se),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              _MachineChip(
+                key: Key('machine-chip-${se.id}'),
+                label: chosen ? l.machChipLabel(se.machineName ?? '') : l.machChipSelect,
+                chosen: chosen,
+                onTap: () => changeMachineFlow(context, ref, session: session, se: se),
+              ),
+              if (ratio != null && ratio.showsOnCard)
+                Text(
+                  ratio.isManual ? l.machRatioManual(ratio.percent) : l.machRatioVs(ratio.percent),
+                  key: Key('machine-ratio-${se.id}'),
+                  style: text.bodySmall,
+                ),
+            ],
           ),
         ),
+        if (firstUse)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(l.machFirstUse, key: Key('machine-first-use-${se.id}'), style: text.bodySmall),
+          ),
         if (pastText.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 2),

@@ -146,6 +146,26 @@ class SettingsController extends Notifier<Settings> {
     return run;
   }
 
+  /// v1.2 기구 4단계: 종목의 기준 기구 지정(merge-patch). [machineId]가 null이면 지정을 푼다.
+  /// 서버 저장이 성공한 뒤에 로컬 상태·캐시를 갱신한다. 실패하면 예외를 던지고 상태는 그대로다.
+  Future<void> setBaseMachine(String exerciseId, String? machineId) {
+    final run = _queue.then((_) async {
+      await ref.read(apiClientProvider).putBaseMachine(exerciseId, machineId);
+      if (!ref.mounted) return;
+      _rev++;
+      final m = {...state.baseMachine};
+      if (machineId == null) {
+        m.remove(exerciseId);
+      } else {
+        m[exerciseId] = machineId;
+      }
+      state = state.copyWith(baseMachine: m);
+      await _saveCache(state);
+    });
+    _queue = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
   /// 종목별 무게 의미 덮어쓰기 저장(merge-patch). [meaning]은 'PER_HAND'|'ASSISTED'|'NORMAL', null이면 덮어쓰기를 지운다.
   /// 서버 저장이 성공한 뒤에 로컬 상태·캐시를 갱신한다. 실패하면 예외를 던지고 상태는 그대로다.
   Future<void> setExerciseWeightMeaning(String exerciseId, String? meaning) {

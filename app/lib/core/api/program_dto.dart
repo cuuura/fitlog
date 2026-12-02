@@ -1,7 +1,7 @@
 // ignore_for_file: constant_identifier_names
 // contracts/v0.2/openapi.yaml 스키마를 손으로 옮긴 DTO(프로그램·인스턴스·계획·기록). 트랙 리드 소유.
 // 프로그램 정의(program.schema.json)는 앱이 해석하지 않고 Map 그대로 다룬다(계산은 서버에서만).
-import 'analysis_dto.dart' show AtLocation, GymMachine, LoadBasis, atLocationFrom, loadBasisFrom, machineNamesFrom;
+import 'analysis_dto.dart' show AtLocation, GymMachine, LoadBasis, MachineRatio, atLocationFrom, loadBasisFrom, machineNamesFrom;
 import 'dto.dart' show WeightStepProfile;
 import 'trainer_dto.dart' show UserRef;
 import 'location_check_dto.dart' show LocationCheck;
@@ -830,6 +830,9 @@ class PlannedSet {
 
   /// v1.2 기구: 사람이 읽는 출처("장소 · 기구", "장소 덤벨"). 없으면 null.
   final String? stepLabel;
+
+  /// v1.2 기구 4단계: 기구 비율을 곱하기 전 기준 기구 무게(kg). 없으면 null(옛 서버·기구 없음·바벨).
+  final double? baseWeightKg;
   const PlannedSet({
     required this.plannedSetKey,
     required this.targetReps,
@@ -849,6 +852,7 @@ class PlannedSet {
     this.rawWeightKg,
     this.stepSource,
     this.stepLabel,
+    this.baseWeightKg,
   });
 
   bool get isDrop => setType == 'DROP';
@@ -873,6 +877,7 @@ class PlannedSet {
     rawWeightKg: _num(j['rawWeightKg']),
     stepSource: j['stepSource'] as String?,
     stepLabel: j['stepLabel'] as String?,
+    baseWeightKg: _num(j['baseWeightKg']),
   );
   Map<String, Object?> toJson() => {
     'plannedSetKey': plannedSetKey,
@@ -893,6 +898,7 @@ class PlannedSet {
     'rawWeightKg': ?rawWeightKg,
     'stepSource': ?stepSource,
     'stepLabel': ?stepLabel,
+    'baseWeightKg': ?baseWeightKg,
   };
 }
 
@@ -939,14 +945,22 @@ class PlannedMachine {
   final String id;
   final String name;
   final String source;
-  const PlannedMachine({required this.id, required this.name, this.source = 'FIRST'});
+
+  /// v1.2 기구 4단계: 기준 기구 대비 환산 비율. 없으면 null.
+  final MachineRatio? ratio;
+  const PlannedMachine({required this.id, required this.name, this.source = 'FIRST', this.ratio});
 
   static PlannedMachine? tryFromJson(Object? raw) {
     if (raw is! Map || raw['id'] is! String) return null;
-    return PlannedMachine(id: raw['id'] as String, name: (raw['name'] as String?) ?? '', source: (raw['source'] as String?) ?? 'FIRST');
+    return PlannedMachine(
+      id: raw['id'] as String,
+      name: (raw['name'] as String?) ?? '',
+      source: (raw['source'] as String?) ?? 'FIRST',
+      ratio: MachineRatio.tryFromJson(raw['ratio']),
+    );
   }
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'source': source};
+  Map<String, Object?> toJson() => {'id': id, 'name': name, 'source': source, if (ratio != null) 'ratio': ratio!.toJson()};
 }
 
 /// v1.2 기구 2단계: 그 장소에서 그 종목에 연결된 기구 하나(앱이 오프라인으로 기구를 바꿀 때 단계 내림 계산용).
@@ -956,7 +970,17 @@ class PlannedMachineOption {
   final WeightStepProfile? weightSteps;
   final double? emptyWeightKg;
   final LoadBasis? loadBasis;
-  const PlannedMachineOption({required this.id, required this.name, this.weightSteps, this.emptyWeightKg, this.loadBasis});
+
+  /// v1.2 기구 4단계: 이 기구의 환산 비율(앱이 오프라인으로 기구를 바꿀 때 쓴다).
+  final MachineRatio? ratio;
+  const PlannedMachineOption({
+    required this.id,
+    required this.name,
+    this.weightSteps,
+    this.emptyWeightKg,
+    this.loadBasis,
+    this.ratio,
+  });
 
   static PlannedMachineOption? tryFromJson(Object? raw) {
     if (raw is! Map || raw['id'] is! String) return null;
@@ -966,6 +990,7 @@ class PlannedMachineOption {
       weightSteps: WeightStepProfile.tryFromJson(raw['weightSteps']),
       emptyWeightKg: (raw['emptyWeightKg'] as num?)?.toDouble(),
       loadBasis: loadBasisFrom(raw['loadBasis']),
+      ratio: MachineRatio.tryFromJson(raw['ratio']),
     );
   }
 
@@ -975,6 +1000,7 @@ class PlannedMachineOption {
     if (weightSteps != null) 'weightSteps': weightSteps!.toJson(),
     'emptyWeightKg': ?emptyWeightKg,
     if (loadBasis != null) 'loadBasis': loadBasis!.name,
+    if (ratio != null) 'ratio': ratio!.toJson(),
   };
 
   /// 장소 캐시의 기구와 같은 모양으로(내림 계산·표시에 같이 쓴다).
@@ -1011,6 +1037,9 @@ class PlannedExercise {
 
   /// v1.2 기구 2단계: 그 장소에서 이 종목에 연결된 기구 전부. 없으면 빈 목록.
   final List<PlannedMachineOption> machineOptions;
+
+  /// v1.2 기구 4단계: "FIRST_USE"면 처음 쓰는 기구(기록 적음). 모르는 값도 그대로 둔다.
+  final String? machineNote;
   const PlannedExercise({
     required this.key,
     this.exerciseId,
@@ -1021,7 +1050,10 @@ class PlannedExercise {
     this.ladder,
     this.machine,
     this.machineOptions = const [],
+    this.machineNote,
   });
+
+  bool get firstUseMachine => machineNote == 'FIRST_USE';
 
   /// 슬롯인데 아직 종목을 안 골랐다.
   bool get unchosen => exerciseId == null;
@@ -1038,6 +1070,7 @@ class PlannedExercise {
     machineOptions: [
       for (final o in (j['machineOptions'] as List? ?? const [])) ?PlannedMachineOption.tryFromJson(o),
     ],
+    machineNote: j['machineNote'] is String ? j['machineNote'] as String : null,
   );
   Map<String, Object?> toJson() => {
     'key': key,
@@ -1046,6 +1079,7 @@ class PlannedExercise {
     if (ladder != null) 'ladder': ladder!.toJson(),
     if (machine != null) 'machine': machine!.toJson(),
     if (machineOptions.isNotEmpty) 'machineOptions': [for (final o in machineOptions) o.toJson()],
+    'machineNote': ?machineNote,
     'accessory': accessory,
     'superset': ?superset,
     'sets': [for (final s in sets) s.toJson()],

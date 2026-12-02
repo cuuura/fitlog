@@ -290,6 +290,19 @@ class ApiClient {
       ),
     ),
   );
+  /// v1.2 기구 4단계: 종목별 기준 기구 merge-patch. [machineId]가 null이면 그 종목 지정을 푼다.
+  Future<Settings> putBaseMachine(String exerciseId, String? machineId) => _call(
+    () async => Settings.fromJson(
+      _map(
+        await dio.put(
+          '/v1/me/settings',
+          data: {
+            'baseMachine': {exerciseId: machineId},
+          },
+        ),
+      ),
+    ),
+  );
   /// 종목별 무게 의미 merge-patch. [meaning]은 'PER_HAND'|'ASSISTED'|'NORMAL', null이면 덮어쓰기를 지운다(= 종목 기본값).
   Future<Settings> putExerciseWeightMeaning(String exerciseId, String? meaning) => _call(
     () async => Settings.fromJson(

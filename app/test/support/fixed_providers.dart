@@ -24,6 +24,16 @@ class FixedSettings extends SettingsController {
   }
   @override
   Future<void> update(Settings next) async => state = next;
+  /// 기구 4단계: 서버 호출 없이 상태만 바꾼다. 호출 기록은 [baseMachineCalls].
+  final List<(String, String?)> baseMachineCalls = [];
+  @override
+  Future<void> setBaseMachine(String exerciseId, String? machineId) async {
+    baseMachineCalls.add((exerciseId, machineId));
+    final m = {...state.baseMachine};
+    machineId == null ? m.remove(exerciseId) : m[exerciseId] = machineId;
+    state = state.copyWith(baseMachine: m);
+  }
+
   @override
   Future<void> setExerciseUnit(String exerciseId, WeightUnit unit) async {
     final m = {...state.exerciseUnits};

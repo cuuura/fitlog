@@ -20,6 +20,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_controller.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../session/machine_picker.dart' show isOnlineProvider;
+import '../session/machine_ratio.dart' show machineRatioLine;
+import 'machine_ratio_sheet.dart';
 import 'location_sheet.dart';
 import 'map_picker.dart';
 import 'map_picker_logic.dart';
@@ -353,6 +355,13 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
     ];
     final steps = machineStepText(m);
     final unit = machineDisplayUnit(ref, m);
+    // 기구 4단계: 연결 종목마다 기준 대비 비율 한 줄(누르면 비율 시트).
+    final ratioLines = <({String exerciseId, String name, String line})>[
+      for (final id in m.exerciseIds)
+        if (exercises[id] != null)
+          if (machineRatioLine(l, exerciseDisplayName(context, exercises[id]!), m.ratioFor(id)) case final line?)
+            (exerciseId: id, name: exerciseDisplayName(context, exercises[id]!), line: line),
+    ];
     return Dismissible(
       key: Key('machine-dismiss-${m.id}'),
       direction: DismissDirection.endToStart,
@@ -393,6 +402,22 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
                       ),
                       if (names.isNotEmpty)
                         Text(names.join(' · '), key: Key('machine-exercises-${m.id}'), style: TextStyle(fontSize: 13, color: c.fg2)),
+                      for (final r in ratioLines)
+                        InkWell(
+                          key: Key('machine-ratio-${m.id}-${r.exerciseId}'),
+                          onTap: () => showMachineRatioSheet(
+                            context,
+                            ref,
+                            location: loc,
+                            machine: m,
+                            exerciseId: r.exerciseId,
+                            exerciseName: r.name,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Text(r.line, style: TextStyle(fontSize: 13, color: c.accentStrong)),
+                          ),
+                        ),
                       Text(
                         steps.isEmpty ? l.machStepsNone : steps,
                         key: Key('machine-steps-${m.id}'),

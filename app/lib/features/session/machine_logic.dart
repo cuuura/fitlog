@@ -4,6 +4,7 @@ import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart' show PlannedMachine;
 import '../../core/weight_steps.dart';
+import 'machine_ratio.dart' show ratioWeightKg;
 import 'previous_match.dart';
 
 /// 카드에 붙는 기구(id + 그때의 이름 스냅샷).
@@ -81,6 +82,7 @@ class MachineChangePlan {
     required this.previewFromKg,
     required this.previewToKg,
     required this.fromHistory,
+    this.ratioPercent,
   });
 
   /// 아직 안 끝낸 세트(카드 안 순서대로).
@@ -99,6 +101,11 @@ class MachineChangePlan {
   /// true면 새 기구의 지난 기록 기준, false면 새 기구 단계로 내림.
   final bool fromHistory;
 
+  /// 기구 4단계: 기준 기구 무게 × 비율로 정했으면 그 비율(퍼센트 정수). 아니면 null.
+  final int? ratioPercent;
+
+  bool get fromRatio => ratioPercent != null;
+
   bool get changesWeights => newWeights.any((w) => w != null);
 }
 
@@ -106,11 +113,18 @@ class MachineChangePlan {
 /// - 새 기구로 이 종목의 지난 기록([lastOnNewMachine])이 있으면 그 작업 무게(같은 계획 세트·같은 순번 매칭).
 /// - 없으면 현재 무게를 새 기구 단계([profile])로 **내림**(profile 이 없으면 그대로).
 /// 무게가 없는 세트(맨몸·시간)는 건드리지 않는다.
+///
+/// 기구 4단계: 새 기구의 비율([newRatio])이 UNKNOWN 이 아니고 그 세트의 기준 기구 무게([baseWeights], plannedSetKey 기준)가
+/// 있으면 `기준 무게 × 비율`을 새 기구 단계로 내림해 쓴다(지난 기록보다 우선). 비율이 UNKNOWN 이거나 기준 무게가 없으면 위 규칙 그대로.
 MachineChangePlan planMachineChange({
   required List<WorkoutSet> sets,
   WeightStepProfile? profile,
   List<WorkoutSet>? lastOnNewMachine,
+  MachineRatio? newRatio,
+  Map<String, double> baseWeights = const {},
 }) {
+  final ratioUsable = newRatio != null && !newRatio.isUnknown;
+  var usedRatio = false;
   final unfinished = [
     for (final w in sets)
       if (w.completedAt == null) w,
@@ -123,8 +137,12 @@ MachineChangePlan planMachineChange({
   for (final w in unfinished) {
     final cur = w.weightKg;
     double? next;
+    final base = w.plannedSetKey == null ? null : baseWeights[w.plannedSetKey];
     if (cur != null) {
-      if (hasHistory && !w.isWarmup) {
+      if (ratioUsable && base != null) {
+        next = ratioWeightKg(base, newRatio.value, profile);
+        usedRatio = true;
+      } else if (hasHistory && !w.isWarmup) {
         final idx = sets.indexWhere((e) => e.id == w.id);
         next = matchPreviousSet(sets, idx, lastOnNewMachine)?.weightKg;
       } else if (profile != null) {
@@ -146,7 +164,8 @@ MachineChangePlan planMachineChange({
     newTargets: targets,
     previewFromKg: any ? from : null,
     previewToKg: any ? to : null,
-    fromHistory: hasHistory,
+    fromHistory: hasHistory && !usedRatio,
+    ratioPercent: usedRatio ? newRatio?.percent : null,
   );
 }
 

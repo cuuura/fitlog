@@ -21,6 +21,7 @@ import '../locations/locations_logic.dart';
 import '../rest_timer/rest_timer_controller.dart';
 import 'current_set.dart' show currentSetOf, restSecFor;
 import 'machine_logic.dart';
+import 'machine_ratio.dart';
 import 'plan_ladder_store.dart';
 import 'step_note.dart';
 import 'superset.dart';
@@ -254,6 +255,12 @@ class SessionController {
           if (e.machineOptions.isNotEmpty) e.key: e.machineOptions,
       };
       if (options.isNotEmpty) _ref.read(planMachineOptionsProvider)[session.id] = options;
+      final ratioInfo = PlanRatioInfo.fromPlan(plan);
+      if (!ratioInfo.isEmpty) {
+        _ref.read(planRatioInfoProvider)[session.id] = ratioInfo;
+        unawaited(PlanRatioStore.save(session.id, ratioInfo));
+        _ref.invalidate(sessionRatioInfoProvider(session.id));
+      }
       _ref.read(planLabelsProvider)[session.id] = PlanLabel(
         programName: programName ?? '',
         dayName: plan.dayName,
@@ -562,7 +569,22 @@ class SessionController {
     final last = to == null
         ? null
         : await _repo.lastSetsFor(se.exerciseId, excludeSessionId: session.id, machineId: to.id);
-    return planMachineChange(sets: se.sets, profile: _profileFor(session, se, to, all), lastOnNewMachine: last?.sets);
+    // 기구 4단계: 계획이 준 기준 무게 × 새 기구 비율(오프라인이면 캐시된 계획·장소 캐시). UNKNOWN·기준 무게 없음이면 지난 기록 규칙.
+    final info = _ref.read(planRatioInfoProvider)[session.id] ?? await PlanRatioStore.load(session.id);
+    final newRatio = resolveMachineRatio(
+      machineId: to?.id,
+      exerciseId: se.exerciseId,
+      locations: all,
+      plan: info,
+      liftKey: se.liftKey,
+    );
+    return planMachineChange(
+      sets: se.sets,
+      profile: _profileFor(session, se, to, all),
+      lastOnNewMachine: last?.sets,
+      newRatio: newRatio,
+      baseWeights: info?.baseWeights ?? const {},
+    );
   }
 
   /// 카드의 기구를 [to]로 바꾼다(null = 기구 지정 안 함). 남은 세트 무게는 새 기구 지난 기록 → 새 기구 단계 내림 순으로 맞춘다.
