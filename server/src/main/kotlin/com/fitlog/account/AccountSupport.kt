@@ -5,6 +5,7 @@ import com.fitlog.core.AppConfig
 import com.fitlog.core.AppUsers
 import com.fitlog.core.OAuthAuthCodes
 import com.fitlog.core.OAuthTokens
+import com.fitlog.core.PasswordCredentials
 import com.fitlog.core.RefreshTokens
 import com.fitlog.core.Times
 import com.fitlog.core.WorkoutSessions
@@ -15,6 +16,7 @@ import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inSubQuery
 import org.jetbrains.exposed.sql.select
+import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.update
 import java.util.UUID
 
@@ -28,6 +30,13 @@ internal fun isEnvAdmin(config: AppConfig, username: String?, email: String): Bo
 
 internal fun isAdminAccount(config: AppConfig, role: String, username: String?, email: String): Boolean =
     role == "ADMIN" || isEnvAdmin(config, username, email)
+
+/** 그 사용자가 관리자인지(DB role·ADMIN_USERNAMES). 없는 사용자는 false */
+internal fun Transaction.isAdminUser(config: AppConfig, uid: UUID): Boolean {
+    val u = AppUsers.selectAll().where { AppUsers.id eq uid }.singleOrNull() ?: return false
+    val username = PasswordCredentials.selectAll().where { PasswordCredentials.userId eq uid }.singleOrNull()?.get(PasswordCredentials.username)
+    return isAdminAccount(config, u[AppUsers.role], username, u[AppUsers.email])
+}
 
 /** 사용자와 모든 데이터를 지운다(DELETE /v1/me 와 관리자 삭제가 함께 쓴다). 트랜잭션 안에서 호출 */
 internal fun Transaction.deleteUserAndData(uid: UUID) {

@@ -1,5 +1,10 @@
 package com.fitlog.importing
 
+import com.fitlog.body.BodyExt
+import com.fitlog.body.BodyRanges
+import com.fitlog.body.BODY_EXT_KEYS
+import com.fitlog.body.putBodyExt
+import com.fitlog.body.withExt
 import com.fitlog.core.ErrorDetail
 import com.fitlog.scheduled.ScheduledItem
 import com.fitlog.scheduled.ScheduledSet
@@ -78,6 +83,7 @@ internal class PScheduled(
 internal class PBody(
     val ptr: String, val id: UUID?, val measuredAt: Instant, val weightKg: Double?,
     val bodyFatPct: Double? = null, val skeletalMuscleKg: Double? = null,
+    val ext: BodyExt = BodyExt(),
 )
 
 /** 1RM 기록 한 건. 종목은 exerciseId 또는 exerciseName 하나. weightKg 는 환산이면 비워도 된다(서버가 추정식으로 계산) */
@@ -535,17 +541,29 @@ private class Run(val errors: MutableList<ErrorDetail>) {
     fun body(el: JsonElement, path: String): PBody? {
         val o = obj(el, path) ?: return null
         val before = errors.size
-        keys(o, path, setOf("id", "measuredAt", "weightKg", "bodyFatPct", "skeletalMuscleKg"), setOf("measuredAt"))
+        keys(o, path, setOf("id", "measuredAt", "weightKg", "bodyFatPct", "skeletalMuscleKg") + BODY_EXT_KEYS, setOf("measuredAt"))
         val id = uuid(o, "id", path)
         val at = dateTime(o, "measuredAt", path)
         val w = num(o, "weightKg", path, 20.0, 300.0)
         val fat = num(o, "bodyFatPct", path, 3.0, 60.0)
         val muscle = num(o, "skeletalMuscleKg", path, 10.0, 80.0)
-        if (errors.size == before && w == null && fat == null && muscle == null) {
-            err(path, "at least one of weightKg, bodyFatPct, skeletalMuscleKg is required")
+        val ext = BodyExt(
+            bodyFatMassKg = num(o, "bodyFatMassKg", path, BodyRanges.BODY_FAT_MASS.start, BodyRanges.BODY_FAT_MASS.endInclusive),
+            leanBodyMassKg = num(o, "leanBodyMassKg", path, BodyRanges.LEAN_BODY_MASS.start, BodyRanges.LEAN_BODY_MASS.endInclusive),
+            totalBodyWaterKg = num(o, "totalBodyWaterKg", path, BodyRanges.TOTAL_BODY_WATER.start, BodyRanges.TOTAL_BODY_WATER.endInclusive),
+            proteinKg = num(o, "proteinKg", path, BodyRanges.PROTEIN.start, BodyRanges.PROTEIN.endInclusive),
+            mineralKg = num(o, "mineralKg", path, BodyRanges.MINERAL.start, BodyRanges.MINERAL.endInclusive),
+            boneMassKg = num(o, "boneMassKg", path, BodyRanges.BONE_MASS.start, BodyRanges.BONE_MASS.endInclusive),
+            visceralFatLevel = int(o, "visceralFatLevel", path, BodyRanges.VISCERAL_FAT.first, BodyRanges.VISCERAL_FAT.last),
+            bmrKcal = int(o, "bmrKcal", path, BodyRanges.BMR.first, BodyRanges.BMR.last),
+            inbodyScore = int(o, "inbodyScore", path, BodyRanges.INBODY_SCORE.first, BodyRanges.INBODY_SCORE.last),
+            externalKey = str(o, "externalKey", path, 1, BodyRanges.EXTERNAL_KEY_MAX),
+        )
+        if (errors.size == before && w == null && fat == null && muscle == null && !ext.hasValue()) {
+            err(path, "at least one measurement value is required")
         }
         if (errors.size > before || at == null) return null
-        return PBody(path, id, at, w, fat, muscle)
+        return PBody(path, id, at, w, fat, muscle, ext)
     }
 
     fun oneRm(el: JsonElement, path: String): POneRm? {

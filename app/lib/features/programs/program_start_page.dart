@@ -23,20 +23,25 @@ import '../session/session_controller.dart' show deviceTimezoneProvider;
 import 'instance_detail_page.dart' show AccessorySheet;
 import 'program_common.dart';
 import 'program_phase.dart';
+import '../trainer/trainer_providers.dart' show memberProgramRepositoryProvider;
 import 'programs_providers.dart';
 import 'slot_ui.dart';
 import 'start_cards.dart';
 import 'start_period_card.dart';
 
 class ProgramStartPage extends ConsumerWidget {
-  const ProgramStartPage({super.key, required this.programId});
+  const ProgramStartPage({super.key, required this.programId, this.memberId});
   final String programId;
+
+  /// v2.0: 트레이너가 이 회원에게 배정·시작할 때. 읽기는 원본 프로그램, 시작은 회원 경로(배정 후 시작).
+  final String? memberId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final async = ref.watch(startViewProvider(programId));
-    void retry() => ref.invalidate(startViewProvider(programId));
+    final provider = memberId == null ? startViewProvider(programId) : memberStartViewProvider((memberId: memberId!, programId: programId));
+    final async = ref.watch(provider);
+    void retry() => ref.invalidate(provider);
     return Scaffold(
       appBar: AppBar(title: Text(l.programStartTitle)),
       body: async.when(
@@ -44,15 +49,16 @@ class ProgramStartPage extends ConsumerWidget {
         error: (e, _) => e is ApiException && e.isNetwork
             ? StartOffline(onRetry: retry)
             : ErrorRetry(error: e, onRetry: retry),
-        data: (v) => _StartForm(view: v),
+        data: (v) => _StartForm(view: v, memberId: memberId),
       ),
     );
   }
 }
 
 class _StartForm extends ConsumerStatefulWidget {
-  const _StartForm({required this.view});
+  const _StartForm({required this.view, this.memberId});
   final StartView view;
+  final String? memberId;
 
   @override
   ConsumerState<_StartForm> createState() => _StartFormState();
@@ -383,7 +389,8 @@ class _StartFormState extends ConsumerState<_StartForm> {
     }
     final v = _inputValues();
     _busy.value = true;
-    final repo = ref.read(programRepositoryProvider);
+    final member = widget.memberId;
+    final repo = member == null ? ref.read(programRepositoryProvider) : ref.read(memberProgramRepositoryProvider(member));
     try {
       final tz = await ref.read(deviceTimezoneProvider)();
       final id = newId();
@@ -424,7 +431,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
           accFailed = true;
         }
       }
-      await ref.read(planCacheProvider).refresh(instanceId: id);
+      if (member == null) await ref.read(planCacheProvider).refresh(instanceId: id); // 회원 인스턴스는 내 기기 캐시와 무관
       // 시작이 성공한 뒤에만 기존 것을 일시정지한다. 실패해도 시작은 그대로 두고 알린다.
       final failed = <String>[];
       if (_pauseOthers.value) {
@@ -443,7 +450,11 @@ class _StartFormState extends ConsumerState<_StartForm> {
       if (accFailed) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.programStartAccFailed)));
       }
-      context.pushReplacement(Routes.instanceDetail(id));
+      if (member == null) {
+        context.pushReplacement(Routes.instanceDetail(id));
+      } else {
+        context.pop(true); // 트레이너: 회원 상세로 돌아가 목록을 새로 읽는다
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       _busy.value = false;

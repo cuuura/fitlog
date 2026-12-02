@@ -127,7 +127,7 @@ class _TileCard extends ConsumerWidget {
       child: InkWell(
         key: Key('tile-${tile.key.name}'),
         borderRadius: BorderRadius.circular(12),
-        onTap: tool == null ? null : () => context.go(tool.path),
+        onTap: tool == null ? null : () => context.go(tool.pathFor(ref.read(analysisMemberIdProvider))),
         child: AnCard(
           warn: tile.warn,
           padding: 14,

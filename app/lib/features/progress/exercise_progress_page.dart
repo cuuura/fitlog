@@ -26,7 +26,7 @@ final exerciseProgressProvider = FutureProvider.autoDispose.family<ExerciseProgr
   return ref
       .watch(statsRepositoryProvider)
       .progress(key.exerciseId, from: progressFrom(key.period, now), limit: progressLimit);
-}, retry: (_, _) => null);
+}, retry: (_, _) => null, dependencies: [statsRepositoryProvider]);
 
 class ExerciseProgressPage extends ConsumerStatefulWidget {
   const ExerciseProgressPage({super.key, required this.exerciseId});

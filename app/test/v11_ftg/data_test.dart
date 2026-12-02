@@ -23,6 +23,8 @@ const _v7 = [
       "VALUES ('s1', '2026-11-20T01:00:00.000Z', 'Asia/Seoul', '2026-11-20T01:00:00.000Z', 'inst-1', 3)",
   // v9 마이그레이션(workout_sets.target_rpe)이 붙을 표. 이 시험은 열 하나도 안 본다.
   'CREATE TABLE workout_sets (id TEXT NOT NULL PRIMARY KEY)',
+  // v11 마이그레이션(체성분 열 추가)이 붙을 표. 이 시험은 열 하나도 안 본다.
+  'CREATE TABLE body_measurements (id TEXT NOT NULL PRIMARY KEY)',
   'PRAGMA user_version = 7',
 ];
 
@@ -106,7 +108,7 @@ void main() {
     final s = await db.select(db.sessions).getSingle();
     expect((s.id, s.programInstanceId, s.planSeq), ('s1', 'inst-1', 3));
     expect((s.readinessSleep, s.readinessEnergy, s.readinessSoreness), (null, null, null));
-    expect(db.schemaVersion, 10);
+    expect(db.schemaVersion, 11);
   });
 
   test('drift: 컨디션이 세션 행·읽기·동기화 payload에 실리고, 없으면 payload에서 빠진다', () async {

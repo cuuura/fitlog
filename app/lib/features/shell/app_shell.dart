@@ -13,6 +13,7 @@ import '../exercise_picker/exercise_labels.dart';
 import '../rest_timer/rest_timer_bar.dart' show formatRestRemaining;
 import '../rest_timer/rest_timer_controller.dart';
 import '../session/session_controller.dart';
+import '../trainer/trainer_providers.dart' show trainerEnabledProvider;
 import '../web/web_mode.dart';
 import '../web/web_shell.dart';
 
@@ -28,6 +29,7 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(isWebProvider)) return WebShell(navigationShell: navigationShell);
     final l = AppLocalizations.of(context);
+    final trainer = ref.watch(trainerEnabledProvider); // v2.0: 트레이너 모드면 오른쪽 끝에 '회원' 탭
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: Column(
@@ -36,7 +38,7 @@ class AppShell extends ConsumerWidget {
           const ActiveSessionMiniBar(),
           NavigationBar(
             key: const Key('app-nav'),
-            selectedIndex: navigationShell.currentIndex,
+            selectedIndex: navigationShell.currentIndex.clamp(0, trainer ? 4 : 3),
             onDestinationSelected: (i) => navigationShell.goBranch(i, initialLocation: i == navigationShell.currentIndex),
             destinations: [
               NavigationDestination(
@@ -62,6 +64,13 @@ class AppShell extends ConsumerWidget {
                 selectedIcon: const Icon(Icons.person),
                 label: l.shellNavMe,
               ),
+              if (trainer)
+                NavigationDestination(
+                  key: const Key('nav-members'),
+                  icon: const Icon(Icons.groups_outlined),
+                  selectedIcon: const Icon(Icons.groups),
+                  label: l.trainerNavMembers,
+                ),
             ],
           ),
         ],

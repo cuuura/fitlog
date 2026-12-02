@@ -1,5 +1,10 @@
 package com.fitlog.importing
 
+import com.fitlog.body.BodyExt
+import com.fitlog.body.BodyRanges
+import com.fitlog.body.BODY_EXT_KEYS
+import com.fitlog.body.putBodyExt
+import com.fitlog.body.withExt
 import com.fitlog.account.patchExerciseUnits
 import com.fitlog.body.BodyMeasurement
 import com.fitlog.body.softDeleteMeasurementRow
@@ -278,7 +283,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
         items += Item("body_measurement", o.id, "REPLACED_OLD", o.label)
     }
     for (w in p.bodies) {
-        upsertMeasurementRow(uid, BodyMeasurement(w.id, w.measuredAt, w.weightKg, src, null, w.bodyFatPct, w.skeletalMuscleKg), now)
+        upsertMeasurementRow(uid, BodyMeasurement(w.id, w.measuredAt, w.weightKg, src, null, w.bodyFatPct, w.skeletalMuscleKg).withExt(w.ext), now)
         BodyMeasurements.update({ BodyMeasurements.id eq w.id }) { it[importBatchId] = batchId }
         items += Item("body_measurement", w.id, "CREATED", w.label)
     }

@@ -7,6 +7,7 @@ import 'core/router.dart';
 import 'core/theme.dart';
 import 'core/reminders/reminder_service.dart';
 import 'data/sync/sync_lifecycle.dart';
+import 'features/health/health_providers.dart' show HealthImportLifecycle;
 import 'l10n/gen/app_localizations.dart';
 
 class FitlogApp extends ConsumerWidget {
@@ -14,7 +15,7 @@ class FitlogApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ReminderLifecycle(child: SyncLifecycle(
+    return ReminderLifecycle(child: HealthImportLifecycle(child: SyncLifecycle(
       child: MaterialApp.router(
         onGenerateTitle: (c) => AppLocalizations.of(c).appTitle,
         theme: AppTheme.light(),
@@ -25,7 +26,7 @@ class FitlogApp extends ConsumerWidget {
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
       ),
-    ));
+    )));
   }
 }
 

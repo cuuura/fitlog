@@ -20,6 +20,7 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.select
 import org.jetbrains.exposed.sql.selectAll
 import java.time.Instant
 import java.time.LocalDate
@@ -118,3 +119,19 @@ internal fun Transaction.latestBodyFatPct(uid: UUID): Double? =
     BodyMeasurements.selectAll().where {
         (BodyMeasurements.userId eq uid) and BodyMeasurements.deletedAt.isNull() and BodyMeasurements.bodyFatPct.isNotNull()
     }.orderBy(BodyMeasurements.measuredAt to SortOrder.DESC).limit(1).singleOrNull()?.get(BodyMeasurements.bodyFatPct)?.toDouble()
+
+/** v2.0: 분석 신체 수치에서 고를 수 있는 인바디 확장 항목 — 항목별 최신 값(값이 있는 항목만) */
+internal fun Transaction.latestBodyExtras(uid: UUID): List<Pair<String, Double>> {
+    fun <T : Any> latest(col: org.jetbrains.exposed.sql.Column<T?>): Double? =
+        BodyMeasurements.select(col).where {
+            (BodyMeasurements.userId eq uid) and BodyMeasurements.deletedAt.isNull() and col.isNotNull()
+        }.orderBy(BodyMeasurements.measuredAt to SortOrder.DESC).limit(1).singleOrNull()?.get(col)?.let {
+            (it as? Number)?.toDouble() ?: (it as java.math.BigDecimal).toDouble()
+        }
+    return listOfNotNull(
+        latest(BodyMeasurements.bodyFatMassKg)?.let { "BODY_FAT_MASS_KG" to it },
+        latest(BodyMeasurements.leanBodyMassKg)?.let { "LEAN_BODY_MASS_KG" to it },
+        latest(BodyMeasurements.bmrKcal)?.let { "BMR_KCAL" to it },
+        latest(BodyMeasurements.visceralFatLevel)?.let { "VISCERAL_FAT_LEVEL" to it },
+    )
+}

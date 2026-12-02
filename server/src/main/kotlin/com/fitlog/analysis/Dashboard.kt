@@ -161,12 +161,13 @@ private fun balanceTile(b: BalanceResult): Tile {
     )
 }
 
-private fun bodyTile(ctx: AnalysisCtx, weeks: Int, weights: List<Pair<LocalDate, Double>>, fat: Double?): Tile {
+private fun bodyTile(ctx: AnalysisCtx, weeks: Int, weights: List<Pair<LocalDate, Double>>, fat: Double?, extras: List<Pair<String, Double>> = emptyList()): Tile {
     val ws = weekStarts(ctx.today, weeks)
     val byWeek = weights.groupBy { mondayOf(it.first) }
     val series = ws.map { w -> byWeek[w]?.map { it.second }?.average()?.let(::r2) }
     val nn = series.filterNotNull()
-    val items = if (fat != null) listOf(TileItem("BODY_FAT_PCT", value = fat)) else emptyList()
+    val items = (if (fat != null) listOf(TileItem("BODY_FAT_PCT", value = fat)) else emptyList()) +
+        extras.map { (k, v) -> TileItem(k, value = v) }
     if (nn.isEmpty()) return Tile("BODY", "BALANCE", series = series, status = "NO_DATA", reason = "NO_DATA", items = items)
     val delta = if (nn.size >= 2) r2(nn.last() - nn.first()) else 0.0
     val (status, reason) = if (delta <= -BODY_DELTA_KG) "DOWN" to "WEIGHT_DOWN" else if (delta >= BODY_DELTA_KG) "UP" to "WEIGHT_UP" else "FLAT" to "WEIGHT_FLAT"
@@ -208,7 +209,7 @@ internal fun Transaction.analysisDashboard(ctx: AnalysisCtx, weeks: Int): Dashbo
     val tiles = listOf(
         strengthTile(ctx, weeks), plateauTile(plateau), goalTile(forecasts),
         fatigueTile(fatigue), intensityTile(intensity),
-        balanceTile(balance), bodyTile(ctx, weeks, weights, latestBodyFatPct(ctx.uid)),
+        balanceTile(balance), bodyTile(ctx, weeks, weights, latestBodyFatPct(ctx.uid), latestBodyExtras(ctx.uid)),
         successTile(success, ctx::nameOf), programTile(review, countProgramInstances(ctx.uid)),
     )
     return Dashboard(weeks, ctx.now, tiles)

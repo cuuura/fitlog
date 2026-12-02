@@ -16,9 +16,11 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/units.dart';
+import '../health/health_settings_tile.dart';
 import '../programs/programs_providers.dart' show instanceListProvider, instanceViewProvider;
 import '../rest_timer/rest_timer_notifier.dart';
 import '../sync_status/sync_status_indicator.dart';
+import '../trainer/trainer_settings.dart';
 import 'privacy_link.dart';
 
 /// ACC-3 설정 + 계정(ACC-5, ACC-6 철회).
@@ -299,6 +301,7 @@ class SettingsPage extends ConsumerWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.csvImport),
           ),
+          const HealthSettingsTile(), // v2.0 Health Connect(안드로이드 전용, 웹에서는 숨김)
           header(l.settingsSectionAccount),
           if (me != null)
             ListTile(
@@ -327,6 +330,7 @@ class SettingsPage extends ConsumerWidget {
             title: Text(l.syncSheetTitle),
             onTap: () => showSyncStatusSheet(context),
           ),
+          ...trainerSettingsSection(context, ref), // v2.0 트레이너 모드·내 트레이너
           if (ref.watch(crashReportingAvailableProvider))
             SwitchListTile(
               key: const Key('crashReport'),

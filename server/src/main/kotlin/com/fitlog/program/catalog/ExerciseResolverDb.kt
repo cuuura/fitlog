@@ -15,7 +15,7 @@ import org.jetbrains.exposed.sql.selectAll
 import java.util.UUID
 
 /** 검증기에 넘길 종목 참조 풀이. 보이는 종목(기본 + 그 사용자 것, 삭제 안 됨)을 한 번 읽어 메모리에서 푼다 */
-class ExerciseIndex(private val rows: List<Row>) {
+class ExerciseIndex(val rows: List<Row>) {
     data class Row(val id: String, val ownerId: UUID?, val nameKo: String, val nameEn: String?)
 
     private val ids = rows.map { it.id }.toSet()

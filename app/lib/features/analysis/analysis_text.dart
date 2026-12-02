@@ -24,6 +24,12 @@ enum AnalysisTool {
 
   String get path => '/analysis/$slug';
 
+  /// 회원 분석(트레이너)이면 `/members/{m}/analysis/{slug}`.
+  String pathFor(String? memberId) => memberId == null ? path : '/members/$memberId/analysis/$slug';
+
+  /// 분석 대시보드 경로. 회원 분석이면 회원 전용 경로.
+  static String homePath(String? memberId) => memberId == null ? '/analysis' : '/members/$memberId/analysis';
+
   static AnalysisTool? fromSlug(String s) => AnalysisTool.values.where((t) => t.slug == s).firstOrNull;
 
   /// 같은 갈래의 도구(목업의 chips 순서). 균형과 몸의 신체 수치는 근력 추이 상세에 들어 있어 따로 없다.

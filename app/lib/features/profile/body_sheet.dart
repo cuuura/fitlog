@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
+import '../../core/body_fields.dart';
 import '../../core/clock.dart';
 import '../../core/ids.dart';
 import '../../core/one_rm_calc.dart';
@@ -14,6 +15,7 @@ import '../../core/ui/form_sheet.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'body_field_labels.dart';
 
 /// 새로 넣거나([existing]이 null) 고친다. 저장하면 true.
 Future<bool?> showBodySheet(BuildContext context, {BodyMeasurement? existing}) =>
@@ -33,6 +35,12 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
   late DateTime _at;
   String? _weightErr, _fatErr, _muscleErr, _needOne;
 
+  /// v2.0 "더 보기" 확장 항목(body-composition.md §4.2).
+  final Map<BodyField, TextEditingController> _ext = {};
+  final Map<BodyField, String> _ext0 = {};
+  final Map<BodyField, String> _extErr = {};
+  bool _moreOpen = false;
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +55,13 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
     _fat = TextEditingController(text: _f0);
     _muscle = TextEditingController(text: _m0);
     _at = (m?.measuredAt ?? ref.read(clockProvider)()).toLocal();
+    for (final f in BodyField.extended) {
+      final v = m == null ? null : f.of(m);
+      final t = v == null ? '' : _trim(v);
+      _ext0[f] = t;
+      _ext[f] = TextEditingController(text: t);
+      if (t.isNotEmpty) _moreOpen = true;
+    }
   }
 
   static String _trim(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
@@ -56,6 +71,9 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
     _weight.dispose();
     _fat.dispose();
     _muscle.dispose();
+    for (final c in _ext.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -97,14 +115,46 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
     final fBad = out(f, bodyFatMinPct, bodyFatMaxPct);
     final mBad = out(m, skeletalMuscleMinKg, skeletalMuscleMaxKg);
     String disp(double kg) => Units.format(kg, unit, withUnit: false);
-    final none = w.v == null && f.v == null && m.v == null && !wBad && !fBad && !mBad;
+    // 확장 항목: 비면 없음, 안 고쳤으면 원래 값, 범위 밖·숫자 아님이면 오류.
+    final extVals = <BodyField, double>{};
+    final extErr = <BodyField, String>{};
+    for (final fld in BodyField.extended) {
+      final t = _ext[fld]!.text.trim();
+      if (t.isEmpty) continue;
+      final orig = old == null ? null : fld.of(old);
+      if (t == _ext0[fld] && orig != null) {
+        extVals[fld] = orig;
+        continue;
+      }
+      final x = double.tryParse(t.replaceAll(',', '.'));
+      if (x == null || !fld.inRange(x) || (fld.isInt && x != x.roundToDouble())) {
+        extErr[fld] = l.bodyInvalid(_trim(fld.min), _trim(fld.max), bodyFieldUnit(fld));
+      } else {
+        extVals[fld] = x;
+      }
+    }
+    // 뼈 무게는 입력 칸이 없다(Health Connect 에서만 들어옴): 고치는 기록이면 값을 지키고 "하나 이상" 판단에도 넣는다.
+    final bone = old?.boneMassKg;
+    final none = w.v == null &&
+        f.v == null &&
+        m.v == null &&
+        extVals.isEmpty &&
+        extErr.isEmpty &&
+        bone == null &&
+        !wBad &&
+        !fBad &&
+        !mBad;
     setState(() {
+      _extErr
+        ..clear()
+        ..addAll(extErr);
+      if (extErr.isNotEmpty) _moreOpen = true;
       _weightErr = wBad ? l.bodyInvalid(disp(bodyWeightMinKg), disp(bodyWeightMaxKg), u) : null;
       _fatErr = fBad ? l.bodyInvalid(_trim(bodyFatMinPct), _trim(bodyFatMaxPct), '%') : null;
       _muscleErr = mBad ? l.bodyInvalid(disp(skeletalMuscleMinKg), disp(skeletalMuscleMaxKg), u) : null;
       _needOne = none ? l.bodyNeedOne : null;
     });
-    if (wBad || fBad || mBad || none) return null;
+    if (wBad || fBad || mBad || extErr.isNotEmpty || none) return null;
 
     // 새 기록이면 직전 값과 20% 넘게 다른 칸이 있는지 확인한다.
     if (old == null) {
@@ -147,6 +197,16 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
             weightKg: w.v,
             bodyFatPct: f.v,
             skeletalMuscleKg: m.v,
+            bodyFatMassKg: extVals[BodyField.bodyFatMass],
+            leanBodyMassKg: extVals[BodyField.leanBodyMass],
+            totalBodyWaterKg: extVals[BodyField.totalBodyWater],
+            proteinKg: extVals[BodyField.protein],
+            mineralKg: extVals[BodyField.mineral],
+            boneMassKg: bone,
+            visceralFatLevel: extVals[BodyField.visceralFat]?.round(),
+            bmrKcal: extVals[BodyField.bmr]?.round(),
+            inbodyScore: extVals[BodyField.inbodyScore]?.round(),
+            externalKey: old?.externalKey,
             source: old?.source ?? MeasurementSource.MANUAL,
             importBatchId: old?.importBatchId,
           ),
@@ -200,6 +260,33 @@ class _BodyMeasurementSheetState extends ConsumerState<BodyMeasurementSheet> {
             suffixText: u,
             errorText: _muscleErr,
             errorMaxLines: 2,
+          ),
+        ),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            key: Key('body-more-${_moreOpen ? 'open' : 'closed'}'),
+            tilePadding: EdgeInsets.zero,
+            initiallyExpanded: _moreOpen,
+            title: Text(l.bodyMoreTitle),
+            children: [
+              for (final fld in BodyField.extended)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: TextField(
+                    key: Key('body-edit-${fld.key}'),
+                    controller: _ext[fld],
+                    keyboardType: kb,
+                    inputFormatters: formatters,
+                    decoration: InputDecoration(
+                      labelText: bodyFieldLabel(l, fld),
+                      suffixText: bodyFieldUnit(fld),
+                      errorText: _extErr[fld],
+                      errorMaxLines: 2,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
         ListTile(

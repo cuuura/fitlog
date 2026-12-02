@@ -1,8 +1,10 @@
 // 분석 상세 화면 틀: 위쪽 "‹ 대시보드" + 갈래 이름 + 같은 갈래 도구 칩, 아래는 도구별 본문.
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import 'analysis_repository.dart' show analysisMemberIdProvider;
 import 'analysis_text.dart';
 import 'analysis_widgets.dart';
 import 'balance_view.dart';
@@ -14,14 +16,16 @@ import 'plateau_view.dart';
 import 'programs_view.dart';
 import 'strength_view.dart';
 
-class AnalysisDetailPage extends StatelessWidget {
+class AnalysisDetailPage extends ConsumerWidget {
   const AnalysisDetailPage({super.key, required this.tool});
 
   /// 경로 조각: strength, plateau, balance, intensity, programs, goal, patterns, muscle-fatigue.
   final String tool;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final memberId = ref.watch(analysisMemberIdProvider);
+    final home = AnalysisTool.homePath(memberId);
     final l = AppLocalizations.of(context);
     final t = AnalysisTool.fromSlug(tool);
     if (t == null) {
@@ -29,7 +33,7 @@ class AnalysisDetailPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AnChip(l.analysisBackDashboard, leading: Icons.chevron_left, onTap: () => context.go('/analysis')),
+            AnChip(l.analysisBackDashboard, leading: Icons.chevron_left, onTap: () => context.go(home)),
             const SizedBox(height: 24),
             Text(l.analysisUnknownTool, key: const Key('analysis-unknown-tool')),
           ],
@@ -45,13 +49,13 @@ class AnalysisDetailPage extends StatelessWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              AnChip(l.analysisBackDashboard, leading: Icons.chevron_left, onTap: () => context.go('/analysis')),
+              AnChip(l.analysisBackDashboard, leading: Icons.chevron_left, onTap: () => context.go(home)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: muted(context, groupLabel(l, t.group), size: 13),
               ),
               for (final s in t.siblings)
-                AnChip(s.label(l), tone: s == t ? Tone.good : Tone.neutral, selected: s == t, onTap: s == t ? null : () => context.go(s.path)),
+                AnChip(s.label(l), tone: s == t ? Tone.good : Tone.neutral, selected: s == t, onTap: s == t ? null : () => context.go(s.pathFor(memberId))),
             ],
           ),
           const SizedBox(height: 20),

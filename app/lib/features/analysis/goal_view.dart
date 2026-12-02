@@ -72,6 +72,7 @@ class _GoalViewState extends ConsumerState<GoalView> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final async = ref.watch(analysisGoalForecastProvider);
+    final readOnly = ref.watch(analysisMemberIdProvider) != null; // 트레이너가 보는 회원 분석은 목표를 고치지 않는다
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -79,12 +80,13 @@ class _GoalViewState extends ConsumerState<GoalView> {
           title: l.analysisGoalTitle,
           sub: l.analysisGoalSub,
           actions: [
-            FilledButton.icon(
-              key: const Key('goal-add'),
-              onPressed: () => _edit(),
-              icon: const Icon(Icons.add, size: 18),
-              label: Text(l.analysisGoalAdd),
-            ),
+            if (!readOnly)
+              FilledButton.icon(
+                key: const Key('goal-add'),
+                onPressed: () => _edit(),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(l.analysisGoalAdd),
+              ),
           ],
         ),
         const SizedBox(height: 16),
@@ -98,7 +100,7 @@ class _GoalViewState extends ConsumerState<GoalView> {
                   children: [
                     Text(l.analysisGoalEmpty, key: const Key('analysis-empty'), textAlign: TextAlign.center),
                     const SizedBox(height: 12),
-                    OutlinedButton(onPressed: () => _edit(), child: Text(l.analysisGoalAdd)),
+                    if (!readOnly) OutlinedButton(onPressed: () => _edit(), child: Text(l.analysisGoalAdd)),
                   ],
                 ),
               );
@@ -111,7 +113,7 @@ class _GoalViewState extends ConsumerState<GoalView> {
                 _ChartCard(g: sel),
                 AnStack(
                   children: [
-                    _EditorCard(g: sel, onEdit: () => _edit(initial: sel), onDelete: () => _delete(sel)),
+                    _EditorCard(g: sel, onEdit: readOnly ? null : () => _edit(initial: sel), onDelete: readOnly ? null : () => _delete(sel)),
                     if (others.isNotEmpty)
                       AnCard(
                         key: const Key('goal-others'),
@@ -122,8 +124,8 @@ class _GoalViewState extends ConsumerState<GoalView> {
                               _OtherRow(
                                 g: o,
                                 onSelect: () => setState(() => _selectedKey = o.key),
-                                onEdit: () => _edit(initial: o),
-                                onDelete: () => _delete(o),
+                                onEdit: readOnly ? null : () => _edit(initial: o),
+                                onDelete: readOnly ? null : () => _delete(o),
                               ),
                           ],
                         ),
@@ -161,8 +163,8 @@ class _OtherRow extends ConsumerWidget {
   const _OtherRow({required this.g, required this.onSelect, required this.onEdit, required this.onDelete});
   final GoalForecast g;
   final VoidCallback onSelect;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -177,12 +179,13 @@ class _OtherRow extends ConsumerWidget {
           children: [
             Expanded(child: Text('${goalName(l, g)} ${fmtKg(g.targetKg, unit, withUnit: false)}')),
             Text(forecastText(context, g), style: numStyle(context, 15, forecastText(context, g), weight: FontWeight.w600)),
-            RowMenu<String>(
+            if (onEdit != null)
+              RowMenu<String>(
               items: [
                 RowMenuItem(value: 'edit', label: l.commonEdit, key: Key('goal-edit-${g.key}')),
                 RowMenuItem(value: 'delete', label: l.commonDelete, destructive: true, key: Key('goal-delete-${g.key}')),
               ],
-              onSelected: (v) => v == 'edit' ? onEdit() : onDelete(),
+              onSelected: (v) => v == 'edit' ? onEdit!() : onDelete!(),
             ),
           ],
         ),
@@ -194,8 +197,8 @@ class _OtherRow extends ConsumerWidget {
 class _EditorCard extends ConsumerWidget {
   const _EditorCard({required this.g, required this.onEdit, required this.onDelete});
   final GoalForecast g;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -206,12 +209,12 @@ class _EditorCard extends ConsumerWidget {
     return AnCard(
       key: const Key('goal-editor'),
       title: l.analysisGoalCardTitle,
-      trailing: RowMenu<String>(
+      trailing: onEdit == null ? null : RowMenu<String>(
         items: [
           RowMenuItem(value: 'edit', label: l.commonEdit, key: const Key('goal-main-edit')),
           RowMenuItem(value: 'delete', label: l.commonDelete, destructive: true, key: const Key('goal-main-delete')),
         ],
-        onSelected: (v) => v == 'edit' ? onEdit() : onDelete(),
+        onSelected: (v) => v == 'edit' ? onEdit!() : onDelete!(),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -60,7 +60,7 @@ class _StrengthViewState extends ConsumerState<StrengthView> {
             flex: const [16, 10],
             children: [
               _E1rmCard(weeks: _weeks),
-              AnStack(children: [const _Big3Card(), const _VolumeCard(), _BodyCard(tile: d.tile(TileKey.body))]),
+              AnStack(children: [if (ref.watch(analysisMemberIdProvider) == null) const _Big3Card(), const _VolumeCard(), _BodyCard(tile: d.tile(TileKey.body))]),
             ],
           ),
         ),

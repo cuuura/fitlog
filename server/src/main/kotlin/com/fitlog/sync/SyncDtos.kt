@@ -80,6 +80,17 @@ internal data class BodyPayload(
     val importBatchId: UUID? = null,
     val bodyFatPct: Double? = null,
     val skeletalMuscleKg: Double? = null,
+    /** v2.0 인바디 확장: push 에서 키가 없으면 기존 값 유지, null 이면 지움 */
+    val bodyFatMassKg: Double? = null,
+    val leanBodyMassKg: Double? = null,
+    val totalBodyWaterKg: Double? = null,
+    val proteinKg: Double? = null,
+    val mineralKg: Double? = null,
+    val boneMassKg: Double? = null,
+    val visceralFatLevel: Int? = null,
+    val bmrKcal: Int? = null,
+    val inbodyScore: Int? = null,
+    val externalKey: String? = null,
 )
 
 /** one_rm_measurement(v1.0 body-strength 2절). 부모 없음 */

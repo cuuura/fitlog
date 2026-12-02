@@ -145,6 +145,8 @@ data class Instance(
     val nextError: String? = null,
     /** v1.2 W1: 끝난(FINISHED) 인스턴스만. 종목별 시작 값 → 끝 값과 완료 회차 수 */
     val result: InstanceResult? = null,
+    /** v2.0: 트레이너가 배정한 인스턴스면 그 트레이너(탈퇴했으면 생략) */
+    val assignedBy: com.fitlog.trainer.AssignedBy? = null,
 )
 
 /** contracts/v1.2/sync-targets.md 3절 */

@@ -14,6 +14,7 @@ import com.fitlog.core.Ids
 import com.fitlog.engine.ProgramCalculator
 import com.fitlog.engine.ProgramState
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -166,28 +167,28 @@ private fun Transaction.clearAll(uid: UUID, id: UUID) {
 }
 
 /** contracts/v1.5/plan-move.md. /program-instances/{id} 아래에 붙는다 */
-internal fun Route.planMoveRoutes(config: AppConfig) {
+internal fun Route.planMoveRoutes(config: AppConfig, uidOf: suspend ApplicationCall.() -> UUID = { userId }) {
     put("/plan/dates") {
-        val uid = call.userId
+        val uid = call.uidOf()
         val id = Ids.parse(call.parameters["id"])
         val body = call.receive<PlanMovesBody>()
         call.respond(dbQuery { moveMany(config.engine, uid, id, body.moves) })
     }
     delete("/plan/dates") {
-        val uid = call.userId
+        val uid = call.uidOf()
         val id = Ids.parse(call.parameters["id"])
         dbQuery { clearAll(uid, id) }
         call.respond(HttpStatusCode.NoContent)
     }
     put("/plan/{planSeq}/date") {
-        val uid = call.userId
+        val uid = call.uidOf()
         val id = Ids.parse(call.parameters["id"])
         val planSeq = call.parameters["planSeq"]?.toIntOrNull() ?: validation("planSeq must be an integer", "planSeq")
         val body = call.receive<PlanDateBody>()
         call.respond(dbQuery { moveOne(config.engine, uid, id, planSeq, body.date) })
     }
     delete("/plan/{planSeq}/date") {
-        val uid = call.userId
+        val uid = call.uidOf()
         val id = Ids.parse(call.parameters["id"])
         val planSeq = call.parameters["planSeq"]?.toIntOrNull() ?: validation("planSeq must be an integer", "planSeq")
         dbQuery { clearOne(uid, id, planSeq) }

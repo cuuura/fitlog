@@ -61,6 +61,10 @@ data class Me(
     val username: String? = null,
     val isAdmin: Boolean = false,
     val mustChangePassword: Boolean = false,
+    /** v2.0: 트레이너 기능을 켰는지 */
+    val trainerEnabled: Boolean = false,
+    /** v2.0: 본인이 트레이너 기능을 켤 수 있는지(설정의 켜기 버튼 노출 여부. 관리자는 항상 true) */
+    val trainerSelfEnable: Boolean = true,
 )
 
 @Serializable
@@ -111,12 +115,15 @@ private fun Transaction.loadMe(config: AppConfig, uid: UUID): Me? {
         val c = latest[kind]
         !(c != null && c.granted && c.version == CURRENT_CONSENT_VERSIONS.getValue(kind))
     }
+    val admin = isAdminAccount(config, u[AppUsers.role], username, u[AppUsers.email])
     return Me(
         uid, u[AppUsers.email], u[AppUsers.displayName], u[AppUsers.role], required,
         loginKind = if (cred != null) "PASSWORD" else "GOOGLE",
         username = username,
-        isAdmin = isAdminAccount(config, u[AppUsers.role], username, u[AppUsers.email]),
+        isAdmin = admin,
         mustChangePassword = cred?.get(PasswordCredentials.mustChangePassword) ?: false,
+        trainerEnabled = u[AppUsers.trainerEnabled],
+        trainerSelfEnable = config.trainerSelfEnable || admin,
     )
 }
 

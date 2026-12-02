@@ -106,21 +106,23 @@ internal fun Transaction.slotCandidates(uid: UUID, lift: Lift, locationIdArg: UU
         .sortedWith(compareBy<SlotCandidate>({ !it.recent }, { it.nameKo }, { it.exerciseId }))
 }
 
+/** 슬롯 후보 계산(회원 본인 경로와 트레이너 위임 경로가 함께 쓴다). 트랜잭션 안에서 부른다 */
+internal fun Transaction.slotCandidatesFor(uid: UUID, id: UUID, liftKey: String?, locationId: UUID?): SlotCandidates {
+    liftKey ?: validation("liftKey is required", "liftKey")
+    lockUser(uid)
+    val ctx = InstanceCtx(ownInstance(uid, id))
+    val lift = ctx.definition.lifts[liftKey] ?: validation("unknown liftKey", "liftKey")
+    if (lift.slot == null) validation("'$liftKey' is not a slot lift", "liftKey")
+    return SlotCandidates(slotCandidates(uid, lift, locationId))
+}
+
 /** GET /program-instances/{id}/slot-candidates?liftKey=&locationId= (선택) */
 fun Route.slotCandidatesRoute() {
     get("/slot-candidates") {
         val uid = call.userId
         val id = Ids.parse(call.parameters["id"])
-        val liftKey = call.request.queryParameters["liftKey"] ?: validation("liftKey is required", "liftKey")
+        val liftKey = call.request.queryParameters["liftKey"]
         val locationId = call.request.queryParameters["locationId"]?.let { Ids.parse(it, "locationId") }
-        call.respond(
-            dbQuery {
-                lockUser(uid)
-                val ctx = InstanceCtx(ownInstance(uid, id))
-                val lift = ctx.definition.lifts[liftKey] ?: validation("unknown liftKey", "liftKey")
-                if (lift.slot == null) validation("'$liftKey' is not a slot lift", "liftKey")
-                SlotCandidates(slotCandidates(uid, lift, locationId))
-            },
-        )
+        call.respond(dbQuery { slotCandidatesFor(uid, id, liftKey, locationId) })
     }
 }

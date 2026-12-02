@@ -1,5 +1,10 @@
 package com.fitlog.importing
 
+import com.fitlog.body.BodyExt
+import com.fitlog.body.BodyRanges
+import com.fitlog.body.BODY_EXT_KEYS
+import com.fitlog.body.putBodyExt
+import com.fitlog.body.withExt
 import com.fitlog.account.parseExerciseUnits
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppJson
@@ -1042,7 +1047,8 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     BodyMeasurements.selectAll().where { BodyMeasurements.id eq id }.singleOrNull()?.let { r ->
                         Ex(r[BodyMeasurements.userId] == uid, r[BodyMeasurements.deletedAt] != null) {
                             r[BodyMeasurements.measuredAt].toEpochMilli() == b.measuredAt.toEpochMilli() && same(r[BodyMeasurements.weightKg], w) &&
-                                same(r[BodyMeasurements.bodyFatPct], fat) && same(r[BodyMeasurements.skeletalMuscleKg], muscle)
+                                same(r[BodyMeasurements.bodyFatPct], fat) && same(r[BodyMeasurements.skeletalMuscleKg], muscle) &&
+                                b.ext.sameAs(r)
                         }
                     }
                 },
@@ -1053,6 +1059,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                             it[BodyMeasurements.weightKg]?.let { v -> put("weightKg", v.toDouble()) }
                             it[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", v.toDouble()) }
                             it[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", v.toDouble()) }
+                            putBodyExt(it)
                         }
                     }
                 },
@@ -1078,6 +1085,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                             first[BodyMeasurements.weightKg]?.let { v -> put("weightKg", v.toDouble()) }
                             first[BodyMeasurements.bodyFatPct]?.let { v -> put("bodyFatPct", v.toDouble()) }
                             first[BodyMeasurements.skeletalMuscleKg]?.let { v -> put("skeletalMuscleKg", v.toDouble()) }
+                            putBodyExt(first)
                             put("matches", sameDay.size)
                         },
                     )
@@ -1092,7 +1100,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 }
             }
             replaces.forEach { o -> if (plan.replacedBodies.none { it.id == o.id }) plan.replacedBodies += o }
-            plan.bodies += WBody(c.id, b.measuredAt, b.weightKg, bodyLabel(day, w, fat, muscle), c.inPlace, b.bodyFatPct, b.skeletalMuscleKg)
+            plan.bodies += WBody(c.id, b.measuredAt, b.weightKg, bodyLabel(day, w, fat, muscle), c.inPlace, b.bodyFatPct, b.skeletalMuscleKg, b.ext)
             count("bodyMeasurements", if (c.inPlace || replaces.isNotEmpty()) "REPLACE" else "NEW")
         }
     }
