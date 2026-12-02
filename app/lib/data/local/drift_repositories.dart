@@ -940,7 +940,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   }
 
   @override
-  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId}) async {
+  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId, String? locationId}) async {
     final q =
         db.select(db.sessions).join([
             innerJoin(db.sessionExercises, db.sessionExercises.sessionId.equalsExp(db.sessions.id)),
@@ -951,6 +951,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
                 db.sessionExercises.deletedAt.isNull() &
                 db.sessionExercises.exerciseId.equals(exerciseId) &
                 (machineId == null ? const Constant(true) : db.sessionExercises.machineId.equals(machineId)) &
+                (locationId == null ? const Constant(true) : db.sessions.locationId.equals(locationId)) &
                 (excludeSessionId == null ? const Constant(true) : db.sessions.id.equals(excludeSessionId).not()),
           )
           ..orderBy([OrderingTerm.desc(db.sessions.startedAt)]);
@@ -963,7 +964,12 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
                 ..orderBy([(t) => OrderingTerm.asc(t.position), (t) => OrderingTerm.asc(t.id)]))
               .get();
       if (sets.isNotEmpty) {
-        return LastSets(sessionId: s.id, startedAt: s.startedAt.toUtc(), sets: [for (final w in sets) setOf(w)]);
+        return LastSets(
+          sessionId: s.id,
+          startedAt: s.startedAt.toUtc(),
+          sets: [for (final w in sets) setOf(w)],
+          locationId: s.locationId,
+        );
       }
     }
     return null;

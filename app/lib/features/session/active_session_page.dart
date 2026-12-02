@@ -539,7 +539,12 @@ class _ExerciseCard extends ConsumerWidget {
         : exerciseDisplayName(context, exercise!);
     final last = ref
         .watch(
-          lastSetsProvider((exerciseId: se.exerciseId, sessionId: session.id)),
+          lastSetsProvider((
+            exerciseId: se.exerciseId,
+            sessionId: session.id,
+            machineId: se.machineId,
+            locationId: session.locationId,
+          )),
         )
         .whenOrNull(data: (v) => v); // 오류는 "이전 기록 없음"으로 본다(로그는 provider에서).
     final unit = ref.watch(exerciseUnitProvider(se.exerciseId));
@@ -862,6 +867,7 @@ class _ExerciseCard extends ConsumerWidget {
                     previous: last == null || last.sets.isEmpty
                         ? null
                         : matchPreviousSet(se.sets, i, last.sets),
+                    previousOtherLocation: lastFromOtherLocation(last, session.locationId),
                   ),
                 ),
                 Padding(

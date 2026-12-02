@@ -1,7 +1,7 @@
 // ignore_for_file: constant_identifier_names
 // contracts/v0.2/openapi.yaml 스키마를 손으로 옮긴 DTO(프로그램·인스턴스·계획·기록). 트랙 리드 소유.
 // 프로그램 정의(program.schema.json)는 앱이 해석하지 않고 Map 그대로 다룬다(계산은 서버에서만).
-import 'analysis_dto.dart' show GymMachine, LoadBasis, loadBasisFrom;
+import 'analysis_dto.dart' show AtLocation, GymMachine, LoadBasis, atLocationFrom, loadBasisFrom, machineNamesFrom;
 import 'dto.dart' show WeightStepProfile;
 import 'trainer_dto.dart' show UserRef;
 
@@ -494,12 +494,18 @@ class SlotCandidate {
   final String? primaryMuscle;
   final String? type;
   final bool recent;
+
+  /// v1.2 묶음 2: 이 장소에서 가능한 근거(없으면 모름)와 연결된 기구 이름.
+  final AtLocation? atLocation;
+  final List<String> machineNames;
   const SlotCandidate({
     required this.exerciseId,
     required this.nameKo,
     this.primaryMuscle,
     this.type,
     this.recent = false,
+    this.atLocation,
+    this.machineNames = const [],
   });
   factory SlotCandidate.fromJson(Map<String, Object?> j) => SlotCandidate(
     exerciseId: j['exerciseId'] as String,
@@ -507,6 +513,8 @@ class SlotCandidate {
     primaryMuscle: j['primaryMuscle'] as String?,
     type: j['type'] as String?,
     recent: j['recent'] as bool? ?? false,
+    atLocation: atLocationFrom(j['atLocation']),
+    machineNames: machineNamesFrom(j['machineNames']),
   );
 }
 

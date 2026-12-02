@@ -29,6 +29,8 @@ import com.fitlog.location.MAX_MACHINES
 import com.fitlog.location.PlaceVals
 import com.fitlog.location.Plate
 import com.fitlog.location.alive
+import com.fitlog.exercise.EQUIPMENT_CODES
+import com.fitlog.location.copyLocation
 import com.fitlog.location.createLocation
 import com.fitlog.location.loadLocation
 import com.fitlog.location.parseMachine
@@ -255,22 +257,26 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "save_location", title = "운동 장소 저장",
-        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. makeCurrent=true 면 현재 장소로 지정해 이후 처방 무게가 이 장소의 기구 단계를 따릅니다. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates.",
+        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. 다른 장소(집·다른 지점)를 비슷하게 만들 때는 새 장소에 copyFromLocationId 로 기존 장소를 복제한 뒤 달라진 것만 고치세요(기구·원판·덤벨·장비 복사, 주소·좌표는 비움). 사용자가 계속 다닐 곳일 때만 makeCurrent=true 로 현재 장소로 지정하세요(이후 처방 무게가 이 장소의 기구 단계를 따름). 잠깐 들르는 곳이면 makeCurrent 를 쓰지 말고 log_session 의 location 만 쓰세요. 헬스장을 검색해 저장할 땐 search_gyms 결과의 place 를 그대로 쓰세요. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates. copyFromLocationId clones another gym (machines, plates, dumbbells, equipment; address and coordinates are cleared) when creating a new one. Use makeCurrent only for a gym the user keeps going to; for a one-off visit pass location to log_session instead.",
         write = true,
         input = S.obj(
             "id" to S.str("수정할 장소 id. 없으면 새로 만듦", format = "uuid"),
             "name" to S.str("장소 이름 1~40자(새 장소는 필수)"),
             "isDefault" to S.bool("기본 장소로 지정"),
-            "makeCurrent" to S.bool("true 면 현재 장소(설정 currentLocationId)로 지정"),
+            "makeCurrent" to S.bool("true 면 현재 장소(설정 currentLocationId)로 지정. 잠깐 들르는 곳이면 쓰지 말고 log_session.location 만"),
+            "copyFromLocationId" to S.str("새 장소를 만들 때만: 이 장소를 복제(기구·원판·덤벨·장비 복사, 주소·좌표는 비움). name 필수. id 와 함께 못 씀", format = "uuid"),
             "place" to S.obj(
                 "address" to S.str("주소 1~200자"), "lat" to S.num(min = -90.0, max = 90.0), "lng" to S.num(min = -180.0, max = 180.0),
-                "provider" to S.str("지도 제공자(KAKAO 등). 지금은 비워 두세요"), "placeId" to S.str(),
+                "provider" to S.str("지도 제공자. search_gyms 결과로 저장할 땐 KAKAO 와 placeId 를 그대로 넣고, 직접 입력한 주소면 비워 두세요"), "placeId" to S.str("search_gyms 결과의 placeId 그대로"),
                 desc = "주소·좌표. 생략=그대로, 있으면 통째로 교체, {} 면 위치 정보 삭제. lat·lng 는 함께",
             ),
             "barKg" to S.num("바 무게(0~100)", min = 0.0, max = 100.0),
             "plates" to S.arr(S.obj("kg" to S.num(), "pairs" to S.int(min = 1, max = 50), required = listOf("kg", "pairs")), "원판 [{kg,pairs}]. 생략=그대로"),
             "dumbbells" to S.arr(S.num(), "덤벨 무게 목록(kg). 생략=그대로. 덤벨 종목의 단계가 없으면 이 목록으로 처방 무게를 내림"),
-            "equipment" to S.arr(S.str(), "보유 장비 코드. 생략=그대로"),
+            "equipment" to S.arr(
+                S.str(enum = EQUIPMENT_CODES.toList()),
+                "보유 장비 코드. 생략=그대로. BARBELL 바벨, RACK 랙(스쿼트·파워랙), BENCH 벤치, DUMBBELL 덤벨, CABLE 케이블 머신, MACHINE 일반 머신(레그프레스·체스트프레스 등), SMITH 스미스 머신, PULLUP_BAR 풀업 바, DIP_BAR 딥 바, KETTLEBELL 케틀벨, BAND 밴드, CARDIO 유산소 기구",
+            ),
             "machines" to S.arr(machineS, "기구 upsert(최대 ${MAX_MACHINES}개)"),
             "removeMachines" to S.arr(S.str(), "삭제할 기구의 id 또는 이름(없으면 오류). machines 보다 먼저 적용"),
         ),
@@ -291,6 +297,8 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             val placeRaw = a.o["place"]?.takeIf { it !is JsonNull }?.let { parsePlace(it) }
             val name = a.str("name", required = id == null, max = 80)
             val makeCurrent = a.bool("makeCurrent") == true
+            val copyFrom = if (a.has("copyFromLocationId")) a.uuid("copyFromLocationId") else null
+            if (copyFrom != null && id != null) validation("copyFromLocationId can only be used when creating a new location (omit id)", "copyFromLocationId")
             fun <T> opt(key: String, f: (JsonElement) -> T): T? = a.o[key]?.takeIf { it !is JsonNull }?.let(f)
             val plates = opt("plates") { e ->
                 try { AppJson.decodeFromJsonElement(ListSerializer(Plate.serializer()), e) } catch (ex: SerializationException) { validation("plates is invalid", "plates") }
@@ -307,7 +315,9 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             var previousCurrent: UUID? = null
             val (loc, created, isCurrent, names) = dbQuery {
                 lockUser(uid)
-                val existing = id?.let { loadLocation(uid, it) }
+                // 복제: 이름 필수, 기구·원판·덤벨·장비는 원본에서 복사하고 같이 보낸 필드는 그 위에 덮어쓴다
+                val copied = copyFrom?.let { copyLocation(uid, it, name ?: validation("name is required", "name")) }
+                val existing = copied ?: id?.let { loadLocation(uid, it) }
                 val input = LocationInput(
                     id = id,
                     name = name ?: existing!!.name,
@@ -332,7 +342,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                 }
                 val cur = currentLocationId(uid) == saved.id
                 val fresh = loadLocation(uid, saved.id)
-                LocSaved(fresh, existing == null, cur, exerciseNames(fresh.machines.flatMap { it.exerciseIds }))
+                LocSaved(fresh, existing == null || copied != null, cur, exerciseNames(fresh.machines.flatMap { it.exerciseIds }))
             }
             ToolOutput(
                 (if (created) "운동 장소를 만들었습니다.\n" else "운동 장소를 저장했습니다.\n") + locationText(loc, isCurrent, names),

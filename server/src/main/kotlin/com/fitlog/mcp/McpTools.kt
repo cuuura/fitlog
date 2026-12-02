@@ -33,7 +33,9 @@ import com.fitlog.program.schema.ProgramValidator
 import com.fitlog.program.schema.ValidationResult
 import com.fitlog.scheduled.ScheduledStatus
 import com.fitlog.scheduled.listScheduled
+import com.fitlog.location.LocationAvailability
 import com.fitlog.location.loadMachines
+import com.fitlog.location.locationAvailability
 import com.fitlog.session.listSummaries
 import com.fitlog.session.loadSession
 import com.fitlog.records.resolveMachineSel
@@ -224,6 +226,8 @@ private val exerciseOut = S.obj(
     "primaryMuscle" to S.str(), "secondaryMuscles" to S.arr(S.str()), "equipment" to S.arr(S.str(), "필요한 기구 코드(빈 배열=제한 없음)"),
     "builtIn" to S.bool("기본 제공 종목 여부"),
     "weightMeaning" to S.str("유효 무게 의미(내 덮어쓰기 > 종목 기본값). PER_HAND = weightKg 가 덤벨 한 개 무게, ASSISTED = 보조 무게(숫자를 줄이는 것이 강도를 올리는 것). 없으면 보통", enum = listOf("PER_HAND", "ASSISTED")),
+    "atLocation" to S.str("지금(또는 locationId) 장소에서 가능한 정도. MACHINE=그 장소에 이 종목에 연결된 기구가 있음, EQUIPMENT=장소 보유 장비로 가능, 생략=모름", enum = listOf("MACHINE", "EQUIPMENT")),
+    "machineNames" to S.arr(S.str(), "그 장소에서 이 종목에 연결된 기구 이름(최대 3)"),
     required = listOf("id", "nameKo", "type", "primaryMuscle", "builtIn"),
 )
 private val programSummaryOut = S.obj(
@@ -347,11 +351,12 @@ internal val READ_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "search_exercises", title = "종목 검색",
-        description = "종목을 이름·부위·유형으로 검색합니다. / Search exercises by name, muscle or type.",
+        description = "종목을 이름·부위·유형으로 검색합니다. 현재 장소(또는 locationId)가 있으면 각 종목에 atLocation(MACHINE=이 헬스장에 기구 있음, EQUIPMENT=장비 있음)·machineNames 를 붙이고 그런 종목을 먼저 보여줍니다(거르지는 않음). / Search exercises by name, muscle or type. With a current (or given) gym location, each item gets atLocation and machineNames and available ones come first (not filtered).",
         write = false,
         input = S.obj(
             "query" to S.str("한글·영문 이름 일부(공백 무시)"), "muscle" to S.str(enum = MUSCLES.toList()),
             "type" to S.str(enum = EXERCISE_TYPES.toList()), "limit" to S.int("기본 20, 최대 100", 1, 100),
+            "locationId" to S.str("운동 장소 id(선택, 생략하면 설정의 현재 장소)", format = "uuid"),
         ),
         output = listOut("exercises", exerciseOut),
         run = { ctx, a ->
@@ -359,16 +364,25 @@ internal val READ_TOOLS: List<Tool> = listOf(
             val muscle = a.enum("muscle", MUSCLES)
             val type = a.enum("type", EXERCISE_TYPES)
             val limit = a.int("limit", 1, 100, 20)!!
+            val locationId = a.str("locationId")?.let { Ids.parse(it, "locationId") }
             val found = dbQuery {
                 var cond: Op<Boolean> = Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq ctx.userId))
                 if (type != null) cond = cond and (Exercises.type eq type)
+                val avail = locationAvailability(ctx.userId, locationId)
                 withEffectiveMeanings(ctx.userId, Exercises.selectAll().where(cond).map { it.toExercise() })
+                    .map { e -> avail?.let { e.copy(atLocation = it.at(e.id, e.equipment), machineNames = it.machineNames(e.id)) } ?: e }
             }.filter { e -> muscle == null || e.primaryMuscle == muscle || muscle in e.secondaryMuscles }
                 .filter { e -> q == null || normalize(e.nameKo).contains(q) || (e.nameEn != null && normalize(e.nameEn).contains(q)) }
-                .sortedWith(compareBy({ it.nameKo }, { it.id }))
+                .sortedWith(compareBy({ LocationAvailability.rank(it.atLocation) }, { it.nameKo }, { it.id }))
             val shown = found.take(limit)
             ToolOutput(
-                "종목 ${found.size}개 중 ${shown.size}개: " + shown.take(5).joinToString(", ") { it.nameKo } + if (shown.size > 5) " …" else "",
+                "종목 ${found.size}개 중 ${shown.size}개: " + shown.take(5).joinToString(", ") {
+                    it.nameKo + when (it.atLocation) {
+                        "MACHINE" -> "(이 헬스장에 있음: ${it.machineNames.orEmpty().joinToString("·")})"
+                        "EQUIPMENT" -> "(이 헬스장 장비로 가능)"
+                        else -> ""
+                    }
+                } + if (shown.size > 5) " …" else "",
                 list("exercises", enc(shown), shown.size, mapOf("total" to JsonPrimitive(found.size))),
             )
         },

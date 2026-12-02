@@ -4744,5 +4744,15 @@
   "sessionExPosition": "{n} / {total}",
   "@sessionExPosition": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
   "sessionPrevEx": "이전 종목",
-  "sessionNextEx": "다음 종목"
+  "sessionNextEx": "다음 종목",
+  "locOtherPlaceMark": "다른 장소",
+  "atLocationMachine": "이 헬스장",
+  "atLocationEquipment": "장비 있음",
+  "locCopyAction": "복제",
+  "locCopyOffline": "복제 (온라인에서만 가능)",
+  "locCopyTitle": "장소 복제",
+  "locCopyHint": "기구·원판·덤벨·장비를 그대로 복사해요. 지도 위치와 주소는 비워 둬요.",
+  "locCopyDefaultName": "{name} 복사본",
+  "@locCopyDefaultName": {"placeholders": {"name": {"type": "String"}}},
+  "homeLocationChipTip": "운동 장소 바꾸기"
 }

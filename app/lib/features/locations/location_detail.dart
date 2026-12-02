@@ -8,6 +8,7 @@ import '../../core/api/dto.dart';
 import '../../core/theme.dart';
 import '../settings/privacy_link.dart';
 import '../../core/units.dart';
+import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/weight_steps.dart';
@@ -16,6 +17,7 @@ import '../../domain/repositories.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_controller.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../session/machine_picker.dart' show isOnlineProvider;
 import 'location_sheet.dart';
 import 'map_picker.dart';
 import 'map_picker_logic.dart';
@@ -38,9 +40,97 @@ class LocationDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final loc = (ref.watch(locationsProvider).value ?? const <GymLocation>[]).where((e) => e.id == locationId).firstOrNull;
+    final l = AppLocalizations.of(context);
+    final online = ref.watch(isOnlineProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(loc?.name ?? '')),
+      appBar: AppBar(
+        title: Text(loc?.name ?? ''),
+        actions: [
+          if (loc != null)
+            RowMenu<String>(
+              key: const Key('location-menu'),
+              items: [
+                RowMenuItem(
+                  value: 'copy',
+                  label: online ? l.locCopyAction : l.locCopyOffline,
+                  key: const Key('location-copy'),
+                  enabled: online,
+                ),
+              ],
+              onSelected: (_) => _copy(context, ref, loc),
+            ),
+        ],
+      ),
       body: LocationDetailPane(locationId: locationId),
+    );
+  }
+
+  /// v1.2 묶음 3 2-1: 이름을 받아 장소를 복제하고(온라인만) 새 장소 상세로 이동한다.
+  Future<void> _copy(BuildContext context, WidgetRef ref, GymLocation loc) async {
+    final l = AppLocalizations.of(context);
+    final all = ref.read(locationsProvider).value ?? const <GymLocation>[];
+    if (all.length >= maxLocations) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.locLimit(maxLocations))));
+      return;
+    }
+    final made = await showFormSheet<GymLocation>(
+      context,
+      builder: (_) => _CopyLocationSheet(source: loc),
+    );
+    if (made == null || !context.mounted) return;
+    ref.invalidate(locationsProvider);
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => LocationDetailPage(locationId: made.id)),
+    );
+  }
+}
+
+class _CopyLocationSheet extends ConsumerStatefulWidget {
+  const _CopyLocationSheet({required this.source});
+  final GymLocation source;
+
+  @override
+  ConsumerState<_CopyLocationSheet> createState() => _CopyLocationSheetState();
+}
+
+class _CopyLocationSheetState extends ConsumerState<_CopyLocationSheet> {
+  TextEditingController? _name;
+  bool _showError = false;
+
+  bool get _ok => _name!.text.trim().isNotEmpty && _name!.text.trim().length <= 40;
+
+  @override
+  void dispose() {
+    _name?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    _name ??= TextEditingController(text: l.locCopyDefaultName(widget.source.name));
+    return FormSheet<GymLocation>(
+      title: l.locCopyTitle,
+      submitLabel: l.locCopyAction,
+      submitKey: const Key('location-copy-submit'),
+      onSubmit: () async {
+        if (!_ok) {
+          setState(() => _showError = true);
+          return null;
+        }
+        return ref.read(locationRepositoryProvider).copy(widget.source.id, _name!.text.trim());
+      },
+      children: [
+        Text(l.locCopyHint, style: Theme.of(context).textTheme.bodySmall),
+        TextField(
+          key: const Key('location-copy-name'),
+          controller: _name,
+          autofocus: true,
+          maxLength: 40,
+          decoration: InputDecoration(labelText: l.locName, errorText: _showError && !_ok ? l.locNameInvalid : null),
+          onChanged: (_) => setState(() {}),
+        ),
+      ],
     );
   }
 }

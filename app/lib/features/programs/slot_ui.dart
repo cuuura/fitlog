@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../locations/at_location_badge.dart';
 import 'program_common.dart';
 import 'programs_providers.dart';
 
@@ -113,7 +114,11 @@ class SlotCandidateSheet extends StatelessWidget {
                           ListTile(
                             key: ValueKey('slot-cand-${it.exerciseId}'),
                             contentPadding: EdgeInsets.zero,
-                            title: Text(it.nameKo),
+                            title: Wrap(
+                              spacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [Text(it.nameKo), AtLocationBadge(atLocation: it.atLocation, idKey: it.exerciseId)],
+                            ),
                             trailing: it.recent
                                 ? Chip(
                                     key: ValueKey('slot-recent-${it.exerciseId}'),

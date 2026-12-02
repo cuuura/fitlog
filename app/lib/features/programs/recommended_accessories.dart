@@ -6,6 +6,7 @@ import '../../core/api/analysis_dto.dart';
 import '../../core/theme.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../locations/at_location_badge.dart';
 import '../locations/locations_logic.dart';
 
 /// 인스턴스의 추천 목록. 오프라인·오류면 빈 목록(구역을 숨긴다). 현재 장소가 있으면 locationId로 넘긴다.
@@ -51,7 +52,11 @@ class RecommendedAccessories extends ConsumerWidget {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: Icon(Icons.auto_awesome_outlined, color: c.accentStrong, size: 20),
-            title: Text(r.nameKo),
+            title: Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [Text(r.nameKo), AtLocationBadge(atLocation: r.atLocation, idKey: r.exerciseId)],
+            ),
             subtitle: Text(r.reason),
             trailing: const Icon(Icons.add),
             onTap: () => onPick(r),

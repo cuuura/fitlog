@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../calendar/calendar_logic.dart' show dayKey;
 import '../calendar/week_strip.dart';
+import '../locations/place_chip.dart';
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart' hide formatDate;
 import '../../core/clock.dart';
@@ -130,6 +131,7 @@ class HomePage extends ConsumerWidget {
             ),
           const WeekStrip(),
           const RecoveryCard(),
+          const Align(alignment: AlignmentDirectional.centerStart, child: PlaceChip()),
           if (loadFailed)
             _LoadError(
               onRetry: () {

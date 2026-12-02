@@ -15,7 +15,8 @@ import com.fitlog.engine.Lift
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.SlotSpec
 import com.fitlog.exercise.toExercise
-import com.fitlog.location.loadLocation
+import com.fitlog.location.LocationAvailability
+import com.fitlog.location.locationAvailability
 import com.fitlog.stats.loadAnalysisSets
 import com.fitlog.stats.loadSessionsBetween
 import io.ktor.server.response.respond
@@ -41,6 +42,10 @@ data class SlotCandidate(
     val type: String,
     /** 최근 90일 안에 한 종목 */
     val recent: Boolean,
+    /** 규칙 A: "MACHINE" | "EQUIPMENT" | 생략(모름) */
+    val atLocation: String? = null,
+    /** 그 장소에서 이 종목에 연결된 기구 이름(최대 3) */
+    val machineNames: List<String>? = null,
 )
 
 @Serializable
@@ -83,17 +88,12 @@ internal fun Transaction.applySlotChoices(uid: UUID, def: ProgramDefinition, cho
 }
 
 /**
- * 후보: 내가 볼 수 있는 종목 중 슬롯 조건에 맞는 것. 장소(인자 > 설정 현재 장소)가 있으면 그 장소 기구로 할 수 있는 것만.
- * 최근 90일에 한 종목을 먼저, 그 안에서는 이름순.
+ * 후보: 내가 볼 수 있는 종목 중 슬롯 조건에 맞는 것. 장소(인자 > 설정 현재 장소)가 있으면 그 장소에서 할 수 있는 것만(규칙 A).
+ * 최근 90일에 한 종목을 먼저, 그 안에서는 MACHINE > EQUIPMENT > 모름, 그다음 이름순.
  */
 internal fun Transaction.slotCandidates(uid: UUID, lift: Lift, locationIdArg: UUID?): List<SlotCandidate> {
     val slot = lift.slot ?: validation("'liftKey' is not a slot lift", "liftKey")
-    val locationId = locationIdArg ?: UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
-        ?.get(UserSettingsTable.currentLocationId)
-    val available = locationId?.let {
-        if (locationIdArg != null) loadLocation(uid, it).equipment
-        else runCatching { loadLocation(uid, it).equipment }.getOrNull()
-    }?.takeIf { it.isNotEmpty() }
+    val avail = locationAvailability(uid, locationIdArg)
     val now = Times.now()
     val sessions = loadSessionsBetween(uid, now.minus(RECENT_DAYS, ChronoUnit.DAYS), now.plus(1, ChronoUnit.DAYS))
     val recent = loadAnalysisSets(sessions.map { it.id }).map { it.exerciseId }.toSet()
@@ -101,9 +101,9 @@ internal fun Transaction.slotCandidates(uid: UUID, lift: Lift, locationIdArg: UU
         Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq uid))
     }.map { it.toExercise() }
         .filter { fitsSlot(slot, it.primaryMuscle, it.type) }
-        .filter { e -> available == null || available.containsAll(e.equipment) }
-        .map { SlotCandidate(it.id, it.nameKo, it.primaryMuscle, it.type, it.id in recent) }
-        .sortedWith(compareBy<SlotCandidate>({ !it.recent }, { it.nameKo }, { it.exerciseId }))
+        .filter { e -> avail == null || avail.possible(e.id, e.equipment) }
+        .map { SlotCandidate(it.id, it.nameKo, it.primaryMuscle, it.type, it.id in recent, avail?.at(it.id, it.equipment), avail?.machineNames(it.id)) }
+        .sortedWith(compareBy<SlotCandidate>({ !it.recent }, { LocationAvailability.rank(it.atLocation) }, { it.nameKo }, { it.exerciseId }))
 }
 
 /** 슬롯 후보 계산(회원 본인 경로와 트레이너 위임 경로가 함께 쓴다). 트랜잭션 안에서 부른다 */

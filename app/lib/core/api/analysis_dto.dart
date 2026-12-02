@@ -424,6 +424,22 @@ class GymLocation {
 /// 사용자당 최대 장소 수(계약 §3).
 const maxLocations = 10;
 
+// ---------- 이 장소에서 가능(규칙 A, v1.2 묶음 2 1-3) ----------
+
+/// 종목이 그 장소에서 가능한 근거: 연결된 기구가 있음(MACHINE) / 종목 장비가 모두 장소에 있음(EQUIPMENT).
+/// 서버가 안 주거나 모르는 값이면 null(모름).
+// ignore: constant_identifier_names
+enum AtLocation { MACHINE, EQUIPMENT }
+
+AtLocation? atLocationFrom(Object? v) => switch (v) {
+  'MACHINE' => AtLocation.MACHINE,
+  'EQUIPMENT' => AtLocation.EQUIPMENT,
+  _ => null,
+};
+
+List<String> machineNamesFrom(Object? v) =>
+    v is List ? [for (final e in v) if (e is String) e] : const <String>[];
+
 // ---------- 보조운동 추천 (PRG-9) ----------
 
 class AccessoryRecommendation {
@@ -433,6 +449,10 @@ class AccessoryRecommendation {
   final String reason;
   final double deficitSets;
   final String? relatedLift;
+
+  /// v1.2 묶음 2: 이 장소에서 가능한 근거(없으면 모름)와 연결된 기구 이름(최대 3).
+  final AtLocation? atLocation;
+  final List<String> machineNames;
   const AccessoryRecommendation({
     required this.exerciseId,
     required this.nameKo,
@@ -440,6 +460,8 @@ class AccessoryRecommendation {
     required this.reason,
     this.deficitSets = 0,
     this.relatedLift,
+    this.atLocation,
+    this.machineNames = const [],
   });
 
   factory AccessoryRecommendation.fromJson(Map<String, Object?> j) => AccessoryRecommendation(
@@ -449,6 +471,8 @@ class AccessoryRecommendation {
     reason: j['reason'] as String? ?? '',
     deficitSets: _num0(j['deficitSets']),
     relatedLift: j['relatedLift'] as String?,
+    atLocation: atLocationFrom(j['atLocation']),
+    machineNames: machineNamesFrom(j['machineNames']),
   );
 }
 

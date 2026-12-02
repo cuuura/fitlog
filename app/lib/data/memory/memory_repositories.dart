@@ -494,14 +494,16 @@ class MemorySessionRepository implements SessionRepository {
   Future<void> deleteSet(String setId) async => _editSet(setId, (sets, i) => sets..removeAt(i));
 
   @override
-  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId}) async {
-    final list = _sessions.values.where((s) => !s.isActive && s.id != excludeSessionId).toList()
+  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId, String? locationId}) async {
+    final list = _sessions.values
+        .where((s) => !s.isActive && s.id != excludeSessionId && (locationId == null || s.locationId == locationId))
+        .toList()
       ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     for (final s in list) {
       final se = s.exercises
           .where((e) => e.exerciseId == exerciseId && (machineId == null || e.machineId == machineId))
           .firstOrNull;
-      if (se != null && se.sets.isNotEmpty) return LastSets(sessionId: s.id, startedAt: s.startedAt, sets: se.sets);
+      if (se != null && se.sets.isNotEmpty) return LastSets(sessionId: s.id, startedAt: s.startedAt, sets: se.sets, locationId: s.locationId);
     }
     return null;
   }
@@ -1191,6 +1193,27 @@ class MemoryLocationRepository implements LocationRepository {
     _single(next);
     if (i >= 0) items[i] = next;
     return next;
+  }
+
+  /// 복제 호출 기록(테스트용).
+  final List<({String id, String name})> copies = [];
+
+  @override
+  Future<GymLocation> copy(String id, String name) async {
+    if (failure != null) throw failure!;
+    copies.add((id: id, name: name));
+    final src = items.firstWhere((e) => e.id == id);
+    final made = GymLocation(
+      id: 'copy-${copies.length}-$id',
+      name: name,
+      barKg: src.barKg,
+      plates: src.plates,
+      dumbbells: src.dumbbells,
+      equipment: src.equipment,
+      machines: src.machines,
+    );
+    items.add(made);
+    return made;
   }
 
   @override

@@ -15,7 +15,8 @@ import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.exercise.toExercise
-import com.fitlog.location.loadLocation
+import com.fitlog.location.LocationAvailability
+import com.fitlog.location.locationAvailability
 import com.fitlog.stats.loadAnalysisSets
 import com.fitlog.stats.loadSessionsBetween
 import com.fitlog.stats.muscleSets
@@ -42,6 +43,10 @@ data class AccessoryItem(
     val reason: String,
     val deficitSets: Double,
     val relatedLift: String? = null,
+    /** 규칙 A: "MACHINE" | "EQUIPMENT" | 생략(모름) */
+    val atLocation: String? = null,
+    /** 그 장소에서 이 종목에 연결된 기구 이름(최대 3) */
+    val machineNames: List<String>? = null,
 )
 
 @Serializable
@@ -72,14 +77,8 @@ fun Transaction.accessoryRecommendations(uid: UUID, instanceId: UUID?, locationI
     val limit = limitArg ?: ACCESSORY_DEFAULT_LIMIT
     if (limit !in 1..ACCESSORY_MAX_LIMIT) validation("limit must be between 1 and $ACCESSORY_MAX_LIMIT", "limit")
 
-    // 장소: 인자 > 설정 currentLocationId > 없음(기구 필터 없음)
-    val locationId = locationIdArg ?: UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
-        ?.get(UserSettingsTable.currentLocationId)
-    val available = locationId?.let {
-        // 인자로 받은 장소가 없으면 404, 설정에 남은 낡은 값은 조용히 무시
-        if (locationIdArg != null) loadLocation(uid, it).equipment
-        else runCatching { loadLocation(uid, it).equipment }.getOrNull()
-    }?.takeIf { it.isNotEmpty() }
+    // 장소: 인자 > 설정 currentLocationId > 없음(기구 필터 없음). 인자 장소가 없으면 404, 설정에 남은 낡은 값은 조용히 무시
+    val avail = locationAvailability(uid, locationIdArg)
 
     // 본운동: 인스턴스 정의의 종목들
     val lifts = LinkedHashMap<String, UUID>() // liftKey -> exerciseId
@@ -121,7 +120,7 @@ fun Transaction.accessoryRecommendations(uid: UUID, instanceId: UUID?, locationI
         if (deficit <= 0.0) continue
         val scored = visible.asSequence()
             .filter { it.primaryMuscle == muscle && it.id !in excluded }
-            .filter { e -> available == null || available.containsAll(e.equipment) }
+            .filter { e -> avail == null || avail.possible(e.id, e.equipment) }
             .map { e ->
                 val base = baseOf[e.id]
                 val related = lifts.entries.firstOrNull { (_, exId) -> base != null && exId == base }?.key
@@ -133,14 +132,15 @@ fun Transaction.accessoryRecommendations(uid: UUID, instanceId: UUID?, locationI
                     exerciseId = e.id, nameKo = e.nameKo, muscle = muscle,
                     reason = "최근 7일 ${MUSCLE_KO[muscle] ?: muscle} ${fmt(done)}/${fmt(target)}세트",
                     deficitSets = deficit, relatedLift = related,
+                    atLocation = avail?.at(e.id, e.equipment), machineNames = avail?.machineNames(e.id),
                 )
             }
-            .sortedWith(compareByDescending<Pair<Double, AccessoryItem>> { it.first }.thenBy { it.second.nameKo }.thenBy { it.second.exerciseId })
+            .sortedWith(compareByDescending<Pair<Double, AccessoryItem>> { it.first }.thenBy { LocationAvailability.rank(it.second.atLocation) }.thenBy { it.second.nameKo }.thenBy { it.second.exerciseId })
             .take(MAX_PER_MUSCLE)
         candidates += scored
     }
     val items = candidates
-        .sortedWith(compareByDescending<Pair<Double, AccessoryItem>> { it.first }.thenByDescending { it.second.deficitSets }.thenBy { it.second.nameKo })
+        .sortedWith(compareByDescending<Pair<Double, AccessoryItem>> { it.first }.thenByDescending { it.second.deficitSets }.thenBy { LocationAvailability.rank(it.second.atLocation) }.thenBy { it.second.nameKo })
         .take(limit).map { it.second }
     return AccessoryRecommendations(items)
 }

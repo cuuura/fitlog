@@ -11,6 +11,7 @@ import '../../core/ui/muscle_map.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../locations/place_chip.dart';
 import '../programs/slot_ui.dart' show plannedTitle;
 import 'fatigue_banner.dart';
 
@@ -195,19 +196,23 @@ class StartPreviewResult {
 
 /// 시작 전 미리보기 시트. 그냥 닫으면 null(시작 취소).
 /// [askReadiness]가 켜져 있으면(설정) 컨디션 입력 칸이 시트 아래에 붙는다(선택, 비워도 시작).
+///
+/// [reload]를 주면 위쪽 장소 칩으로 장소를 바꾼 뒤 그 장소 기준 처방으로 다시 받아 즉시 갱신한다(v1.2 묶음 2).
 Future<StartPreviewResult?> showStartPreview(
   BuildContext context, {
   required StartPreviewData? data,
   required bool askReadiness,
+  Future<StartPreviewData?> Function()? reload,
 }) => showFormSheet<StartPreviewResult>(
   context,
-  builder: (_) => _StartPreviewSheet(data: data, askReadiness: askReadiness),
+  builder: (_) => _StartPreviewSheet(data: data, askReadiness: askReadiness, reload: reload),
 );
 
 class _StartPreviewSheet extends ConsumerStatefulWidget {
-  const _StartPreviewSheet({required this.data, required this.askReadiness});
+  const _StartPreviewSheet({required this.data, required this.askReadiness, this.reload});
   final StartPreviewData? data;
   final bool askReadiness;
+  final Future<StartPreviewData?> Function()? reload;
 
   @override
   ConsumerState<_StartPreviewSheet> createState() => _StartPreviewSheetState();
@@ -215,6 +220,12 @@ class _StartPreviewSheet extends ConsumerStatefulWidget {
 
 class _StartPreviewSheetState extends ConsumerState<_StartPreviewSheet> {
   Readiness _readiness = const Readiness();
+  late StartPreviewData? _data = widget.data;
+
+  Future<void> _reloadData() async {
+    final next = await widget.reload?.call();
+    if (mounted && next != null) setState(() => _data = next);
+  }
 
   static String? _mapLabel(AppLocalizations l, Map<String, double> sets) {
     final list = muscleSetsSummary(l, sets);
@@ -229,7 +240,7 @@ class _StartPreviewSheetState extends ConsumerState<_StartPreviewSheet> {
     final l = AppLocalizations.of(context);
     final c = AppColors.of(context);
     final text = Theme.of(context).textTheme;
-    final data = widget.data;
+    final data = _data;
     final defaultRest = ref.watch(
       settingsProvider.select((s) => s.defaultRestSec),
     );
@@ -254,6 +265,7 @@ class _StartPreviewSheetState extends ConsumerState<_StartPreviewSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(alignment: AlignmentDirectional.centerStart, child: PlaceChip(onChanged: _reloadData)),
                   if (data != null) ...[
                     Text(
                       data.title,

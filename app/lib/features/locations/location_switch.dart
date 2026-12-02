@@ -10,7 +10,7 @@ import '../session/session_controller.dart';
 import 'locations_logic.dart';
 
 /// 장소 고르기 시트를 열어 현재 장소를 바꾼다. 운동 화면 앱바의 장소 칩과 운동 설정 시트의 '장소' 행이 쓴다.
-Future<void> pickSessionLocation(BuildContext context, WidgetRef ref) {
+Future<bool> pickSessionLocation(BuildContext context, WidgetRef ref) {
   final all = ref.read(locationsProvider).value ?? const <GymLocation>[];
   final session = ref.read(activeSessionProvider).value;
   final sessionLoc = session?.locationId == null ? null : all.where((l) => l.id == session!.locationId).firstOrNull;
@@ -25,7 +25,19 @@ Future<void> switchLocationForSession(WidgetRef ref, String locationId) async {
   await setCurrentLocation(ref, locationId);
 }
 
-Future<void> _pick(BuildContext context, WidgetRef ref, List<GymLocation> all, GymLocation? current) async {
+/// 홈·시작 미리보기 칩용: 세션과 무관하게 설정의 현재 장소만 바꾼다(계획을 다시 읽는다). 바뀌었으면 true.
+Future<bool> pickCurrentLocation(BuildContext context, WidgetRef ref) {
+  final all = ref.read(locationsProvider).value ?? const <GymLocation>[];
+  return _pick(context, ref, all, ref.read(currentLocationProvider), apply: (id) => setCurrentLocation(ref, id));
+}
+
+Future<bool> _pick(
+  BuildContext context,
+  WidgetRef ref,
+  List<GymLocation> all,
+  GymLocation? current, {
+  Future<void> Function(String id)? apply,
+}) async {
   final l = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.of(context);
   final picked = await showFormSheet<String>(
@@ -57,10 +69,12 @@ Future<void> _pick(BuildContext context, WidgetRef ref, List<GymLocation> all, G
       ),
     ),
   );
-  if (picked == null || picked == current?.id) return;
+  if (picked == null || picked == current?.id) return false;
   try {
-    await switchLocationForSession(ref, picked);
+    await (apply ?? (id) => switchLocationForSession(ref, id))(picked);
+    return true;
   } catch (_) {
     messenger.showSnackBar(SnackBar(content: Text(l.settingsSaveFailed)));
+    return false;
   }
 }

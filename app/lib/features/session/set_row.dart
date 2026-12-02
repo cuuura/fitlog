@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/dto.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/routes.dart';
+import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../core/ui/undo.dart';
 import '../../core/ui/row_menu.dart';
@@ -38,6 +39,7 @@ class SetRow extends ConsumerStatefulWidget {
     this.isCurrent = false,
     this.onSelect,
     this.previous,
+    this.previousOtherLocation = false,
   });
 
   final Session session;
@@ -63,6 +65,9 @@ class SetRow extends ConsumerStatefulWidget {
 
   /// "지난번" 참고용 세트.
   final WorkoutSet? previous;
+
+  /// '지난번' 값이 다른 장소의 기록이면 true(칩 옆에 작은 '다른 장소' 표시).
+  final bool previousOtherLocation;
 
   @override
   ConsumerState<SetRow> createState() => _SetRowState();
@@ -924,6 +929,12 @@ class _SetRowState extends ConsumerState<SetRow> {
                 key: Key('fill-last-${s.id}'),
                 label: Text(l.refALastChip(_fillText(last, unit))),
                 onPressed: () => _fill(last),
+              ),
+            if (last != null && widget.previousOtherLocation)
+              Text(
+                l.locOtherPlaceMark,
+                key: Key('fill-last-other-${s.id}'),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppColors.of(context).fg2),
               ),
             if (plan != null)
               ActionChip(

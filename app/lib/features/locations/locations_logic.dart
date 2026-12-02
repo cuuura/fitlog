@@ -25,10 +25,22 @@ GymLocation? resolveCurrentLocation(List<GymLocation> all, String? currentId) {
   return all.where((l) => l.isDefault).firstOrNull;
 }
 
-/// 장소에서 할 수 있는 종목인가(EXR-4): 장소가 없거나 장소 기구가 비어 있으면 모두, 종목 기구가 비어 있으면(내 종목) 항상,
-/// 아니면 종목 기구 ⊆ 장소 기구.
+/// 규칙 A(v1.2 묶음 2): 종목이 그 장소에서 가능한 근거.
+/// 그 장소에 이 종목이 연결된 기구가 있으면 MACHINE, 아니면 장소 장비가 비어 있지 않고 종목 장비가 모두 거기 있으면 EQUIPMENT,
+/// 그 밖(장소 없음·장소 장비 비어 있음·종목 장비 비어 있음·모자람)은 null. null 은 "모름"이지 "불가"가 아니다.
+AtLocation? atLocationOf(Exercise e, GymLocation? location) {
+  if (location == null) return null;
+  if (location.machines.any((m) => m.exerciseIds.contains(e.id))) return AtLocation.MACHINE;
+  if (location.equipment.isEmpty || e.equipment.isEmpty) return null;
+  return e.equipment.every(location.equipment.contains) ? AtLocation.EQUIPMENT : null;
+}
+
+/// 장소에서 할 수 있는 종목인가(EXR-4, 규칙 A): 장소가 없으면 모두, 그 장소에 연결된 기구가 있으면 가능,
+/// 장소 장비가 비어 있으면 모두, 종목 장비가 비어 있으면(내 종목) 항상, 아니면 종목 장비 ⊆ 장소 장비.
 bool exerciseAvailableAt(Exercise e, GymLocation? location) {
-  if (location == null || location.equipment.isEmpty) return true;
+  if (location == null) return true;
+  if (atLocationOf(e, location) == AtLocation.MACHINE) return true;
+  if (location.equipment.isEmpty) return true;
   return e.equipment.every(location.equipment.contains);
 }
 
