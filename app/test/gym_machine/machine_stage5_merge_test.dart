@@ -131,6 +131,37 @@ void main() {
       clientUpdatedAt: DateTime.utc(2026, 12, 2),
     );
 
+    test('합쳐진 종목은 payload 가 든 DELETE 로 와도 mergedIntoId 가 저장되고, 일반 DELETE 는 그대로', () async {
+      await seed();
+      await db.applyServerChange(
+        Change(
+          entity: SyncEntity.exercise,
+          id: 'my-mag',
+          op: ChangeOp.DELETE,
+          payload: {'nameKo': 'my-mag', 'type': 'MACHINE', 'primaryMuscle': 'LATS', 'mergedIntoId': 'ex-lat'},
+          clientUpdatedAt: DateTime.utc(2026, 12, 2),
+        ),
+      );
+      final row = await (db.select(db.exercises)..where((t) => t.id.equals('my-mag'))).getSingle();
+      expect((row.mergedIntoId, row.deletedAt != null), ('ex-lat', true));
+      expect(await db.rewriteMergedExerciseRefs(), 2);
+      // payload 가 덜 찬 DELETE 도 있는 행에 표시만 한다.
+      await db.applyServerChange(exChange('my-mag'));
+      await db.applyServerChange(
+        Change(entity: SyncEntity.exercise, id: 'my-mag', op: ChangeOp.DELETE, payload: {'mergedIntoId': 'ex-lat'}, clientUpdatedAt: DateTime.utc(2026, 12, 3)),
+      );
+      expect((await (db.select(db.exercises)..where((t) => t.id.equals('my-mag'))).getSingle()).mergedIntoId, 'ex-lat');
+      await db.applyServerChange(Change(entity: SyncEntity.exercise, id: 'ex-lat', op: ChangeOp.DELETE, clientUpdatedAt: DateTime.utc(2026, 12, 3)));
+      final plain = await (db.select(db.exercises)..where((t) => t.id.equals('ex-lat'))).getSingle();
+      expect((plain.mergedIntoId, plain.deletedAt != null), (null, true));
+    });
+
+    test('ChangeResult.exerciseId 를 읽는다', () {
+      final r = ChangeResult.fromJson({'id': 'se1', 'status': 'applied', 'exerciseId': 'ex-lat'});
+      expect(r.exerciseId, 'ex-lat');
+      expect(ChangeResult.fromJson({'id': 'se1', 'status': 'applied'}).exerciseId, isNull);
+    });
+
     test('pull 한 종목의 mergedIntoId 가 저장되고 목록에서 숨겨진다', () async {
       await seed();
       await db.applyServerChange(exChange('my-mag', mergedInto: 'ex-lat'));
@@ -171,10 +202,20 @@ void main() {
     test('미리보기·합치기·되돌리기 응답은 빠진 키를 기본값으로', () {
       final p = MergePreview.fromJson({
         'counts': {'sessions': 23, 'sets': 69, 'oneRms': 2},
-        'warnings': ['겹침', 3],
+        'warnings': [
+          {'code': 'SESSION_OVERLAP', 'message': '겹침', 'count': 2},
+          {'code': 'SESSION_IN_PROGRESS', 'message': '운동 중'},
+          '문자열',
+          3,
+        ],
       });
       expect((p.counts.sessions, p.counts.sets, p.counts.oneRms, p.counts.programs), (23, 69, 2, 0));
-      expect(p.warnings, ['겹침']);
+      expect([for (final w in p.warnings) (w.code, w.message, w.count)], [
+        ('SESSION_OVERLAP', '겹침', 2),
+        ('SESSION_IN_PROGRESS', '운동 중', null),
+        ('', '문자열', null),
+      ]);
+      expect(p.sessionInProgress, isTrue);
       expect(MergePreview.fromJson(const {}).counts.sessions, 0);
       final m = ExerciseMerge.fromJson({
         'id': 'm1',
@@ -188,10 +229,18 @@ void main() {
       final u = MergeUndoResult.fromJson({'merge': {'id': 'm1', 'from': {}, 'into': {}, 'status': 'UNDONE'}, 'skipped': 1});
       expect((u.merge!.status, u.skipped), (MergeStatus.UNDONE, 1));
       expect(MergeUndoResult.fromJson(const {}).skipped, 0);
+      // 되돌리기 응답이 ExerciseMerge 자체여도 읽는다.
+      final flat = MergeUndoResult.fromJson({'id': 'm1', 'from': {}, 'into': {}, 'status': 'UNDONE', 'skipped': 2});
+      expect((flat.merge!.status, flat.skipped), (MergeStatus.UNDONE, 2));
+      final withMachine = ExerciseMerge.fromJson({
+        'id': 'm', 'from': {}, 'into': {}, 'status': 'DONE', 'source': 'AI',
+        'machine': {'name': 'MAG', 'locationId': 'g', 'locationName': '짐'},
+      });
+      expect((withMachine.machine!.name, withMachine.machine!.locationName, withMachine.isAi), ('MAG', '짐', true));
     });
 
     test('machine 본문은 id 가 있으면 name 을 빼고 보낸다', () {
-      expect(const MergeMachine(locationId: 'g', machineId: 'm', name: 'x').toJson(), {'locationId': 'g', 'machineId': 'm'});
+      expect(const MergeMachine(locationId: 'g', machineId: 'm', name: 'x').toJson(), {'machineId': 'm'});
       expect(const MergeMachine(locationId: 'g', name: 'MAG').toJson(), {'locationId': 'g', 'name': 'MAG'});
     });
 
@@ -225,7 +274,7 @@ void main() {
       env = AppEnv(seed: [squat, _lat, mag]);
       env.merges.previewResult = const MergePreview(
         counts: MergeCounts(sessions: 23, sets: 69, oneRms: 2, programs: 1),
-        warnings: ['대상에 같은 날 기록이 겹쳐요'],
+        warnings: [MergeWarning(code: 'SESSION_OVERLAP', message: '대상에 같은 날 기록이 겹쳐요', count: 2)],
       );
       env.locations.items.add(
         GymLocation(id: 'gA', name: '짐박스', machines: [const GymMachine(id: 'mA1', name: 'MAG 머신', exerciseIds: ['ex-lat'])]),

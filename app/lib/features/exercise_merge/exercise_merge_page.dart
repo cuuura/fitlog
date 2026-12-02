@@ -216,7 +216,9 @@ class _ExerciseMergePageState extends ConsumerState<ExerciseMergePage> {
     final into = byId(_intoId);
     final online = ref.watch(isOnlineProvider);
     final active = ref.watch(activeSessionProvider).value;
-    final inProgress = active != null && _fromId != null && active.exercises.any((e) => e.exerciseId == _fromId);
+    final inProgress =
+        (active != null && _fromId != null && active.exercises.any((e) => e.exerciseId == _fromId)) ||
+        (_preview?.sessionInProgress ?? false);
     final same = _fromId != null && _fromId == _intoId;
     final locations = ref.watch(locationsProvider).value ?? const <GymLocation>[];
     GymLocation? loc;
@@ -331,7 +333,7 @@ class _ExerciseMergePageState extends ConsumerState<ExerciseMergePage> {
             for (final w in _preview!.warnings)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(w, key: const Key('merge-warning'), style: TextStyle(color: c.fg2, fontSize: 13)),
+                child: Text(w.message, key: const Key('merge-warning'), style: TextStyle(color: c.fg2, fontSize: 13)),
               ),
           ] else
             Text(l.mergePick, style: TextStyle(color: c.fg2)),

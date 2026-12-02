@@ -260,6 +260,8 @@ class SyncEngine implements SyncService {
         switch (res.status) {
           case ChangeStatus.applied:
             await _deleteIfUnchanged(row);
+            final remapped = res.exerciseId;
+            if (remapped != null) await _remapExercise(row, remapped);
           case ChangeStatus.conflict:
             await _onConflict(row, res);
           case ChangeStatus.rejected:
@@ -267,6 +269,19 @@ class SyncEngine implements SyncService {
         }
       }
     });
+  }
+
+  /// 합쳐진 종목 id 로 보낸 기록을 서버가 대상 종목으로 바꿔 저장했으면 로컬 행도 같은 id 로 맞춘다.
+  Future<void> _remapExercise(OutboxRow row, String exerciseId) async {
+    if (row.entity == SyncEntity.session_exercise.name) {
+      await (db.update(db.sessionExercises)..where((t) => t.id.equals(row.entityId))).write(
+        SessionExercisesCompanion(exerciseId: Value(exerciseId)),
+      );
+    } else if (row.entity == SyncEntity.one_rm_measurement.name) {
+      await (db.update(db.oneRmMeasurements)..where((t) => t.id.equals(row.entityId))).write(
+        OneRmMeasurementsCompanion(exerciseId: Value(exerciseId)),
+      );
+    }
   }
 
   /// 보낸 뒤에 같은 행이 또 바뀌었으면(clientUpdatedAt이 달라졌으면) 남긴다.

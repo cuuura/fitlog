@@ -1517,12 +1517,16 @@ class ChangeResult {
   final ChangeStatus status;
   final String? code;
   final Change? server;
-  const ChangeResult({required this.id, required this.status, this.code, this.server});
+
+  /// 합쳐진 종목 id 로 올린 기록을 서버가 대상 id 로 바꿔 저장했을 때의 저장된 종목 id.
+  final String? exerciseId;
+  const ChangeResult({required this.id, required this.status, this.code, this.server, this.exerciseId});
   factory ChangeResult.fromJson(Map<String, Object?> j) => ChangeResult(
     id: j['id'] as String,
     status: _enumByName(ChangeStatus.values, j['status']),
     code: j['code'] as String?,
     server: j['server'] == null ? null : Change.fromJson((j['server'] as Map).cast()),
+    exerciseId: j['exerciseId'] as String?,
   );
 }
 

@@ -311,6 +311,24 @@ extension ApplyServerChange on AppDatabase {
     final at = c.clientUpdatedAt.toUtc();
     try {
       if (c.op == ChangeOp.DELETE) {
+        // 합쳐진 종목은 mergedIntoId 가 든 payload 와 함께 DELETE 로 온다(보통 삭제는 payload 없음).
+        final Object? merged = c.entity == SyncEntity.exercise ? (c.payload == null ? null : c.payload!['mergedIntoId']) : null;
+        if (merged is String && merged.isNotEmpty) {
+          try {
+            final e = Exercise.fromJson({'builtIn': false, 'updatedAt': at.toIso8601String(), ...?c.payload, 'id': c.id});
+            await into(exercises).insertOnConflictUpdate(exerciseCompanion(e, updatedAt: at));
+          } on FormatException catch (_) {
+            // payload 가 덜 찼으면 있는 행에 합침 표시만 한다.
+            await (update(exercises)..where((t) => t.id.equals(c.id))).write(
+              ExercisesCompanion(mergedIntoId: Value(merged), deletedAt: Value(at), updatedAt: Value(at)),
+            );
+          } on TypeError catch (_) {
+            await (update(exercises)..where((t) => t.id.equals(c.id))).write(
+              ExercisesCompanion(mergedIntoId: Value(merged), deletedAt: Value(at), updatedAt: Value(at)),
+            );
+          }
+          return true;
+        }
         await _applyDelete(c.entity, c.id, at);
         return true;
       }

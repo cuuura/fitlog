@@ -8,11 +8,10 @@ class MergeMachine {
   final String? name;
   const MergeMachine({required this.locationId, this.machineId, this.name});
 
-  Map<String, Object?> toJson() => {
-    'locationId': locationId,
-    if (machineId != null) 'machineId': machineId,
-    if (machineId == null && name != null) 'name': name,
-  };
+  /// 있는 기구면 machineId 만, 새 기구면 name 과 locationId.
+  Map<String, Object?> toJson() => machineId != null
+      ? {'machineId': machineId}
+      : {'locationId': locationId, if (name != null) 'name': name};
 }
 
 class MergeCounts {
@@ -46,16 +45,42 @@ class MergeCounts {
   }
 }
 
+/// 미리보기 경고. 코드: SESSION_OVERLAP · ACTIVE_PROGRAMS · SESSION_IN_PROGRESS. 문자열만 오면 code 는 빈 문자열.
+class MergeWarning {
+  final String code;
+  final String message;
+  final int? count;
+  const MergeWarning({this.code = '', required this.message, this.count});
+
+  static const sessionInProgress = 'SESSION_IN_PROGRESS';
+
+  static MergeWarning? parse(Object? w) {
+    if (w is String) return MergeWarning(message: w);
+    if (w is Map) {
+      final msg = w['message'];
+      final code = w['code'];
+      if (msg is! String && code is! String) return null;
+      return MergeWarning(
+        code: code is String ? code : '',
+        message: msg is String ? msg : (code as String),
+        count: w['count'] is num ? (w['count'] as num).toInt() : null,
+      );
+    }
+    return null;
+  }
+}
+
 class MergePreview {
   final MergeCounts counts;
-  final List<String> warnings;
+  final List<MergeWarning> warnings;
   const MergePreview({required this.counts, this.warnings = const []});
+
+  bool get sessionInProgress => warnings.any((w) => w.code == MergeWarning.sessionInProgress);
 
   factory MergePreview.fromJson(Map<String, Object?> j) => MergePreview(
     counts: MergeCounts.fromJson(j['counts']),
     warnings: [
-      for (final w in (j['warnings'] as List? ?? const []))
-        if (w is String) w,
+      for (final w in (j['warnings'] as List? ?? const [])) ?MergeWarning.parse(w),
     ],
   );
 }
@@ -63,11 +88,20 @@ class MergePreview {
 class MergeRef {
   final String id;
   final String name;
-  const MergeRef({required this.id, required this.name});
+
+  /// 기구일 때만(장소 id·이름).
+  final String? locationId;
+  final String? locationName;
+  const MergeRef({required this.id, required this.name, this.locationId, this.locationName});
 
   factory MergeRef.fromJson(Object? raw) {
     final j = raw is Map ? raw : const {};
-    return MergeRef(id: (j['id'] ?? '') as String, name: (j['name'] ?? '') as String);
+    return MergeRef(
+      id: j['id'] is String ? j['id'] as String : '',
+      name: j['name'] is String ? j['name'] as String : '',
+      locationId: j['locationId'] as String?,
+      locationName: j['locationName'] as String?,
+    );
   }
 }
 
@@ -93,6 +127,9 @@ class ExerciseMerge {
   final DateTime? undoUntil;
   final DateTime? createdAt;
 
+  /// 되돌릴 때 건너뛴 행 수(되돌린 합치기에만).
+  final int? skipped;
+
   /// APP | AI. 없으면 null.
   final String? source;
   final String? clientName;
@@ -106,6 +143,7 @@ class ExerciseMerge {
     required this.status,
     this.undoUntil,
     this.createdAt,
+    this.skipped,
     this.source,
     this.clientName,
     this.reason,
@@ -124,6 +162,7 @@ class ExerciseMerge {
     status: MergeStatus.parse(j['status']),
     undoUntil: _dt(j['undoUntil']),
     createdAt: _dt(j['createdAt']),
+    skipped: j['skipped'] is num ? (j['skipped'] as num).toInt() : null,
     source: j['source'] as String?,
     clientName: j['clientName'] as String?,
     reason: j['reason'] as String?,
@@ -135,8 +174,13 @@ class MergeUndoResult {
   final int skipped;
   const MergeUndoResult({this.merge, this.skipped = 0});
 
-  factory MergeUndoResult.fromJson(Map<String, Object?> j) => MergeUndoResult(
-    merge: j['merge'] is Map ? ExerciseMerge.fromJson((j['merge'] as Map).cast<String, Object?>()) : null,
-    skipped: j['skipped'] is num ? (j['skipped'] as num).toInt() : 0,
-  );
+  /// `{merge, skipped}` 도, ExerciseMerge 자체(status UNDONE, skipped)도 읽는다.
+  factory MergeUndoResult.fromJson(Map<String, Object?> j) {
+    final nested = j['merge'] is Map;
+    final ExerciseMerge? merge = nested
+        ? ExerciseMerge.fromJson((j['merge'] as Map).cast<String, Object?>())
+        : (j['id'] is String ? ExerciseMerge.fromJson(j) : null);
+    final skipped = j['skipped'] is num ? (j['skipped'] as num).toInt() : (merge?.skipped ?? 0);
+    return MergeUndoResult(merge: merge, skipped: skipped);
+  }
 }
