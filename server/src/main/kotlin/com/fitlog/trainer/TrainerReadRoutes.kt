@@ -177,10 +177,11 @@ fun Route.trainerReadRoutes(config: AppConfig) {
         val count = call.request.queryParameters["count"]?.let {
             it.toIntOrNull()?.takeIf { n -> n in 1..PLAN_MAX_COUNT } ?: validation("count must be between 1 and $PLAN_MAX_COUNT", "count")
         } ?: 3
+        val locationId = call.request.queryParameters["locationId"]?.let { Ids.parse(it, "locationId") }
         val plan = dbQuery {
             lockUser(ctx.memberId)
             val b = planBase(config.engine, ctx.memberId, id)
-            plannedWorkouts(config.engine, b.ctx, b.state, count, b.anchor)
+            plannedWorkouts(config.engine, b.ctx, b.state, count, b.anchor, locationId = locationId)
         }
         call.respond(plan)
     }

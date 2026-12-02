@@ -428,6 +428,23 @@ data class PlannedExercise(
     val slot: SlotSpec? = null,
     /** v1.2 3차: 사다리 lift 면 현재 단계 */
     val ladder: LadderInfo? = null,
+    /** 기구 2단계: 현재(또는 요청) 장소에서 이 종목에 연결된 기구 중 고른 것. 연결 기구가 없으면 생략 */
+    val machine: PlannedMachine? = null,
+    /** 기구 2단계: 그 장소에서 이 종목에 연결된 기구 전부. 없으면 생략 */
+    val machineOptions: List<MachineOption>? = null,
+)
+
+/** source: LAST_USED(마지막으로 쓴 기구) | ONLY(연결 기구가 하나뿐) | FIRST(position 이 가장 작은 기구) */
+@Serializable
+data class PlannedMachine(val id: String, val name: String, val source: String)
+
+@Serializable
+data class MachineOption(
+    val id: String,
+    val name: String,
+    val weightSteps: WeightStepProfile? = null,
+    val emptyWeightKg: Double? = null,
+    val loadBasis: String? = null,
 )
 
 /** engine.md 7절. instanceId·scheduledDate 는 API 계층이 붙인다 */

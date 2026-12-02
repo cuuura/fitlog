@@ -44,6 +44,8 @@ data class PreviewRequest(
     val durationWeeks: Int? = null,
     val onEnd: OnEnd? = null,
     val slotChoices: Map<String, UUID> = emptyMap(),
+    /** 기구 2단계: 주면 현재 장소 대신 이 장소 기준(설정은 안 바꿈) */
+    val locationId: String? = null,
 )
 
 @Serializable

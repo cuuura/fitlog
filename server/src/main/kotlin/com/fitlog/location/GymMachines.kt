@@ -435,37 +435,68 @@ internal fun parseLastMachine(text: String): Map<String, Map<String, String>> =
     runCatching { AppJson.decodeFromString(kotlinx.serialization.builtins.MapSerializer(String.serializer(), kotlinx.serialization.builtins.MapSerializer(String.serializer(), String.serializer())), text) }
         .getOrDefault(emptyMap())
 
+/** 계획 계산에 쓰는 한 장소의 기구 정보: 종목 id → 연결 기구(position 순), 그 장소·종목의 마지막 기구 id */
+class MachineContext(
+    val locationId: UUID,
+    val locationName: String,
+    val dumbbellsJson: String,
+    val byExercise: Map<String, List<Machine>>,
+    val last: Map<String, String>,
+) {
+    /** 종목에 연결된 기구 중 고른 것(contracts/v1.2/gym-machine-stage2.md 1-2절): LAST_USED > ONLY > FIRST */
+    fun choose(exerciseId: String): Pair<Machine, String>? {
+        val cands = byExercise[exerciseId].orEmpty()
+        if (cands.isEmpty()) return null
+        last[exerciseId]?.let { id -> cands.firstOrNull { it.id == id } }?.let { return it to "LAST_USED" }
+        return if (cands.size == 1) cands[0] to "ONLY" else cands[0] to "FIRST"
+    }
+}
+
 /**
- * 현재 장소 기준 유효 중량 단계와 출처(gym-equipment.md 4절 + gym-machine-stage1.md 2절).
- * 우선순위: 기구 > 종목별 > 덤벨 장소. 한 종목에 단계 있는 기구가 여럿이면 last_machine 의 기구, 없으면 position 이 가장 작은 기구
+ * 기구 기준 장소를 읽는다. [locationId] 가 null 이면 설정의 현재 장소(없거나 삭제됐으면 null),
+ * 주면 그 장소(내 살아 있는 장소가 아니면 400). 설정은 바꾸지 않는다.
+ */
+fun Transaction.machineContext(uid: UUID, locationId: UUID? = null): MachineContext? {
+    val settings = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
+    val locId = locationId ?: settings?.get(UserSettingsTable.currentLocationId) ?: return null
+    val loc = GymLocations.selectAll().where { (GymLocations.id eq locId) and (GymLocations.userId eq uid) and GymLocations.deletedAt.isNull() }.singleOrNull()
+        ?: if (locationId != null) validation("unknown location", "locationId") else return null
+    val last = settings?.get(UserSettingsTable.lastMachine)?.let(::parseLastMachine)?.get(locId.toString()).orEmpty()
+    val byExercise = LinkedHashMap<String, MutableList<Machine>>()
+    loadMachines(listOf(locId))[locId].orEmpty().forEach { m -> m.exerciseIds.forEach { ex -> byExercise.getOrPut(ex) { mutableListOf() } += m } }
+    return MachineContext(locId, loc[GymLocations.name], loc[GymLocations.dumbbells], byExercise, last)
+}
+
+/**
+ * 장소 기준 유효 중량 단계와 출처(gym-equipment.md 4절 + gym-machine-stage1·2.md).
+ * 우선순위: 기구 > 종목별 > 덤벨 장소. 한 종목에 연결 기구가 여럿이면 last_machine 의 기구, 없으면 position 이 가장 작은 기구(계획의 machine 과 같은 기구).
+ * 그 기구에 단계가 없으면 1단계 규칙대로 단계 있는 기구 중에서 고른다
+ * [locationId] 가 null 이면 현재 장소
  */
 fun Transaction.effectiveWeightSteps(
     uid: UUID,
     userSteps: Map<String, WeightStepProfile>,
     dumbbellCandidates: Set<String>,
+    locationId: UUID? = null,
 ): Pair<Map<String, WeightStepProfile>, Map<String, StepSource>> {
-    val settings = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
-    val curId = settings?.get(UserSettingsTable.currentLocationId)
-    val loc = curId?.let {
-        GymLocations.selectAll().where { (GymLocations.id eq it) and (GymLocations.userId eq uid) and GymLocations.deletedAt.isNull() }.singleOrNull()
-    }
     val steps = LinkedHashMap<String, WeightStepProfile>()
     val src = LinkedHashMap<String, StepSource>()
     userSteps.forEach { (k, v) -> steps[k] = v; src[k] = StepSource("EXERCISE") }
-    if (loc == null) return steps to src
-    val locId = loc[GymLocations.id].toString()
-    val locName = loc[GymLocations.name]
-    val last = settings[UserSettingsTable.lastMachine].let(::parseLastMachine)[locId].orEmpty()
-    val withSteps = loadMachines(listOf(loc[GymLocations.id]))[loc[GymLocations.id]].orEmpty().filter { it.weightSteps != null }
-    val byExercise = LinkedHashMap<String, MutableList<Machine>>()
-    withSteps.forEach { m -> m.exerciseIds.forEach { ex -> byExercise.getOrPut(ex) { mutableListOf() } += m } }
-    for ((ex, cands) in byExercise) {
-        val m = last[ex]?.let { id -> cands.firstOrNull { it.id == id } } ?: cands.first() // 이미 position 순
+    val mc = machineContext(uid, locationId) ?: return steps to src
+    val locId = mc.locationId.toString()
+    val locName = mc.locationName
+    for (ex in mc.byExercise.keys) {
+        // 고른 기구(계획의 machine)에 단계가 있으면 그것. 없으면 1단계 규칙: 단계 있는 기구 중 last_machine → position 가장 작은 것
+        val chosen = mc.choose(ex)?.first
+        val m = chosen?.takeIf { it.weightSteps != null } ?: run {
+            val cands = mc.byExercise.getValue(ex).filter { it.weightSteps != null }
+            mc.last[ex]?.let { id -> cands.firstOrNull { it.id == id } } ?: cands.firstOrNull()
+        } ?: continue
         steps[ex] = m.weightSteps!!
         src[ex] = StepSource("LOCATION_MACHINE", locId, locName, m.id, m.name)
     }
     val dumbbells = runCatching {
-        AppJson.decodeFromString(ListSerializer(Double.serializer()), loc[GymLocations.dumbbells])
+        AppJson.decodeFromString(ListSerializer(Double.serializer()), mc.dumbbellsJson)
     }.getOrDefault(emptyList()).filter { it > 0.0 }.map { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP).toDouble() }.distinct().sorted()
     if (dumbbells.isNotEmpty()) {
         val profile = WeightStepProfile(unit = "KG", mode = StepMode.LIST, values = dumbbells)

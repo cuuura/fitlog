@@ -47,6 +47,8 @@ data class Settings(
     val minPlateStepKg: Double? = null,
     /** v1.2: 종목별 중량 단계 프로필(exerciseId → 프로필). 조회 응답에는 항상 들어간다 */
     val exerciseWeightSteps: Map<String, WeightStepProfile>? = null,
+    /** 기구 2단계: 장소 id → 종목 id → 마지막으로 쓴 기구 id. 읽기 전용(조회 응답에만, PUT 에서는 무시) */
+    val lastMachine: Map<String, Map<String, String>>? = null,
 )
 
 val MIN_PLATE_STEPS_KG = listOf(0.5, 1.0, 1.25, 2.5, 5.0)
@@ -81,6 +83,7 @@ internal fun Transaction.loadSettings(userId: UUID): Settings {
         readinessCheckEnabled = r[UserSettingsTable.readinessCheckEnabled],
         minPlateStepKg = r[UserSettingsTable.minPlateStepKg]?.toDouble(),
         exerciseWeightSteps = parseExerciseWeightSteps(r[UserSettingsTable.exerciseWeightSteps]),
+        lastMachine = com.fitlog.location.parseLastMachine(r[UserSettingsTable.lastMachine]),
     )
 }
 
