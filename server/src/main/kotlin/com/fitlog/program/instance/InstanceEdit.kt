@@ -19,6 +19,10 @@ import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramState
 import com.fitlog.engine.Rule
 import com.fitlog.program.catalog.ExerciseIndex
+import com.fitlog.program.history.definitionJson
+import com.fitlog.program.history.definitionRevisionFor
+import com.fitlog.program.history.recordInstanceChange
+import kotlinx.serialization.json.put
 import com.fitlog.program.schema.ProgramValidator
 import com.fitlog.program.schema.orThrow
 import kotlinx.serialization.builtins.ListSerializer
@@ -40,6 +44,12 @@ import kotlin.math.min
 /** v1.2 edit.md 3·4절 정의 검증(POST /v1/programs 와 같은 검증기). DB 읽기는 자체 트랜잭션 */
 suspend fun validateDefinition(uid: UUID, definition: JsonElement): ProgramDefinition =
     ProgramValidator.validate(definition, ExerciseIndex.load(uid).resolver).orThrow()
+
+private fun swapJson(liftKey: String, exerciseId: String?, def: ProgramDefinition): JsonObject = kotlinx.serialization.json.buildJsonObject {
+    put("liftKey", liftKey)
+    put("exerciseId", exerciseId?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+    put("definition", AppJson.encodeToJsonElement(ProgramDefinition.serializer(), def))
+}
 
 private val DAY_ORDER_SERIALIZER = MapSerializer(String.serializer(), ListSerializer(Int.serializer()))
 
@@ -104,6 +114,8 @@ internal fun Transaction.replaceInstanceDefinition(
     resetKeys: Set<String> = emptySet(),
     /** program-history.md 0절: 변경 주체(이력용) */
     actor: com.fitlog.program.history.ChangeActor = com.fitlog.program.history.ChangeActor.USER,
+    /** 이력 종류. SWAP·되돌리기처럼 호출자가 따로 남기면 null (program-history.md 3절) */
+    recordKind: String? = com.fitlog.program.history.ChangeKind.DEFINITION,
 ): Instance {
     lockUser(uid)
     val row = ownInstance(uid, id)
@@ -165,8 +177,19 @@ internal fun Transaction.replaceInstanceDefinition(
 
     // 지금까지의 조정은 새 초기 상태에 이미 들어 있다
     ProgramAdjustments.deleteWhere { (instanceId eq id) and (afterSeq lessEq n) }
+    // 1-4: 새 정의가 프로그램 현재 정의와 같으면 현재 revision, 아니면 null(인스턴스만 고친 것)
+    val newRevision = definitionRevisionFor(row[ProgramInstances.programId], newDef)
+    val newDefText = AppJson.encodeToString(newDef)
+    if (recordKind != null) {
+        recordInstanceChange(
+            id, uid, recordKind, actor,
+            definitionJson(row[ProgramInstances.definition], row[ProgramInstances.definitionRevision]),
+            definitionJson(newDefText, newRevision),
+        )
+    }
     ProgramInstances.update({ ProgramInstances.id eq id }) {
-        it[definition] = AppJson.encodeToString(newDef)
+        it[definition] = newDefText
+        it[definitionRevision] = newRevision
         it[initialState] = stateJson
         it[state] = stateJson
         it[stateSeq] = n
@@ -193,14 +216,20 @@ internal fun Transaction.swapInstanceLift(
     val isSlot = lift.slot != null
     if (isSlot) requireSlotExercise(uid, body.liftKey, lift, body.exerciseId, "exerciseId")
     val changed = isSlot && lift.exercise.id != body.exerciseId.toString()
+    val oldDef = ctx.definition
     val newDef = ctx.definition.copy(
         lifts = ctx.definition.lifts + (body.liftKey to lift.copy(exercise = ExerciseRef(id = body.exerciseId.toString()))),
     )
-    return replaceInstanceDefinition(
+    // SWAP 한 줄만 남긴다(DEFINITION 은 따로 남기지 않음)
+    val before = swapJson(body.liftKey, lift.exercise.id, oldDef)
+    val out = replaceInstanceDefinition(
         engine, uid, id, newDef,
         tm = body.tm?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
         working = body.working?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
         e1rm = body.e1rm?.let { mapOf(body.liftKey to it) } ?: emptyMap(),
         resetKeys = if (changed) setOf(body.liftKey) else emptySet(),
+        actor = actor, recordKind = null,
     )
+    recordInstanceChange(id, uid, com.fitlog.program.history.ChangeKind.SWAP, actor, before, swapJson(body.liftKey, body.exerciseId.toString(), newDef))
+    return out
 }

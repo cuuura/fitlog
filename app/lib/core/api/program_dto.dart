@@ -216,6 +216,9 @@ class Program extends ProgramSummary {
 
   /// v1.2: PUT /v1/programs/{id} 응답에만 있다. 이 프로그램의 ACTIVE·PAUSED 인스턴스 id.
   final List<String> activeInstanceIds;
+
+  /// v1.2 이력: 정의가 바뀔 때마다 오르는 버전. 옛 서버는 보내지 않으므로 null.
+  final int? revision;
   const Program({
     required super.id,
     super.templateKey,
@@ -238,6 +241,7 @@ class Program extends ProgramSummary {
     super.assignedBy,
     required this.definition,
     this.activeInstanceIds = const [],
+    this.revision,
   });
 
   factory Program.fromJson(Map<String, Object?> j) {
@@ -266,6 +270,7 @@ class Program extends ProgramSummary {
       activeInstanceIds: j['activeInstanceIds'] is List
           ? [for (final e in j['activeInstanceIds'] as List) if (e is String) e]
           : const [],
+      revision: j['revision'] is num ? (j['revision'] as num).toInt() : null,
     );
   }
 }
@@ -572,6 +577,12 @@ class Instance {
 
   /// v2.0: 트레이너가 배정했으면 그 트레이너.
   final UserRef? assignedBy;
+
+  /// v1.2 이력: 이 진행이 쓰는 정의의 프로그램 revision(진행만 고쳤으면 null), 원본의 현재 revision, 원본이 더 새로우면 true.
+  /// 옛 서버·템플릿 인스턴스는 보내지 않으므로 null·null·false.
+  final int? definitionRevision;
+  final int? programRevision;
+  final bool stale;
   const Instance({
     required this.id,
     required this.programId,
@@ -592,6 +603,9 @@ class Instance {
     this.nextError,
     this.result,
     this.assignedBy,
+    this.definitionRevision,
+    this.programRevision,
+    this.stale = false,
   });
 
   factory Instance.fromJson(Map<String, Object?> j) => Instance(
@@ -617,6 +631,9 @@ class Instance {
     nextError: j['nextError'] as String?,
     result: j['result'] is Map ? InstanceResult.fromJson((j['result'] as Map).cast()) : null,
     assignedBy: UserRef.tryParse(j['assignedBy']),
+    definitionRevision: j['definitionRevision'] is num ? (j['definitionRevision'] as num).toInt() : null,
+    programRevision: j['programRevision'] is num ? (j['programRevision'] as num).toInt() : null,
+    stale: j['stale'] == true,
   );
   Map<String, Object?> toJson() => {
     'id': id,
@@ -644,6 +661,9 @@ class Instance {
     'nextInstanceId': ?nextInstanceId,
     'nextError': ?nextError,
     if (result != null) 'result': result!.toJson(),
+    'definitionRevision': ?definitionRevision,
+    'programRevision': ?programRevision,
+    if (stale) 'stale': true,
   };
 }
 

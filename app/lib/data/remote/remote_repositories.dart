@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api/ai_dto.dart';
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/history_dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
 import '../../domain/repositories.dart';
@@ -46,6 +47,18 @@ class RemoteProgramRepository implements ProgramRepository {
   }) => _notify(instanceId, api.putInstanceDefinition(instanceId, definition, tm: tm, working: working));
   @override
   Future<void> deleteProgram(String id) => api.deleteProgram(id);
+  @override
+  Future<List<ProgramRevisionEntry>> programRevisions(String programId) => api.getProgramRevisions(programId);
+  @override
+  Future<ProgramRevisionEntry> programRevision(String programId, int revision) => api.getProgramRevision(programId, revision);
+  @override
+  Future<void> restoreProgramRevision(String programId, int revision, {bool applyToInstances = false, int? expectedRevision}) =>
+      api.restoreProgramRevision(programId, revision, applyToInstances: applyToInstances, expectedRevision: expectedRevision);
+  @override
+  Future<List<InstanceChange>> listInstanceChanges(String instanceId) => api.getInstanceChanges(instanceId);
+  @override
+  Future<String?> revertInstanceChange(String instanceId, String changeId) =>
+      _notify(instanceId, api.revertInstanceChange(instanceId, changeId));
   @override
   Future<List<SuggestItem>> suggest(String programId) => api.suggest(programId);
   @override

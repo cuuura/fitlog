@@ -15,6 +15,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../program_editor/program_editor.dart';
 import '../../core/ui/row_menu.dart';
 import '../source_badge/source_badge.dart';
+import 'history/program_history_page.dart';
 import 'program_common.dart';
 import 'program_day_view.dart';
 import 'programs_providers.dart';
@@ -36,8 +37,15 @@ class ProgramDetailPage extends ConsumerWidget {
           if (async.value != null)
             RowMenu<String>(
               key: const Key('program-detail-menu'),
-              items: const [RowMenuItem(value: 'copy', label: '복사해서 고치기', key: Key('program-copy-edit'))],
-              onSelected: (_) => openProgramEditor(context, copyFromProgramId: programId),
+              items: [
+                const RowMenuItem(value: 'copy', label: '복사해서 고치기', key: Key('program-copy-edit')),
+                // 변경 이력은 내 프로그램만(기본 템플릿은 이력을 남기지 않는다).
+                if (!async.value!.program.builtIn)
+                  const RowMenuItem(value: 'history', label: '변경 이력', key: Key('program-history')),
+              ],
+              onSelected: (a) => a == 'history'
+                  ? openProgramHistory(context, programId)
+                  : openProgramEditor(context, copyFromProgramId: programId),
             ),
         ],
       ),

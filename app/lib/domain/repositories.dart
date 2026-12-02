@@ -7,6 +7,7 @@
 import '../core/api/ai_dto.dart';
 import '../core/api/analysis_dto.dart';
 import '../core/api/dto.dart';
+import '../core/api/history_dto.dart';
 import '../core/api/program_dto.dart';
 import '../core/api/stats_dto.dart';
 
@@ -155,6 +156,15 @@ abstract interface class ProgramRepository {
     Map<String, double> working = const {},
   });
   Future<void> deleteProgram(String id);
+
+  /// v1.2 이력: 프로그램 revision 목록(최신 먼저)·한 버전(정의 포함)·그 버전으로 되돌리기. 온라인 필요, 옛 서버는 404.
+  Future<List<ProgramRevisionEntry>> programRevisions(String programId);
+  Future<ProgramRevisionEntry> programRevision(String programId, int revision);
+  Future<void> restoreProgramRevision(String programId, int revision, {bool applyToInstances = false, int? expectedRevision});
+
+  /// v1.2 이력: 인스턴스 변경 목록(최신 먼저)과 되돌리기(서버 안내 문구를 돌려준다).
+  Future<List<InstanceChange>> listInstanceChanges(String instanceId);
+  Future<String?> revertInstanceChange(String instanceId, String changeId);
   Future<List<SuggestItem>> suggest(String programId);
 
   /// v1.1: 시작 전 미리 계산(저장 안 함). 필수 입력이 빠지면 400.

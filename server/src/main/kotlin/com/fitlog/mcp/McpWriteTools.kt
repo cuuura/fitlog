@@ -3,6 +3,7 @@ package com.fitlog.mcp
 import com.fitlog.account.patchExerciseUnits
 import com.fitlog.core.AppJson
 import com.fitlog.core.DeletionRequests
+import com.fitlog.core.GymLocations
 import com.fitlog.core.Exercises
 import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.Ids
@@ -153,6 +154,7 @@ private val DELETE_ENTITIES = mapOf(
     "body_measurement" to "body_measurement",
     "scheduled_workout" to "scheduled_workout",
     "one_rm_measurement" to "one_rm_measurement",
+    "gym_location" to "gym_location",
 )
 
 /** 내 것이고 삭제되지 않은 대상이면 요약(label), 아니면 404 */
@@ -183,6 +185,11 @@ private fun org.jetbrains.exposed.sql.Transaction.deletionLabel(userId: UUID, ta
             val r = Exercises.selectAll().where { (Exercises.id eq id) and (Exercises.ownerId eq userId) and Exercises.deletedAt.isNull() }
                 .singleOrNull() ?: notFound(missing)
             "종목 ${r[Exercises.nameKo]}"
+        }
+        "gym_location" -> {
+            val r = GymLocations.selectAll().where { (GymLocations.id eq id) and (GymLocations.userId eq userId) and GymLocations.deletedAt.isNull() }
+                .singleOrNull() ?: notFound(missing)
+            "운동 장소 ${r[GymLocations.name]}"
         }
         "scheduled_workout" -> {
             val w = findScheduled(userId, id) ?: notFound(missing)
@@ -366,7 +373,15 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                     val instanceId = ImportItems.selectAll()
                         .where { (ImportItems.batchId eq saved.batch.id) and (ImportItems.entity eq "program_instance") }
                         .firstOrNull()?.get(ImportItems.entityId)
-                    if (instanceId != null) codes = checkPrescription(ctx.config.engine, ctx.userId, instanceId, "start_program", given, reason)
+                    if (instanceId != null) {
+                        codes = checkPrescription(ctx.config.engine, ctx.userId, instanceId, "start_program", given, reason)
+                        // 차단을 넘겼으면 START 이력에 override 사유를 남긴다
+                        if (reason != null && codes.isNotEmpty()) {
+                            com.fitlog.core.ProgramInstanceChanges.update({
+                                (com.fitlog.core.ProgramInstanceChanges.instanceId eq instanceId) and (com.fitlog.core.ProgramInstanceChanges.kind eq "START")
+                            }) { it[com.fitlog.core.ProgramInstanceChanges.reason] = reason.take(200) }
+                        }
+                    }
                 },
             )
             withStartReport(ctx, out, given, reason?.takeIf { out.data["created"]?.jsonPrimitive?.content == "true" }?.let { it to codes })
@@ -564,7 +579,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             val given = GivenWeights(oneRm, tm, working, e1rm)
             val reason = a.overrideReason()
             val (inst, report, basis, codes) = dbQuery {
-                val inst = mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm, oneRm)
+                val inst = mcpAdjustInstance(ctx.config.engine, ctx.userId, id, status, tm, working, e1rm, oneRm, com.fitlog.program.history.ChangeActor.ai(ctx.principal.clientName, reason))
                 // 무게를 바꾼 호출만 검사한다(일시중지·재개만이면 건너뜀). 막으면 같은 트랜잭션이라 되돌려진다
                 val codes = if (given.hasWeights()) checkPrescription(ctx.config.engine, ctx.userId, id, "adjust_program_instance", given, reason) else emptyList()
                 Quad(inst, programReport(ctx.userId, inst, mapOf("tm" to tm, "working" to working)), basisFor(ctx.userId, id, given), codes)

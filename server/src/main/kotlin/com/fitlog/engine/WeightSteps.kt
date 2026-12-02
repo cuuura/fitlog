@@ -15,6 +15,22 @@ enum class StepMode { STEP, SEGMENTS, LIST }
 @Serializable
 data class StepSegment(val from: Double, val to: Double, val step: Double)
 
+/** 유효 중량 단계의 출처(gym-equipment.md 4절) */
+data class StepSource(
+    val kind: String,
+    val locationId: String? = null,
+    val locationName: String? = null,
+    val machineId: String? = null,
+    val machineName: String? = null,
+) {
+    /** 사람이 읽는 출처. EXERCISE 는 null */
+    fun label(): String? = when (kind) {
+        "LOCATION_MACHINE" -> "$locationName · $machineName"
+        "LOCATION_DUMBBELLS" -> "$locationName 덤벨"
+        else -> null
+    }
+}
+
 @Serializable
 data class WeightStepProfile(
     /** 아래 숫자들의 단위 KG|LB. 저장할 때는 항상 채워진다(입력에서 비우면 그 종목 표시 단위) */

@@ -27,6 +27,7 @@ import '../../core/clock.dart';
 import 'planned_session_view.dart';
 import '../program_editor/program_editor.dart';
 import 'finished_section.dart' show finishedPeriodText, finishedResultText;
+import 'history/instance_history_page.dart';
 import 'program_common.dart';
 import 'slot_ui.dart';
 import 'program_phase.dart';
@@ -155,7 +156,7 @@ class InstanceDetailPage extends ConsumerWidget {
   }
 }
 
-enum _InstanceAction { pause, resume, finish, delete, editDef }
+enum _InstanceAction { pause, resume, finish, delete, editDef, history }
 
 /// 진행 중 프로그램 상세 AppBar의 ⋮ 메뉴: 일시정지/다시 시작, 끝내기, 삭제.
 class _InstanceMenu extends ConsumerWidget {
@@ -236,6 +237,11 @@ class _InstanceMenu extends ConsumerWidget {
             label: '이 진행만 고치기',
             key: Key('instance-edit-def'),
           ),
+        const RowMenuItem(
+          value: _InstanceAction.history,
+          label: '변경 이력',
+          key: Key('instance-history'),
+        ),
         RowMenuItem(
           value: _InstanceAction.delete,
           label: l.instanceDelete,
@@ -249,6 +255,7 @@ class _InstanceMenu extends ConsumerWidget {
         _InstanceAction.finish => _finish(context, ref),
         _InstanceAction.delete => _delete(context, ref),
         _InstanceAction.editDef => _editDef(context, ref),
+        _InstanceAction.history => openInstanceHistory(context, inst.id),
       },
     );
   }
@@ -525,6 +532,9 @@ class _Body extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
+        // 원본 프로그램이 바뀌었으면 최신 정의를 적용할 수 있게 알린다.
+        if (inst.stale && inst.status != InstanceStatus.FINISHED)
+          StaleDefinitionBanner(instanceId: inst.id, programId: inst.programId, refresh: refresh),
         Wrap(
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,

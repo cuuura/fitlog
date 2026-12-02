@@ -14,6 +14,7 @@ import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.EngineSettings
+import com.fitlog.location.effectiveWeightSteps
 import com.fitlog.engine.PerformedExercise
 import com.fitlog.engine.PerformedSet
 import com.fitlog.engine.ProgramCalculator
@@ -88,8 +89,13 @@ internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition): E
         .where { (Exercises.id inList ids) and (Exercises.type eq "BARBELL") }
         .map { it[Exercises.id].toString() }.toSet()
     val minStep = row?.get(UserSettingsTable.minPlateStepKg)?.toDouble() ?: com.fitlog.account.DEFAULT_MIN_PLATE_STEP_KG
-    val steps = row?.get(UserSettingsTable.exerciseWeightSteps)?.let { com.fitlog.account.parseExerciseWeightSteps(it) }.orEmpty()
-    return EngineSettings(formula, barbells, lbIds, minStep, steps)
+    val userSteps = row?.get(UserSettingsTable.exerciseWeightSteps)?.let { com.fitlog.account.parseExerciseWeightSteps(it) }.orEmpty()
+    // gym-equipment.md 4절: 현재 장소 기구 > 종목별 단계 > 덤벨 장소(DUMBBELL 종목)
+    val dumbbellIds = if (ids.isEmpty()) emptySet() else Exercises.selectAll()
+        .where { (Exercises.id inList ids) and (Exercises.type eq "DUMBBELL") }
+        .map { it[Exercises.id].toString() }.toSet()
+    val (steps, sources) = effectiveWeightSteps(userId, userSteps, dumbbellIds)
+    return EngineSettings(formula, barbells, lbIds, minStep, steps, sources)
 }
 
 internal class SessionEv(val planSeq: Int, val date: LocalDate, val event: ProgramEvent.Completed)

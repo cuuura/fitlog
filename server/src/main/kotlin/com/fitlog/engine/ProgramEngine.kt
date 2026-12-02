@@ -173,6 +173,8 @@ object ProgramEngine : ProgramCalculator {
                                 xs.restSec, if (xs.drop) "DROP" else null, xs.rpe,
                                 if (xs.timed) xs.reps else null, if (xs.timed) xs.repsMax else null, xs.total, xs.rir,
                                 rawWeightKg = xs.raw,
+                                stepSource = if (xs.raw != null) x.exerciseId?.let { settings.weightStepSources[it] }?.kind else null,
+                                stepLabel = if (xs.raw != null) x.exerciseId?.let { settings.weightStepSources[it] }?.label() else null,
                             )
                         },
                         superset = x.de.superset,

@@ -44,12 +44,14 @@ EXPECTED_READ_TOOLS = [
     "get_exercise_progress", "get_training_summary", "get_body_measurements", "list_deletion_requests",
     "list_scheduled_workouts", "get_program_analysis", "get_strength_summary", "recommend_accessories", "get_fatigue",
     "search", "fetch",  # OpenAI(ChatGPT) 커넥터 호환 읽기 도구
+    "get_change_history", "preview_program",  # v1.2 2단계(program-history.md 4절)
+    "list_locations",  # v1.2 헬스장 보유 기구(gym-equipment.md 5절)
 ]
 EXPECTED_WRITE_TOOLS = [
     "import_bundle", "create_program", "start_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm",
     "create_exercise", "adjust_program_instance", "request_deletion",
     "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units",
-    "set_exercise_weight_steps",
+    "set_exercise_weight_steps", "restore_change", "save_location",
 ]
 EXPECTED_TOOLS = EXPECTED_READ_TOOLS + EXPECTED_WRITE_TOOLS
 
@@ -312,7 +314,7 @@ def server_consent_version():
 def server_tool_names():
     d = os.path.join(ROOT, "server", "src", "main", "kotlin", "com", "fitlog", "mcp")
     names = []
-    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt", "McpWeightStepTools.kt"):
+    for f in ("McpTools.kt", "McpWriteTools.kt", "McpCompatTools.kt", "McpEditTools.kt", "McpStrengthTools.kt", "McpAnalysisTools.kt", "McpWeightStepTools.kt", "McpHistoryTools.kt", "McpLocationTools.kt"):
         p = os.path.join(d, f)
         if not os.path.exists(p):
             return None
@@ -1312,6 +1314,18 @@ def build_call_cases(R, cc):
                                                   # 스쿼트 1RM(약 117kg) 기준 105kg×5는 한계를 넘어 override 없이는 막힌다(prescription-guard.md 2절)
                                                   "override": {"reason": "e2e: 사용자가 이 무게를 원함"}}
     cases["get_program_analysis"] = lambda: {"instanceId": cc.instance_id, "sessions": 5}
+    # v1.2 2단계(program-history.md 4절): 인스턴스 가지로 호출한다(프로그램 가지는 별도 테스트)
+    cases["get_change_history"] = lambda: {"instanceId": cc.instance_id, "limit": 10}
+    cases["preview_program"] = lambda: {"templateKey": "stronglifts-5x5", "oneRm": {"squat": 100, "bench": 70, "row": 60, "ohp": 45, "deadlift": 120}}
+
+    def restore_args():
+        # adjust_program_instance 사례가 만든 ADJUST 변경(아직 안 되돌린 것)을 되돌린다
+        ch = api(R, "GET", f"/v1/program-instances/{cc.instance_id}/changes", R.need("app_access")).json()
+        adj = next((c for c in ch if c["kind"] == "ADJUST" and not c.get("revertedBy")), None)
+        expect(adj, f"되돌릴 ADJUST 변경이 없음: {[c['kind'] for c in ch]}")
+        # 이전 값도 지금 1RM 기준으로는 무거울 수 있어 override 로 넘긴다(차단 검사 경로는 서버 테스트가 확인)
+        return {"instanceId": cc.instance_id, "changeId": adj["id"], "override": {"reason": "e2e: 사용자가 되돌리기를 원함"}}
+    cases["restore_change"] = restore_args
 
     def own_program_id():
         mine = api(R, "GET", "/v1/programs?source=MINE", R.need("app_access")).json()
@@ -1327,6 +1341,11 @@ def build_call_cases(R, cc):
             {"targetWeightKg": 100, "targetReps": 10, "targetRepsMax": 12, "targetRir": 3}]}]}}
     cases["list_scheduled_workouts"] = lambda: {"from": tomorrow, "to": tomorrow}
     cases["skip_scheduled_workout"] = lambda: {"id": cc.scheduled_id, "skipped": True}
+    cases["list_locations"] = lambda: {}
+    # 새로 만들기 → 기구 upsert(단계 포함) → 같은 이름으로 수정 → removeMachines 는 호출 뒤 검증에서 이어서 한다
+    cases["save_location"] = lambda: {"name": "e2e 짐박스", "makeCurrent": True, "place": {"address": "서울 강남구 e2e로 1"},
+                                      "machines": [{"name": "라잉 레그컬", "kind": "PIN", "exerciseIds": [cc.exercise_id],
+                                                    "weightSteps": {"mode": "SEGMENTS", "segments": [{"from": 15, "to": 50, "step": 5}, {"from": 60, "to": 170, "step": 10}]}}]}
     cases["request_deletion"] = lambda: {"entity": "session", "id": cc.session_id, "reason": "e2e 점검용 삭제 요청"}
     return cases
 
@@ -1334,7 +1353,7 @@ def build_call_cases(R, cc):
 # 호출 순서: 데이터를 만드는 쓰기 도구를 먼저, 그 값을 읽는 조회 도구를 나중에
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
-              "get_program_analysis", "update_program", "edit_program_instance", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "schedule_workout", "list_scheduled_workouts",
+              "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "schedule_workout", "list_scheduled_workouts",
               "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
@@ -1383,12 +1402,23 @@ def mcp_tools(R):
             R.ctx["mcp_g"], R.ctx["mcp_g_sid"] = gc, gsid
         return R.ctx["mcp_g"], R.ctx["mcp_g_sid"]
 
+    # save_location 은 호출이 여러 번(만들기·수정·삭제 요청)이라 또 다른 연결(H)로 부른다
+    def h_conn():
+        if "mcp_h" not in R.ctx:
+            hc = oauth_connect(R, {"client_name": "Locations", "redirect_uris": [CLAUDE_REDIRECT], "token_endpoint_auth_method": "none"},
+                               "none", R.need("username"), R.need("password"), CLAUDE_REDIRECT)
+            hsid, _ = mcp_init(R, hc["access"])
+            R.ctx["mcp_h"], R.ctx["mcp_h_sid"] = hc, hsid
+        return R.ctx["mcp_h"], R.ctx["mcp_h_sid"]
+
     def make(name):
         def f():
             sid = R.need("mcp_b_sid")
             conn = b
-            if name == "set_exercise_weight_steps":
+            if name in ("set_exercise_weight_steps", "restore_change"):
                 conn, sid = g_conn()
+            if name == "save_location":
+                conn, sid = h_conn()
             args = cases[name]()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             missing_req = [k for k in schema.get("required", []) if k not in args]
@@ -1425,6 +1455,29 @@ def mcp_tools(R):
                 expect(cc.exercise_id in prof, f"get_profile.exerciseWeightSteps 에 프로필이 없음: {prof}")
                 back = tool_ok(R, conn["access"], sid, "set_exercise_weight_steps", {"steps": {cc.exercise_id: None}})
                 expect(cc.exercise_id not in back.get("exerciseWeightSteps", {}), f"null 로 지웠는데 남아 있음: {back}")
+            if name == "save_location":
+                loc = sc["location"]
+                expect(sc["created"] and sc["isCurrent"], f"save_location created/isCurrent: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                expect(loc["address"] == "서울 강남구 e2e로 1" and len(loc["machines"]) == 1, f"save_location 결과: {json.dumps(loc, ensure_ascii=False)[:300]}")
+                expect(loc["machines"][0]["preview"][:3] == [15, 20, 25], f"기구 단계 미리보기: {loc['machines'][0]}")
+                # 이름으로 수정(보낸 필드만 바뀜, weightSteps null 은 단계 삭제) → 두 번째 기구 추가
+                up = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "machines": [
+                    {"name": "라잉 레그컬", "note": "3번 줄", "weightSteps": None}, {"name": "케이블 크로스오버", "kind": "CABLE"}]})
+                ms = {m["name"]: m for m in up["location"]["machines"]}
+                expect(len(ms) == 2 and ms["라잉 레그컬"]["id"] == loc["machines"][0]["id"], f"이름 upsert 가 같은 기구를 고치지 않음: {ms}")
+                expect("weightSteps" not in ms["라잉 레그컬"] and ms["라잉 레그컬"]["note"] == "3번 줄" and cc.exercise_id in ms["라잉 레그컬"]["exerciseIds"], f"병합 결과: {ms['라잉 레그컬']}")
+                rm = tool_ok(R, conn["access"], sid, "save_location", {"id": loc["id"], "removeMachines": ["케이블 크로스오버"]})
+                expect([m["name"] for m in rm["location"]["machines"]] == ["라잉 레그컬"], f"removeMachines 결과: {rm['location']['machines']}")
+                # REST 로도 보인다
+                rest = api(R, "GET", "/v1/locations", R.need("app_access")).json()
+                mine = next((l for l in rest if l["id"] == loc["id"]), None)
+                expect(mine and mine.get("address") == "서울 강남구 e2e로 1" and len(mine.get("machines", [])) == 1, f"REST /v1/locations 에 새 필드가 없음: {mine}")
+                # 삭제 요청(gym_location)
+                dq = tool_ok(R, conn["access"], sid, "request_deletion", {"entity": "gym_location", "id": loc["id"], "reason": "e2e 점검용 삭제 요청"})
+                expect(dq["status"] == "PENDING" and dq["request"]["entity"] == "gym_location", f"gym_location 삭제 요청: {dq}")
+            if name == "list_locations":
+                expect(any(l.get("machines") for l in sc.get("locations", [])), f"list_locations 에 기구가 있는 장소가 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                expect(sc.get("currentLocationId"), "list_locations currentLocationId 없음")
             if name == "start_program":
                 # v1.2 start-from-1rm: oneRm 으로 시작하면 응답에 nextSession(세트별 처방)이 온다
                 st = tool_ok(R, b["access"], sid, "start_program", {"program": {"templateKey": "stronglifts-5x5"}, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d"),
@@ -1506,6 +1559,19 @@ def mcp_tools(R):
                 expect(sc["analysis"]["lifts"] and "adherence" in sc["analysis"], f"get_program_analysis 결과: {json.dumps(sc, ensure_ascii=False)[:300]}")
             if name == "update_program":
                 expect(sc["program"]["name"] == cc.new_definition["name"] and "activeInstanceIds" in sc["program"], f"update_program 결과: {json.dumps(sc, ensure_ascii=False)[:300]}")
+            if name == "get_change_history":
+                kinds = [c["kind"] for c in sc.get("changes", [])]
+                expect("START" in kinds and "ADJUST" in kinds, f"get_change_history 에 START·ADJUST 기대: {kinds}")
+                expect(all("definition" not in (c.get("before") or {}) and "definition" not in (c.get("after") or {}) for c in sc["changes"]),
+                       "get_change_history 응답에 정의 본문이 들어 있음")
+            if name == "preview_program":
+                expect(len(sc.get("sessions", [])) == 6, f"preview_program 기본 6회차 기대: {len(sc.get('sessions', []))}")
+                expect(sc["sessions"][0]["exercises"][0]["sets"][0].get("weightKg") == 80.0, f"preview_program 첫 세트 무게: {json.dumps(sc['sessions'][0], ensure_ascii=False)[:300]}")
+            if name == "restore_change":
+                expect(sc["instance"]["state"]["working"]["squat"] != 105, f"restore_change 뒤 squat 이 되돌려지지 않음: {sc['instance']['state']}")
+                expect(sc.get("revertChangeId") and "증량" in sc.get("message", ""), f"restore_change 응답: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                ch = api(R, "GET", f"/v1/program-instances/{cc.instance_id}/changes", R.need("app_access")).json()
+                expect(any(c["kind"] == "REVERT" and c["actor"] == "AI" for c in ch), f"REVERT(AI) 이력이 없음: {[(c['kind'], c['actor']) for c in ch]}")
             if name == "edit_program_instance":
                 expect(sc["instance"]["state"]["working"]["squat"] == 105, f"edit_program_instance 뒤 상태 유지 기대: {sc['instance']['state']}")
             if name == "adjust_program_instance":
@@ -1550,8 +1616,10 @@ def mcp_tools(R):
             use_f = name in ("create_exercise", "adjust_program_instance", "update_program", "edit_program_instance", "request_deletion", "log_body_weight", "skip_scheduled_workout", "set_exercise_units")
             a = R.need("mcp_f" if use_f else "mcp_a")
             sid = R.need("mcp_f_sid" if use_f else "mcp_sid")
-            if name == "set_exercise_weight_steps":
+            if name in ("set_exercise_weight_steps", "restore_change"):
                 a, sid = g_conn()
+            if name == "save_location":
+                a, sid = h_conn()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             for label, bad in schema_bad_args(schema):
                 r, j = mcp_call_tool(R, a["access"], sid, name, bad)

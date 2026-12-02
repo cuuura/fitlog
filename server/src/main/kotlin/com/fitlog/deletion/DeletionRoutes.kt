@@ -1,6 +1,8 @@
 package com.fitlog.deletion
 
 import com.fitlog.program.instance.deleteInstance
+import com.fitlog.core.GymLocations
+import com.fitlog.location.softDeleteLocation
 import com.fitlog.core.AppConfig
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.ChangeSeq
@@ -162,6 +164,11 @@ private fun Transaction.execute(uid: UUID, entity: String, id: UUID, config: App
         val row = ScheduledWorkouts.selectAll().where { ScheduledWorkouts.id eq id }.singleOrNull()
         if (row == null || row[ScheduledWorkouts.userId] != uid || row[ScheduledWorkouts.deletedAt] != null) false
         else softDeleteScheduledRow(uid, id, Times.now())
+    }
+    "gym_location" -> {
+        val row = GymLocations.selectAll().where { GymLocations.id eq id }.singleOrNull()
+        if (row == null || row[GymLocations.userId] != uid || row[GymLocations.deletedAt] != null) false
+        else softDeleteLocation(uid, id)
     }
     else -> validation("unknown entity '$entity'", "entity")
 }

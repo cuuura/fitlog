@@ -346,6 +346,8 @@ data class EngineSettings(
     val minStepKg: Double = 2.5,
     /** 종목 id → 중량 단계 프로필(user_settings.exercise_weight_steps). 있으면 그 종목의 계획 무게는 원래 반올림 대신 프로필에서 내림 */
     val weightSteps: Map<String, WeightStepProfile> = emptyMap(),
+    /** 종목 id → 위 weightSteps 의 출처(gym-equipment.md 4절). 엔진 계산에는 쓰지 않고 PlannedSet 표시(stepSource·stepLabel)에만 쓴다 */
+    val weightStepSources: Map<String, StepSource> = emptyMap(),
 )
 
 /** 실제로 수행한 세트. plannedSetKey 로 계획과 잇는다(없으면 계획 밖 추가 세트) */
@@ -406,6 +408,12 @@ data class PlannedSet(
     /** 선택: 종목별 중량 단계(프로필)로 무게가 바뀐 세트만. 반올림 전 계산 무게(kg, 소수 둘째 자리) */
     @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
     val rawWeightKg: Double? = null,
+    /** 선택: rawWeightKg 가 있는 세트만. 단계 출처 LOCATION_MACHINE|EXERCISE|LOCATION_DUMBBELLS */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val stepSource: String? = null,
+    /** 선택: 사람이 읽는 출처. "장소 · 기구" / "장소 덤벨". EXERCISE 면 생략 */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val stepLabel: String? = null,
 )
 
 @Serializable
