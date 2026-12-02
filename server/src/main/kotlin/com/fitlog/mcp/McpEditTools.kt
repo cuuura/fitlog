@@ -55,7 +55,7 @@ internal val EDIT_READ_TOOLS: List<Tool> = listOf(
 internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
     Tool(
         name = "update_program", title = "프로그램 정의 고치기",
-        description = "내 프로그램의 정의를 검증해 고칩니다(기본 템플릿은 불가). 진행 중인 인스턴스는 바뀌지 않으며 응답의 activeInstanceIds 에 edit_program_instance 로 따로 적용합니다. $CONSENT_KO / Edit my program definition (built-in templates are read-only); running instances are unchanged. $CONSENT_EN",
+        description = "내 프로그램의 정의를 검증해 고칩니다(기본 템플릿은 불가). 진행 중인 인스턴스는 바뀌지 않으며 응답의 activeInstanceIds 에 edit_program_instance 로 따로 적용합니다. workingPercent·lifts.<key>.startPercent·세트 rir·증량 규칙(progression)도 이 도구로 고칩니다. $CONSENT_KO / Edit my program definition (built-in templates are read-only); running instances are unchanged. $CONSENT_EN",
         write = true,
         input = S.obj(
             "programId" to idS,
@@ -65,6 +65,7 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
         ),
         output = S.obj(
             "program" to S.anyObj("Program + activeInstanceIds"), "message" to S.str(),
+            "programWarnings" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
             required = listOf("program"),
         ),
         idempotent = true,
@@ -74,10 +75,12 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             val name = a.str("name", max = 200)
             val program = updateProgram(ctx.userId, id, name, def)
             val active = (program["activeInstanceIds"] as? kotlinx.serialization.json.JsonArray)?.size ?: 0
+            val warnings = runCatching { com.fitlog.engine.programWarnings(validateDefinition(ctx.userId, def)) }.getOrDefault(emptyList())
             ToolOutput(
-                "프로그램 '${(program["name"] as? JsonPrimitive)?.content}' 을(를) 고쳤습니다. 진행 중 인스턴스 ${active}개는 그대로입니다.",
+                "프로그램 '${(program["name"] as? JsonPrimitive)?.content}' 을(를) 고쳤습니다. 진행 중 인스턴스 ${active}개는 그대로입니다." + programWarningText(warnings),
                 buildJsonObject {
                     put("program", program)
+                    if (warnings.isNotEmpty()) put("programWarnings", programWarningJson(warnings))
                     put("message", "정의를 고쳤습니다. 진행 중인 인스턴스에 적용하려면 edit_program_instance 를 호출하세요.")
                 },
             )
