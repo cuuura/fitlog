@@ -551,6 +551,9 @@ object GymLocations : Table("gym_location") {
     val lng = decimal("lng", 9, 6).nullable()
     val placeProvider = text("place_provider").nullable()
     val placeId = text("place_id").nullable()
+    /** V29: 덤벨·원판 목록이 전부인지 COMPLETE | PARTIAL | UNKNOWN */
+    val dumbbellsStatus = text("dumbbells_status").default("UNKNOWN")
+    val platesStatus = text("plates_status").default("UNKNOWN")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
@@ -572,6 +575,13 @@ object GymMachines : Table("gym_machine") {
     val position = integer("position").default(0)
     /** V28: 기준 기구 대비 사용자 지정 비율 0.30~3.00. null = 자동 */
     val ratioOverride = decimal("ratio_override", 4, 2).nullable()
+    /** V29 (gym-registration-fixes.md) */
+    val brand = text("brand").nullable()
+    val model = text("model").nullable()
+    val isoLateral = bool("iso_lateral").default(false)
+    /** USER | AI | IMPORT, null = 모름 */
+    val sourceCol = text("source").nullable()
+    val verifiedAt = timestamp("verified_at").nullable()
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()

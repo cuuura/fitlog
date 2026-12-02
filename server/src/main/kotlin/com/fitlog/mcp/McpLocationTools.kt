@@ -30,6 +30,9 @@ import com.fitlog.location.mergeMachineJson
 import com.fitlog.location.MAX_MACHINES
 import com.fitlog.location.PlaceVals
 import com.fitlog.location.Plate
+import com.fitlog.location.LIST_STATUSES
+import com.fitlog.location.ReviewItem
+import com.fitlog.location.SRC_AI
 import com.fitlog.location.alive
 import com.fitlog.exercise.EQUIPMENT_CODES
 import com.fitlog.location.copyLocation
@@ -78,6 +81,9 @@ private val machineS = S.obj(
     "loadBasis" to S.str("무게 표기: TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(스택 핀 숫자 그대로). 기록·처방의 weightKg 가 이 뜻입니다. null 이면 모름", enum = LOAD_BASES),
     "note" to S.str("메모 0~200자. 빈 문자열·null 이면 삭제"),
     "ratioOverride" to S.num("기준 기구 대비 비율 0.30~3.00(기구별 환산). 사용자가 '이 기구는 기준 기구보다 10% 가볍게 느껴진다'면 0.90. null 이면 지우고 자동 계산으로. 바벨 종목에는 쓰이지 않음", min = 0.30, max = 3.00),
+    "brand" to S.str("제조사(예: Hammer Strength) 1~40자. 모르면 비우고 지어내지 마세요. null·빈 문자열이면 삭제"),
+    "model" to S.str("모델명 1~60자. 모르면 비우고 지어내지 마세요. null·빈 문자열이면 삭제"),
+    "isoLateral" to S.bool("좌우 독립(iso-lateral) 기구인지: 양팔이 따로 움직이는 플레이트 로드·핀 머신. 기본 false. 한 팔씩 할 때는 한 손(PER_HAND) 종목에 같은 기구를 연결하세요"),
     "makeBase" to S.bool("true 면 이 기구를 연결된 종목들의 기준 기구로 지정(설정 baseMachine). 처방 비율이 이 기구 기준이 됩니다"),
     required = listOf("name"),
     desc = "기구 한 개. 기존 기구는 보낸 필드만 바뀝니다",
@@ -85,7 +91,11 @@ private val machineS = S.obj(
 
 private val locationOutS = S.obj(
     "id" to idS, "name" to S.str(), "isDefault" to S.bool(), "barKg" to S.num(),
-    "plates" to S.arr(S.anyObj()), "dumbbells" to S.arr(S.num()), "equipment" to S.arr(S.str()),
+    "plates" to S.arr(S.anyObj("{kg, pairs?} pairs 가 없으면 충분히 있음")), "dumbbells" to S.arr(S.num()), "equipment" to S.arr(S.str()),
+    "dumbbellsStatus" to S.str("덤벨 목록 상태: COMPLETE(전부) | PARTIAL(일부) | UNKNOWN. 전부가 아니면 목록 최솟값~최댓값 안의 무게만 목록으로 내림", enum = LIST_STATUSES),
+    "platesStatus" to S.str("원판 목록 상태 COMPLETE | PARTIAL | UNKNOWN", enum = LIST_STATUSES),
+    "platesAssumed" to S.str("원판 목록이 비어 있으면 STANDARD(표준 원판 기준 계산)"),
+    "reviewItems" to S.arr(S.anyObj("{code, message, machineId?, suggestions?[{exerciseId,name}], count?}"), "서버가 계산한 점검 목록(DUMBBELLS_PARTIAL, DUMBBELLS_EMPTY, PLATES_ASSUMED, MACHINE_UNLINKED, MACHINES_UNVERIFIED, ISO_LATERAL_NO_SINGLE). 사용자에게 알려 주세요"),
     "address" to S.str(), "lat" to S.num(), "lng" to S.num(), "placeProvider" to S.str(), "placeId" to S.str(),
     "machines" to S.arr(S.anyObj("기구 + exerciseNames(연결 종목 이름) + preview(단계 앞 10개, 프로필 단위)")),
     "isCurrent" to S.bool("현재 장소인지"),
@@ -107,6 +117,10 @@ private fun locationJson(loc: Location, current: Boolean, names: Map<String, Str
     put("barKg", loc.barKg)
     put("plates", AppJson.encodeToJsonElement(ListSerializer(Plate.serializer()), loc.plates))
     put("dumbbells", JsonArray(loc.dumbbells.map { JsonPrimitive(it) }))
+    put("dumbbellsStatus", loc.dumbbellsStatus)
+    put("platesStatus", loc.platesStatus)
+    loc.platesAssumed?.let { put("platesAssumed", it) }
+    put("reviewItems", AppJson.encodeToJsonElement(ListSerializer(ReviewItem.serializer()), loc.reviewItems))
     put("equipment", JsonArray(loc.equipment.map { JsonPrimitive(it) }))
     loc.address?.let { put("address", it) }
     loc.lat?.let { put("lat", it) }
@@ -130,6 +144,11 @@ private fun locationJson(loc: Location, current: Boolean, names: Map<String, Str
                 m.emptyWeightKg?.let { put("emptyWeightKg", it) }
                 m.loadBasis?.let { put("loadBasis", it) }
                 put("position", m.position)
+                m.brand?.let { put("brand", it) }
+                m.model?.let { put("model", it) }
+                put("isoLateral", m.isoLateral)
+                m.source?.let { put("source", it) }
+                put("verified", m.verified)
                 m.ratioOverride?.let { put("ratioOverride", it) }
                 m.ratios?.takeIf { it.isNotEmpty() }?.let { rs ->
                     put("ratios", buildJsonArray { rs.forEach { r -> add(buildJsonObject { put("exerciseId", r.exerciseId); put("value", r.value); put("source", r.source); r.basisSessions?.let { n -> put("basisSessions", n) } }) } })
@@ -154,7 +173,8 @@ private fun locationText(loc: Location, current: Boolean, names: Map<String, Str
         val st = extra + ((if (compact) null else m.weightSteps)?.let { p -> " · " + p.previewValues(10).joinToString("/") { fmtNum(it) } + " ${(p.unit ?: "KG").lowercase()} …" } ?: "")
         "  - ${m.name} [${m.kind}] $ex$st"
     }
-    return (listOf(head) + lines).joinToString("\n")
+    val review = loc.reviewItems.map { "  ! ${it.code}: ${it.message}" + (it.suggestions?.let { s -> " (후보: " + s.joinToString(", ") { x -> x.name } + ")" } ?: "") }
+    return (listOf(head) + lines + review).joinToString("\n")
 }
 
 private fun Transaction.currentLocationId(uid: UUID): UUID? =
@@ -275,7 +295,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "save_location", title = "운동 장소 저장",
-        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. 다른 장소(집·다른 지점)를 비슷하게 만들 때는 새 장소에 copyFromLocationId 로 기존 장소를 복제한 뒤 달라진 것만 고치세요(기구·원판·덤벨·장비 복사, 주소·좌표는 비움). 사용자가 계속 다닐 곳일 때만 makeCurrent=true 로 현재 장소로 지정하세요(이후 처방 무게가 이 장소의 기구 단계를 따름). 잠깐 들르는 곳이면 makeCurrent 를 쓰지 말고 log_session 의 location 만 쓰세요. 헬스장을 검색해 저장할 땐 search_gyms 결과의 place 를 그대로 쓰세요. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates. copyFromLocationId clones another gym (machines, plates, dumbbells, equipment; address and coordinates are cleared) when creating a new one. Use makeCurrent only for a gym the user keeps going to; for a one-off visit pass location to log_session instead.",
+        description = "사용자가 다니는 헬스장·보유 기구·기구별 무게 단계를 말하면 쓰세요. id 가 있으면 그 장소를 수정(보낸 필드만 바뀜), 없으면 새 장소(name 필수, 최대 10개). machines 는 upsert(id 또는 같은 이름의 기구는 보낸 필드만 수정, 없으면 추가), removeMachines 는 먼저 적용됩니다. 한 종목을 한 장소의 여러 기구에 연결할 수 있습니다. 기구의 exerciseIds 는 통째 교체이므로 연결 하나만 더하려면 addExerciseIds, 하나만 빼려면 removeExerciseIds 를 쓰세요. 빈 무게(emptyWeightKg)·무게 표기(loadBasis)도 기구에 저장합니다. 다른 장소(집·다른 지점)를 비슷하게 만들 때는 새 장소에 copyFromLocationId 로 기존 장소를 복제한 뒤 달라진 것만 고치세요(기구·원판·덤벨·장비 복사, 주소·좌표는 비움). 사용자가 계속 다닐 곳일 때만 makeCurrent=true 로 현재 장소로 지정하세요(이후 처방 무게가 이 장소의 기구 단계를 따름). 잠깐 들르는 곳이면 makeCurrent 를 쓰지 말고 log_session 의 location 만 쓰세요. 덤벨은 모르면 전부 나열하지 말고 dumbbellRange({fromKg,toKg,stepKg,extra?})로 범위를 넣으세요(이 도구로 넣은 dumbbells 목록은 기본 PARTIAL이라 범위 밖 무게는 기본 반올림). 원판의 pairs(장 수)는 모르면 생략하세요. 기구의 brand·model(제조사·모델)은 모르면 비우고, 좌우 독립 기구면 isoLateral=true 로 하세요. 이 도구로 만들거나 바꾼 기구는 사용자가 앱에서 확인하기 전까지 미확인입니다. 응답의 reviewItems(점검 목록)와 unlinked(종목이 연결 안 된 기구와 후보)를 사용자에게 알려 주고 확인한 연결은 addExerciseIds 로 저장하세요. 헬스장을 검색해 저장할 땐 search_gyms 결과의 place 를 그대로 쓰세요. 장소 삭제는 request_deletion(entity gym_location). 주소·좌표는 사용자가 준 것만 넣고 지어내지 마세요. / Create or merge-update a gym with its machines and per-machine weight steps. machines upsert by id or case-insensitive name (only sent fields change; weightSteps null deletes steps); removeMachines applies first. One exercise may link to several machines at a gym; exerciseIds replaces all links, use addExerciseIds/removeExerciseIds to change one. Do not invent address or coordinates. Prefer dumbbellRange over listing dumbbells (a dumbbells list sent here is PARTIAL: weights outside its min..max use default rounding); plates pairs may be omitted; leave machine brand/model empty if unknown and set isoLateral for independent-arm machines. Report reviewItems and unlinked (machines without exercises, with suggestions) to the user. copyFromLocationId clones another gym (machines, plates, dumbbells, equipment; address and coordinates are cleared) when creating a new one. Use makeCurrent only for a gym the user keeps going to; for a one-off visit pass location to log_session instead.",
         write = true,
         input = S.obj(
             "id" to S.str("수정할 장소 id. 없으면 새로 만듦", format = "uuid"),
@@ -289,8 +309,16 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                 desc = "주소·좌표. 생략=그대로, 있으면 통째로 교체, {} 면 위치 정보 삭제. lat·lng 는 함께",
             ),
             "barKg" to S.num("바 무게(0~100)", min = 0.0, max = 100.0),
-            "plates" to S.arr(S.obj("kg" to S.num(), "pairs" to S.int(min = 1, max = 50), required = listOf("kg", "pairs")), "원판 [{kg,pairs}]. 생략=그대로"),
-            "dumbbells" to S.arr(S.num(), "덤벨 무게 목록(kg). 생략=그대로. 덤벨 종목의 단계가 없으면 이 목록으로 처방 무게를 내림"),
+            "plates" to S.arr(S.obj("kg" to S.num(), "pairs" to S.int("원판 장 수(한 쌍=양쪽 한 장씩). 모르면 생략(충분히 있음으로 계산)", min = 1, max = 50), required = listOf("kg")), "원판 [{kg,pairs?}]. pairs 는 생략 가능. 생략=그대로"),
+            "platesStatus" to S.str("원판 목록 상태. 생략하면 이 도구로 넣은 목록은 PARTIAL(일부일 수 있음)", enum = LIST_STATUSES),
+            "dumbbells" to S.arr(S.num(), "덤벨 무게 목록(kg). 생략=그대로. 덤벨 종목의 단계가 없으면 이 목록으로 처방 무게를 내림. 이 도구로 넣은 목록은 기본 PARTIAL: 목록의 최솟값~최댓값 안의 무게만 목록으로 내리고 밖은 기본 반올림. dumbbellRange 와 같이 못 씀"),
+            "dumbbellRange" to S.obj(
+                "fromKg" to S.num(min = 0.5, max = 200.0), "toKg" to S.num(min = 0.5, max = 200.0), "stepKg" to S.num("간격 0.5~10", min = 0.5, max = 10.0),
+                "extra" to S.arr(S.num(), "범위 밖 추가 무게(예: 45)"),
+                required = listOf("fromKg", "toKg", "stepKg"),
+                desc = "덤벨을 범위로 입력(예: 2~40kg 2kg 간격 + 45). 서버가 목록으로 펼쳐 dumbbells 를 통째로 교체(최대 60개). 기본 상태 COMPLETE. dumbbells 와 같이 보내면 오류",
+            ),
+            "dumbbellsStatus" to S.str("덤벨 목록 상태 COMPLETE(전부) | PARTIAL(일부) | UNKNOWN. 생략하면 범위=COMPLETE, 목록=PARTIAL", enum = LIST_STATUSES),
             "equipment" to S.arr(
                 S.str(enum = EQUIPMENT_CODES.toList()),
                 "보유 장비 코드. 생략=그대로. BARBELL 바벨, RACK 랙(스쿼트·파워랙), BENCH 벤치, DUMBBELL 덤벨, CABLE 케이블 머신, MACHINE 일반 머신(레그프레스·체스트프레스 등), SMITH 스미스 머신, PULLUP_BAR 풀업 바, DIP_BAR 딥 바, KETTLEBELL 케틀벨, BAND 밴드, CARDIO 유산소 기구",
@@ -300,6 +328,10 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
         ),
         output = S.obj(
             "location" to locationOutS,
+            "unlinked" to S.arr(
+                S.obj("machineId" to idS, "name" to S.str(), "suggestions" to S.arr(S.obj("exerciseId" to idS, "name" to S.str()), "연결해 볼 종목 후보(최대 3)"), required = listOf("machineId", "name")),
+                "연결된 종목이 없는 기구와 후보. 사용자에게 확인해 addExerciseIds 로 연결하세요",
+            ),
             "created" to S.bool("새 장소를 만들었으면 true"),
             "isCurrent" to S.bool(),
             "previousCurrentLocationId" to S.str("makeCurrent 로 현재 장소가 바뀌었을 때 이전 현재 장소 id(없었으면 생략). 잠깐 들른 곳이었다면 이 id 로 save_location makeCurrent 를 다시 불러 되돌리세요", format = "uuid"),
@@ -321,6 +353,10 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             val plates = opt("plates") { e ->
                 try { AppJson.decodeFromJsonElement(ListSerializer(Plate.serializer()), e) } catch (ex: SerializationException) { validation("plates is invalid", "plates") }
             }
+            val dumbbellRange = opt("dumbbellRange") { it }
+            if (dumbbellRange != null && a.o["dumbbells"]?.takeIf { it !is JsonNull } != null) validation("dumbbells and dumbbellRange cannot be sent together", "dumbbellRange")
+            val dumbbellsStatus = a.str("dumbbellsStatus", max = 20)
+            val platesStatus = a.str("platesStatus", max = 20)
             val dumbbells = opt("dumbbells") { e ->
                 (e as? JsonArray ?: validation("dumbbells must be an array", "dumbbells")).mapIndexed { i, x ->
                     (x as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull ?: validation("dumbbells[$i] must be a number", "dumbbells[$i]")
@@ -334,7 +370,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             val (loc, created, isCurrent, names) = dbQuery {
                 lockUser(uid)
                 // 복제: 이름 필수, 기구·원판·덤벨·장비는 원본에서 복사하고 같이 보낸 필드는 그 위에 덮어쓴다
-                val copied = copyFrom?.let { copyLocation(uid, it, name ?: validation("name is required", "name")) }
+                val copied = copyFrom?.let { copyLocation(uid, it, name ?: validation("name is required", "name"), SRC_AI) }
                 val existing = copied ?: id?.let { loadLocation(uid, it) }
                 val input = LocationInput(
                     id = id,
@@ -342,14 +378,17 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                     isDefault = isDefault ?: existing?.isDefault ?: false,
                     barKg = barKg ?: existing?.barKg ?: 20.0,
                     plates = plates ?: existing?.plates ?: emptyList(),
-                    dumbbells = dumbbells ?: existing?.dumbbells ?: emptyList(),
+                    dumbbells = if (dumbbellRange != null) emptyList() else dumbbells ?: existing?.dumbbells ?: emptyList(),
                     equipment = equipment ?: existing?.equipment ?: emptyList(),
+                    dumbbellRange = dumbbellRange,
+                    dumbbellsStatus = dumbbellsStatus,
+                    platesStatus = platesStatus,
                 ).validated()
                 val machines = if (machinesRaw != null || removeRaw.isNotEmpty() || existing == null) {
                     mergeMachines(existing?.machines.orEmpty(), removeRaw, machinesRaw)
                 } else null
-                val saved = if (existing != null) replaceLocation(uid, existing.id, input, placeRaw, machines)
-                else createLocation(uid, input, placeRaw, machines)
+                val saved = if (existing != null) replaceLocation(uid, existing.id, input, placeRaw, machines, SRC_AI)
+                else createLocation(uid, input, placeRaw, machines, SRC_AI)
                 if (makeCurrent) {
                     ensureSettings(uid)
                     previousCurrent = currentLocationId(uid)?.takeIf { it != saved.id }
@@ -380,6 +419,15 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                 (if (created) "운동 장소를 만들었습니다.\n" else "운동 장소를 저장했습니다.\n") + locationText(loc, isCurrent, names),
                 buildJsonObject {
                     put("location", locationJson(loc, isCurrent, names))
+                    put("unlinked", buildJsonArray {
+                        loc.reviewItems.filter { it.code == "MACHINE_UNLINKED" }.forEach { r ->
+                            add(buildJsonObject {
+                                put("machineId", r.machineId ?: "")
+                                put("name", loc.machines.firstOrNull { it.id == r.machineId }?.name ?: "")
+                                put("suggestions", AppJson.encodeToJsonElement(ListSerializer(com.fitlog.location.ExerciseSuggestion.serializer()), r.suggestions.orEmpty()))
+                            })
+                        }
+                    })
                     put("created", created)
                     put("isCurrent", isCurrent)
                     previousCurrent?.let { put("previousCurrentLocationId", it.toString()) }

@@ -168,6 +168,8 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[plates] = AppJson.encodeToString(com.fitlog.location.platesSer, l.input.plates)
             it[dumbbells] = AppJson.encodeToString(com.fitlog.location.dumbbellsSer, l.input.dumbbells)
             it[equipment] = l.input.equipment
+            it[dumbbellsStatus] = if (l.input.dumbbells.isEmpty()) "UNKNOWN" else "COMPLETE"
+            it[platesStatus] = if (l.input.plates.isEmpty()) "UNKNOWN" else "COMPLETE"
             it[address] = pl.address
             it[lat] = pl.lat?.let { v -> java.math.BigDecimal.valueOf(v).setScale(6, java.math.RoundingMode.HALF_UP) }
             it[lng] = pl.lng?.let { v -> java.math.BigDecimal.valueOf(v).setScale(6, java.math.RoundingMode.HALF_UP) }
@@ -193,6 +195,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[emptyWeightKg] = m.emptyWeightKg?.let { v -> java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP) }
             it[loadBasis] = m.loadBasis
             it[GymMachines.note] = m.note
+            it[GymMachines.sourceCol] = "IMPORT"
             it[position] = pos
             it[createdAt] = now
             it[updatedAt] = now

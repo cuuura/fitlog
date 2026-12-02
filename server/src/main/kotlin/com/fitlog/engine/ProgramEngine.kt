@@ -319,7 +319,8 @@ object ProgramEngine : ProgramCalculator {
 
     /** 중량 단계 프로필이 있는 종목: raw(kg) 를 프로필에서 내림(바벨 하한 무시). 바뀐 경우에만 raw 를 함께 돌려준다 */
     private fun stepped(profile: WeightStepProfile?, raw: Double, assisted: Boolean = false, normal: () -> Double): WeightRes {
-        if (profile == null || raw <= 0.0) return WeightRes(normal())
+        // 목록 범위 밖(덤벨 PARTIAL·UNKNOWN)은 목록을 쓰지 않고 기본 반올림(gym-registration-fixes.md 2절)
+        if (profile == null || raw <= 0.0 || !profile.usesList(raw)) return WeightRes(normal())
         val w = if (assisted) profile.ceilValidKg(raw) else profile.floorValidKg(raw)
         val r = r2(raw)
         return WeightRes(w, if (kotlin.math.abs(r - w) > 0.004) r else null)

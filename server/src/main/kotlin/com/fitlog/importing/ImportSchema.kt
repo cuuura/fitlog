@@ -305,7 +305,7 @@ private class Run(val errors: MutableList<ErrorDetail>, val lenientRefs: Boolean
             obj(p, pp)?.let { po ->
                 val kg = num(po, "kg", pp, exclMin = 0.0, max = 100.0)
                 val pairs = int(po, "pairs", pp, 1, 50)
-                if (kg != null && pairs != null) plates += com.fitlog.location.Plate(kg, pairs)
+                if (kg != null) plates += com.fitlog.location.Plate(kg, pairs)
             }
         }
         val dumbbells = mutableListOf<Double>()

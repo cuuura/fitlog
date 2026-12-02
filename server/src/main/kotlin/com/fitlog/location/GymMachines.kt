@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import org.jetbrains.exposed.sql.SortOrder
@@ -64,6 +65,15 @@ data class Machine(
     val loadBasis: String? = null,
     val note: String? = null,
     val position: Int = 0,
+    /** V29: 제조사·모델(모르면 비움, 지어내지 않음) */
+    val brand: String? = null,
+    val model: String? = null,
+    /** V29: 좌우 독립(iso-lateral) 기구 */
+    val isoLateral: Boolean = false,
+    /** V29: 만든·마지막으로 바꾼 경로 USER | AI | IMPORT, null = 모름(V29 이전). 응답 전용 */
+    val source: String? = null,
+    /** V29: 사용자가 앱에서 확인했는가(verified_at 있음). 응답 전용 */
+    val verified: Boolean = false,
     /** 기구 4단계: 사용자 지정 비율 0.30~3.00(기준 기구 대비). null = 자동 */
     val ratioOverride: Double? = null,
     /** 기구 4단계: 계산된 비율(연결 종목마다, 응답 전용·저장 안 함). BARBELL 종목은 없음 */
@@ -148,6 +158,11 @@ fun parseMachine(e: JsonElement, path: String): Machine {
     }
     val basis = o.text("loadBasis", path, 20)
     if (basis != null && basis !in LOAD_BASES) validation("$path.loadBasis must be one of $LOAD_BASES", "$path.loadBasis")
+    val brand = o.text("brand", path, 40)
+    val model = o.text("model", path, 60)
+    val isoEl = o["isoLateral"]
+    val isoLateral = if (isoEl.isAbsent()) false else (isoEl as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+        ?: validation("$path.isoLateral must be a boolean", "$path.isoLateral")
     val posEl = o["position"]
     val pos = if (posEl.isAbsent()) 0 else {
         val p = posEl as? JsonPrimitive
@@ -165,6 +180,7 @@ fun parseMachine(e: JsonElement, path: String): Machine {
     return Machine(
         id = id, name = name, kind = kind, exerciseIds = exIds, weightSteps = ws,
         emptyWeightKg = empty, loadBasis = basis, note = o.text("note", path, 200), position = pos, ratioOverride = ratioOverride,
+        brand = brand, model = model, isoLateral = isoLateral,
     )
 }
 
@@ -174,7 +190,7 @@ fun parseMachines(e: JsonElement, path: String = "machines"): List<Machine> {
     return arr.mapIndexed { i, m -> parseMachine(m, "$path[$i]") }
 }
 
-private val MACHINE_META_KEYS = setOf("id", "locationId", "updatedAt", "exerciseNames", "preview", "ratios")
+private val MACHINE_META_KEYS = setOf("id", "locationId", "updatedAt", "exerciseNames", "preview", "ratios", "source", "verified")
 
 /**
  * 기존 기구 위에 보낸 필드만 덮어쓴 JSON 을 만든다(REST PATCH 와 MCP save_location 공용).
@@ -268,6 +284,11 @@ fun Transaction.loadMachines(locationIds: Collection<UUID>): Map<UUID, List<Mach
             note = r[GymMachines.note],
             position = r[GymMachines.position],
             ratioOverride = r[GymMachines.ratioOverride]?.toDouble(),
+            brand = r[GymMachines.brand],
+            model = r[GymMachines.model],
+            isoLateral = r[GymMachines.isoLateral],
+            source = r[GymMachines.sourceCol],
+            verified = r[GymMachines.verifiedAt] != null,
             updatedAt = r[GymMachines.updatedAt],
         )
     }.groupBy({ it.first }, { it.second })
@@ -291,8 +312,13 @@ private fun Transaction.setLinks(machineId: UUID, exerciseIds: List<String>) {
 }
 
 private fun same(a: Machine, b: Machine) =
-    a.copy(locationId = null, updatedAt = null, ratios = null, exerciseIds = a.exerciseIds.sorted()) ==
-        b.copy(locationId = null, updatedAt = null, ratios = null, exerciseIds = b.exerciseIds.sorted())
+    a.copy(locationId = null, updatedAt = null, ratios = null, source = null, verified = false, exerciseIds = a.exerciseIds.sorted()) ==
+        b.copy(locationId = null, updatedAt = null, ratios = null, source = null, verified = false, exerciseIds = b.exerciseIds.sorted())
+
+/** 기구를 만들거나 바꾼 경로(gym-registration-fixes.md 3-3): 앱(REST)은 USER + 확인됨, MCP 는 AI + 확인 안 됨 */
+const val SRC_USER = "USER"
+const val SRC_AI = "AI"
+const val SRC_IMPORT = "IMPORT"
 
 private fun ratioOverrideDb(v: Double?): BigDecimal? = v?.let { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP) }
 
@@ -300,7 +326,7 @@ private fun ratioOverrideDb(v: Double?): BigDecimal? = v?.let { BigDecimal.value
  * 장소의 기구를 보낸 목록으로 맞춘다(finalizeMachines 를 거친 목록). 보낸 id 는 갱신(삭제됐던 것은 되살림),
  * 새 id 는 추가, 빠진 기구는 소프트 삭제. position 은 목록 순서. 사용자 락은 호출자가 잡는다
  */
-fun Transaction.replaceMachines(uid: UUID, locationId: UUID, list: List<Machine>, path: String = "machines") {
+fun Transaction.replaceMachines(uid: UUID, locationId: UUID, list: List<Machine>, path: String = "machines", source: String = SRC_USER) {
     val now = Times.now()
     val current = loadMachines(listOf(locationId))[locationId].orEmpty().associateBy { it.id }
     val keep = list.map { it.id }.toSet()
@@ -336,6 +362,11 @@ fun Transaction.replaceMachines(uid: UUID, locationId: UUID, list: List<Machine>
             b[GymMachines.note] = withPos.note
             b[GymMachines.position] = withPos.position
             b[GymMachines.ratioOverride] = ratioOverrideDb(withPos.ratioOverride)
+            b[GymMachines.brand] = withPos.brand
+            b[GymMachines.model] = withPos.model
+            b[GymMachines.isoLateral] = withPos.isoLateral
+            b[GymMachines.sourceCol] = source
+            b[GymMachines.verifiedAt] = if (source == SRC_USER) now else null
             b[GymMachines.updatedAt] = now
             b[GymMachines.deletedAt] = null
         }
@@ -395,6 +426,11 @@ fun Transaction.createMachine(uid: UUID, locationId: UUID, body: JsonElement): M
         it[note] = m.note
         it[position] = pos
         it[ratioOverride] = ratioOverrideDb(m.ratioOverride)
+        it[brand] = m.brand
+        it[model] = m.model
+        it[isoLateral] = m.isoLateral
+        it[sourceCol] = SRC_USER
+        it[verifiedAt] = now
         it[createdAt] = now
         it[updatedAt] = now
     }
@@ -424,6 +460,11 @@ fun Transaction.patchMachine(uid: UUID, locationId: UUID, machineId: UUID, body:
         it[note] = m.note
         it[position] = m.position
         it[ratioOverride] = ratioOverrideDb(m.ratioOverride)
+        it[brand] = m.brand
+        it[model] = m.model
+        it[isoLateral] = m.isoLateral
+        it[sourceCol] = SRC_USER
+        it[verifiedAt] = now
         it[updatedAt] = now
     }
     if (base.exerciseIds.sorted() != m.exerciseIds.sorted()) setLinks(machineId, m.exerciseIds)
@@ -463,6 +504,8 @@ class MachineContext(
     val last: Map<String, String>,
     /** 기구 4단계: 이 장소 기구들의 기준 기구 대비 비율 계산 자료 */
     val book: RatioBook = RatioBook.EMPTY,
+    /** V29: 덤벨 목록 상태 COMPLETE | PARTIAL | UNKNOWN. COMPLETE 가 아니면 목록 범위 안에서만 목록을 쓴다(gym-registration-fixes.md 2절) */
+    val dumbbellsStatus: String = "COMPLETE",
 ) {
     /** 종목에 연결된 기구 중 고른 것(contracts/v1.2/gym-machine-stage2.md 1-2절): LAST_USED > ONLY > FIRST */
     fun choose(exerciseId: String): Pair<Machine, String>? {
@@ -486,7 +529,7 @@ fun Transaction.machineContext(uid: UUID, locationId: UUID? = null): MachineCont
     val byExercise = LinkedHashMap<String, MutableList<Machine>>()
     loadMachines(listOf(locId))[locId].orEmpty().forEach { m -> m.exerciseIds.forEach { ex -> byExercise.getOrPut(ex) { mutableListOf() } += m } }
     val book = ratioBook(uid, byExercise.keys, byExercise.values.flatten().map { UUID.fromString(it.id) })
-    return MachineContext(locId, loc[GymLocations.name], loc[GymLocations.dumbbells], byExercise, last, book)
+    return MachineContext(locId, loc[GymLocations.name], loc[GymLocations.dumbbells], byExercise, last, book, loc[GymLocations.dumbbellsStatus])
 }
 
 /**
@@ -508,6 +551,8 @@ fun effectiveWeightSteps(
     mc: MachineContext?,
     userSteps: Map<String, WeightStepProfile>,
     dumbbellCandidates: Set<String>,
+    /** COMPLETE 가 아닌 덤벨 목록의 범위 밖 무게를 기본 반올림할 단계(kg). 보통 사용자 최소 원판 단위 */
+    fallbackStepKg: Double? = null,
 ): Pair<Map<String, WeightStepProfile>, Map<String, StepSource>> {
     val steps = LinkedHashMap<String, WeightStepProfile>()
     val src = LinkedHashMap<String, StepSource>()
@@ -525,7 +570,12 @@ fun effectiveWeightSteps(
         AppJson.decodeFromString(ListSerializer(Double.serializer()), mc.dumbbellsJson)
     }.getOrDefault(emptyList()).filter { it > 0.0 }.map { BigDecimal.valueOf(it).setScale(2, RoundingMode.HALF_UP).toDouble() }.distinct().sorted()
     if (dumbbells.isNotEmpty()) {
-        val profile = WeightStepProfile(unit = "KG", mode = StepMode.LIST, values = dumbbells)
+        // PARTIAL·UNKNOWN: 목록 최솟값~최댓값 안의 무게만 목록으로 내리고 밖은 기본 반올림(WeightStepProfile.fallbackStepKg)
+        val partial = mc.dumbbellsStatus != "COMPLETE"
+        val profile = WeightStepProfile(
+            unit = "KG", mode = StepMode.LIST, values = dumbbells,
+            fallbackStepKg = if (partial) (fallbackStepKg?.takeIf { it > 0.0 } ?: com.fitlog.account.DEFAULT_MIN_PLATE_STEP_KG) else null,
+        )
         if (WeightStepProfile.validate(profile, "dumbbells") == null) {
             for (ex in dumbbellCandidates) {
                 if (ex in steps) continue

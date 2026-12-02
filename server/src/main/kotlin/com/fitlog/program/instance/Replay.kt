@@ -98,7 +98,7 @@ internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition, lo
         .where { (Exercises.id inList ids) and (Exercises.type eq "DUMBBELL") }
         .map { it[Exercises.id].toString() }.toSet()
     val mc = machineContext(userId, locationId)
-    val (steps0, sources0) = effectiveWeightSteps(mc, userSteps, dumbbellIds)
+    val (steps0, sources0) = effectiveWeightSteps(mc, userSteps, dumbbellIds, minStep)
     val (steps, sources) = baseMachineSteps(mc, ids.mapTo(HashSet()) { it.toString() }, userSteps, steps0, sources0)
     val assisted = assistedExerciseIds(userId, ids.map { it.toString() })
     return EngineSettings(formula, barbells, lbIds, minStep, steps, sources, assisted)

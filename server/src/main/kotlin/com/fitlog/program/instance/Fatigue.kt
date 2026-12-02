@@ -259,7 +259,7 @@ private fun Transaction.deloaded(engine: ProgramCalculator, uid: UUID, def: Prog
                 // 종목 중량 단계 프로필이 있으면 바꾼 값에서 프로필 안으로 내림(보조는 올림, 바벨 하한 없음)
                 val raw = w * factor
                 val v = if (assisted) profile.ceilValidKg(raw) else profile.floorValidKg(raw)
-                val changed = kotlin.math.abs(raw - v) > 0.004
+                val changed = kotlin.math.abs(raw - v) > 0.004 && profile.usesList(raw)
                 val src = ex.exerciseId?.let { settings.weightStepSources[it] }
                 s.copy(
                     targetWeightKg = v,

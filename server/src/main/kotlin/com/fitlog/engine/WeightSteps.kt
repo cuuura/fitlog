@@ -1,6 +1,7 @@
 package com.fitlog.engine
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.ceil
@@ -41,6 +42,11 @@ data class WeightStepProfile(
     val max: Double? = null,
     val segments: List<StepSegment>? = null,
     val values: List<Double>? = null,
+    /**
+     * 저장·응답에 나가지 않는 계산용 값(gym-registration-fixes.md 2절). 있으면 LIST 는 목록의 최솟값~최댓값 안에서만 쓰고,
+     * 그 밖의 무게는 이 단계(kg)로 기본 반올림한다. PARTIAL·UNKNOWN 덤벨 목록에서 장소 계산이 채운다
+     */
+    @Transient val fallbackStepKg: Double? = null,
 ) {
     private val factor: Double get() = if (unit.equals("LB", ignoreCase = true)) WeightUnits.LB_KG else 1.0
 
@@ -62,8 +68,26 @@ data class WeightStepProfile(
         return if (v <= s.to + EPS && v <= (max ?: Double.MAX_VALUE) + EPS) v else null
     }
 
+    private val rangeLimited: Boolean get() = fallbackStepKg != null && mode == StepMode.LIST && !values.isNullOrEmpty()
+
+    /** 이 무게에 목록(단계)을 쓰는가. 범위 제한이 없으면 항상 true, 있으면 목록 최솟값~최댓값 안일 때만 true */
+    fun usesList(rawKg: Double): Boolean {
+        if (!rangeLimited) return true
+        val x = rawKg / factor
+        val tol = TOL_KG / factor
+        return x + tol >= values!!.min() - EPS && x - tol <= values.max() + EPS
+    }
+
+    /** 범위 밖 무게의 기본 반올림(가장 가까운 단계, 올림이면 위로) */
+    private fun fallbackKg(rawKg: Double, up: Boolean): Double {
+        val step = BigDecimal.valueOf(fallbackStepKg!!.takeIf { it > 0.0 } ?: 2.5)
+        val n = BigDecimal.valueOf(rawKg).divide(step, 0, if (up) RoundingMode.CEILING else RoundingMode.HALF_UP)
+        return n.multiply(step).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP).toDouble()
+    }
+
     /** raw(kg) 이하 중 가장 큰 유효 무게(kg). raw 가 최솟값보다 작으면 최솟값. 허용 오차 0.01kg, 결과는 소수 둘째 자리 */
     fun floorValidKg(rawKg: Double): Double {
+        if (!usesList(rawKg)) return fallbackKg(rawKg, false)
         val x = rawKg / factor + TOL_KG / factor
         val low = lowestU()
         if (x < low) return kg(low)
@@ -96,6 +120,7 @@ data class WeightStepProfile(
      * 보조(ASSISTED) 종목의 올림(보조를 더 주는 쪽이 안전, precision-stage3.md 1-2). 허용 오차 0.01kg, 결과는 소수 둘째 자리
      */
     fun ceilValidKg(rawKg: Double): Double {
+        if (!usesList(rawKg)) return fallbackKg(rawKg, true)
         val x = rawKg / factor - TOL_KG / factor
         val low = lowestU()
         if (x <= low) return kg(low)
@@ -135,6 +160,13 @@ data class WeightStepProfile(
     /** 유효 값 [curKg] 바로 위 유효 값(kg). 최댓값이면 그대로 */
     private fun nextUpKg(curKg: Double): Double {
         val x = curKg / factor
+        if (rangeLimited) {
+            val lo = values!!.min()
+            val hi = values.max()
+            val st = (fallbackStepKg!!.takeIf { it > 0.0 } ?: 2.5) / factor
+            if (x < lo - EPS) return kg(minOf(x + st, lo))
+            if (x >= hi - EPS) return kg(x + st)
+        }
         val v: Double? = when (mode) {
             StepMode.STEP -> {
                 val base = min ?: 0.0
@@ -162,6 +194,12 @@ data class WeightStepProfile(
     private fun nextDownKg(curKg: Double): Double {
         val x = curKg / factor
         val low = lowestU()
+        if (rangeLimited) {
+            val hi = values!!.max()
+            val st = (fallbackStepKg!!.takeIf { it > 0.0 } ?: 2.5) / factor
+            if (x > hi + EPS) return kg(maxOf(x - st, hi))
+            if (x <= low + EPS) return if (x - st > 0.0) kg(x - st) else curKg
+        }
         val v: Double? = when (mode) {
             StepMode.STEP -> {
                 val base = min ?: 0.0
