@@ -36,6 +36,9 @@ dependencies:
   url_launcher: ^6.3.3
   uuid: ^4.6.0
   wakelock_plus: ^1.8.2
+  health: ^14.0.0
+  image_picker: ^1.2.4
+  google_mlkit_text_recognition: ^1.0.3
 
 dev_dependencies:
   flutter_test:

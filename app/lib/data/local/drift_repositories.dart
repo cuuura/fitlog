@@ -918,17 +918,7 @@ class DriftBodyRepository extends _DriftBase implements BodyRepository {
       await db
           .into(db.bodyMeasurements)
           .insertOnConflictUpdate(
-            BodyMeasurementsCompanion(
-              id: Value(m.id),
-              measuredAt: Value(m.measuredAt.toUtc()),
-              weightKg: Value(m.weightKg),
-              bodyFatPct: Value(m.bodyFatPct),
-              skeletalMuscleKg: Value(m.skeletalMuscleKg),
-              source: Value(m.source.name),
-              importBatchId: Value(m.importBatchId ?? old?.importBatchId),
-              updatedAt: Value(stamp(old?.updatedAt)),
-              deletedAt: const Value(null),
-            ),
+            measurementCompanion(m, updatedAt: stamp(old?.updatedAt), importBatchId: m.importBatchId ?? old?.importBatchId),
           );
       final r = await (db.select(db.bodyMeasurements)..where((t) => t.id.equals(m.id))).getSingle();
       await db.enqueue(
@@ -940,6 +930,16 @@ class DriftBodyRepository extends _DriftBase implements BodyRepository {
       );
     });
     scheduleSync();
+  }
+
+  /// 지운 기록의 id(로컬 묘비). Health Connect 가져오기가 지운 기록을 되살리지 않게 한다.
+  @override
+  Future<Set<String>> tombstoneIds() async {
+    final rows = await (db.selectOnly(db.bodyMeasurements)
+          ..addColumns([db.bodyMeasurements.id])
+          ..where(db.bodyMeasurements.deletedAt.isNotNull()))
+        .get();
+    return {for (final r in rows) r.read(db.bodyMeasurements.id)!};
   }
 
   @override

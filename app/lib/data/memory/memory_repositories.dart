@@ -528,6 +528,7 @@ class MemoryScheduledWorkoutRepository implements ScheduledWorkoutRepository {
 
 class MemoryBodyRepository implements BodyRepository {
   final Map<String, BodyMeasurement> _items = {};
+  final Set<String> _tombstones = {};
   final _bus = _Bus<List<BodyMeasurement>>();
 
   @override
@@ -537,14 +538,18 @@ class MemoryBodyRepository implements BodyRepository {
   @override
   Future<void> add(BodyMeasurement m) async {
     _items[m.id] = m;
+    _tombstones.remove(m.id);
     _bus.emit();
   }
 
   @override
   Future<void> delete(String id) async {
-    _items.remove(id);
+    if (_items.remove(id) != null) _tombstones.add(id);
     _bus.emit();
   }
+
+  @override
+  Future<Set<String>> tombstoneIds() async => Set.of(_tombstones);
 }
 
 class NoopSyncService implements SyncService {

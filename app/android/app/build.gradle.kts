@@ -40,7 +40,8 @@ android {
         applicationId = "com.fitlog.fitlog"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Health Connect(health 플러그인)는 minSdk 26 이상이 필요하다(v2.0 body-composition.md §3).
+        minSdk = maxOf(flutter.minSdkVersion, 26)
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -88,6 +89,8 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // Play Integrity Standard API(contracts/v1.0/security.md).
     implementation("com.google.android.play:integrity:1.4.0")
+    // 결과지 사진 글자 인식(v2.0 BDY-3): google_mlkit_text_recognition 은 라틴만 담고 있어 한국어 모델을 따로 넣는다.
+    implementation("com.google.mlkit:text-recognition-korean:16.0.1")
 }
 
 flutter {

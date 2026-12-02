@@ -180,6 +180,18 @@ class BodyMeasurements extends Table {
   RealColumn get bodyFatPct => real().nullable()();
   RealColumn get skeletalMuscleKg => real().nullable()();
 
+  // v11 체성분 확장(v2.0 body-composition.md §2)
+  RealColumn get bodyFatMassKg => real().nullable()();
+  RealColumn get leanBodyMassKg => real().nullable()();
+  RealColumn get totalBodyWaterKg => real().nullable()();
+  RealColumn get proteinKg => real().nullable()();
+  RealColumn get mineralKg => real().nullable()();
+  RealColumn get boneMassKg => real().nullable()();
+  IntColumn get visceralFatLevel => integer().nullable()();
+  IntColumn get bmrKcal => integer().nullable()();
+  IntColumn get inbodyScore => integer().nullable()();
+  TextColumn get externalKey => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -254,7 +266,21 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
+
+  /// v11 체성분 확장 열.
+  List<GeneratedColumn> get _bodyCompositionColumns => [
+    bodyMeasurements.bodyFatMassKg,
+    bodyMeasurements.leanBodyMassKg,
+    bodyMeasurements.totalBodyWaterKg,
+    bodyMeasurements.proteinKg,
+    bodyMeasurements.mineralKg,
+    bodyMeasurements.boneMassKg,
+    bodyMeasurements.visceralFatLevel,
+    bodyMeasurements.bmrKcal,
+    bodyMeasurements.inbodyScore,
+    bodyMeasurements.externalKey,
+  ];
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -294,7 +320,15 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         // 체중을 NULL 허용으로 바꾸려면 테이블을 다시 만들어야 한다(행은 그대로 옮겨진다).
         await m.alterTable(
-          TableMigration(bodyMeasurements, newColumns: [bodyMeasurements.bodyFatPct, bodyMeasurements.skeletalMuscleKg]),
+          TableMigration(
+            bodyMeasurements,
+            newColumns: [
+              bodyMeasurements.bodyFatPct,
+              bodyMeasurements.skeletalMuscleKg,
+              // 테이블을 현재 정의로 다시 만들므로 v11 열도 여기서 같이 생긴다(아래 from < 11 은 건너뜀).
+              ..._bodyCompositionColumns,
+            ],
+          ),
         );
         await m.createTable(oneRmMeasurements);
         await m.createIndex(idxOneRmExercise);
@@ -315,6 +349,12 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(workoutSets, workoutSets.targetDurationMaxSec);
         await m.addColumn(workoutSets, workoutSets.totalRepsMin);
         await m.addColumn(workoutSets, workoutSets.totalRepsMax);
+      }
+      if (from >= 6 && from < 11) {
+        // v2.0 체성분 확장: 모두 NULL 허용 열이라 addColumn 으로 충분하다.
+        for (final c in _bodyCompositionColumns) {
+          await m.addColumn(bodyMeasurements, c);
+        }
       }
     },
   );
