@@ -45,7 +45,7 @@ internal fun convertOneRm(
             continue
         }
         val lb = def.lifts[key]?.exercise?.id?.let { it in settings.lbExerciseIds } ?: false
-        fun converted(n: Needs) = roundSuggestion(kg * startPercent(def, key, n), def, lb, settings.minStepKg)
+        fun converted(n: Needs) = roundSuggestion(kg * startPercent(def, key, n, settings.e1rmFormula), def, lb, settings.minStepKg)
         when (needs[key]) {
             Needs.TM -> outTm.putIfAbsent(key, converted(Needs.TM))
             Needs.WORKING -> outWorking.putIfAbsent(key, converted(Needs.WORKING))

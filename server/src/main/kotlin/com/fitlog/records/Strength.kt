@@ -182,10 +182,10 @@ internal fun Transaction.tmSuggestions(uid: UUID, exerciseId: UUID, oneRmKg: Dou
             if (need != Needs.TM) continue
             if (def.lifts[key]?.exercise?.id?.lowercase() != exIdText) continue
             val current = ctx.state.tm[key] ?: continue
-            val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(startPercent(def, key, Needs.TM))).toDouble()
+            val raw = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(startPercent(def, key, Needs.TM, settings.e1rmFormula))).toDouble()
             val suggested = roundSuggestion(raw, def, exIdText in settings.lbExerciseIds, settings.minStepKg)
             if (BigDecimal.valueOf(suggested).compareTo(BigDecimal.valueOf(current).setScale(2, RoundingMode.HALF_UP)) == 0) continue
-            out += TmSuggestion(ctx.id, def.name, key, current, suggested, startPercent(def, key, Needs.TM))
+            out += TmSuggestion(ctx.id, def.name, key, current, suggested, startPercent(def, key, Needs.TM, settings.e1rmFormula))
         }
     }
     return TmSuggestions(oneRm, out)

@@ -62,6 +62,19 @@ class ProgramValidatorTest {
     }
 
     @Test
+    fun default_rir_and_lift_rir_are_validated_0_to_5() {
+        val withBoth = base
+            .replaceFirst("\"name\":\"P\",", "\"name\":\"P\",\"defaultRir\":3,")
+            .replaceFirst("\"squat\":{\"exercise\"", "\"squat\":{\"rir\":1,\"exercise\"")
+        val d = valid(withBoth)
+        assertEquals(3, d.defaultRir)
+        assertEquals(1, d.lifts["squat"]!!.rir)
+        assertEquals(null, valid(base).defaultRir)
+        assertTrue("/defaultRir" in errors(base.replaceFirst("\"name\":\"P\",", "\"name\":\"P\",\"defaultRir\":6,")).paths())
+        assertTrue("/lifts/squat/rir" in errors(base.replaceFirst("\"squat\":{\"exercise\"", "\"squat\":{\"rir\":-1,\"exercise\"")).paths())
+    }
+
+    @Test
     fun category_is_optional_and_accepts_known_values() {
         assertEquals(null, valid(base).category)
         for (c in listOf("BODYBUILDING", "POWERBUILDING", "POWERLIFTING", "GENERAL_STRENGTH", "BODYWEIGHT")) {

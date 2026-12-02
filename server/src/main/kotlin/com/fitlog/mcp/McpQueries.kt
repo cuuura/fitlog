@@ -92,6 +92,9 @@ internal fun Transaction.userFormula(uid: UUID): E1rmFormula =
         ?.get(UserSettingsTable.e1rmFormula)
         ?.let { s -> E1rmFormula.entries.firstOrNull { it.name == s } } ?: E1rmFormula.EPLEY
 
+/** 도구 층(트랜잭션 밖)에서 사용자 e1rm 공식이 필요할 때 */
+internal suspend fun userFormulaOf(uid: UUID): E1rmFormula = com.fitlog.core.dbQuery { userFormula(uid) }
+
 // ---------------------------------------------------------------- 인스턴스 (program.instance 의 private 함수와 같은 규칙)
 
 

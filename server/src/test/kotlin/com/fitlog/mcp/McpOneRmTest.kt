@@ -83,9 +83,9 @@ class McpOneRmTest {
     @Test
     fun explicit_working_wins_over_one_rm_and_unknown_key_lists_valid_keys() = a2Test {
         val ctx = plainClient().ctx()
-        val res = ctx.call("start_program", """{$sl,"working":{"squat":70},"oneRm":{"squat":104,"bench":70,"row":60,"ohp":45,"deadlift":130}}""")
+        val res = ctx.call("start_program", """{$sl,"working":{"squat":80},"oneRm":{"squat":104,"bench":70,"row":60,"ohp":45,"deadlift":130}}""")
         assertFalse(res.isError(), res.toString())
-        assertEquals(70.0, res.firstSets()[0]["weightKg"]!!.jsonPrimitive.double)
+        assertEquals(80.0, res.firstSets()[0]["weightKg"]!!.jsonPrimitive.double)
 
         val bad = ctx.call("start_program", """{$sl,"oneRm":{"squats":104,"bench":70,"row":60,"ohp":45,"deadlift":130}}""")
         assertTrue(bad.isError(), bad.toString())
@@ -97,8 +97,8 @@ class McpOneRmTest {
         val c = plainClient()
         val ctx = c.ctx()
         c.setOneRm(ctx, squatEx, 104.0)
-        // 사용자 사례: 1RM 104kg 을 working 에 넣음 → 104×5 는 너무 무겁다. 막지는 않는다
-        val res = ctx.call("start_program", """{$sl,"working":{"squat":104,"bench":60,"row":50,"ohp":40,"deadlift":120}}""")
+        // 사용자 사례: 1RM 104kg 을 working 에 넣음 → 104×5 는 너무 무겁다. 신뢰 1RM 이면 막히지만 override 로는 저장(prescription-guard.md)
+        val res = ctx.call("start_program", """{$sl,"working":{"squat":104,"bench":60,"row":50,"ohp":40,"deadlift":120},"override":{"reason":"테스트: 일부러 무겁게"}}""")
         assertFalse(res.isError(), res.toString())
         assertEquals("SAVED", res.sc()["status"]!!.jsonPrimitive.content)
         val codes = res.warningCodes()
@@ -123,8 +123,8 @@ class McpOneRmTest {
         assertEquals(82.5, adj.sc()["instance"]!!.jsonObject["state"]!!.jsonObject["working"]!!.jsonObject["squat"]!!.jsonPrimitive.double)
         assertEquals(82.5, adj.firstSets()[0]["weightKg"]!!.jsonPrimitive.double)
         // 명시한 working 이 oneRm 보다 우선, 한 종목만 바꿔도 다른 종목은 그대로
-        val both = ctx.call("adjust_program_instance", """{"instanceId":"$iid","working":{"squat":75},"oneRm":{"squat":104}}""")
-        assertEquals(75.0, both.sc()["instance"]!!.jsonObject["state"]!!.jsonObject["working"]!!.jsonObject["squat"]!!.jsonPrimitive.double)
+        val both = ctx.call("adjust_program_instance", """{"instanceId":"$iid","working":{"squat":80},"oneRm":{"squat":104}}""")
+        assertEquals(80.0, both.sc()["instance"]!!.jsonObject["state"]!!.jsonObject["working"]!!.jsonObject["squat"]!!.jsonPrimitive.double)
         assertEquals(55.0, both.sc()["instance"]!!.jsonObject["state"]!!.jsonObject["working"]!!.jsonObject["bench"]!!.jsonPrimitive.double)
         // 모르는 oneRm 키는 오류
         assertTrue(ctx.call("adjust_program_instance", """{"instanceId":"$iid","oneRm":{"nope":100}}""").isError())
@@ -156,7 +156,7 @@ class McpOneRmTest {
         val c = plainClient()
         val ctx = c.ctx()
         c.setOneRm(ctx, squatEx, 104.0)
-        val started = ctx.call("start_program", """{$sl,"working":{"squat":104,"bench":40,"row":40,"ohp":30,"deadlift":100}}""")
+        val started = ctx.call("start_program", """{$sl,"working":{"squat":104,"bench":40,"row":40,"ohp":30,"deadlift":100},"override":{"reason":"테스트"}}""")
         val iid = started.sc()["instanceId"]!!.jsonPrimitive.content
         val plan = Json.parseToJsonElement(c.get("/v1/program-instances/$iid/plan?count=2") { auth(ctx.conn.userId) }.bodyAsText()).jsonArray
         val squat = plan[0].jsonObject["exercises"]!!.jsonArray[0].jsonObject["sets"]!!.jsonArray[0].jsonObject

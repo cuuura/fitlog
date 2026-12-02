@@ -288,7 +288,7 @@ object ProgramEngine : ProgramCalculator {
                     val rpeLoad = load as? Load.Rpe
                     val rpe = rpeLoad?.targetRpe()
                     val eKey = rpeLoad?.let { stateKey(p, de.lift, it.of) }
-                    repeat(weekly?.count ?: spec.count) { sets += XSet(reps, amrap, spec.warmup, w, repsMax, rest, spec.drop, rpe, eKey, rir = spec.rir) }
+                    repeat(weekly?.count ?: spec.count) { sets += XSet(reps, amrap, spec.warmup, w, repsMax, rest, spec.drop, rpe, eKey, rir = spec.rir ?: if (spec.warmup || spec.drop) null else liftDef?.rir ?: p.defaultRir) }
                 }
             }
             if (sets.isEmpty()) null else XEx(de, ei, exerciseId, sets)

@@ -167,7 +167,7 @@ internal fun Transaction.suggestStartValues(uid: UUID, def: ProgramDefinition, n
     for ((key, need) in needs) {
         val exId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: continue
         val oneRm = currentOneRm(uid, exId, formula)?.oneRmKg ?: continue
-        val pct = startPercent(def, key, need)
+        val pct = startPercent(def, key, need, formula)
         out[key to need] = BigDecimal.valueOf(oneRm).multiply(BigDecimal.valueOf(pct)).setScale(2, RoundingMode.HALF_UP).toDouble()
     }
     return out

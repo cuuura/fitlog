@@ -56,7 +56,7 @@ internal fun annotateFeasibility(exercises: List<PlannedExercise>, oneRms: Map<S
         val lb = e.exerciseId in settings.lbExerciseIds
         e.copy(sets = e.sets.map { s ->
             if (!weighted(s)) return@map s
-            val max = maxKgForReps(oneRm, s.targetReps)
+            val max = maxKgForReps(oneRm, s.targetReps, settings.e1rmFormula)
             if (s.targetWeightKg!! > max * TOLERANCE) s.copy(tooHeavy = true, maxKgForReps = floorToPlate(max, settings.minStepKg, lb)) else s
         })
     }

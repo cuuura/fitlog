@@ -229,7 +229,7 @@ internal fun Transaction.programSuggestions(uid: UUID, programId: UUID, extraOwn
             ?: return@mapNotNull null
         val current = currentOneRm(uid, exerciseId, formula, now)
         val oneRm = current?.oneRmKg
-        val percent = startPercent(def, key, needs)
+        val percent = startPercent(def, key, needs, formula)
         SuggestItem(
             key = key,
             exerciseId = exerciseId,

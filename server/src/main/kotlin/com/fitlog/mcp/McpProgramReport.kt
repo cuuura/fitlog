@@ -80,23 +80,28 @@ internal fun setsSummary(sets: List<PlannedSet>): String {
     return out.joinToString(", ")
 }
 
-private fun Transaction.exerciseNames(exercises: List<PlannedExercise>): Map<String, String> {
+internal fun Transaction.exerciseNames(exercises: List<PlannedExercise>): Map<String, String> {
     val ids = exercises.mapNotNull { it.exerciseId }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.distinct()
     if (ids.isEmpty()) return emptyMap()
     return Exercises.select(Exercises.id, Exercises.nameKo).where { Exercises.id inList ids }
         .associate { it[Exercises.id].toString() to it[Exercises.nameKo] }
 }
 
-private fun nextSessionJson(w: PlannedWorkout, names: Map<String, String>): JsonObject = buildJsonObject {
+private fun nextSessionJson(w: PlannedWorkout, names: Map<String, String>, lbIds: Set<String>): JsonObject = buildJsonObject {
     put("dayName", w.dayName)
     put("exercises", buildJsonArray {
         w.exercises.forEach { e ->
+            val lb = e.exerciseId in lbIds
             add(buildJsonObject {
                 put("name", e.exerciseId?.let { names[it] } ?: e.key)
                 put("sets", buildJsonArray {
                     e.sets.forEach { s ->
                         add(buildJsonObject {
-                            s.targetWeightKg?.let { put("weightKg", it) }
+                            s.targetWeightKg?.let {
+                                put("weightKg", it)
+                                val (v, u) = displayWeightOf(it, lb)
+                                put("displayWeight", v); put("displayUnit", u)
+                            }
                             put("reps", s.targetReps)
                             s.targetRepsMax?.let { put("repsMax", it) }
                             if (s.isWarmup) put("warmup", true)
@@ -168,7 +173,7 @@ internal fun Transaction.programReport(uid: UUID, inst: Instance, given: Map<Str
             }
         }
     }
-    return ProgramReport(next?.let { nextSessionJson(it, names) }, warnings, summary)
+    return ProgramReport(next?.let { nextSessionJson(it, names, lbExerciseIds(uid)) }, warnings, summary)
 }
 
 internal val nextSessionS = S.obj(
@@ -178,7 +183,9 @@ internal val nextSessionS = S.obj(
             "name" to S.str("종목 이름"),
             "sets" to S.arr(
                 S.obj(
-                    "weightKg" to S.num("목표 무게(kg). 맨몸이면 생략"), "reps" to S.int("목표 횟수(범위면 아래 끝)"),
+                    "weightKg" to S.num("목표 무게(kg). 맨몸이면 생략"),
+                    "displayWeight" to S.num("그 종목 표시 단위의 무게(LB 종목은 lb, 소수 첫째 자리). 사용자에게 말할 때는 이 값과 displayUnit 을 쓰세요"),
+                    "displayUnit" to S.str(enum = listOf("KG", "LB")), "reps" to S.int("목표 횟수(범위면 아래 끝)"),
                     "repsMax" to S.int("범위 위 끝(6~8회의 8)"), "warmup" to S.bool("워밍업이면 true"),
                     "rir" to S.int("목표 여유 횟수(정의에 있을 때만)"),
                     "tooHeavy" to S.bool("현재 1RM 기준 이 횟수로는 너무 무거우면 true"),
