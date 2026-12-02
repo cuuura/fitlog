@@ -817,6 +817,22 @@ class MemoryProgramRepository implements ProgramRepository {
     patchCalls.add((instanceId: id, patch: patch));
     final old = instances[id]!;
     final st = old.state;
+    // 요일은 인스턴스 정의 사본에만 반영한다(원본 프로그램은 그대로).
+    Map<String, Object?>? def = old.definition;
+    if (patch.weekdays.isNotEmpty) {
+      final base = old.definition ?? instanceDefinitions[id] ?? programs[old.programId]!.definition;
+      def = {
+        ...base,
+        'days': [
+          for (final d in (base['days'] as List? ?? const []))
+            {
+              ...(d as Map).cast<String, Object?>(),
+              if (patch.weekdays[d['key']] != null) 'weekday': patch.weekdays[d['key']],
+            },
+        ],
+      };
+      instanceDefinitions[id] = def;
+    }
     final i = Instance(
       id: old.id,
       programId: old.programId,
@@ -824,6 +840,7 @@ class MemoryProgramRepository implements ProgramRepository {
       status: patch.status ?? old.status,
       skipPolicy: patch.skipPolicy ?? old.skipPolicy,
       startDate: old.startDate,
+      definition: def,
       state: InstanceState(
         tm: {...st.tm, ...?patch.adjustTm},
         working: {...st.working, ...?patch.adjustWorking},

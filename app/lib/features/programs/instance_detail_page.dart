@@ -28,6 +28,7 @@ import 'planned_session_view.dart';
 import '../program_editor/program_editor.dart';
 import 'finished_section.dart' show finishedPeriodText, finishedResultText;
 import 'history/instance_history_page.dart';
+import 'instance_weekdays_sheet.dart';
 import 'program_common.dart';
 import 'slot_ui.dart';
 import 'program_phase.dart';
@@ -280,6 +281,23 @@ class _Body extends ConsumerWidget {
         .patchInstance(inst.id, InstancePatch(status: s));
   });
 
+  /// 요일 시트. [fixed]면 모든 날에 요일을 골라야 하고, 저장할 때 skipPolicy FIXED_DATE를 함께 보낸다.
+  Future<void> _editWeekdays(BuildContext context, WidgetRef ref, Map<String, Object?> def, {bool fixed = false}) async {
+    final repo = ref.read(programRepositoryProvider);
+    await showInstanceWeekdaysSheet(
+      context,
+      definition: def,
+      requireAll: fixed,
+      save: (changed) async {
+        await repo.patchInstance(
+          inst.id,
+          InstancePatch(weekdays: changed, skipPolicy: fixed ? SkipPolicy.FIXED_DATE : null),
+        );
+        await refresh();
+      },
+    );
+  }
+
   Future<void> _adjust(BuildContext context, WidgetRef ref) async {
     final repo = ref.read(programRepositoryProvider);
     await showFormSheet<bool>(
@@ -496,7 +514,8 @@ class _Body extends ConsumerWidget {
     final units = ref.watch(settingsProvider.select((s) => s.exerciseUnits));
     WeightUnit unitOf(String? id) => id == null ? WeightUnit.KG : (units[id] ?? WeightUnit.KG);
     final st = inst.state;
-    final fixedOk = programHasWeekdays(view.program.definition);
+    final def = inst.definition ?? view.program.definition;
+    final fixedOk = programHasWeekdays(def);
     final plans = view.plan;
     final active = ref.watch(activeSessionProvider).value;
     final runningHere = active != null && active.isActive && active.programInstanceId == inst.id;
@@ -613,7 +632,6 @@ class _Body extends ConsumerWidget {
               ),
               ButtonSegment(
                 value: SkipPolicy.FIXED_DATE,
-                enabled: fixedOk,
                 label: Text(
                   l.progSkipFixedSeg,
                   maxLines: 1,
@@ -625,6 +643,11 @@ class _Body extends ConsumerWidget {
             onSelectionChanged: (s) {
               final p = s.first;
               if (p == inst.skipPolicy) return;
+              if (p == SkipPolicy.FIXED_DATE && !fixedOk) {
+                // 요일이 비어 있으면 요일 시트를 먼저 띄우고, 요일과 정책을 한 번에 보낸다.
+                _editWeekdays(context, ref, def, fixed: true);
+                return;
+              }
               run(() async {
                 await ref
                     .read(programRepositoryProvider)
@@ -633,20 +656,21 @@ class _Body extends ConsumerWidget {
             },
           ),
         ),
+        InstanceWeekdaysRow(definition: def, onEdit: () => _editWeekdays(context, ref, def)),
         const SizedBox(height: 6),
         Text(
           inst.skipPolicy == SkipPolicy.SHIFT
               ? l.programSkipShiftDesc
               : (fixedOk
                     ? l.programSkipFixedDesc
-                    : l.programSkipFixedUnavailable),
+                    : l.instanceSkipFixedNeedsWeekdays),
           style: theme.textTheme.bodySmall?.copyWith(
             color: AppColors.of(context).fg2,
           ),
         ),
         if (!fixedOk)
           Text(
-            l.programSkipFixedUnavailable,
+            l.instanceSkipFixedNeedsWeekdays,
             style: theme.textTheme.bodySmall?.copyWith(
               color: AppColors.of(context).fg2,
             ),
