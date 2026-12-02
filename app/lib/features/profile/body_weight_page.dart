@@ -7,18 +7,22 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
+import '../../core/body_fields.dart';
 import '../../core/clock.dart';
 import '../../core/ids.dart';
 import '../../core/one_rm_calc.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/platform/capabilities.dart';
 import '../../core/theme.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../body_ocr/body_ocr_flow.dart';
 import '../source_badge/source_badge.dart';
 import '../sync_status/sync_status_indicator.dart';
+import 'body_field_labels.dart';
 import 'body_sheet.dart';
 import 'profile_sheets.dart';
 
@@ -84,33 +88,35 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
       messenger,
       l,
       message: l.bodyDeleted,
-      onUndo: () => repo.add(
-        BodyMeasurement(
-          id: newId(),
-          measuredAt: m.measuredAt,
-          weightKg: m.weightKg,
-          bodyFatPct: m.bodyFatPct,
-          skeletalMuscleKg: m.skeletalMuscleKg,
-          source: m.source,
-          importBatchId: m.importBatchId,
-        ),
-      ),
+      onUndo: () => repo.add(m.withId(newId())),
     );
   }
 
   Future<void> _edit(BodyMeasurement m) => showBodySheet(context, existing: m);
 
-  /// 그래프에 그릴 항목: 0 체중, 1 체지방률, 2 골격근량.
+  /// 그래프에서 고를 수 있는 항목(순서 = 칩 Key 번호). 체중 외에는 값이 있는 항목만 보인다(v2.0 §2).
+  static const _metrics = [
+    BodyField.weight,
+    BodyField.bodyFat,
+    BodyField.skeletalMuscle,
+    BodyField.bodyFatMass,
+    BodyField.leanBodyMass,
+    BodyField.bmr,
+    BodyField.visceralFat,
+  ];
   int _metric = 0;
+  BodyField get _field => _metrics[_metric];
 
-  double? _pick(BodyMeasurement m) => switch (_metric) {
-    1 => m.bodyFatPct,
-    2 => m.skeletalMuscleKg,
-    _ => m.weightKg,
+  double? _pick(BodyMeasurement m) => _field.of(m);
+
+  /// 그래프 값 표시(체중·근육량은 설정 단위, 나머지는 항목 단위).
+  String _fmt(double v, WeightUnit unit) => switch (_field) {
+    BodyField.weight || BodyField.skeletalMuscle => Units.format(v, unit),
+    BodyField.bodyFat => '${v.toStringAsFixed(1)}%',
+    final f => bodyFieldValueText(f, v),
   };
 
-  /// 그래프 값 표시(체지방은 %, 나머지는 설정 단위).
-  String _fmt(double v, WeightUnit unit) => _metric == 1 ? '${v.toStringAsFixed(1)}%' : Units.format(v, unit);
+  bool get _kgAxis => _field == BodyField.weight || _field == BodyField.skeletalMuscle;
 
   static String _unitLabel(WeightUnit u) => u == WeightUnit.KG ? 'kg' : 'lb';
 
@@ -138,6 +144,15 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
     );
   }
 
+  /// 확장 항목 한 줄("체지방량 15.2kg · 제지방량 56.8kg"). 값이 하나도 없으면 null.
+  static String? _extendedLine(AppLocalizations l, BodyMeasurement m) {
+    final parts = [
+      for (final f in [...BodyField.extended, BodyField.boneMass])
+        if (f.of(m) case final v?) '${bodyFieldLabel(l, f)} ${bodyFieldValueText(f, v)}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   Widget _chart(BuildContext context, AppLocalizations l, List<BodyMeasurement> list, WeightUnit unit) {
     final c = AppColors.of(context);
     final withValue = [
@@ -153,7 +168,7 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
     ];
     if (pts.length < 2) return const SizedBox.shrink();
     final spots = [
-      for (final m in pts) FlSpot(m.measuredAt.difference(from).inHours / 24.0, _metric == 1 ? _pick(m)! : Units.toDisplay(_pick(m)!, unit)),
+      for (final m in pts) FlSpot(m.measuredAt.difference(from).inHours / 24.0, _kgAxis ? Units.toDisplay(_pick(m)!, unit) : _pick(m)!),
     ];
     final ys = spots.map((e) => e.y);
     final minY = ys.reduce(math.min).floorToDouble() - 1;
@@ -243,11 +258,11 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
       key: const Key('body-metric-chips'),
       spacing: 8,
       children: [
-        for (final (i, label) in [(0, l.meBodyCellWeight), (1, l.bodyMetricFat), (2, l.bodyMetricMuscle)])
-          if (i == 0 || list.any((m) => (i == 1 ? m.bodyFatPct : m.skeletalMuscleKg) != null))
+        for (final (i, f) in _metrics.indexed)
+          if (i == 0 || list.any((m) => f.of(m) != null))
             ChoiceChip(
               key: Key('body-metric-$i'),
-              label: Text(label),
+              label: Text(bodyFieldLabel(l, f)),
               selected: _metric == i,
               onSelected: (_) => setState(() => _metric = i),
             ),
@@ -347,7 +362,7 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
             ),
             if (delta != null) ...[const SizedBox(height: 4), delta],
             const SizedBox(height: 12),
-            if (fatM != null || muscleM != null) ...[metricChips(list), const SizedBox(height: 8)],
+            if (_metrics.skip(1).any((f) => list.any((m) => f.of(m) != null))) ...[metricChips(list), const SizedBox(height: 8)],
             _chart(context, l, list, unit),
             const SizedBox(height: 8),
             Divider(height: 1, color: c.line),
@@ -416,10 +431,21 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
               m.source == MeasurementSource.IMPORT) ...[
             const SizedBox(width: 8),
             SourceBadge(key: Key('source-${m.id}'), source: m.source, importBatchId: m.importBatchId),
+          ] else if (bodySourceChipLabel(l, m.source) case final chip?) ...[
+            const SizedBox(width: 8),
+            KeyedSubtree(key: Key('source-chip-${m.id}'), child: _sourceChip(context, chip)),
           ],
         ],
       ),
-      subtitle: Text(fmt.format(m.measuredAt.toLocal())),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(fmt.format(m.measuredAt.toLocal())),
+          // 값이 있는 확장 항목만 보인다(체지방량·제지방량·체수분…).
+          if (_extendedLine(l, m) case final line?)
+            Text(line, key: Key('body-ext-${m.id}'), style: TextStyle(color: c.fg2, fontSize: 12)),
+        ],
+      ),
       onTap: () => _edit(m),
       trailing: RowMenu<String>(
         key: Key('body-menu-${m.id}'),
@@ -433,6 +459,13 @@ class _BodyWeightPageState extends ConsumerState<BodyWeightPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l.bodyTitle), actions: [
+          if (supportsDeviceOcr)
+            IconButton(
+              key: const Key('body-ocr'),
+              tooltip: l.bodyOcrAction,
+              icon: const Icon(Icons.document_scanner_outlined),
+              onPressed: () => startBodyOcrFlow(context, ref),
+            ),
           IconButton(
             key: const Key('body-add-sheet'),
             tooltip: l.meBodyAddTooltip,

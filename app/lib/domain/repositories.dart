@@ -306,6 +306,9 @@ abstract interface class BodyRepository {
   Stream<List<BodyMeasurement>> watchMeasurements();
   Future<void> add(BodyMeasurement m);
   Future<void> delete(String id);
+
+  /// 지운 기록의 id(묘비). Health Connect 가져오기가 지운 기록을 되살리지 않는 데 쓴다(v2.0 §3).
+  Future<Set<String>> tombstoneIds();
 }
 
 enum SyncPhase { idle, syncing, offline, error }

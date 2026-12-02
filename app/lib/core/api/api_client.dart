@@ -305,6 +305,13 @@ class ApiClient {
       _call(() async => BodyMeasurement.fromJson(_map(await dio.post('/v1/body/measurements', data: m.toJson()))));
   Future<void> deleteMeasurement(String id) => _call(() async => dio.delete('/v1/body/measurements/$id'));
 
+  /// v2.0 결과지 글자 해석(body-composition.md §4.1). 인식한 글자만 보낸다(사진은 보내지 않음).
+  Future<BodyOcrResult> parseBodyOcr(String text, {List<String>? lines, String locale = 'ko'}) => _call(
+    () async => BodyOcrResult.fromJson(
+      _map(await dio.post('/v1/body/ocr/parse', data: {'text': text, 'lines': ?lines, 'locale': locale})),
+    ),
+  );
+
   // sync
   Future<List<ChangeResult>> syncPush(List<Change> changes) {
     assert(changes.length <= 200, 'push는 최대 200개');

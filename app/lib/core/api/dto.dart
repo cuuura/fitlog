@@ -1057,6 +1057,20 @@ class BodyMeasurement {
   final double? weightKg;
   final double? bodyFatPct;
   final double? skeletalMuscleKg;
+
+  /// v2.0 체성분 확장(body-composition.md §2). 모두 선택.
+  final double? bodyFatMassKg;
+  final double? leanBodyMassKg;
+  final double? totalBodyWaterKg;
+  final double? proteinKg;
+  final double? mineralKg;
+  final double? boneMassKg;
+  final int? visceralFatLevel;
+  final int? bmrKcal;
+  final int? inbodyScore;
+
+  /// 외부 출처 식별(예: `HEALTH_CONNECT:2026-11-30T00:12Z`). 표시·중복 확인용.
+  final String? externalKey;
   final MeasurementSource source;
 
   /// v0.3 readOnly.
@@ -1067,17 +1081,38 @@ class BodyMeasurement {
     this.weightKg,
     this.bodyFatPct,
     this.skeletalMuscleKg,
+    this.bodyFatMassKg,
+    this.leanBodyMassKg,
+    this.totalBodyWaterKg,
+    this.proteinKg,
+    this.mineralKg,
+    this.boneMassKg,
+    this.visceralFatLevel,
+    this.bmrKcal,
+    this.inbodyScore,
+    this.externalKey,
     this.source = MeasurementSource.MANUAL,
     this.importBatchId,
   });
 
+  /// 모르는 필드는 무시하고, 모르는 source 값은 MANUAL 로 읽는다(옛 APK 보호, v2.0 README).
   factory BodyMeasurement.fromJson(Map<String, Object?> j) => BodyMeasurement(
     id: j['id'] as String,
     measuredAt: _dt(j['measuredAt'])!,
     weightKg: _num(j['weightKg']),
     bodyFatPct: _num(j['bodyFatPct']),
     skeletalMuscleKg: _num(j['skeletalMuscleKg']),
-    source: j['source'] == null ? MeasurementSource.MANUAL : _enumByName(MeasurementSource.values, j['source']),
+    bodyFatMassKg: _num(j['bodyFatMassKg']),
+    leanBodyMassKg: _num(j['leanBodyMassKg']),
+    totalBodyWaterKg: _num(j['totalBodyWaterKg']),
+    proteinKg: _num(j['proteinKg']),
+    mineralKg: _num(j['mineralKg']),
+    boneMassKg: _num(j['boneMassKg']),
+    visceralFatLevel: _num(j['visceralFatLevel'])?.round(),
+    bmrKcal: _num(j['bmrKcal'])?.round(),
+    inbodyScore: _num(j['inbodyScore'])?.round(),
+    externalKey: j['externalKey'] as String?,
+    source: MeasurementSource.values.where((e) => e.name == j['source']).firstOrNull ?? MeasurementSource.MANUAL,
     importBatchId: j['importBatchId'] as String?,
   );
 
@@ -1088,6 +1123,16 @@ class BodyMeasurement {
     'weightKg': ?weightKg,
     'bodyFatPct': ?bodyFatPct,
     'skeletalMuscleKg': ?skeletalMuscleKg,
+    'bodyFatMassKg': ?bodyFatMassKg,
+    'leanBodyMassKg': ?leanBodyMassKg,
+    'totalBodyWaterKg': ?totalBodyWaterKg,
+    'proteinKg': ?proteinKg,
+    'mineralKg': ?mineralKg,
+    'boneMassKg': ?boneMassKg,
+    'visceralFatLevel': ?visceralFatLevel,
+    'bmrKcal': ?bmrKcal,
+    'inbodyScore': ?inbodyScore,
+    'externalKey': ?externalKey,
     'source': source.name,
   };
 
@@ -1098,9 +1143,95 @@ class BodyMeasurement {
         weightKg: weightKg ?? this.weightKg,
         bodyFatPct: bodyFatPct ?? this.bodyFatPct,
         skeletalMuscleKg: skeletalMuscleKg ?? this.skeletalMuscleKg,
+        bodyFatMassKg: bodyFatMassKg,
+        leanBodyMassKg: leanBodyMassKg,
+        totalBodyWaterKg: totalBodyWaterKg,
+        proteinKg: proteinKg,
+        mineralKg: mineralKg,
+        boneMassKg: boneMassKg,
+        visceralFatLevel: visceralFatLevel,
+        bmrKcal: bmrKcal,
+        inbodyScore: inbodyScore,
+        externalKey: externalKey,
         source: source,
         importBatchId: importBatchId,
       );
+
+  /// 같은 값에 새 id 를 붙인 복사본(삭제 되돌리기용).
+  BodyMeasurement withId(String newId) => BodyMeasurement(
+    id: newId,
+    measuredAt: measuredAt,
+    weightKg: weightKg,
+    bodyFatPct: bodyFatPct,
+    skeletalMuscleKg: skeletalMuscleKg,
+    bodyFatMassKg: bodyFatMassKg,
+    leanBodyMassKg: leanBodyMassKg,
+    totalBodyWaterKg: totalBodyWaterKg,
+    proteinKg: proteinKg,
+    mineralKg: mineralKg,
+    boneMassKg: boneMassKg,
+    visceralFatLevel: visceralFatLevel,
+    bmrKcal: bmrKcal,
+    inbodyScore: inbodyScore,
+    externalKey: externalKey,
+    source: source,
+    importBatchId: importBatchId,
+  );
+}
+
+// ---------- body OCR (v2.0 body-composition.md §4.1) ----------
+
+/// 결과지 한 항목: 값·원문 줄·신뢰도. HIGH 가 아니면(모르는 값 포함) 조심 쪽인 LOW 로 본다.
+class OcrField {
+  final double value;
+  final String? raw;
+  final bool high;
+  const OcrField({required this.value, this.raw, this.high = true});
+
+  factory OcrField.fromJson(Map<String, Object?> j) =>
+      OcrField(value: _num(j['value'])!, raw: j['raw'] as String?, high: j['confidence'] == 'HIGH');
+}
+
+class OcrWarning {
+  final String code;
+  final String message;
+  const OcrWarning({required this.code, this.message = ''});
+}
+
+/// `POST /v1/body/ocr/parse` 응답. fields 키는 BodyMeasurement 필드 이름(모르는 키는 무시).
+class BodyOcrResult {
+  final Map<String, OcrField> fields;
+  final DateTime? measuredAt;
+  final double? bmi;
+  final List<OcrWarning> warnings;
+  const BodyOcrResult({this.fields = const {}, this.measuredAt, this.bmi, this.warnings = const []});
+
+  bool get nothingFound => fields.isEmpty;
+
+  factory BodyOcrResult.fromJson(Map<String, Object?> j) {
+    final out = <String, OcrField>{};
+    final f = j['fields'];
+    if (f is Map) {
+      for (final e in f.entries) {
+        final v = e.value;
+        if (e.key is! String || v is! Map || v['value'] is! num) continue;
+        out[e.key as String] = OcrField.fromJson(v.cast<String, Object?>());
+      }
+    }
+    DateTime? at;
+    try {
+      at = _dt(j['measuredAt']);
+    } catch (_) {}
+    return BodyOcrResult(
+      fields: out,
+      measuredAt: at,
+      bmi: j['bmi'] is num ? (j['bmi'] as num).toDouble() : null,
+      warnings: [
+        for (final w in (j['warnings'] as List? ?? const []))
+          if (w is Map) OcrWarning(code: '${w['code']}', message: '${w['message'] ?? ''}'),
+      ],
+    );
+  }
 }
 
 // ---------- sync ----------

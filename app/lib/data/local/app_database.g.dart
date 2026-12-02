@@ -4046,6 +4046,116 @@ class $BodyMeasurementsTable extends BodyMeasurements
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bodyFatMassKgMeta = const VerificationMeta(
+    'bodyFatMassKg',
+  );
+  @override
+  late final GeneratedColumn<double> bodyFatMassKg = GeneratedColumn<double>(
+    'body_fat_mass_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _leanBodyMassKgMeta = const VerificationMeta(
+    'leanBodyMassKg',
+  );
+  @override
+  late final GeneratedColumn<double> leanBodyMassKg = GeneratedColumn<double>(
+    'lean_body_mass_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _totalBodyWaterKgMeta = const VerificationMeta(
+    'totalBodyWaterKg',
+  );
+  @override
+  late final GeneratedColumn<double> totalBodyWaterKg = GeneratedColumn<double>(
+    'total_body_water_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _proteinKgMeta = const VerificationMeta(
+    'proteinKg',
+  );
+  @override
+  late final GeneratedColumn<double> proteinKg = GeneratedColumn<double>(
+    'protein_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mineralKgMeta = const VerificationMeta(
+    'mineralKg',
+  );
+  @override
+  late final GeneratedColumn<double> mineralKg = GeneratedColumn<double>(
+    'mineral_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _boneMassKgMeta = const VerificationMeta(
+    'boneMassKg',
+  );
+  @override
+  late final GeneratedColumn<double> boneMassKg = GeneratedColumn<double>(
+    'bone_mass_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _visceralFatLevelMeta = const VerificationMeta(
+    'visceralFatLevel',
+  );
+  @override
+  late final GeneratedColumn<int> visceralFatLevel = GeneratedColumn<int>(
+    'visceral_fat_level',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _bmrKcalMeta = const VerificationMeta(
+    'bmrKcal',
+  );
+  @override
+  late final GeneratedColumn<int> bmrKcal = GeneratedColumn<int>(
+    'bmr_kcal',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inbodyScoreMeta = const VerificationMeta(
+    'inbodyScore',
+  );
+  @override
+  late final GeneratedColumn<int> inbodyScore = GeneratedColumn<int>(
+    'inbody_score',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _externalKeyMeta = const VerificationMeta(
+    'externalKey',
+  );
+  @override
+  late final GeneratedColumn<String> externalKey = GeneratedColumn<String>(
+    'external_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4057,6 +4167,16 @@ class $BodyMeasurementsTable extends BodyMeasurements
     importBatchId,
     bodyFatPct,
     skeletalMuscleKg,
+    bodyFatMassKg,
+    leanBodyMassKg,
+    totalBodyWaterKg,
+    proteinKg,
+    mineralKg,
+    boneMassKg,
+    visceralFatLevel,
+    bmrKcal,
+    inbodyScore,
+    externalKey,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4136,6 +4256,87 @@ class $BodyMeasurementsTable extends BodyMeasurements
         ),
       );
     }
+    if (data.containsKey('body_fat_mass_kg')) {
+      context.handle(
+        _bodyFatMassKgMeta,
+        bodyFatMassKg.isAcceptableOrUnknown(
+          data['body_fat_mass_kg']!,
+          _bodyFatMassKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('lean_body_mass_kg')) {
+      context.handle(
+        _leanBodyMassKgMeta,
+        leanBodyMassKg.isAcceptableOrUnknown(
+          data['lean_body_mass_kg']!,
+          _leanBodyMassKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_body_water_kg')) {
+      context.handle(
+        _totalBodyWaterKgMeta,
+        totalBodyWaterKg.isAcceptableOrUnknown(
+          data['total_body_water_kg']!,
+          _totalBodyWaterKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('protein_kg')) {
+      context.handle(
+        _proteinKgMeta,
+        proteinKg.isAcceptableOrUnknown(data['protein_kg']!, _proteinKgMeta),
+      );
+    }
+    if (data.containsKey('mineral_kg')) {
+      context.handle(
+        _mineralKgMeta,
+        mineralKg.isAcceptableOrUnknown(data['mineral_kg']!, _mineralKgMeta),
+      );
+    }
+    if (data.containsKey('bone_mass_kg')) {
+      context.handle(
+        _boneMassKgMeta,
+        boneMassKg.isAcceptableOrUnknown(
+          data['bone_mass_kg']!,
+          _boneMassKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('visceral_fat_level')) {
+      context.handle(
+        _visceralFatLevelMeta,
+        visceralFatLevel.isAcceptableOrUnknown(
+          data['visceral_fat_level']!,
+          _visceralFatLevelMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bmr_kcal')) {
+      context.handle(
+        _bmrKcalMeta,
+        bmrKcal.isAcceptableOrUnknown(data['bmr_kcal']!, _bmrKcalMeta),
+      );
+    }
+    if (data.containsKey('inbody_score')) {
+      context.handle(
+        _inbodyScoreMeta,
+        inbodyScore.isAcceptableOrUnknown(
+          data['inbody_score']!,
+          _inbodyScoreMeta,
+        ),
+      );
+    }
+    if (data.containsKey('external_key')) {
+      context.handle(
+        _externalKeyMeta,
+        externalKey.isAcceptableOrUnknown(
+          data['external_key']!,
+          _externalKeyMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4181,6 +4382,46 @@ class $BodyMeasurementsTable extends BodyMeasurements
         DriftSqlType.double,
         data['${effectivePrefix}skeletal_muscle_kg'],
       ),
+      bodyFatMassKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}body_fat_mass_kg'],
+      ),
+      leanBodyMassKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}lean_body_mass_kg'],
+      ),
+      totalBodyWaterKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_body_water_kg'],
+      ),
+      proteinKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}protein_kg'],
+      ),
+      mineralKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}mineral_kg'],
+      ),
+      boneMassKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}bone_mass_kg'],
+      ),
+      visceralFatLevel: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}visceral_fat_level'],
+      ),
+      bmrKcal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bmr_kcal'],
+      ),
+      inbodyScore: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}inbody_score'],
+      ),
+      externalKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}external_key'],
+      ),
     );
   }
 
@@ -4203,6 +4444,16 @@ class BodyMeasurementRow extends DataClass
   final String? importBatchId;
   final double? bodyFatPct;
   final double? skeletalMuscleKg;
+  final double? bodyFatMassKg;
+  final double? leanBodyMassKg;
+  final double? totalBodyWaterKg;
+  final double? proteinKg;
+  final double? mineralKg;
+  final double? boneMassKg;
+  final int? visceralFatLevel;
+  final int? bmrKcal;
+  final int? inbodyScore;
+  final String? externalKey;
   const BodyMeasurementRow({
     required this.id,
     required this.measuredAt,
@@ -4213,6 +4464,16 @@ class BodyMeasurementRow extends DataClass
     this.importBatchId,
     this.bodyFatPct,
     this.skeletalMuscleKg,
+    this.bodyFatMassKg,
+    this.leanBodyMassKg,
+    this.totalBodyWaterKg,
+    this.proteinKg,
+    this.mineralKg,
+    this.boneMassKg,
+    this.visceralFatLevel,
+    this.bmrKcal,
+    this.inbodyScore,
+    this.externalKey,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4235,6 +4496,36 @@ class BodyMeasurementRow extends DataClass
     }
     if (!nullToAbsent || skeletalMuscleKg != null) {
       map['skeletal_muscle_kg'] = Variable<double>(skeletalMuscleKg);
+    }
+    if (!nullToAbsent || bodyFatMassKg != null) {
+      map['body_fat_mass_kg'] = Variable<double>(bodyFatMassKg);
+    }
+    if (!nullToAbsent || leanBodyMassKg != null) {
+      map['lean_body_mass_kg'] = Variable<double>(leanBodyMassKg);
+    }
+    if (!nullToAbsent || totalBodyWaterKg != null) {
+      map['total_body_water_kg'] = Variable<double>(totalBodyWaterKg);
+    }
+    if (!nullToAbsent || proteinKg != null) {
+      map['protein_kg'] = Variable<double>(proteinKg);
+    }
+    if (!nullToAbsent || mineralKg != null) {
+      map['mineral_kg'] = Variable<double>(mineralKg);
+    }
+    if (!nullToAbsent || boneMassKg != null) {
+      map['bone_mass_kg'] = Variable<double>(boneMassKg);
+    }
+    if (!nullToAbsent || visceralFatLevel != null) {
+      map['visceral_fat_level'] = Variable<int>(visceralFatLevel);
+    }
+    if (!nullToAbsent || bmrKcal != null) {
+      map['bmr_kcal'] = Variable<int>(bmrKcal);
+    }
+    if (!nullToAbsent || inbodyScore != null) {
+      map['inbody_score'] = Variable<int>(inbodyScore);
+    }
+    if (!nullToAbsent || externalKey != null) {
+      map['external_key'] = Variable<String>(externalKey);
     }
     return map;
   }
@@ -4260,6 +4551,36 @@ class BodyMeasurementRow extends DataClass
       skeletalMuscleKg: skeletalMuscleKg == null && nullToAbsent
           ? const Value.absent()
           : Value(skeletalMuscleKg),
+      bodyFatMassKg: bodyFatMassKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyFatMassKg),
+      leanBodyMassKg: leanBodyMassKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(leanBodyMassKg),
+      totalBodyWaterKg: totalBodyWaterKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalBodyWaterKg),
+      proteinKg: proteinKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(proteinKg),
+      mineralKg: mineralKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mineralKg),
+      boneMassKg: boneMassKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(boneMassKg),
+      visceralFatLevel: visceralFatLevel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(visceralFatLevel),
+      bmrKcal: bmrKcal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bmrKcal),
+      inbodyScore: inbodyScore == null && nullToAbsent
+          ? const Value.absent()
+          : Value(inbodyScore),
+      externalKey: externalKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(externalKey),
     );
   }
 
@@ -4278,6 +4599,16 @@ class BodyMeasurementRow extends DataClass
       importBatchId: serializer.fromJson<String?>(json['importBatchId']),
       bodyFatPct: serializer.fromJson<double?>(json['bodyFatPct']),
       skeletalMuscleKg: serializer.fromJson<double?>(json['skeletalMuscleKg']),
+      bodyFatMassKg: serializer.fromJson<double?>(json['bodyFatMassKg']),
+      leanBodyMassKg: serializer.fromJson<double?>(json['leanBodyMassKg']),
+      totalBodyWaterKg: serializer.fromJson<double?>(json['totalBodyWaterKg']),
+      proteinKg: serializer.fromJson<double?>(json['proteinKg']),
+      mineralKg: serializer.fromJson<double?>(json['mineralKg']),
+      boneMassKg: serializer.fromJson<double?>(json['boneMassKg']),
+      visceralFatLevel: serializer.fromJson<int?>(json['visceralFatLevel']),
+      bmrKcal: serializer.fromJson<int?>(json['bmrKcal']),
+      inbodyScore: serializer.fromJson<int?>(json['inbodyScore']),
+      externalKey: serializer.fromJson<String?>(json['externalKey']),
     );
   }
   @override
@@ -4293,6 +4624,16 @@ class BodyMeasurementRow extends DataClass
       'importBatchId': serializer.toJson<String?>(importBatchId),
       'bodyFatPct': serializer.toJson<double?>(bodyFatPct),
       'skeletalMuscleKg': serializer.toJson<double?>(skeletalMuscleKg),
+      'bodyFatMassKg': serializer.toJson<double?>(bodyFatMassKg),
+      'leanBodyMassKg': serializer.toJson<double?>(leanBodyMassKg),
+      'totalBodyWaterKg': serializer.toJson<double?>(totalBodyWaterKg),
+      'proteinKg': serializer.toJson<double?>(proteinKg),
+      'mineralKg': serializer.toJson<double?>(mineralKg),
+      'boneMassKg': serializer.toJson<double?>(boneMassKg),
+      'visceralFatLevel': serializer.toJson<int?>(visceralFatLevel),
+      'bmrKcal': serializer.toJson<int?>(bmrKcal),
+      'inbodyScore': serializer.toJson<int?>(inbodyScore),
+      'externalKey': serializer.toJson<String?>(externalKey),
     };
   }
 
@@ -4306,6 +4647,16 @@ class BodyMeasurementRow extends DataClass
     Value<String?> importBatchId = const Value.absent(),
     Value<double?> bodyFatPct = const Value.absent(),
     Value<double?> skeletalMuscleKg = const Value.absent(),
+    Value<double?> bodyFatMassKg = const Value.absent(),
+    Value<double?> leanBodyMassKg = const Value.absent(),
+    Value<double?> totalBodyWaterKg = const Value.absent(),
+    Value<double?> proteinKg = const Value.absent(),
+    Value<double?> mineralKg = const Value.absent(),
+    Value<double?> boneMassKg = const Value.absent(),
+    Value<int?> visceralFatLevel = const Value.absent(),
+    Value<int?> bmrKcal = const Value.absent(),
+    Value<int?> inbodyScore = const Value.absent(),
+    Value<String?> externalKey = const Value.absent(),
   }) => BodyMeasurementRow(
     id: id ?? this.id,
     measuredAt: measuredAt ?? this.measuredAt,
@@ -4320,6 +4671,24 @@ class BodyMeasurementRow extends DataClass
     skeletalMuscleKg: skeletalMuscleKg.present
         ? skeletalMuscleKg.value
         : this.skeletalMuscleKg,
+    bodyFatMassKg: bodyFatMassKg.present
+        ? bodyFatMassKg.value
+        : this.bodyFatMassKg,
+    leanBodyMassKg: leanBodyMassKg.present
+        ? leanBodyMassKg.value
+        : this.leanBodyMassKg,
+    totalBodyWaterKg: totalBodyWaterKg.present
+        ? totalBodyWaterKg.value
+        : this.totalBodyWaterKg,
+    proteinKg: proteinKg.present ? proteinKg.value : this.proteinKg,
+    mineralKg: mineralKg.present ? mineralKg.value : this.mineralKg,
+    boneMassKg: boneMassKg.present ? boneMassKg.value : this.boneMassKg,
+    visceralFatLevel: visceralFatLevel.present
+        ? visceralFatLevel.value
+        : this.visceralFatLevel,
+    bmrKcal: bmrKcal.present ? bmrKcal.value : this.bmrKcal,
+    inbodyScore: inbodyScore.present ? inbodyScore.value : this.inbodyScore,
+    externalKey: externalKey.present ? externalKey.value : this.externalKey,
   );
   BodyMeasurementRow copyWithCompanion(BodyMeasurementsCompanion data) {
     return BodyMeasurementRow(
@@ -4340,6 +4709,30 @@ class BodyMeasurementRow extends DataClass
       skeletalMuscleKg: data.skeletalMuscleKg.present
           ? data.skeletalMuscleKg.value
           : this.skeletalMuscleKg,
+      bodyFatMassKg: data.bodyFatMassKg.present
+          ? data.bodyFatMassKg.value
+          : this.bodyFatMassKg,
+      leanBodyMassKg: data.leanBodyMassKg.present
+          ? data.leanBodyMassKg.value
+          : this.leanBodyMassKg,
+      totalBodyWaterKg: data.totalBodyWaterKg.present
+          ? data.totalBodyWaterKg.value
+          : this.totalBodyWaterKg,
+      proteinKg: data.proteinKg.present ? data.proteinKg.value : this.proteinKg,
+      mineralKg: data.mineralKg.present ? data.mineralKg.value : this.mineralKg,
+      boneMassKg: data.boneMassKg.present
+          ? data.boneMassKg.value
+          : this.boneMassKg,
+      visceralFatLevel: data.visceralFatLevel.present
+          ? data.visceralFatLevel.value
+          : this.visceralFatLevel,
+      bmrKcal: data.bmrKcal.present ? data.bmrKcal.value : this.bmrKcal,
+      inbodyScore: data.inbodyScore.present
+          ? data.inbodyScore.value
+          : this.inbodyScore,
+      externalKey: data.externalKey.present
+          ? data.externalKey.value
+          : this.externalKey,
     );
   }
 
@@ -4354,7 +4747,17 @@ class BodyMeasurementRow extends DataClass
           ..write('deletedAt: $deletedAt, ')
           ..write('importBatchId: $importBatchId, ')
           ..write('bodyFatPct: $bodyFatPct, ')
-          ..write('skeletalMuscleKg: $skeletalMuscleKg')
+          ..write('skeletalMuscleKg: $skeletalMuscleKg, ')
+          ..write('bodyFatMassKg: $bodyFatMassKg, ')
+          ..write('leanBodyMassKg: $leanBodyMassKg, ')
+          ..write('totalBodyWaterKg: $totalBodyWaterKg, ')
+          ..write('proteinKg: $proteinKg, ')
+          ..write('mineralKg: $mineralKg, ')
+          ..write('boneMassKg: $boneMassKg, ')
+          ..write('visceralFatLevel: $visceralFatLevel, ')
+          ..write('bmrKcal: $bmrKcal, ')
+          ..write('inbodyScore: $inbodyScore, ')
+          ..write('externalKey: $externalKey')
           ..write(')'))
         .toString();
   }
@@ -4370,6 +4773,16 @@ class BodyMeasurementRow extends DataClass
     importBatchId,
     bodyFatPct,
     skeletalMuscleKg,
+    bodyFatMassKg,
+    leanBodyMassKg,
+    totalBodyWaterKg,
+    proteinKg,
+    mineralKg,
+    boneMassKg,
+    visceralFatLevel,
+    bmrKcal,
+    inbodyScore,
+    externalKey,
   );
   @override
   bool operator ==(Object other) =>
@@ -4383,7 +4796,17 @@ class BodyMeasurementRow extends DataClass
           other.deletedAt == this.deletedAt &&
           other.importBatchId == this.importBatchId &&
           other.bodyFatPct == this.bodyFatPct &&
-          other.skeletalMuscleKg == this.skeletalMuscleKg);
+          other.skeletalMuscleKg == this.skeletalMuscleKg &&
+          other.bodyFatMassKg == this.bodyFatMassKg &&
+          other.leanBodyMassKg == this.leanBodyMassKg &&
+          other.totalBodyWaterKg == this.totalBodyWaterKg &&
+          other.proteinKg == this.proteinKg &&
+          other.mineralKg == this.mineralKg &&
+          other.boneMassKg == this.boneMassKg &&
+          other.visceralFatLevel == this.visceralFatLevel &&
+          other.bmrKcal == this.bmrKcal &&
+          other.inbodyScore == this.inbodyScore &&
+          other.externalKey == this.externalKey);
 }
 
 class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
@@ -4396,6 +4819,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
   final Value<String?> importBatchId;
   final Value<double?> bodyFatPct;
   final Value<double?> skeletalMuscleKg;
+  final Value<double?> bodyFatMassKg;
+  final Value<double?> leanBodyMassKg;
+  final Value<double?> totalBodyWaterKg;
+  final Value<double?> proteinKg;
+  final Value<double?> mineralKg;
+  final Value<double?> boneMassKg;
+  final Value<int?> visceralFatLevel;
+  final Value<int?> bmrKcal;
+  final Value<int?> inbodyScore;
+  final Value<String?> externalKey;
   final Value<int> rowid;
   const BodyMeasurementsCompanion({
     this.id = const Value.absent(),
@@ -4407,6 +4840,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     this.importBatchId = const Value.absent(),
     this.bodyFatPct = const Value.absent(),
     this.skeletalMuscleKg = const Value.absent(),
+    this.bodyFatMassKg = const Value.absent(),
+    this.leanBodyMassKg = const Value.absent(),
+    this.totalBodyWaterKg = const Value.absent(),
+    this.proteinKg = const Value.absent(),
+    this.mineralKg = const Value.absent(),
+    this.boneMassKg = const Value.absent(),
+    this.visceralFatLevel = const Value.absent(),
+    this.bmrKcal = const Value.absent(),
+    this.inbodyScore = const Value.absent(),
+    this.externalKey = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   BodyMeasurementsCompanion.insert({
@@ -4419,6 +4862,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     this.importBatchId = const Value.absent(),
     this.bodyFatPct = const Value.absent(),
     this.skeletalMuscleKg = const Value.absent(),
+    this.bodyFatMassKg = const Value.absent(),
+    this.leanBodyMassKg = const Value.absent(),
+    this.totalBodyWaterKg = const Value.absent(),
+    this.proteinKg = const Value.absent(),
+    this.mineralKg = const Value.absent(),
+    this.boneMassKg = const Value.absent(),
+    this.visceralFatLevel = const Value.absent(),
+    this.bmrKcal = const Value.absent(),
+    this.inbodyScore = const Value.absent(),
+    this.externalKey = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        measuredAt = Value(measuredAt),
@@ -4433,6 +4886,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     Expression<String>? importBatchId,
     Expression<double>? bodyFatPct,
     Expression<double>? skeletalMuscleKg,
+    Expression<double>? bodyFatMassKg,
+    Expression<double>? leanBodyMassKg,
+    Expression<double>? totalBodyWaterKg,
+    Expression<double>? proteinKg,
+    Expression<double>? mineralKg,
+    Expression<double>? boneMassKg,
+    Expression<int>? visceralFatLevel,
+    Expression<int>? bmrKcal,
+    Expression<int>? inbodyScore,
+    Expression<String>? externalKey,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4445,6 +4908,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
       if (importBatchId != null) 'import_batch_id': importBatchId,
       if (bodyFatPct != null) 'body_fat_pct': bodyFatPct,
       if (skeletalMuscleKg != null) 'skeletal_muscle_kg': skeletalMuscleKg,
+      if (bodyFatMassKg != null) 'body_fat_mass_kg': bodyFatMassKg,
+      if (leanBodyMassKg != null) 'lean_body_mass_kg': leanBodyMassKg,
+      if (totalBodyWaterKg != null) 'total_body_water_kg': totalBodyWaterKg,
+      if (proteinKg != null) 'protein_kg': proteinKg,
+      if (mineralKg != null) 'mineral_kg': mineralKg,
+      if (boneMassKg != null) 'bone_mass_kg': boneMassKg,
+      if (visceralFatLevel != null) 'visceral_fat_level': visceralFatLevel,
+      if (bmrKcal != null) 'bmr_kcal': bmrKcal,
+      if (inbodyScore != null) 'inbody_score': inbodyScore,
+      if (externalKey != null) 'external_key': externalKey,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4459,6 +4932,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     Value<String?>? importBatchId,
     Value<double?>? bodyFatPct,
     Value<double?>? skeletalMuscleKg,
+    Value<double?>? bodyFatMassKg,
+    Value<double?>? leanBodyMassKg,
+    Value<double?>? totalBodyWaterKg,
+    Value<double?>? proteinKg,
+    Value<double?>? mineralKg,
+    Value<double?>? boneMassKg,
+    Value<int?>? visceralFatLevel,
+    Value<int?>? bmrKcal,
+    Value<int?>? inbodyScore,
+    Value<String?>? externalKey,
     Value<int>? rowid,
   }) {
     return BodyMeasurementsCompanion(
@@ -4471,6 +4954,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
       importBatchId: importBatchId ?? this.importBatchId,
       bodyFatPct: bodyFatPct ?? this.bodyFatPct,
       skeletalMuscleKg: skeletalMuscleKg ?? this.skeletalMuscleKg,
+      bodyFatMassKg: bodyFatMassKg ?? this.bodyFatMassKg,
+      leanBodyMassKg: leanBodyMassKg ?? this.leanBodyMassKg,
+      totalBodyWaterKg: totalBodyWaterKg ?? this.totalBodyWaterKg,
+      proteinKg: proteinKg ?? this.proteinKg,
+      mineralKg: mineralKg ?? this.mineralKg,
+      boneMassKg: boneMassKg ?? this.boneMassKg,
+      visceralFatLevel: visceralFatLevel ?? this.visceralFatLevel,
+      bmrKcal: bmrKcal ?? this.bmrKcal,
+      inbodyScore: inbodyScore ?? this.inbodyScore,
+      externalKey: externalKey ?? this.externalKey,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4505,6 +4998,36 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
     if (skeletalMuscleKg.present) {
       map['skeletal_muscle_kg'] = Variable<double>(skeletalMuscleKg.value);
     }
+    if (bodyFatMassKg.present) {
+      map['body_fat_mass_kg'] = Variable<double>(bodyFatMassKg.value);
+    }
+    if (leanBodyMassKg.present) {
+      map['lean_body_mass_kg'] = Variable<double>(leanBodyMassKg.value);
+    }
+    if (totalBodyWaterKg.present) {
+      map['total_body_water_kg'] = Variable<double>(totalBodyWaterKg.value);
+    }
+    if (proteinKg.present) {
+      map['protein_kg'] = Variable<double>(proteinKg.value);
+    }
+    if (mineralKg.present) {
+      map['mineral_kg'] = Variable<double>(mineralKg.value);
+    }
+    if (boneMassKg.present) {
+      map['bone_mass_kg'] = Variable<double>(boneMassKg.value);
+    }
+    if (visceralFatLevel.present) {
+      map['visceral_fat_level'] = Variable<int>(visceralFatLevel.value);
+    }
+    if (bmrKcal.present) {
+      map['bmr_kcal'] = Variable<int>(bmrKcal.value);
+    }
+    if (inbodyScore.present) {
+      map['inbody_score'] = Variable<int>(inbodyScore.value);
+    }
+    if (externalKey.present) {
+      map['external_key'] = Variable<String>(externalKey.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4523,6 +5046,16 @@ class BodyMeasurementsCompanion extends UpdateCompanion<BodyMeasurementRow> {
           ..write('importBatchId: $importBatchId, ')
           ..write('bodyFatPct: $bodyFatPct, ')
           ..write('skeletalMuscleKg: $skeletalMuscleKg, ')
+          ..write('bodyFatMassKg: $bodyFatMassKg, ')
+          ..write('leanBodyMassKg: $leanBodyMassKg, ')
+          ..write('totalBodyWaterKg: $totalBodyWaterKg, ')
+          ..write('proteinKg: $proteinKg, ')
+          ..write('mineralKg: $mineralKg, ')
+          ..write('boneMassKg: $boneMassKg, ')
+          ..write('visceralFatLevel: $visceralFatLevel, ')
+          ..write('bmrKcal: $bmrKcal, ')
+          ..write('inbodyScore: $inbodyScore, ')
+          ..write('externalKey: $externalKey, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8475,6 +9008,16 @@ typedef $$BodyMeasurementsTableCreateCompanionBuilder =
       Value<String?> importBatchId,
       Value<double?> bodyFatPct,
       Value<double?> skeletalMuscleKg,
+      Value<double?> bodyFatMassKg,
+      Value<double?> leanBodyMassKg,
+      Value<double?> totalBodyWaterKg,
+      Value<double?> proteinKg,
+      Value<double?> mineralKg,
+      Value<double?> boneMassKg,
+      Value<int?> visceralFatLevel,
+      Value<int?> bmrKcal,
+      Value<int?> inbodyScore,
+      Value<String?> externalKey,
       Value<int> rowid,
     });
 typedef $$BodyMeasurementsTableUpdateCompanionBuilder =
@@ -8488,6 +9031,16 @@ typedef $$BodyMeasurementsTableUpdateCompanionBuilder =
       Value<String?> importBatchId,
       Value<double?> bodyFatPct,
       Value<double?> skeletalMuscleKg,
+      Value<double?> bodyFatMassKg,
+      Value<double?> leanBodyMassKg,
+      Value<double?> totalBodyWaterKg,
+      Value<double?> proteinKg,
+      Value<double?> mineralKg,
+      Value<double?> boneMassKg,
+      Value<int?> visceralFatLevel,
+      Value<int?> bmrKcal,
+      Value<int?> inbodyScore,
+      Value<String?> externalKey,
       Value<int> rowid,
     });
 
@@ -8542,6 +9095,56 @@ class $$BodyMeasurementsTableFilterComposer
 
   ColumnFilters<double> get skeletalMuscleKg => $composableBuilder(
     column: $table.skeletalMuscleKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get bodyFatMassKg => $composableBuilder(
+    column: $table.bodyFatMassKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get leanBodyMassKg => $composableBuilder(
+    column: $table.leanBodyMassKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalBodyWaterKg => $composableBuilder(
+    column: $table.totalBodyWaterKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get proteinKg => $composableBuilder(
+    column: $table.proteinKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get mineralKg => $composableBuilder(
+    column: $table.mineralKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get boneMassKg => $composableBuilder(
+    column: $table.boneMassKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get visceralFatLevel => $composableBuilder(
+    column: $table.visceralFatLevel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bmrKcal => $composableBuilder(
+    column: $table.bmrKcal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get inbodyScore => $composableBuilder(
+    column: $table.inbodyScore,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get externalKey => $composableBuilder(
+    column: $table.externalKey,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -8599,6 +9202,56 @@ class $$BodyMeasurementsTableOrderingComposer
     column: $table.skeletalMuscleKg,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<double> get bodyFatMassKg => $composableBuilder(
+    column: $table.bodyFatMassKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get leanBodyMassKg => $composableBuilder(
+    column: $table.leanBodyMassKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalBodyWaterKg => $composableBuilder(
+    column: $table.totalBodyWaterKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get proteinKg => $composableBuilder(
+    column: $table.proteinKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get mineralKg => $composableBuilder(
+    column: $table.mineralKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get boneMassKg => $composableBuilder(
+    column: $table.boneMassKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get visceralFatLevel => $composableBuilder(
+    column: $table.visceralFatLevel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get bmrKcal => $composableBuilder(
+    column: $table.bmrKcal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get inbodyScore => $composableBuilder(
+    column: $table.inbodyScore,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get externalKey => $composableBuilder(
+    column: $table.externalKey,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$BodyMeasurementsTableAnnotationComposer
@@ -8642,6 +9295,50 @@ class $$BodyMeasurementsTableAnnotationComposer
 
   GeneratedColumn<double> get skeletalMuscleKg => $composableBuilder(
     column: $table.skeletalMuscleKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get bodyFatMassKg => $composableBuilder(
+    column: $table.bodyFatMassKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get leanBodyMassKg => $composableBuilder(
+    column: $table.leanBodyMassKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalBodyWaterKg => $composableBuilder(
+    column: $table.totalBodyWaterKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get proteinKg =>
+      $composableBuilder(column: $table.proteinKg, builder: (column) => column);
+
+  GeneratedColumn<double> get mineralKg =>
+      $composableBuilder(column: $table.mineralKg, builder: (column) => column);
+
+  GeneratedColumn<double> get boneMassKg => $composableBuilder(
+    column: $table.boneMassKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get visceralFatLevel => $composableBuilder(
+    column: $table.visceralFatLevel,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get bmrKcal =>
+      $composableBuilder(column: $table.bmrKcal, builder: (column) => column);
+
+  GeneratedColumn<int> get inbodyScore => $composableBuilder(
+    column: $table.inbodyScore,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get externalKey => $composableBuilder(
+    column: $table.externalKey,
     builder: (column) => column,
   );
 }
@@ -8692,6 +9389,16 @@ class $$BodyMeasurementsTableTableManager
                 Value<String?> importBatchId = const Value.absent(),
                 Value<double?> bodyFatPct = const Value.absent(),
                 Value<double?> skeletalMuscleKg = const Value.absent(),
+                Value<double?> bodyFatMassKg = const Value.absent(),
+                Value<double?> leanBodyMassKg = const Value.absent(),
+                Value<double?> totalBodyWaterKg = const Value.absent(),
+                Value<double?> proteinKg = const Value.absent(),
+                Value<double?> mineralKg = const Value.absent(),
+                Value<double?> boneMassKg = const Value.absent(),
+                Value<int?> visceralFatLevel = const Value.absent(),
+                Value<int?> bmrKcal = const Value.absent(),
+                Value<int?> inbodyScore = const Value.absent(),
+                Value<String?> externalKey = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BodyMeasurementsCompanion(
                 id: id,
@@ -8703,6 +9410,16 @@ class $$BodyMeasurementsTableTableManager
                 importBatchId: importBatchId,
                 bodyFatPct: bodyFatPct,
                 skeletalMuscleKg: skeletalMuscleKg,
+                bodyFatMassKg: bodyFatMassKg,
+                leanBodyMassKg: leanBodyMassKg,
+                totalBodyWaterKg: totalBodyWaterKg,
+                proteinKg: proteinKg,
+                mineralKg: mineralKg,
+                boneMassKg: boneMassKg,
+                visceralFatLevel: visceralFatLevel,
+                bmrKcal: bmrKcal,
+                inbodyScore: inbodyScore,
+                externalKey: externalKey,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8716,6 +9433,16 @@ class $$BodyMeasurementsTableTableManager
                 Value<String?> importBatchId = const Value.absent(),
                 Value<double?> bodyFatPct = const Value.absent(),
                 Value<double?> skeletalMuscleKg = const Value.absent(),
+                Value<double?> bodyFatMassKg = const Value.absent(),
+                Value<double?> leanBodyMassKg = const Value.absent(),
+                Value<double?> totalBodyWaterKg = const Value.absent(),
+                Value<double?> proteinKg = const Value.absent(),
+                Value<double?> mineralKg = const Value.absent(),
+                Value<double?> boneMassKg = const Value.absent(),
+                Value<int?> visceralFatLevel = const Value.absent(),
+                Value<int?> bmrKcal = const Value.absent(),
+                Value<int?> inbodyScore = const Value.absent(),
+                Value<String?> externalKey = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => BodyMeasurementsCompanion.insert(
                 id: id,
@@ -8727,6 +9454,16 @@ class $$BodyMeasurementsTableTableManager
                 importBatchId: importBatchId,
                 bodyFatPct: bodyFatPct,
                 skeletalMuscleKg: skeletalMuscleKg,
+                bodyFatMassKg: bodyFatMassKg,
+                leanBodyMassKg: leanBodyMassKg,
+                totalBodyWaterKg: totalBodyWaterKg,
+                proteinKg: proteinKg,
+                mineralKg: mineralKg,
+                boneMassKg: boneMassKg,
+                visceralFatLevel: visceralFatLevel,
+                bmrKcal: bmrKcal,
+                inbodyScore: inbodyScore,
+                externalKey: externalKey,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

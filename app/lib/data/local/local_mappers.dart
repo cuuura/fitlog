@@ -124,8 +124,45 @@ BodyMeasurement measurementOf(BodyMeasurementRow r) => BodyMeasurement(
   weightKg: r.weightKg,
   bodyFatPct: r.bodyFatPct,
   skeletalMuscleKg: r.skeletalMuscleKg,
-  source: MeasurementSource.values.byName(r.source),
+  bodyFatMassKg: r.bodyFatMassKg,
+  leanBodyMassKg: r.leanBodyMassKg,
+  totalBodyWaterKg: r.totalBodyWaterKg,
+  proteinKg: r.proteinKg,
+  mineralKg: r.mineralKg,
+  boneMassKg: r.boneMassKg,
+  visceralFatLevel: r.visceralFatLevel,
+  bmrKcal: r.bmrKcal,
+  inbodyScore: r.inbodyScore,
+  externalKey: r.externalKey,
+  source: MeasurementSource.values.where((e) => e.name == r.source).firstOrNull ?? MeasurementSource.MANUAL,
   importBatchId: r.importBatchId,
+);
+
+/// DTO → drift 쓰기 값(저장소 add 와 동기화 pull 이 같이 쓴다).
+BodyMeasurementsCompanion measurementCompanion(
+  BodyMeasurement m, {
+  required DateTime updatedAt,
+  String? importBatchId,
+}) => BodyMeasurementsCompanion(
+  id: Value(m.id),
+  measuredAt: Value(m.measuredAt.toUtc()),
+  weightKg: Value(m.weightKg),
+  bodyFatPct: Value(m.bodyFatPct),
+  skeletalMuscleKg: Value(m.skeletalMuscleKg),
+  bodyFatMassKg: Value(m.bodyFatMassKg),
+  leanBodyMassKg: Value(m.leanBodyMassKg),
+  totalBodyWaterKg: Value(m.totalBodyWaterKg),
+  proteinKg: Value(m.proteinKg),
+  mineralKg: Value(m.mineralKg),
+  boneMassKg: Value(m.boneMassKg),
+  visceralFatLevel: Value(m.visceralFatLevel),
+  bmrKcal: Value(m.bmrKcal),
+  inbodyScore: Value(m.inbodyScore),
+  externalKey: Value(m.externalKey),
+  source: Value(m.source.name),
+  importBatchId: Value(importBatchId),
+  updatedAt: Value(updatedAt),
+  deletedAt: const Value(null),
 );
 
 OneRmMeasurement oneRmOf(OneRmRow r) => OneRmMeasurement(
@@ -300,17 +337,7 @@ extension ApplyServerChange on AppDatabase {
         case SyncEntity.body_measurement:
           final m = BodyMeasurement.fromJson(p);
           await into(bodyMeasurements).insertOnConflictUpdate(
-            BodyMeasurementsCompanion(
-              id: Value(m.id),
-              measuredAt: Value(m.measuredAt),
-              weightKg: Value(m.weightKg),
-              bodyFatPct: Value(m.bodyFatPct),
-              skeletalMuscleKg: Value(m.skeletalMuscleKg),
-              source: Value(m.source.name),
-              updatedAt: Value(at),
-              deletedAt: const Value(null),
-              importBatchId: Value(m.importBatchId),
-            ),
+            measurementCompanion(m, updatedAt: at, importBatchId: m.importBatchId),
           );
         case SyncEntity.one_rm_measurement:
           final m = OneRmMeasurement.fromJson(p);
