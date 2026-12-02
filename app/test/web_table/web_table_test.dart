@@ -246,7 +246,7 @@ void main() {
       expect(f.content.startsWith('﻿날짜,'), isTrue);
       expect(f.content.trim().split('\n').length, 1 + 4);
       expect(f.content, isNot(contains('2026-05-01')));
-      expect(f.content, contains('스쿼트,1,220.5,lb,5'));
+      expect(f.content, contains('스쿼트,,1,220.5,lb,5'));
     });
 
     testWidgets('행을 누르면 세션 상세로', (t) async {

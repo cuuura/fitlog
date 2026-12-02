@@ -68,6 +68,7 @@ class B3Harness {
     sessionRepositoryProvider.overrideWithValue(sessions),
     scheduledWorkoutRepositoryProvider.overrideWithValue(MemoryScheduledWorkoutRepository()),
     recordsRepositoryProvider.overrideWithValue(recordsOverride ?? records),
+    locationRepositoryProvider.overrideWithValue(MemoryLocationRepository()),
     syncServiceProvider.overrideWithValue(NoopSyncService()),
     clockProvider.overrideWithValue(() => clock),
     settingsProvider.overrideWith(() => FixedSettings(settings)),
