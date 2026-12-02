@@ -736,6 +736,11 @@ class ApiClient {
 
   Future<void> deleteLocation(String id) => _call(() async => dio.delete('/v1/locations/$id'));
 
+  /// v1.2 묶음 3: 장소 복제. 본문 {name}.
+  Future<GymLocation> copyLocation(String id, String name) => _call(
+    () async => GymLocation.fromJson(_map(await dio.post('/v1/locations/$id/copy', data: {'name': name}))),
+  );
+
   /// v1.2 지도: 서버에 카카오 키가 있는지.
   Future<PlacesConfig> getPlacesConfig() =>
       _call(() async => PlacesConfig.fromJson(_map(await dio.get('/v1/places/config'))));

@@ -1070,7 +1070,10 @@ class LastSets {
   final String sessionId;
   final DateTime startedAt;
   final List<WorkoutSet> sets;
-  const LastSets({required this.sessionId, required this.startedAt, required this.sets});
+
+  /// 그 지난 세션의 장소(로컬 DB에서 채움). '다른 장소' 표시 판정용.
+  final String? locationId;
+  const LastSets({required this.sessionId, required this.startedAt, required this.sets, this.locationId});
   factory LastSets.fromJson(Map<String, Object?> j) => LastSets(
     sessionId: j['sessionId'] as String,
     startedAt: _dt(j['startedAt'])!,

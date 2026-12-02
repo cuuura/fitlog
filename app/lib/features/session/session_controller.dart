@@ -53,14 +53,21 @@ final exerciseMapProvider = StreamProvider<Map<String, Exercise>>((ref) {
 
 /// 지난 세션의 같은 종목 세트(기본값·참고 표시용). key = (exerciseId, 현재 sessionId).
 final lastSetsProvider =
-    FutureProvider.family<LastSets?, ({String exerciseId, String sessionId})>((
+    FutureProvider.family<
+      LastSets?,
+      ({String exerciseId, String sessionId, String? machineId, String? locationId})
+    >((
       ref,
       k,
     ) async {
       try {
-        return await ref
-            .watch(sessionRepositoryProvider)
-            .lastSetsFor(k.exerciseId, excludeSessionId: k.sessionId);
+        return await lastSetsPreferred(
+          ref.watch(sessionRepositoryProvider),
+          k.exerciseId,
+          excludeSessionId: k.sessionId,
+          machineId: k.machineId,
+          locationId: k.locationId,
+        );
       } catch (e, st) {
         debugPrint('lastSetsProvider failed: $e\n$st');
         rethrow; // 호출부는 오류를 "이전 기록 없음"으로 취급한다.
@@ -295,11 +302,13 @@ class SessionController {
       ];
       if (needs.isEmpty) continue;
       // 기구가 정해진 카드는 그 기구로 한 지난 기록을 먼저 본다(기구가 다르면 무게를 직접 비교하지 않는다).
-      final last =
-          (se.machineId == null
-              ? null
-              : await _repo.lastSetsFor(se.exerciseId, excludeSessionId: session.id, machineId: se.machineId)) ??
-          await _repo.lastSetsFor(se.exerciseId, excludeSessionId: session.id);
+      final last = await lastSetsPreferred(
+        _repo,
+        se.exerciseId,
+        excludeSessionId: session.id,
+        machineId: se.machineId,
+        locationId: session.locationId,
+      );
       final prev = last?.sets.where((w) => !w.isWarmup).toList();
       if (prev == null || prev.isEmpty) continue;
       for (var i = 0; i < needs.length; i++) {
@@ -345,7 +354,7 @@ class SessionController {
       machineId: machine?.id,
       machineName: machine?.name,
     );
-    if (firstSet) await _addSetTo(sessionId, se);
+    if (firstSet) await _addSetTo(sessionId, se, locationId: session?.locationId);
     return se;
   }
 
@@ -633,19 +642,21 @@ class SessionController {
 
   /// 새 세트를 붙인다. 기본값: 이 종목의 마지막 세트 -> 지난 세션 같은 position -> 빈 값.
   Future<WorkoutSet> addSet(Session session, SessionExercise se) =>
-      _addSetTo(session.id, se);
+      _addSetTo(session.id, se, locationId: session.locationId);
 
-  Future<WorkoutSet> _addSetTo(String sessionId, SessionExercise se) async {
+  Future<WorkoutSet> _addSetTo(String sessionId, SessionExercise se, {String? locationId}) async {
     final WorkoutSet? base;
     if (se.sets.isNotEmpty) {
       base = se.sets.last;
     } else {
       final repo = _ref.read(sessionRepositoryProvider);
-      final last =
-          (se.machineId == null
-              ? null
-              : await repo.lastSetsFor(se.exerciseId, excludeSessionId: sessionId, machineId: se.machineId)) ??
-          await repo.lastSetsFor(se.exerciseId, excludeSessionId: sessionId);
+      final last = await lastSetsPreferred(
+        repo,
+        se.exerciseId,
+        excludeSessionId: sessionId,
+        machineId: se.machineId,
+        locationId: locationId,
+      );
       final prev = last?.sets;
       if (prev == null || prev.isEmpty) {
         base = null;

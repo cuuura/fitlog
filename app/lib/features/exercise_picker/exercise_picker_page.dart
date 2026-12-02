@@ -9,6 +9,7 @@ import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../locations/at_location_badge.dart';
 import '../locations/locations_labels.dart';
 import '../locations/locations_logic.dart';
 import 'exercise_controller.dart';
@@ -169,7 +170,14 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                       final e = shown[i];
                       return ListTile(
                         key: Key('exercise-${e.id}'),
-                        title: Text(exerciseDisplayName(context, e)),
+                        title: Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(exerciseDisplayName(context, e)),
+                            AtLocationBadge(atLocation: atLocationOf(e, location), idKey: e.id),
+                          ],
+                        ),
                         subtitle: Text('${typeLabel(l, e.type)} · ${muscleLabel(l, e.primaryMuscle)}'),
                         trailing: e.builtIn
                             ? null

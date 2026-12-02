@@ -144,7 +144,7 @@ abstract interface class SessionRepository {
   /// 이 종목을 한 가장 최근의 "끝난" 세션의 세트들. 없으면 null. 세트 입력 기본값용.
   ///
   /// [machineId]를 주면(v1.2 기구 2단계) 같은 기구로 한 세션만 본다("지난번 이 기구").
-  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId});
+  Future<LastSets?> lastSetsFor(String exerciseId, {String? excludeSessionId, String? machineId, String? locationId});
 }
 
 /// 예정 운동 하나와 그것으로 시작한 세션 하나의 연결(상태 계산용).
@@ -301,6 +301,9 @@ abstract interface class LocationRepository {
   /// [place]: 주소 등을 고쳤으면 그 내용(빈 맵이면 지우기). 안 주면 서버가 주소를 그대로 둔다.
   Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place});
   Future<void> delete(String id);
+
+  /// v1.2 묶음 3: 장소 복제(POST /v1/locations/{id}/copy). 지도 위치·주소는 비우고 나머지는 새 id 로 복사한다. 온라인 필요.
+  Future<GymLocation> copy(String id, String name);
 
   /// v1.2 기구 단위 쓰기(동시 편집 덮어쓰기 방지). 서버가 돌려준 기구를 반환한다.
   Future<GymMachine> createMachine(String locationId, GymMachine machine);

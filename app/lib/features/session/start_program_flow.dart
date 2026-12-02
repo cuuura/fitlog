@@ -69,7 +69,12 @@ Future<void> startProgramFlow(
     if (!context.mounted) return;
     final data = await _previewData(context, ref, instanceId, programName);
     if (!context.mounted) return;
-    final r = await showStartPreview(context, data: data, askReadiness: askReadiness);
+    final r = await showStartPreview(
+      context,
+      data: data,
+      askReadiness: askReadiness,
+      reload: () async => context.mounted ? _previewData(context, ref, instanceId, programName) : null,
+    );
     if (r == null) return;
     if (r.edit) {
       router.push(Routes.instanceDetail(instanceId));

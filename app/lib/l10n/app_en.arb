@@ -4538,5 +4538,15 @@
   "sessionExPosition": "{n} / {total}",
   "@sessionExPosition": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
   "sessionPrevEx": "Previous exercise",
-  "sessionNextEx": "Next exercise"
+  "sessionNextEx": "Next exercise",
+  "locOtherPlaceMark": "Other place",
+  "atLocationMachine": "At this gym",
+  "atLocationEquipment": "Equipment available",
+  "locCopyAction": "Duplicate",
+  "locCopyOffline": "Duplicate (online only)",
+  "locCopyTitle": "Duplicate location",
+  "locCopyHint": "Machines, plates, dumbbells and equipment are copied. Map position and address are left empty.",
+  "locCopyDefaultName": "{name} copy",
+  "@locCopyDefaultName": {"placeholders": {"name": {"type": "String"}}},
+  "homeLocationChipTip": "Change workout location"
 }

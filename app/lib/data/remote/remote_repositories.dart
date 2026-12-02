@@ -215,6 +215,13 @@ class RemoteLocationRepository implements LocationRepository {
   }
 
   @override
+  Future<GymLocation> copy(String id, String name) async {
+    final r = await api.copyLocation(id, name);
+    await _refreshCache();
+    return r;
+  }
+
+  @override
   Future<GymMachine> createMachine(String locationId, GymMachine machine) async {
     final r = await api.postMachine(locationId, machine);
     await _refreshCache();
