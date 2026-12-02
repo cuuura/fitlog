@@ -16,6 +16,8 @@ import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.program.catalog.ExerciseIndex
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.writeProgram
 import com.fitlog.program.instance.DayOrderRequest
 import com.fitlog.program.instance.PatchInstance
 import com.fitlog.program.instance.ReplaceDefinition
@@ -123,17 +125,16 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             val def = validateForMember(ctx.trainerId, ctx.memberId, defEl)
             val id = Ids.newId()
             val now = Times.now()
-            Programs.insert {
-                it[Programs.id] = id
-                it[ownerId] = ctx.memberId
-                it[name] = def.name
-                it[definition] = AppJson.encodeToString(def)
-                // program.source CHECK 에 TRAINER 가 없어(V19 는 그대로) USER 로 두고 assigned_by 로 구분한다
-                it[sourceCol] = "USER"
-                it[assignedBy] = ctx.trainerId
-                it[createdAt] = now
-                it[updatedAt] = now
-            }
+            writeProgram(
+                id, ctx.memberId, def.name, AppJson.encodeToString(def), trainerActor(ctx.trainerId),
+                onInsert = {
+                    // program.source CHECK 에 TRAINER 가 없어(V19 는 그대로) USER 로 두고 assigned_by 로 구분한다
+                    it[Programs.sourceCol] = "USER"
+                    it[Programs.assignedBy] = ctx.trainerId
+                    it[Programs.createdAt] = now
+                    it[Programs.updatedAt] = now
+                },
+            )
             id
         }
         call.respond(HttpStatusCode.Created, CreateMemberProgramResponse(programId))
@@ -149,11 +150,10 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             requireAssignedProgram(ctx.trainerId, ctx.memberId, programId)
             lockUser(ctx.memberId)
             val def = validateForMember(ctx.trainerId, ctx.memberId, defEl)
-            Programs.update({ Programs.id eq programId }) {
-                it[name] = def.name
-                it[definition] = AppJson.encodeToString(def)
-                it[updatedAt] = Times.now()
-            }
+            writeProgram(
+                programId, ctx.memberId, def.name, AppJson.encodeToString(def), trainerActor(ctx.trainerId),
+                onUpdate = { it[Programs.updatedAt] = Times.now() },
+            )
         }
         call.respond(CreateMemberProgramResponse(programId))
     }
@@ -167,7 +167,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             if (program != null && program[Programs.ownerId] == ctx.memberId && program[Programs.assignedBy] != ctx.trainerId) {
                 throw ApiException(ErrorCode.NOT_ASSIGNED_BY_YOU, "program was not assigned by you")
             }
-            startInstance(config.engine, ctx.memberId, body, assignedBy = ctx.trainerId)
+            startInstance(config.engine, ctx.memberId, body, assignedBy = ctx.trainerId, actor = trainerActor(ctx.trainerId))
         }
         call.respond(HttpStatusCode.Created, out)
     }
@@ -180,7 +180,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             val body = call.receive<PatchInstance>()
             call.respond(dbQuery {
                 requireAssignedInstance(ctx.trainerId, ctx.memberId, id)
-                patchInstance(config.engine, ctx.memberId, id, body)
+                patchInstance(config.engine, ctx.memberId, id, body, trainerActor(ctx.trainerId))
             })
         }
 
@@ -192,7 +192,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
                 requireAssignedInstance(ctx.trainerId, ctx.memberId, id)
                 lockUser(ctx.memberId)
                 val def = validateForMember(ctx.trainerId, ctx.memberId, body.definition)
-                replaceInstanceDefinition(config.engine, ctx.memberId, id, def, body.tm, body.working, body.e1rm)
+                replaceInstanceDefinition(config.engine, ctx.memberId, id, def, body.tm, body.working, body.e1rm, actor = trainerActor(ctx.trainerId))
             })
         }
 
@@ -202,7 +202,7 @@ fun Route.trainerProgramRoutes(config: AppConfig) {
             val body = call.receive<SwapLift>()
             call.respond(dbQuery {
                 requireAssignedInstance(ctx.trainerId, ctx.memberId, id)
-                swapInstanceLift(config.engine, ctx.memberId, id, body)
+                swapInstanceLift(config.engine, ctx.memberId, id, body, trainerActor(ctx.trainerId))
             })
         }
 

@@ -87,15 +87,22 @@ internal fun Transaction.exerciseNames(exercises: List<PlannedExercise>): Map<St
         .associate { it[Exercises.id].toString() to it[Exercises.nameKo] }
 }
 
-private fun nextSessionJson(w: PlannedWorkout, names: Map<String, String>, lbIds: Set<String>): JsonObject = buildJsonObject {
-    put("dayName", w.dayName)
+private fun nextSessionJson(w: PlannedWorkout, names: Map<String, String>, lbIds: Set<String>): JsonObject =
+    sessionJson(w.dayName, w.exercises, names, lbIds)
+
+/** 회차 한 개의 세트별 처방 JSON(nextSession 모양). [wouldBlock] (종목 인덱스, 세트 인덱스) 가 true 면 세트에 wouldBlock 표시(preview_program) */
+internal fun sessionJson(
+    dayName: String, exercises: List<PlannedExercise>, names: Map<String, String>, lbIds: Set<String>,
+    wouldBlock: (Int, Int) -> Boolean = { _, _ -> false },
+): JsonObject = buildJsonObject {
+    put("dayName", dayName)
     put("exercises", buildJsonArray {
-        w.exercises.forEach { e ->
+        exercises.forEachIndexed { exIdx, e ->
             val lb = e.exerciseId in lbIds
             add(buildJsonObject {
                 put("name", e.exerciseId?.let { names[it] } ?: e.key)
                 put("sets", buildJsonArray {
-                    e.sets.forEach { s ->
+                    e.sets.forEachIndexed { setIdx, s ->
                         add(buildJsonObject {
                             s.targetWeightKg?.let {
                                 put("weightKg", it)
@@ -111,6 +118,7 @@ private fun nextSessionJson(w: PlannedWorkout, names: Map<String, String>, lbIds
                             s.targetRir?.let { put("rir", it) }
                             if (s.tooHeavy == true) put("tooHeavy", true)
                             s.maxKgForReps?.let { put("maxKgForReps", it) }
+                            if (wouldBlock(exIdx, setIdx)) put("wouldBlock", true)
                         })
                     }
                 })

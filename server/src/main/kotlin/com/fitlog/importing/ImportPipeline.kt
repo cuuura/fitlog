@@ -19,6 +19,8 @@ import com.fitlog.core.Ids
 import com.fitlog.core.ImportBatches
 import com.fitlog.core.ImportItems
 import com.fitlog.core.ProgramInstances
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.writeProgram
 import com.fitlog.core.Programs
 import com.fitlog.core.ScheduledWorkouts
 import com.fitlog.core.Times
@@ -29,6 +31,9 @@ import com.fitlog.engine.PlannedDay
 import com.fitlog.engine.ProgramDefinition
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.ProgramState
+import com.fitlog.program.history.ChangeKind
+import com.fitlog.program.history.recordInstanceChange
+import com.fitlog.program.history.startValuesJson
 import com.fitlog.program.instance.engineSettings
 import com.fitlog.program.instance.replayInstances
 import com.fitlog.session.Session
@@ -69,6 +74,10 @@ object ImportPipeline : Importer {
         out
     }
 }
+
+/** program-history.md 0절: 가져오기 채널이 MCP 면 AI, 앱이면 USER */
+private fun importActor(ctx: ImportContext): ChangeActor =
+    if (ctx.channel == ImportChannel.MCP) ChangeActor.ai(ctx.clientName) else ChangeActor.USER
 
 private class Item(val entity: String, val id: UUID, val action: String, val label: String?)
 
@@ -147,32 +156,33 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     }
     for (w in p.programs) {
         val text = AppJson.encodeToString(ProgramDefinition.serializer(), w.def)
-        val n = Programs.update({ (Programs.id eq w.id) and (Programs.ownerId eq uid) }) {
-            it[name] = w.name
-            it[definition] = text
-            it[sourceCol] = src
-            it[updatedAt] = now
-            it[deletedAt] = null
-            it[importBatchId] = batchId
-        }
-        if (n == 0) Programs.insert {
-            it[id] = w.id
-            it[ownerId] = uid
-            it[name] = w.name
-            it[definition] = text
-            it[sourceCol] = src
-            it[createdAt] = now
-            it[updatedAt] = now
-            it[importBatchId] = batchId
-        }
+        writeProgram(
+            w.id, uid, w.name, text, importActor(ctx),
+            applyOnSame = true,
+            onInsert = {
+                it[Programs.sourceCol] = src
+                it[Programs.createdAt] = now
+                it[Programs.updatedAt] = now
+                it[Programs.importBatchId] = batchId
+            },
+            onUpdate = {
+                it[Programs.sourceCol] = src
+                it[Programs.updatedAt] = now
+                it[Programs.deletedAt] = null
+                it[Programs.importBatchId] = batchId
+            },
+        )
         items += Item("program", w.id, "CREATED", w.name)
     }
     hook?.invoke("programs")
 
     // ---- 인스턴스 시작
+    // 프로그램 저장 직후의 revision(없으면 null)
+    fun revisionOf(programId: UUID): Int? = Programs.selectAll().where { Programs.id eq programId }.singleOrNull()?.get(Programs.revision)
     for (w in p.instances) {
         val defText = AppJson.encodeToString(ProgramDefinition.serializer(), w.def)
         val stateText = AppJson.encodeToString(ProgramState.serializer(), w.initial)
+        val defRev = revisionOf(w.programId)
         val n = ProgramInstances.update({ (ProgramInstances.id eq w.id) and (ProgramInstances.userId eq uid) }) {
             it[programId] = w.programId
             it[definition] = defText
@@ -185,6 +195,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[stateSeq] = w.initial.seq
             it[updatedAt] = now
             it[deletedAt] = null
+            it[definitionRevision] = defRev
             it[importBatchId] = batchId
         }
         if (n == 0) ProgramInstances.insert {
@@ -202,8 +213,15 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[stateSeq] = w.initial.seq
             it[createdAt] = now
             it[updatedAt] = now
+            it[definitionRevision] = defRev
             it[importBatchId] = batchId
         }
+        // program-history.md 3절: START 이력(주체: MCP 채널이면 AI, 앱이면 USER). 같은 id 재시작이면 새 START 한 줄
+        recordInstanceChange(
+            w.id, uid, ChangeKind.START,
+            if (ctx.channel == ImportChannel.MCP) ChangeActor.ai(ctx.clientName) else ChangeActor.USER,
+            null, startValuesJson(w.initial.tm, w.initial.working, w.initial.e1rm),
+        )
         affected += w.id
         items += Item("program_instance", w.id, "CREATED", w.label)
     }

@@ -33,6 +33,12 @@ internal fun Transaction.assignedByMap(ids: Collection<UUID?>): Map<UUID, Assign
 
 internal fun Transaction.assignedByOf(id: UUID?): AssignedBy? = if (id == null) null else assignedByMap(listOf(id))[id]
 
+/** program-history.md 0절: 트레이너 변경 주체. label = 표시 이름(없으면 id) */
+internal fun Transaction.trainerActor(trainerId: UUID): com.fitlog.program.history.ChangeActor =
+    com.fitlog.program.history.ChangeActor.trainer(
+        AppUsers.selectAll().where { AppUsers.id eq trainerId }.singleOrNull()?.displayNameOf() ?: trainerId.toString(),
+    )
+
 @Serializable
 data class UserRef(val id: UUID, val displayName: String)
 

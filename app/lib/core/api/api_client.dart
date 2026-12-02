@@ -5,6 +5,7 @@ import 'ai_dto.dart';
 import 'analysis_dto.dart';
 import 'csv_import_dto.dart';
 import 'dto.dart';
+import 'history_dto.dart';
 import 'muscle_fatigue_dto.dart';
 import 'program_dto.dart';
 import 'stats_dto.dart';
@@ -414,6 +415,49 @@ class ApiClient {
     ),
   );
   Future<void> deleteProgram(String id) => _call(() async => dio.delete('/v1/programs/$id'));
+
+  // ---------- v1.2 이력: 프로그램 revision·인스턴스 변경 ----------
+
+  /// 최신 먼저(최대 100). 옛 서버는 404.
+  Future<List<ProgramRevisionEntry>> getProgramRevisions(String programId) => _call(
+    () async => [
+      for (final j in _list(await dio.get('/v1/programs/$programId/revisions'))) ?ProgramRevisionEntry.tryParse(j),
+    ],
+  );
+
+  /// 한 버전(definition 포함).
+  Future<ProgramRevisionEntry> getProgramRevision(String programId, int revision) => _call(() async {
+    final e = ProgramRevisionEntry.tryParse(_map(await dio.get('/v1/programs/$programId/revisions/$revision')));
+    if (e == null) throw const FormatException('revision');
+    return e;
+  });
+
+  /// 그 버전 정의로 새 revision을 만든다. 현재 revision이 다르면 409 CONFLICT.
+  Future<void> restoreProgramRevision(
+    String programId,
+    int revision, {
+    bool applyToInstances = false,
+    int? expectedRevision,
+  }) => _call(
+    () async => dio.post(
+      '/v1/programs/$programId/revisions/$revision/restore',
+      data: {'applyToInstances': applyToInstances, 'expectedRevision': ?expectedRevision},
+    ),
+  );
+
+  /// 최신 먼저(최대 100).
+  Future<List<InstanceChange>> getInstanceChanges(String instanceId) => _call(
+    () async => [
+      for (final j in _list(await dio.get('/v1/program-instances/$instanceId/changes'))) ?InstanceChange.tryParse(j),
+    ],
+  );
+
+  /// 변경 하나를 되돌린다. 서버 안내 문구(message)가 있으면 돌려준다.
+  Future<String?> revertInstanceChange(String instanceId, String changeId) => _call(() async {
+    final r = await dio.post('/v1/program-instances/$instanceId/changes/$changeId/revert');
+    final d = r.data;
+    return d is Map && d['message'] is String ? d['message'] as String : null;
+  });
   Future<List<SuggestItem>> suggest(String programId) => _call(
     () async => [for (final j in _list(await dio.get('/v1/programs/$programId/suggest'))) ?SuggestItem.tryParse(j)],
   );

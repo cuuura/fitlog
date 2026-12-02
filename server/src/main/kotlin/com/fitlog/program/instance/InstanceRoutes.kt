@@ -13,6 +13,15 @@ import com.fitlog.core.ProgramInstances
 import com.fitlog.core.ProgramSkips
 import com.fitlog.core.Programs
 import com.fitlog.core.Times
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.listInstanceChanges
+import com.fitlog.program.history.revertInstanceChange
+import com.fitlog.program.history.ChangeKind
+import com.fitlog.program.history.adjustValuesJson
+import com.fitlog.program.history.recordInstanceChange
+import com.fitlog.program.history.startValuesJson
+import com.fitlog.program.history.statusJson
+import com.fitlog.program.history.programRevisionInfo
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.dbQuery
@@ -179,6 +188,7 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
         state = AppJson.decodeFromString(r[ProgramInstances.state])
     }
     val ctx = InstanceCtx(r)
+    val rev = programRevisionInfo(r)
     val next = if (withNext) plannedWorkouts(engine, ctx, state, 1, anchor).firstOrNull() else null
     return Instance(
         id = ctx.id, programId = r[ProgramInstances.programId], name = ctx.definition.name, status = ctx.status,
@@ -193,6 +203,9 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
         nextError = r[ProgramInstances.nextError],
         result = if (ctx.status == "FINISHED" && ctx.finishedAt != null) finishedResult(ctx, state, r) else null,
         assignedBy = assignedByOf(r[ProgramInstances.assignedBy]),
+        definitionRevision = if (rev != null) r[ProgramInstances.definitionRevision] else null,
+        programRevision = rev?.revision,
+        stale = rev?.stale ?: false,
     )
 }
 
@@ -296,7 +309,10 @@ private fun parseStartDate(s: String): LocalDate = try {
 }
 
 /** [assignedBy] 가 있으면 트레이너 배정(v2.0)으로 기록한다. uid 는 회원 */
-internal fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, body: StartInstance, assignedBy: UUID? = null): Instance {
+internal fun Transaction.startInstance(
+    engine: ProgramCalculator, uid: UUID, body: StartInstance, assignedBy: UUID? = null,
+    actor: ChangeActor = ChangeActor.USER,
+): Instance {
     lockUser(uid)
     val existing = ProgramInstances.selectAll().where { ProgramInstances.id eq body.id }.singleOrNull()
     if (existing != null) {
@@ -326,7 +342,9 @@ internal fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, bod
         it[createdAt] = now
         it[updatedAt] = now
         it[ProgramInstances.assignedBy] = assignedBy
+        it[definitionRevision] = prep.program[Programs.revision]
     }
+    recordInstanceChange(body.id, uid, ChangeKind.START, actor, null, startValuesJson(initial.tm, initial.working, initial.e1rm))
     return instanceView(engine, loadInstanceRow(uid, body.id)!!)
 }
 
@@ -380,7 +398,9 @@ internal fun unknownKeyMessage(kind: String, key: String, usable: Map<String, Se
         "; usable $kind keys: $list"
 }
 
-internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id: UUID, body: PatchInstance): Instance {
+internal fun Transaction.patchInstance(
+    engine: ProgramCalculator, uid: UUID, id: UUID, body: PatchInstance, actor: ChangeActor = ChangeActor.USER,
+): Instance {
     lockUser(uid)
     var row = ownInstance(uid, id)
     val status = body.status?.also { if (it !in STATUSES) validation("status must be ACTIVE, PAUSED or FINISHED", "status") }
@@ -402,6 +422,14 @@ internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id:
     }
     var needsReplay = false
     if (status != null || policy != null) {
+        val nextStatus = status ?: row[ProgramInstances.status]
+        val nextPolicy = policy?.name ?: row[ProgramInstances.skipPolicy]
+        if (nextStatus != row[ProgramInstances.status] || nextPolicy != row[ProgramInstances.skipPolicy]) {
+            recordInstanceChange(
+                id, uid, ChangeKind.STATUS, actor,
+                statusJson(row[ProgramInstances.status], row[ProgramInstances.skipPolicy]), statusJson(nextStatus, nextPolicy),
+            )
+        }
         ProgramInstances.update({ ProgramInstances.id eq id }) {
             status?.let { s -> it[ProgramInstances.status] = s }
             policy?.let { p -> it[skipPolicy] = p.name }
@@ -411,7 +439,14 @@ internal fun Transaction.patchInstance(engine: ProgramCalculator, uid: UUID, id:
     }
     if (adjust != null) {
         // 현재 회차 수 뒤에 적용한다(조정 뒤에 쌓이는 회차는 조정된 값에서 이어진다)
-        val seq = replayInstance(engine, loadInstanceRow(uid, id)!!).state.seq
+        val replayed = replayInstance(engine, loadInstanceRow(uid, id)!!).state
+        val seq = replayed.seq
+        // 되돌리기용: 바꾸는 키의 조정 전 값(replay 한 현재 상태). 상태에 없던 키는 뺀다
+        recordInstanceChange(
+            id, uid, ChangeKind.ADJUST, actor,
+            adjustValuesJson(adjust.tm.keys.associateWith { replayed.tm[it] }, adjust.working.keys.associateWith { replayed.working[it] }, adjust.e1rm.keys.associateWith { replayed.e1rm[it] }),
+            adjustValuesJson(adjust.tm, adjust.working, adjust.e1rm),
+        )
         ProgramAdjustments.insert {
             it[ProgramAdjustments.id] = Ids.newId()
             it[instanceId] = id
@@ -595,6 +630,26 @@ fun Route.instanceRoutes(config: AppConfig) {
             }
 
             planMoveRoutes(config)
+
+            // program-history.md 3절: 변경 이력과 되돌리기
+            get("/changes") {
+                val uid = call.userId
+                val id = Ids.parse(call.parameters["id"])
+                val limit = call.request.queryParameters["limit"]?.let {
+                    it.toIntOrNull()?.takeIf { n -> n in 1..100 } ?: validation("limit must be between 1 and 100", "limit")
+                } ?: 100
+                call.respond(dbQuery { listInstanceChanges(uid, id, limit) })
+            }
+
+            post("/changes/{changeId}/revert") {
+                val uid = call.userId
+                val id = Ids.parse(call.parameters["id"])
+                val changeId = Ids.parse(call.parameters["changeId"], "changeId")
+                call.respond(dbQuery {
+                    val r = revertInstanceChange(config.engine, uid, id, changeId, ChangeActor.USER)
+                    InstanceRevertResponse(instanceView(config.engine, ownInstance(uid, id), withDefinition = true), r.revertChangeId, r.message)
+                })
+            }
 
             get("/fatigue") {
                 val uid = call.userId
