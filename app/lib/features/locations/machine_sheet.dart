@@ -1,5 +1,5 @@
-// 장소 보유 기구 추가·수정 시트: 이름, 종류 칩, 연결 종목(종목 고르기 재사용, 여러 개), 중량 단계(공통 편집기), 메모.
-// 저장은 호출 쪽이 넘긴 onSave(장소 PUT, machines 전체)가 하고, 실패하면 시트가 열린 채 오류를 보여 준다.
+// 장소 보유 기구 추가·수정 시트: 이름, 종류 칩, 연결 종목(종목 고르기 재사용, 여러 개), 중량 단계(공통 편집기), 빈 무게, 무게 표기, 메모.
+// 저장은 호출 쪽이 넘긴 onSave(기구 단위 POST/PATCH)가 하고, 실패하면 시트가 열린 채 오류를 보여 준다.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +9,7 @@ import '../../core/api/dto.dart';
 import '../../core/ids.dart';
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/units.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/ui/weight_step_editor.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -35,9 +36,27 @@ MachineNameIssue? machineNameIssue(String raw, Iterable<GymMachine> others, {Str
   return null;
 }
 
-/// 다른 기구에 이미 연결된 종목이면 그 기구, 아니면 null(한 종목은 장소 안에서 한 기구에만).
-GymMachine? machineLinkingExercise(String exerciseId, Iterable<GymMachine> others, {String? selfId}) =>
-    others.where((m) => m.id != selfId && m.exerciseIds.contains(exerciseId)).firstOrNull;
+String loadBasisLabel(AppLocalizations l, LoadBasis? b) => switch (b) {
+  LoadBasis.TOTAL => l.machBasisTotal,
+  LoadBasis.PER_SIDE => l.machBasisPerSide,
+  LoadBasis.STACK => l.machBasisStack,
+  null => l.machBasisUnknown,
+};
+
+/// 기구의 빈 무게·표기를 보여 주는 단위: 연결 종목 첫 번째의 표시 단위, 없으면 설정 단위.
+WeightUnit machineDisplayUnit(WidgetRef ref, GymMachine m) {
+  final first = m.exerciseIds.firstOrNull;
+  return first != null ? ref.watch(exerciseUnitProvider(first)) : ref.watch(settingsProvider).weightUnit;
+}
+
+/// 기구 카드 한 줄: "빈 무게 20 kg · 한쪽 원판만". 둘 다 없으면 null.
+String? machineBasisLine(AppLocalizations l, GymMachine m, WeightUnit unit) {
+  final parts = [
+    if (m.emptyWeightKg != null) l.machEmptyWeightLine(Units.format(m.emptyWeightKg!, unit)),
+    if (m.loadBasis != null) loadBasisLabel(l, m.loadBasis),
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
+}
 
 /// 저장하면 저장된 기구를, 취소하면 null을 돌려준다. [others]는 같은 장소의 다른 기구들(중복 검사용).
 Future<GymMachine?> showMachineSheet(
@@ -67,7 +86,25 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
   late final List<String> _exerciseIds = [...?widget.editing?.exerciseIds];
   late bool _useSteps = widget.editing?.weightSteps != null;
   late final WeightStepEditorController _steps;
+  late LoadBasis? _basis = widget.editing?.loadBasis;
+  late final TextEditingController _empty;
   bool _showError = false;
+
+  /// 빈 무게 입력·표시 단위: 연결된 첫 종목의 표시 단위, 없으면 설정 단위.
+  WeightUnit get _emptyUnit {
+    final first = _exerciseIds.firstOrNull;
+    return first != null ? ref.read(exerciseUnitProvider(first)) : ref.read(settingsProvider).weightUnit;
+  }
+
+  /// 빈 칸은 null(값 없음), 0~500kg 밖이거나 숫자가 아니면 bad.
+  ({double? kg, bool bad}) get _emptyParsed {
+    final t = _empty.text.trim();
+    if (t.isEmpty) return (kg: null, bad: false);
+    final v = double.tryParse(t);
+    if (v == null) return (kg: null, bad: true);
+    final kg = Units.fromDisplay(v, _emptyUnit);
+    return (kg: kg, bad: kg < 0 || kg > 500);
+  }
 
   @override
   void initState() {
@@ -76,12 +113,15 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
     final first = _exerciseIds.firstOrNull;
     final WeightUnit fallback = first != null ? ref.read(exerciseUnitProvider(first)) : ref.read(settingsProvider).weightUnit;
     _steps = WeightStepEditorController(initial: existing, unit: existing?.unit ?? fallback);
+    final ew = widget.editing?.emptyWeightKg;
+    _empty = TextEditingController(text: ew == null ? '' : Units.format(ew, _emptyUnit, withUnit: false));
   }
 
   @override
   void dispose() {
     _name.dispose();
     _note.dispose();
+    _empty.dispose();
     _steps.dispose();
     super.dispose();
   }
@@ -98,17 +138,13 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
       messenger.showSnackBar(SnackBar(content: Text(l.machExerciseLimit(maxMachineExercises))));
       return;
     }
-    final other = machineLinkingExercise(id, widget.others, selfId: _selfId);
-    if (other != null) {
-      messenger.showSnackBar(SnackBar(content: Text(l.machExerciseLinkedElsewhere(other.name))));
-      return;
-    }
     setState(() => _exerciseIds.add(id));
   }
 
   Future<GymMachine?> _submit() async {
     final stepsProfile = _useSteps ? _steps.profileOrNull() : null;
-    if (_nameIssue != null || (_useSteps && stepsProfile == null)) {
+    final empty = _emptyParsed;
+    if (_nameIssue != null || (_useSteps && stepsProfile == null) || empty.bad) {
       setState(() => _showError = true);
       return null;
     }
@@ -120,6 +156,11 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
       exerciseIds: [..._exerciseIds],
       weightSteps: stepsProfile,
       note: note.isEmpty ? null : note,
+      emptyWeightKg: empty.kg,
+      loadBasis: _basis,
+      position: widget.editing?.position,
+      locationId: widget.editing?.locationId,
+      updatedAt: widget.editing?.updatedAt,
     );
     await widget.onSave(m);
     return m;
@@ -196,6 +237,33 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
           onChanged: (v) => setState(() => _useSteps = v),
         ),
         if (_useSteps) WeightStepEditor(controller: _steps, showErrors: _showError),
+        Text(l.machEmptyWeight, style: text.labelLarge),
+        TextField(
+          key: const Key('machine-empty-weight'),
+          controller: _empty,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            helperText: l.machEmptyWeightHelp,
+            helperMaxLines: 2,
+            suffixText: Units.unitName(_emptyUnit),
+            errorText: _showError && _emptyParsed.bad ? l.machEmptyWeightInvalid : null,
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        Text(l.machLoadBasis, style: text.labelLarge),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final b in [LoadBasis.TOTAL, LoadBasis.PER_SIDE, LoadBasis.STACK, null])
+              ChoiceChip(
+                key: Key('machine-basis-${b?.name ?? 'UNKNOWN'}'),
+                label: Text(loadBasisLabel(l, b)),
+                selected: _basis == b,
+                onSelected: (_) => setState(() => _basis = b),
+              ),
+          ],
+        ),
         TextField(
           key: const Key('machine-note'),
           controller: _note,

@@ -170,7 +170,6 @@ void main() {
       expect(machineNameIssue('leg curl', others), MachineNameIssue.duplicate);
       expect(machineNameIssue('leg curl', others, selfId: 'm1'), isNull);
       expect(machineNameIssue('Chest Press', others), isNull);
-      expect(machineLinkingExercise('e1', const [GymMachine(id: 'm1', name: 'a', exerciseIds: ['e1'])])?.id, 'm1');
     });
   });
 

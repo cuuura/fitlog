@@ -12,6 +12,7 @@ import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
 import '../../core/weight_steps.dart';
 import '../../data/providers.dart';
+import '../../domain/repositories.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_controller.dart';
 import '../exercise_picker/exercise_labels.dart';
@@ -59,10 +60,7 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
   GymLocation? get _loc =>
       (ref.read(locationsProvider).value ?? const <GymLocation>[]).where((e) => e.id == widget.locationId).firstOrNull;
 
-  Future<void> _putMachines(GymLocation loc, List<GymMachine> next) async {
-    await ref.read(locationRepositoryProvider).update(loc.copyWith(machines: next), machines: true);
-    ref.invalidate(locationsProvider);
-  }
+  LocationRepository get _repo => ref.read(locationRepositoryProvider);
 
   /// 지도에서 위치만 다시 지정한다: place만 보내고(이름·기구·다른 값은 그대로) 저장한다.
   Future<void> _relocate(GymLocation loc) async {
@@ -99,11 +97,14 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
         for (final m in loc.machines)
           if (m.id != editing?.id) m,
       ],
-      onSave: (m) => _putMachines(loc, [
-        for (final x in loc.machines)
-          if (x.id == m.id) m else x,
-        if (editing == null) m,
-      ]),
+      onSave: (m) async {
+        if (editing == null) {
+          await _repo.createMachine(loc.id, m);
+        } else {
+          await _repo.patchMachine(loc.id, editing, m);
+        }
+        ref.invalidate(locationsProvider);
+      },
     );
   }
 
@@ -111,12 +112,9 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _hidden.add(m.id));
-    final before = [...loc.machines];
     try {
-      await _putMachines(loc, [
-        for (final x in loc.machines)
-          if (x.id != m.id) x,
-      ]);
+      await _repo.deleteMachine(loc.id, m.id);
+      ref.invalidate(locationsProvider);
     } catch (_) {
       if (mounted) setState(() => _hidden.remove(m.id));
       messenger.showSnackBar(SnackBar(content: Text(l.commonError)));
@@ -128,11 +126,10 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
       l,
       message: l.machDeleted(m.name),
       onUndo: () async {
-        // 되돌리기: 지금 서버 값 위에 그 기구만 원래 자리에 다시 넣는다.
-        final now = _loc ?? loc;
-        if (now.machines.any((x) => x.id == m.id)) return;
-        final index = before.indexWhere((x) => x.id == m.id).clamp(0, now.machines.length);
-        await _putMachines(now, [...now.machines]..insert(index, m));
+        // 되돌리기: 같은 id·필드로 그 기구만 다시 만든다(다른 기구는 건드리지 않는다).
+        if ((_loc ?? loc).machines.any((x) => x.id == m.id)) return;
+        await _repo.createMachine(loc.id, m);
+        ref.invalidate(locationsProvider);
       },
     );
   }
@@ -263,6 +260,7 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
         if (exercises[id] != null) exerciseDisplayName(context, exercises[id]!),
     ];
     final steps = machineStepText(m);
+    final unit = machineDisplayUnit(ref, m);
     return Dismissible(
       key: Key('machine-dismiss-${m.id}'),
       direction: DismissDirection.endToStart,
@@ -308,6 +306,8 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
                         key: Key('machine-steps-${m.id}'),
                         style: TextStyle(fontSize: 13, color: c.fg2),
                       ),
+                      if (machineBasisLine(l, m, unit) case final line?)
+                        Text(line, key: Key('machine-basis-${m.id}'), style: TextStyle(fontSize: 13, color: c.fg2)),
                       if (m.note != null) Text(m.note!, style: TextStyle(fontSize: 12, color: c.fg2)),
                     ],
                   ),

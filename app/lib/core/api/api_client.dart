@@ -709,13 +709,27 @@ class ApiClient {
     ),
   );
 
-  /// 장소 수정: [machines]·[place]는 사용자가 고친 경우에만 보낸다(안 보내면 서버가 그대로 둔다).
+  /// 장소 수정: 기구는 보내지 않는다(기구 단위 API가 맡는다). [place]는 사용자가 고친 경우에만 보낸다.
   /// [place]가 빈 맵이면 장소 정보를 지운다.
-  Future<GymLocation> putLocation(GymLocation l, {bool machines = false, Map<String, Object?>? place}) => _call(
+  Future<GymLocation> putLocation(GymLocation l, {Map<String, Object?>? place}) => _call(
     () async => GymLocation.fromJson(
-      _map(await dio.put('/v1/locations/${l.id}', data: l.toRequestJson(sendMachines: machines, place: place))),
+      _map(await dio.put('/v1/locations/${l.id}', data: l.toRequestJson(place: place))),
     ),
   );
+
+  /// 기구 단위 API(계약 gym-machine-stage1.md 3절).
+  Future<GymMachine> postMachine(String locationId, GymMachine m) => _call(
+    () async => GymMachine.fromJson(_map(await dio.post('/v1/locations/$locationId/machines', data: m.toJson()))),
+  );
+
+  /// [patch]에는 바뀐 필드만 담는다.
+  Future<GymMachine> patchMachine(String locationId, String machineId, Map<String, Object?> patch) => _call(
+    () async => GymMachine.fromJson(_map(await dio.patch('/v1/locations/$locationId/machines/$machineId', data: patch))),
+  );
+
+  Future<void> deleteMachine(String locationId, String machineId) =>
+      _call(() async => dio.delete('/v1/locations/$locationId/machines/$machineId'));
+
   Future<void> deleteLocation(String id) => _call(() async => dio.delete('/v1/locations/$id'));
 
   /// v1.2 지도: 서버에 카카오 키가 있는지.

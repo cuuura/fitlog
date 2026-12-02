@@ -1042,13 +1042,13 @@ class MemoryLocationRepository implements LocationRepository {
   }
 
   @override
-  Future<GymLocation> update(GymLocation location, {bool machines = false, Map<String, Object?>? place}) async {
+  Future<GymLocation> update(GymLocation location, {Map<String, Object?>? place}) async {
     if (failure != null) throw failure!;
     final i = items.indexWhere((e) => e.id == location.id);
     final old = i >= 0 ? items[i] : null;
-    // 서버처럼: 안 보낸 기구·장소는 그대로 둔다.
+    // 서버처럼: 안 보낸 기구(PUT은 기구를 안 보낸다)·장소는 그대로 둔다.
     var next = location;
-    if (old != null && !machines) next = next.copyWith(machines: old.machines);
+    if (old != null) next = next.copyWith(machines: old.machines);
     if (place != null) {
       next = GymLocation(
         id: next.id,
@@ -1091,6 +1091,45 @@ class MemoryLocationRepository implements LocationRepository {
   Future<void> delete(String id) async {
     if (failure != null) throw failure!;
     items.removeWhere((e) => e.id == id);
+  }
+
+  /// 기구 단위 호출 기록(테스트용).
+  final List<String> machineCalls = [];
+  final List<Map<String, Object?>> patchBodies = [];
+
+  int _locIndex(String locationId) {
+    final i = items.indexWhere((e) => e.id == locationId);
+    if (i < 0) throw StateError('no location $locationId');
+    return i;
+  }
+
+  @override
+  Future<GymMachine> createMachine(String locationId, GymMachine machine) async {
+    machineCalls.add('POST $locationId/${machine.id}');
+    if (failure != null) throw failure!;
+    final i = _locIndex(locationId);
+    final saved = machine.copyWith(position: items[i].machines.length);
+    items[i] = items[i].copyWith(machines: [...items[i].machines, saved]);
+    return saved;
+  }
+
+  @override
+  Future<GymMachine> patchMachine(String locationId, GymMachine before, GymMachine after) async {
+    final patch = GymMachine.patchBody(before, after);
+    machineCalls.add('PATCH $locationId/${after.id}');
+    patchBodies.add(patch);
+    if (failure != null) throw failure!;
+    final i = _locIndex(locationId);
+    items[i] = items[i].copyWith(machines: [for (final m in items[i].machines) m.id == after.id ? after : m]);
+    return after;
+  }
+
+  @override
+  Future<void> deleteMachine(String locationId, String machineId) async {
+    machineCalls.add('DELETE $locationId/$machineId');
+    if (failure != null) throw failure!;
+    final i = _locIndex(locationId);
+    items[i] = items[i].copyWith(machines: [for (final m in items[i].machines) if (m.id != machineId) m]);
   }
 
   /// 테스트가 바꾸는 지도 설정. 기본은 꺼짐.

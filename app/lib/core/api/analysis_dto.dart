@@ -180,6 +180,14 @@ enum MachineKind { PIN, PLATE_LOADED, CABLE, SMITH, OTHER }
 
 MachineKind machineKindFrom(Object? raw) => MachineKind.values.where((k) => k.name == raw).firstOrNull ?? MachineKind.OTHER;
 
+/// 무게 표기 방식: 합계 / 한쪽 원판만 / 스택 숫자 그대로. 모르는 값·없음은 null(모름).
+// ignore: constant_identifier_names
+enum LoadBasis { TOTAL, PER_SIDE, STACK }
+
+LoadBasis? loadBasisFrom(Object? raw) => LoadBasis.values.where((k) => k.name == raw).firstOrNull;
+
+double? _numOrNull(Object? v) => v is num ? v.toDouble() : (v is String ? double.tryParse(v) : null);
+
 const maxMachinesPerLocation = 60;
 const maxMachineExercises = 20;
 
@@ -191,6 +199,17 @@ class GymMachine {
   final List<String> exerciseIds;
   final WeightStepProfile? weightSteps;
   final String? note;
+
+  /// 빈 무게(kg, 썰매·스미스 바). 없으면 null.
+  final double? emptyWeightKg;
+
+  /// 무게 표기 방식. null = 모름.
+  final LoadBasis? loadBasis;
+
+  /// 서버가 채우는 값(보낼 때는 쓰지 않는다).
+  final int? position;
+  final String? locationId;
+  final String? updatedAt;
   const GymMachine({
     required this.id,
     required this.name,
@@ -198,6 +217,11 @@ class GymMachine {
     this.exerciseIds = const [],
     this.weightSteps,
     this.note,
+    this.emptyWeightKg,
+    this.loadBasis,
+    this.position,
+    this.locationId,
+    this.updatedAt,
   });
 
   factory GymMachine.fromJson(Map<String, Object?> j) => GymMachine(
@@ -207,8 +231,14 @@ class GymMachine {
     exerciseIds: [for (final e in (j['exerciseIds'] as List? ?? const [])) e.toString()],
     weightSteps: WeightStepProfile.tryFromJson(j['weightSteps']),
     note: j['note'] as String?,
+    emptyWeightKg: _numOrNull(j['emptyWeightKg']),
+    loadBasis: loadBasisFrom(j['loadBasis']),
+    position: (j['position'] as num?)?.toInt(),
+    locationId: j['locationId'] as String?,
+    updatedAt: j['updatedAt']?.toString(),
   );
 
+  /// 기구 단위 POST 본문이자 기기 캐시 모양. 서버가 채우는 position·updatedAt은 뺀다.
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -216,12 +246,59 @@ class GymMachine {
     'exerciseIds': exerciseIds,
     if (weightSteps != null) 'weightSteps': weightSteps!.toJson(),
     if (note != null && note!.isNotEmpty) 'note': note,
+    'emptyWeightKg': ?emptyWeightKg,
+    if (loadBasis != null) 'loadBasis': loadBasis!.name,
   };
+
+  GymMachine copyWith({
+    String? name,
+    MachineKind? kind,
+    List<String>? exerciseIds,
+    int? position,
+  }) => GymMachine(
+    id: id,
+    name: name ?? this.name,
+    kind: kind ?? this.kind,
+    exerciseIds: exerciseIds ?? this.exerciseIds,
+    weightSteps: weightSteps,
+    note: note,
+    emptyWeightKg: emptyWeightKg,
+    loadBasis: loadBasis,
+    position: position ?? this.position,
+    locationId: locationId,
+    updatedAt: updatedAt,
+  );
+
+  /// PATCH 본문: [before]와 달라진 필드만. 종목 연결은 통째 목록 대신 addExerciseIds/removeExerciseIds.
+  /// 지운 값(단계·빈 무게·표기·메모)은 명시적 null.
+  static Map<String, Object?> patchBody(GymMachine before, GymMachine after) {
+    String? n(String? s) => (s == null || s.isEmpty) ? null : s;
+    final add = [
+      for (final e in after.exerciseIds)
+        if (!before.exerciseIds.contains(e)) e,
+    ];
+    final remove = [
+      for (final e in before.exerciseIds)
+        if (!after.exerciseIds.contains(e)) e,
+    ];
+    return {
+      if (before.name != after.name) 'name': after.name,
+      if (before.kind != after.kind) 'kind': after.kind.name,
+      if (before.weightSteps != after.weightSteps) 'weightSteps': after.weightSteps?.toJson(),
+      if (before.emptyWeightKg != after.emptyWeightKg) 'emptyWeightKg': after.emptyWeightKg,
+      if (before.loadBasis != after.loadBasis) 'loadBasis': after.loadBasis?.name,
+      if (n(before.note) != n(after.note)) 'note': n(after.note),
+      if (add.isNotEmpty) 'addExerciseIds': add,
+      if (remove.isNotEmpty) 'removeExerciseIds': remove,
+    };
+  }
 
   @override
   bool operator ==(Object other) =>
       other is GymMachine &&
       other.id == id &&
+      other.emptyWeightKg == emptyWeightKg &&
+      other.loadBasis == loadBasis &&
       other.name == name &&
       other.kind == kind &&
       other.note == note &&
@@ -229,7 +306,7 @@ class GymMachine {
       other.exerciseIds.length == exerciseIds.length &&
       [for (var i = 0; i < exerciseIds.length; i++) exerciseIds[i] == other.exerciseIds[i]].every((e) => e);
   @override
-  int get hashCode => Object.hash(id, name, kind, note, weightSteps, Object.hashAll(exerciseIds));
+  int get hashCode => Object.hash(id, name, kind, note, weightSteps, emptyWeightKg, loadBasis, Object.hashAll(exerciseIds));
 }
 
 class GymLocation {
