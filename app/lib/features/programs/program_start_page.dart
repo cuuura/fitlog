@@ -21,6 +21,7 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../session/session_controller.dart' show deviceTimezoneProvider;
 import 'instance_detail_page.dart' show AccessorySheet;
+import 'location_check_card.dart';
 import 'program_common.dart';
 import 'program_phase.dart';
 import '../trainer/trainer_providers.dart' show memberProgramRepositoryProvider;
@@ -521,6 +522,7 @@ class _StartFormState extends ConsumerState<_StartForm> {
                   slotChoices: _slotChoices,
                 ),
                 OverlapNotice(overlaps: _overlaps, pauseOthers: _pauseOthers),
+                LocationCheckCard(definition: view.program.definition, preview: _preview, slotChoices: _slotChoices),
                 if (view.suggestions.any((s) => s.needs != SuggestNeeds.E1RM)) ...[
                   const SizedBox(height: 12),
                   WeightsSection(

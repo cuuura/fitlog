@@ -4,6 +4,7 @@
 import 'analysis_dto.dart' show AtLocation, GymMachine, LoadBasis, atLocationFrom, loadBasisFrom, machineNamesFrom;
 import 'dto.dart' show WeightStepProfile;
 import 'trainer_dto.dart' show UserRef;
+import 'location_check_dto.dart' show LocationCheck;
 
 DateTime? _dt(Object? v) => v == null ? null : DateTime.parse(v as String).toUtc();
 double? _num(Object? v) => v == null ? null : (v as num).toDouble();
@@ -529,12 +530,16 @@ class StartPreview {
 
   /// inputs 중 요청에 없어서 서버가 채운 키.
   final List<String> derived;
+
+  /// 묶음 2 1-4: 이 장소에서 못 하는 종목(없으면 null).
+  final LocationCheck? locationCheck;
   const StartPreview({
     this.workouts = const [],
     this.inputsTm = const {},
     this.inputsWorking = const {},
     this.inputsE1rm = const {},
     this.derived = const [],
+    this.locationCheck,
   });
 
   factory StartPreview.fromJson(Map<String, Object?> j) {
@@ -551,6 +556,7 @@ class StartPreview {
       inputsWorking: kg(inputs['working']),
       inputsE1rm: kg(inputs['e1rm']),
       derived: [for (final d in (j['derived'] as List? ?? const [])) if (d is String) d],
+      locationCheck: LocationCheck.tryParse(j['locationCheck']),
     );
   }
 }
