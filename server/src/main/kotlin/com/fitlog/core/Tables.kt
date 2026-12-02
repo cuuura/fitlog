@@ -25,6 +25,8 @@ object AppUsers : Table("app_user") {
     val role = text("role")
     /** 비활성화 시각(V16). null 이면 활성 */
     val disabledAt = timestamp("disabled_at").nullable()
+    /** V19: 트레이너 기능 켬 */
+    val trainerEnabled = bool("trainer_enabled").default(false)
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(id)
@@ -220,6 +222,8 @@ object Programs : Table("program") {
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
     val importBatchId = uuid("import_batch_id").nullable()
+    /** V19: 트레이너가 배정했으면 그 트레이너 id (트레이너 탈퇴 시 null) */
+    val assignedBy = uuid("assigned_by").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -253,6 +257,8 @@ object ProgramInstances : Table("program_instance") {
     val nextError = text("next_error").nullable()
     /** V14: 인스턴스를 만들 때의 상태(정의 교체와 무관한 '시작 값') */
     val startState = jsonbText("start_state").nullable()
+    /** V19: 트레이너가 배정했으면 그 트레이너 id */
+    val assignedBy = uuid("assigned_by").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -465,4 +471,56 @@ object GymLocations : Table("gym_location") {
     val updatedAt = timestamp("updated_at")
     val deletedAt = timestamp("deleted_at").nullable()
     override val primaryKey = PrimaryKey(id)
+}
+
+// ---------------------------------------------------------------- v2.0 (V19__trainer.sql, contracts/v2.0/trainer.md)
+object TrainerInvites : Table("trainer_invite") {
+    val id = uuid("id")
+    val trainerId = uuid("trainer_id")
+    val code = text("code")
+    val note = text("note").nullable()
+    val maxUses = integer("max_uses")
+    val usedCount = integer("used_count")
+    val expiresAt = timestamp("expires_at")
+    val revokedAt = timestamp("revoked_at").nullable()
+    val createdAt = timestamp("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object TrainerLinks : Table("trainer_link") {
+    val id = uuid("id")
+    val trainerId = uuid("trainer_id")
+    val memberId = uuid("member_id")
+    val inviteId = uuid("invite_id").nullable()
+    /** ACTIVE | ENDED */
+    val status = text("status")
+    val shareBody = bool("share_body")
+    val memberLabel = text("member_label").nullable()
+    val createdAt = timestamp("created_at")
+    val endedAt = timestamp("ended_at").nullable()
+    val endedBy = uuid("ended_by").nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object TrainerFeedbacks : Table("trainer_feedback") {
+    val id = uuid("id")
+    val memberId = uuid("member_id")
+    val authorId = uuid("author_id")
+    /** SESSION | SESSION_EXERCISE | SET | PROGRAM_INSTANCE */
+    val targetType = text("target_type")
+    val targetId = uuid("target_id")
+    val sessionId = uuid("session_id").nullable()
+    val parentId = uuid("parent_id").nullable()
+    val body = text("body")
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+    val deletedAt = timestamp("deleted_at").nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object TrainerFeedbackReads : Table("trainer_feedback_read") {
+    val feedbackId = uuid("feedback_id")
+    val userId = uuid("user_id")
+    val readAt = timestamp("read_at")
+    override val primaryKey = PrimaryKey(feedbackId, userId)
 }

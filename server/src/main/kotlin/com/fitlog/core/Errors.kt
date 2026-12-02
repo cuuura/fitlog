@@ -17,6 +17,18 @@ enum class ErrorCode(val status: HttpStatusCode) {
     GONE(HttpStatusCode.Gone),
     /** v1.0 Play Integrity 실패(contracts/v1.0/security.md) */
     INTEGRITY_FAILED(HttpStatusCode.Forbidden),
+    // ---- v2.0 트레이너 모드(contracts/v2.0/trainer.md)
+    TRAINER_DISABLED(HttpStatusCode.Forbidden),
+    TRAINER_SELF_ENABLE_OFF(HttpStatusCode.Forbidden),
+    HAS_ACTIVE_MEMBERS(HttpStatusCode.Conflict),
+    /** 연결이 없거나 끝난 회원(존재 여부를 숨기려고 404) */
+    MEMBER_NOT_FOUND(HttpStatusCode.NotFound),
+    BODY_NOT_SHARED(HttpStatusCode.Forbidden),
+    NOT_ASSIGNED_BY_YOU(HttpStatusCode.Forbidden),
+    INVITE_INVALID(HttpStatusCode.NotFound),
+    INVITE_SELF(HttpStatusCode.Conflict),
+    ALREADY_LINKED(HttpStatusCode.Conflict),
+    TARGET_NOT_FOUND(HttpStatusCode.NotFound),
 }
 
 /** 핸들러에서 던지면 StatusPages가 계약의 에러 형식으로 바꾼다 */

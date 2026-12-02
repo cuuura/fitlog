@@ -32,6 +32,10 @@ import com.fitlog.security.withRateLimit
 import com.fitlog.location.locationRoutes
 import com.fitlog.recommend.recommendRoutes
 import com.fitlog.stats.statsRoutes
+import com.fitlog.trainer.feedbackRoutes
+import com.fitlog.trainer.trainerProgramRoutes
+import com.fitlog.trainer.trainerReadRoutes
+import com.fitlog.trainer.trainerRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.auth.authenticate
@@ -106,6 +110,11 @@ fun Application.module(config: AppConfig) {
                     // v1.5
                     analysisRoutes(config)
                     adminRoutes(config)
+                    // v2.0 트레이너 모드
+                    trainerRoutes(config)
+                    trainerReadRoutes(config)
+                    trainerProgramRoutes(config)
+                    feedbackRoutes(config)
                 }
             }
         }

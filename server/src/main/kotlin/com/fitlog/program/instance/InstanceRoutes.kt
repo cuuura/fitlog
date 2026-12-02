@@ -1,5 +1,6 @@
 package com.fitlog.program.instance
 
+import com.fitlog.trainer.assignedByOf
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
@@ -190,6 +191,7 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
             .firstOrNull()?.get(ProgramInstances.id),
         nextError = r[ProgramInstances.nextError],
         result = if (ctx.status == "FINISHED" && ctx.finishedAt != null) finishedResult(ctx, state, r) else null,
+        assignedBy = assignedByOf(r[ProgramInstances.assignedBy]),
     )
 }
 
@@ -283,7 +285,8 @@ private fun parseStartDate(s: String): LocalDate = try {
     validation("startDate must be yyyy-MM-dd", "startDate")
 }
 
-private fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, body: StartInstance): Instance {
+/** [assignedBy] 가 있으면 트레이너 배정(v2.0)으로 기록한다. uid 는 회원 */
+internal fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, body: StartInstance, assignedBy: UUID? = null): Instance {
     lockUser(uid)
     val existing = ProgramInstances.selectAll().where { ProgramInstances.id eq body.id }.singleOrNull()
     if (existing != null) {
@@ -312,6 +315,7 @@ private fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, body
         it[stateSeq] = initial.seq
         it[createdAt] = now
         it[updatedAt] = now
+        it[ProgramInstances.assignedBy] = assignedBy
     }
     return instanceView(engine, loadInstanceRow(uid, body.id)!!)
 }
