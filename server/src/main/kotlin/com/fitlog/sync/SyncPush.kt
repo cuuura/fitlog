@@ -297,11 +297,14 @@ private fun Transaction.applyOneRm(userId: UUID, c: Change, at: Instant): Change
         return applied(c)
     }
     val p = decodePayload<OneRmPayload>(c)
-    val r = normalizeOneRm(c.id, p.exerciseId, p.weightKg, p.measuredAt, p.method, p.reps, p.sourceWeightKg, p.note, prefix = "payload.")
+    val r = normalizeOneRm(
+        c.id, p.exerciseId, p.weightKg, p.measuredAt, p.method, p.reps, p.sourceWeightKg, p.note, prefix = "payload.",
+        machineId = Patch("machineId" in (c.payload?.keys ?: emptySet()), p.machineId),
+    )
     // 없는 종목은 PARENT_MISSING, 다른 사용자의 종목은 FORBIDDEN
     val ex = exerciseRefs(listOf(p.exerciseId))[p.exerciseId] ?: parentMissing("exercise not found")
     if (ex.ownerId != null && ex.ownerId != userId) forbidden()
-    upsertOneRmRow(userId, r, at)
+    upsertOneRmRow(userId, r, at, machineField = "payload.machineId")
     return applied(c)
 }
 

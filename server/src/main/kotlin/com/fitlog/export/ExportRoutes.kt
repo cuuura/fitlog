@@ -59,7 +59,7 @@ private const val SETS_HEADER =
         "reps,rpe,rir,rest_sec,duration_sec,distance_m,target_reps,target_weight_kg,is_amrap,note,superset_group,set_type,location,machine"
 private const val BODY_HEADER = "date,weight_kg,source,body_fat_pct,skeletal_muscle_kg," +
     "body_fat_mass_kg,lean_body_mass_kg,total_body_water_kg,protein_kg,mineral_kg,bone_mass_kg,visceral_fat_level,bmr_kcal,inbody_score,external_key"
-private const val ONE_RM_HEADER = "date,exercise_ko,exercise_en,weight_kg,method,reps,source_weight_kg,note"
+private const val ONE_RM_HEADER = "date,exercise_ko,exercise_en,weight_kg,method,reps,source_weight_kg,note,machine"
 
 /** A3 소유 (v0.3). 등록 위치: /v1 아래, 인증 필요 */
 fun Route.exportRoutes(config: AppConfig) {
@@ -152,6 +152,7 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
     val oneRms = OneRmMeasurements.selectAll()
         .where { (OneRmMeasurements.userId eq uid) and OneRmMeasurements.deletedAt.isNull() }
         .orderBy(OneRmMeasurements.measuredAt to SortOrder.ASC, OneRmMeasurements.createdAt to SortOrder.ASC).toList()
+    val oneRmMachineNames = com.fitlog.records.machineNamesOf(uid, oneRms.mapNotNull { it[OneRmMeasurements.machineId] }.distinct())
 
     val scheduled = ScheduledWorkouts.selectAll()
         .where { (ScheduledWorkouts.userId eq uid) and ScheduledWorkouts.deletedAt.isNull() }
@@ -329,6 +330,9 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                 o[OneRmMeasurements.reps]?.let { v -> put("reps", v) }
                 o[OneRmMeasurements.sourceWeightKg]?.let { v -> put("sourceWeightKg", num(v)) }
                 o[OneRmMeasurements.note]?.let { v -> put("note", v) }
+                o[OneRmMeasurements.machineId]?.let { mid ->
+                    oneRmMachineNames[mid]?.let { mn -> putJsonObject("machine") { put("id", mid.toString()); put("name", mn) } }
+                }
             })
         }
     }
@@ -475,13 +479,14 @@ private fun Transaction.oneRmCsv(uid: UUID): String {
     val names = if (rows.isEmpty()) emptyMap() else Exercises.selectAll()
         .where { Exercises.id inList rows.map { it[OneRmMeasurements.exerciseId] }.distinct() }
         .associate { it[Exercises.id] to (it[Exercises.nameKo] to it[Exercises.nameEn]) }
+    val machineNames = com.fitlog.records.machineNamesOf(uid, rows.mapNotNull { it[OneRmMeasurements.machineId] }.distinct())
     val sb = StringBuilder(ONE_RM_HEADER).append('\n')
     for (o in rows) {
         val n = names[o[OneRmMeasurements.exerciseId]]
         sb.row(
             local(o[OneRmMeasurements.measuredAt], tz), n?.first, n?.second, plain(o[OneRmMeasurements.weightKg]),
             o[OneRmMeasurements.method], o[OneRmMeasurements.reps]?.toString(), o[OneRmMeasurements.sourceWeightKg]?.let(::plain),
-            o[OneRmMeasurements.note],
+            o[OneRmMeasurements.note], o[OneRmMeasurements.machineId]?.let { machineNames[it] },
         )
     }
     return sb.toString()

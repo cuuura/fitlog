@@ -95,7 +95,7 @@ internal val STRENGTH_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "log_one_rm", title = "1RM 기록 추가",
-        description = "1RM 한 건을 기록합니다. 실측(TESTED)은 weightKg, 환산(CALCULATED)은 reps(1~10)+sourceWeightKg 를 주면 사용자 추정식으로 계산합니다. 응답에 TM 변경 제안이 같이 옵니다(TM 은 앱에서 수락해야 바뀝니다). / Log one 1RM: TESTED with weightKg, or CALCULATED with reps + sourceWeightKg (computed with the user's e1RM formula). The response includes TM suggestions; TM changes only when accepted in the app.",
+        description = "1RM 한 건을 기록합니다. 실측(TESTED)은 weightKg, 환산(CALCULATED)은 reps(1~10)+sourceWeightKg 를 주면 사용자 추정식으로 계산합니다. 응답에 TM 변경 제안이 같이 옵니다(TM 은 앱에서 수락해야 바뀝니다). 기구를 쓴 1RM 이면 machine({name} 또는 {id})을 주세요(현재 1RM·TM 계산은 기구를 구분하지 않습니다). / Log one 1RM: TESTED with weightKg, or CALCULATED with reps + sourceWeightKg (computed with the user's e1RM formula). The response includes TM suggestions; TM changes only when accepted in the app.",
         write = true,
         input = S.obj(
             "exerciseId" to idS, "exerciseName" to S.str("종목 이름(exerciseId 대신)"),
@@ -104,6 +104,8 @@ internal val STRENGTH_TOOLS: List<Tool> = listOf(
             "sourceWeightKg" to S.num("환산 근거 무게(kg) 1~500", 1.0, 500.0),
             "method" to S.str("생략하면 reps 가 있으면 CALCULATED, 없으면 TESTED", enum = listOf("TESTED", "CALCULATED")),
             "measuredAt" to S.str("ISO-8601 시각(시간대 포함). 생략하면 지금", format = "date-time"),
+            "machine" to S.anyObj("이 1RM 을 잰 기구: {id} 또는 {name}(장소 안에서 이름 해석). 모르면 생략하고 지어내지 말 것. 못 찾거나 여럿이면 UNKNOWN_MACHINE 충돌(MAP_TO | CREATE_MACHINE | NO_MACHINE). 응답의 resolved 에 쓰인 기구가 나옴"),
+            "location" to S.anyObj("기구 이름을 찾을 장소: {id} 또는 {name}. 생략하면 현재 장소"),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
         ),
         output = writeOut,
@@ -128,6 +130,8 @@ internal val STRENGTH_TOOLS: List<Tool> = listOf(
                 w?.let { put("weightKg", it) }
                 if (method == "CALCULATED") { reps?.let { put("reps", it) }; src?.let { put("sourceWeightKg", it) } }
                 a.str("note", max = 500)?.let { put("note", it) }
+                a.obj("machine")?.let { put("machine", it) }
+                a.obj("location")?.let { put("location", it) }
             }
             val out = importBundle(ctx, a, bundleOf(a, "oneRmMeasurements" to JsonArray(listOf(rec))))
             val batchId = (out.data["importBatchId"] as? JsonPrimitive)?.content?.let(UUID::fromString)

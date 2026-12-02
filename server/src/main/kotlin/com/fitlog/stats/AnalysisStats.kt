@@ -303,14 +303,17 @@ private fun sessionsInRange(uid: UUID, from: LocalDate, to: LocalDate, zone: Zon
         to.plusDays(1).atStartOfDay(zone).toInstant().plus(2, ChronoUnit.DAYS),
     ).filter { localDate(it) in from..to }
 
-/** 기간 안 세션에서 나온 PR 수: 종목마다 세션 단위로 최고 무게 또는 e1RM 이 그때까지의 최고를 넘으면 1 (STA-4 isWeightPr/isE1rmPr 와 같은 기준) */
+/**
+ * 기간 안 세션에서 나온 PR 수: 종목·기구 묶음(machine_id, null 끼리 한 묶음)마다 세션 단위로 최고 무게 또는 e1RM 이
+ * 그때까지 같은 묶음의 최고를 넘으면 1 (STA-4 isWeightPr/isE1rmPr 와 같은 기준, gym-machine-stage3.md 1-4)
+ */
 private fun countPrs(uid: UUID, periodSessions: List<ASession>, formula: E1rmFormula): Int {
     val inPeriod = periodSessions.map { it.id }.toSet()
     if (inPeriod.isEmpty()) return 0
     val last = periodSessions.maxOf { it.startedAt }
     val exIds = loadAnalysisSets(inPeriod).filter { it.reps != null }.map { it.exerciseId }.distinct()
     var prs = 0
-    for ((_, rows) in loadStatSets(uid, exIds, until = last).groupBy { it.set.exerciseId }) {
+    for ((_, rows) in loadStatSets(uid, exIds, until = last).groupBy { it.set.exerciseId to it.set.machineId }) {
         var maxW = Double.NEGATIVE_INFINITY
         var maxE = Double.NEGATIVE_INFINITY
         for ((key, group) in rows.groupBy { it.key() }.toSortedMap(sessionOrder)) {

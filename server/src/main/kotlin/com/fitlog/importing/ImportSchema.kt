@@ -100,6 +100,8 @@ internal class PBody(
 internal class POneRm(
     val ptr: String, val id: UUID?, val ref: PExRef, val measuredAt: Instant, val weightKg: Double?, val method: String,
     val reps: Int?, val sourceWeightKg: Double?, val note: String?,
+    /** v1.2 기구 3단계: 기구({id}|{name}), 장소({id}|{name}, 기구 이름을 찾을 장소). machineKey: 본문에 machine 키가 있었음(null 이면 지움) */
+    val machine: PNameRef? = null, val location: PNameRef? = null, val machineKey: Boolean = false,
 )
 
 /** 내보내기 파일의 장소(v1.2 장소 확장 묶음 1). input 은 검증·정리를 마친 값 */
@@ -654,7 +656,7 @@ private class Run(val errors: MutableList<ErrorDetail>, val lenientRefs: Boolean
         val o = obj(el, path) ?: return null
         val before = errors.size
         keys(
-            o, path, setOf("id", "exerciseId", "exerciseName", "weightKg", "measuredAt", "method", "reps", "sourceWeightKg", "note"),
+            o, path, setOf("id", "exerciseId", "exerciseName", "weightKg", "measuredAt", "method", "reps", "sourceWeightKg", "note", "machine", "location"),
             setOf("measuredAt"),
         )
         val id = uuid(o, "id", path)
@@ -667,6 +669,8 @@ private class Run(val errors: MutableList<ErrorDetail>, val lenientRefs: Boolean
         val reps = int(o, "reps", path, 1, 10)
         val src = num(o, "sourceWeightKg", path, 1.0, 500.0)
         val note = str(o, "note", path, 0, 500)
+        val machine = nameRef(o["machine"], "$path/machine")
+        val location = nameRef(o["location"], "$path/location")
         if (errors.size == before) {
             if (method == "CALCULATED") {
                 if (reps == null) err("$path/reps", "is required for CALCULATED")
@@ -675,6 +679,6 @@ private class Run(val errors: MutableList<ErrorDetail>, val lenientRefs: Boolean
         }
         if (errors.size > before || at == null) return null
         val ref: PExRef = exId?.let { PExRef.ById(it) } ?: PExRef.ByName(exName!!)
-        return POneRm(path, id, ref, at, w, method, if (method == "CALCULATED") reps else null, if (method == "CALCULATED") src else null, note)
+        return POneRm(path, id, ref, at, w, method, if (method == "CALCULATED") reps else null, if (method == "CALCULATED") src else null, note, machine, location, "machine" in o)
     }
 }
