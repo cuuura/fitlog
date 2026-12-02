@@ -305,6 +305,112 @@ class AdminCredential {
   );
 }
 
+/// 종목별 중량 단계 모드(contracts/v1.2/prescription-guard.md 1-1).
+enum WeightStepMode { STEP, SEGMENTS, LIST }
+
+/// 중량 단계 구간 하나. from~to를 step 간격으로.
+class WeightStepSegment {
+  final double from;
+  final double to;
+  final double step;
+  const WeightStepSegment({required this.from, required this.to, required this.step});
+
+  factory WeightStepSegment.fromJson(Map<String, Object?> j) =>
+      WeightStepSegment(from: _num(j['from']) ?? 0, to: _num(j['to']) ?? 0, step: _num(j['step']) ?? 0);
+
+  Map<String, Object?> toJson() => {'from': from, 'to': to, 'step': step};
+
+  @override
+  bool operator ==(Object other) =>
+      other is WeightStepSegment && other.from == from && other.to == to && other.step == step;
+  @override
+  int get hashCode => Object.hash(from, to, step);
+}
+
+/// 종목 하나의 중량 단계 프로필. 숫자는 [unit] 기준(저장은 서버가 kg로 비교).
+class WeightStepProfile {
+  final WeightUnit unit;
+  final WeightStepMode mode;
+  final double? step;
+  final double? min;
+  final double? max;
+  final List<WeightStepSegment> segments;
+  final List<double> values;
+  const WeightStepProfile({
+    this.unit = WeightUnit.KG,
+    required this.mode,
+    this.step,
+    this.min,
+    this.max,
+    this.segments = const [],
+    this.values = const [],
+  });
+
+  /// 모르는 mode·unit이면 null(그 종목은 건너뛴다). 모르는 필드는 무시한다.
+  static WeightStepProfile? tryFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final j = raw.cast<String, Object?>();
+    final mode = WeightStepMode.values.where((e) => e.name == j['mode']).firstOrNull;
+    if (mode == null) return null;
+    final WeightUnit unit;
+    if (j['unit'] == null) {
+      unit = WeightUnit.KG;
+    } else {
+      final u = WeightUnit.values.where((e) => e.name == j['unit']).firstOrNull;
+      if (u == null) return null;
+      unit = u;
+    }
+    try {
+      return WeightStepProfile(
+        unit: unit,
+        mode: mode,
+        step: _num(j['step']),
+        min: _num(j['min']),
+        max: _num(j['max']),
+        segments: [
+          for (final e in (j['segments'] as List? ?? const []))
+            WeightStepSegment.fromJson((e as Map).cast<String, Object?>()),
+        ],
+        values: [for (final e in (j['values'] as List? ?? const [])) (e as num).toDouble()],
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 모드에 쓰는 필드만 담는다(null은 뺀다).
+  Map<String, Object?> toJson() => _compact({
+    'unit': unit.name,
+    'mode': mode.name,
+    'step': mode == WeightStepMode.STEP ? step : null,
+    'min': mode == WeightStepMode.LIST ? null : min,
+    'max': mode == WeightStepMode.LIST ? null : max,
+    'segments': mode == WeightStepMode.SEGMENTS ? [for (final s in segments) s.toJson()] : null,
+    'values': mode == WeightStepMode.LIST ? values : null,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is WeightStepProfile &&
+      other.unit == unit &&
+      other.mode == mode &&
+      other.step == step &&
+      other.min == min &&
+      other.max == max &&
+      _listEq(other.segments, segments) &&
+      _listEq(other.values, values);
+  @override
+  int get hashCode => Object.hash(unit, mode, step, min, max, Object.hashAll(segments), Object.hashAll(values));
+}
+
+bool _listEq<T>(List<T> a, List<T> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 class Settings {
   final WeightUnit weightUnit;
   final int defaultRestSec;
@@ -323,6 +429,9 @@ class Settings {
 
   /// 운동별 표시 단위(exerciseId → 단위). 없으면 KG. 저장·전송 값은 항상 kg.
   final Map<String, WeightUnit> exerciseUnits;
+
+  /// 종목별 중량 단계(exerciseId → 프로필). 없으면 기존 반올림. 전용 merge-patch로만 보낸다.
+  final Map<String, WeightStepProfile> exerciseWeightSteps;
 
   /// 가장 작은 원판 단위(kg). null이면 기본 [defaultMinPlateStepKg]. 허용 [minPlateStepOptions].
   final double? minPlateStepKg;
@@ -346,6 +455,7 @@ class Settings {
     this.currentLocationId,
     this.readinessCheckEnabled = false,
     this.exerciseUnits = const {},
+    this.exerciseWeightSteps = const {},
     this.minPlateStepKg,
   });
 
@@ -363,6 +473,10 @@ class Settings {
     exerciseUnits: {
       for (final e in ((j['exerciseUnits'] as Map?) ?? const {}).entries)
         if (e.value != null) e.key as String: _enumByName(WeightUnit.values, e.value),
+    },
+    exerciseWeightSteps: {
+      for (final e in ((j['exerciseWeightSteps'] as Map?) ?? const {}).entries)
+        e.key as String: ?WeightStepProfile.tryFromJson(e.value),
     },
     minPlateStepKg: switch (j['minPlateStepKg']) {
       final num n => n.toDouble(),
@@ -384,13 +498,15 @@ class Settings {
     'currentLocationId': currentLocationId,
     'readinessCheckEnabled': readinessCheckEnabled,
     'exerciseUnits': {for (final e in exerciseUnits.entries) e.key: e.value.name},
+    'exerciseWeightSteps': {for (final e in exerciseWeightSteps.entries) e.key: e.value.toJson()},
     'minPlateStepKg': minPlateStepKg,
   };
 
   /// PUT 본문. 전역 weightUnit(무시됨)·exerciseUnits(전용 merge-patch로만 보냄)는 뺀다.
   Map<String, Object?> toPutJson() => toJson()
     ..remove('weightUnit')
-    ..remove('exerciseUnits');
+    ..remove('exerciseUnits')
+    ..remove('exerciseWeightSteps');
 
   Settings copyWith({
     WeightUnit? weightUnit,
@@ -404,6 +520,7 @@ class Settings {
     String? Function()? currentLocationId,
     bool? readinessCheckEnabled,
     Map<String, WeightUnit>? exerciseUnits,
+    Map<String, WeightStepProfile>? exerciseWeightSteps,
     double? Function()? minPlateStepKg,
   }) => Settings(
     weightUnit: weightUnit ?? this.weightUnit,
@@ -417,6 +534,7 @@ class Settings {
     currentLocationId: currentLocationId != null ? currentLocationId() : this.currentLocationId,
     readinessCheckEnabled: readinessCheckEnabled ?? this.readinessCheckEnabled,
     exerciseUnits: exerciseUnits ?? this.exerciseUnits,
+    exerciseWeightSteps: exerciseWeightSteps ?? this.exerciseWeightSteps,
     minPlateStepKg: minPlateStepKg != null ? minPlateStepKg() : this.minPlateStepKg,
   );
 }

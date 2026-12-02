@@ -125,9 +125,35 @@ class SettingsController extends Notifier<Settings> {
     _queue = run.then((_) {}, onError: (_) {});
     return run;
   }
+
+  /// 종목별 중량 단계 저장(merge-patch). [profile]이 null이면 지운다.
+  /// 서버 저장이 성공한 뒤에 로컬 상태·캐시를 갱신한다. 실패하면 예외를 던지고 상태는 그대로다.
+  Future<void> setExerciseWeightStep(String exerciseId, WeightStepProfile? profile) {
+    final run = _queue.then((_) async {
+      await ref.read(apiClientProvider).putExerciseWeightStep(exerciseId, profile);
+      if (!ref.mounted) return;
+      _rev++;
+      final m = {...state.exerciseWeightSteps};
+      if (profile == null) {
+        m.remove(exerciseId);
+      } else {
+        m[exerciseId] = profile;
+      }
+      state = state.copyWith(exerciseWeightSteps: m);
+      await _saveCache(state);
+    });
+    _queue = run.then((_) {}, onError: (_) {});
+    return run;
+  }
 }
 
 final settingsProvider = NotifierProvider<SettingsController, Settings>(SettingsController.new);
+
+/// 종목의 중량 단계 프로필. 없으면 null(기존 반올림).
+final exerciseWeightStepProvider = Provider.family<WeightStepProfile?, String?>(
+  (ref, exerciseId) =>
+      exerciseId == null ? null : ref.watch(settingsProvider.select((s) => s.exerciseWeightSteps[exerciseId])),
+);
 
 /// 운동의 표시 단위. id가 없거나 설정에 없으면 KG. 저장·전송은 항상 kg.
 final exerciseUnitProvider = Provider.family<WeightUnit, String?>(

@@ -11,6 +11,7 @@ import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/exercise_unit_toggle.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/weight_step_sheet.dart';
 import '../../core/ui/undo.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
@@ -313,6 +314,22 @@ class ExerciseRecordsPage extends ConsumerWidget {
           title: Text(ex == null ? l.recordsTitle : exerciseDisplayName(context, ex)),
           actions: [
             ExerciseUnitToggle(exerciseId: exerciseId),
+            IconButton(
+              key: const Key('records-weight-step'),
+              // 중량 단계가 정해져 있으면 강조색으로 알린다.
+              tooltip: l.weightStepTitle,
+              icon: Icon(
+                Icons.stairs_outlined,
+                color: ref.watch(exerciseWeightStepProvider(exerciseId)) == null
+                    ? null
+                    : Theme.of(context).colorScheme.primary,
+              ),
+              onPressed: () => showWeightStepSheet(
+                context,
+                exerciseId: exerciseId,
+                exerciseName: ex == null ? l.recordsTitle : exerciseDisplayName(context, ex),
+              ),
+            ),
             IconButton(
               key: const Key('records-progress'),
               tooltip: l.progressButton,
