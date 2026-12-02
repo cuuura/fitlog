@@ -32,6 +32,8 @@ data class ChangeResult(
     val status: String,
     val code: String? = null,
     val server: Change? = null,
+    /** 종목 합치기 후 옛 종목 id 로 온 세션 종목·1RM 을 서버가 바꿔 저장한 경우 실제 저장된 종목 id */
+    val exerciseId: UUID? = null,
 )
 
 @Serializable
@@ -131,4 +133,6 @@ internal data class ExercisePayload(
     val equipment: List<String>? = null,
     /** v1.2 3단계: PER_HAND | ASSISTED | NORMAL. push 에서 생략하면 기존 값 유지, NORMAL 은 지움. pull 은 종목 컬럼 값 */
     val weightMeaning: String? = null,
+    /** pull 전용(readOnly): 합쳐진 종목이면 대상 종목 id (op=DELETE 이면서 payload 에 이 값이 있음). push 에서는 무시 */
+    val mergedIntoId: UUID? = null,
 )

@@ -78,6 +78,8 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import com.fitlog.exercise.aliasIndex
+import com.fitlog.exercise.resolveMergedId
 
 internal const val DEFAULT_TZ = "Asia/Seoul"
 private val ACTIONS = setOf(
@@ -396,8 +398,11 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         is PExRef.ById -> {
             val rid = remap[ref.id.toString()]?.let { UUID.fromString(it) } ?: ref.id
             val row = bundleExIds[rid] ?: visible.firstOrNull { it.id == rid }
+            // 종목 합치기(stage5): 합쳐진 옛 종목 id 는 대상 종목으로 본다
+            val mergedRow = if (row == null) tx().resolveMergedId(rid).takeIf { it != rid }?.let { t -> visible.firstOrNull { it.id == t } } else null
             when {
                 row != null -> ExRes.Found(row)
+                mergedRow != null -> { aliasMatched += mergedRow.id; ExRes.Found(mergedRow) }
                 rid in skippedBundleExIds -> ExRes.Skipped
                 else -> { err("$exPtr/exercise/id", "unknown exercise"); ExRes.Pending }
             }
@@ -413,10 +418,16 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 builtIn.size == 1 -> ExRes.Found(builtIn[0])
                 builtIn.size > 1 -> unknown(key, ref.name, exPtr, "exercise name is ambiguous (${builtIn.size} exercises match)", builtIn)
                 inBundle != null -> ExRes.Found(inBundle, impliedMachines[key])
+                aliasRow(key) != null -> aliasRow(key)!!.let { aliasMatched += it.id; ExRes.Found(it) }
                 else -> unknown(key, ref.name, exPtr, "no exercise named '${ref.name}'", null)
             }
         }
     }
+
+    /** 종목 합치기 별칭(옛 이름) → 대상 종목. 하나로 정해질 때만 */
+    private val aliasIdx: Map<String, List<UUID>> by lazy { tx().aliasIndex(uid) }
+    private val aliasMatched = mutableSetOf<UUID>()
+    private fun aliasRow(key: String): ExRow? = aliasIdx[key]?.singleOrNull()?.let { id -> visible.firstOrNull { it.id == id } }
 
     private fun unknown(key: String, name: String, exPtr: String, message: String, ambiguous: List<ExRow>?): ExRes =
         unknownMemo.getOrPut(key) {
@@ -688,7 +699,8 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
 
     /** log_session 응답의 resolved 한 줄: {exercise{id,name}, machine?{id,name,locationName}, matchedBy?, interpretedAs?} */
     private fun resolvedLine(row: ExRow, m: LineMachine, weights: List<Double?> = emptyList()) = buildJsonObject {
-        put("exercise", buildJsonObject { put("id", row.id.toString()); put("name", row.nameKo) })
+        put("exercise", buildJsonObject { put("id", row.id.toString()); put("name", row.nameKo); if (row.id in aliasMatched) put("matchedBy", "ALIAS") })
+        if (row.id in aliasMatched && !(m.set && m.id != null)) put("matchedBy", "ALIAS")
         if (m.set && m.id != null) {
             put("machine", buildJsonObject {
                 put("id", m.id.toString())

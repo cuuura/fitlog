@@ -18,6 +18,7 @@ import com.fitlog.core.AppConfig
 import com.fitlog.core.Database
 import com.fitlog.core.installCore
 import com.fitlog.exercise.exerciseRoutes
+import com.fitlog.exercise.exerciseMergeRoutes
 import com.fitlog.program.catalog.programRoutes
 import com.fitlog.program.instance.instanceRoutes
 import com.fitlog.records.recordsRoutes
@@ -94,6 +95,7 @@ fun Application.module(config: AppConfig) {
                 withRateLimit(config, Bucket.API) {
                     accountRoutes(config)
                     exerciseRoutes(config)
+                    exerciseMergeRoutes(config)
                     sessionRoutes(config)
                     bodyRoutes(config)
                     scheduledRoutes(config)

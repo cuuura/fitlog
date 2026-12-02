@@ -316,7 +316,7 @@ class LocationUsesBundle23Test {
         assertTrue("search_gyms" in props["place"]!!.jsonObject["properties"]!!.jsonObject["provider"]!!.jsonObject.str("description"))
         assertTrue("copyFromLocationId" in props)
         assertTrue("log_session" in t.str("description"))
-        // 도구는 그대로 44개
-        assertEquals(44, list["result"]!!.jsonObject["tools"]!!.jsonArray.size)
+        // 도구 46개(5단계에서 +2)
+        assertEquals(46, list["result"]!!.jsonObject["tools"]!!.jsonArray.size)
     }
 }

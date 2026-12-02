@@ -40,6 +40,7 @@ import com.fitlog.location.replaceLocation
 import com.fitlog.location.validated
 import com.fitlog.place.searchPlaces
 import com.fitlog.engine.WeightStepProfile
+import com.fitlog.exercise.aliasLookup
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
@@ -442,7 +443,8 @@ private fun Transaction.exerciseMachines(uid: UUID, exId: UUID?, exName: String?
         val pick = if (mine.size == 1) mine[0] else if (mine.isEmpty() && exact.size == 1) exact[0] else null
         pick ?: run {
             val partial = visible.filter { r -> keys(r).any { it.contains(q) } }
-            if (exact.isEmpty() && partial.size == 1) partial[0] else validation(
+            val viaAlias = if (exact.isEmpty() && partial.isEmpty()) aliasLookup(uid, exName)?.let { aid -> visible.firstOrNull { it[Exercises.id] == aid } } else null
+            if (viaAlias != null) viaAlias else if (exact.isEmpty() && partial.size == 1) partial[0] else validation(
                 if (partial.isEmpty() && exact.isEmpty()) "no exercise named '$exName'"
                 else "exercise name '$exName' is ambiguous: " + (exact + partial).distinct().take(5).joinToString(", ") { "${it[Exercises.nameKo]} (${it[Exercises.id]})" } + ". Use exerciseId",
                 "exerciseName",

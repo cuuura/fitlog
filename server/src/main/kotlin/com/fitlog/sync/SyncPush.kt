@@ -70,7 +70,7 @@ internal const val MAX_PUSH = 200
 
 private fun parentMissing(msg: String): Nothing = throw ApiException(ErrorCode.PARENT_MISSING, msg)
 
-private fun applied(c: Change) = ChangeResult(c.id, "applied")
+private fun applied(c: Change, exerciseId: UUID? = null) = ChangeResult(c.id, "applied", exerciseId = exerciseId)
 
 private fun rejected(c: Change, code: String) = ChangeResult(c.id, "rejected", code)
 
@@ -229,15 +229,17 @@ private fun Transaction.applySessionExercise(userId: UUID, c: Change, at: Instan
     if (parent[WorkoutSessions.deletedAt] != null) parentMissing("session deleted")
     if (p.position < 0) validation("position must be >= 0", "payload.position")
     checkSupersetGroup(p.supersetGroup, "payload.supersetGroup")
-    val ref = exerciseRefs(listOf(p.exerciseId))[p.exerciseId] ?: parentMissing("exercise not found")
+    // 종목 합치기(stage5): 옛(원본) 종목 id 로 온 기록은 대상 종목 id 로 바꿔 저장한다
+    val exerciseId = com.fitlog.exercise.resolveMergedIdIn(this, p.exerciseId)
+    val ref = exerciseRefs(listOf(exerciseId))[exerciseId] ?: parentMissing("exercise not found")
     if (ref.ownerId != null && ref.ownerId != userId) validation("unknown exercise", "payload.exerciseId")
     val keys = c.payload?.keys ?: emptySet()
     val cols = resolveMachineColumns(
         userId, ExerciseColumnPatch(Patch("machineId" in keys, p.machineId), Patch("machineName" in keys, p.machineName)),
         "payload.machineId", "payload.machineName",
     )
-    upsertSessionExerciseRow(c.id, parentId, p.exerciseId, p.position, p.note, at, p.liftKey, p.accessory, p.supersetGroup, cols.machineId, cols.machineName)
-    return applied(c)
+    upsertSessionExerciseRow(c.id, parentId, exerciseId, p.position, p.note, at, p.liftKey, p.accessory, p.supersetGroup, cols.machineId, cols.machineName)
+    return applied(c, exerciseId.takeIf { it != p.exerciseId })
 }
 
 private fun Transaction.applySet(userId: UUID, c: Change, at: Instant): ChangeResult {
@@ -298,15 +300,16 @@ private fun Transaction.applyOneRm(userId: UUID, c: Change, at: Instant): Change
         return applied(c)
     }
     val p = decodePayload<OneRmPayload>(c)
+    val exerciseId = com.fitlog.exercise.resolveMergedIdIn(this, p.exerciseId)
     val r = normalizeOneRm(
-        c.id, p.exerciseId, p.weightKg, p.measuredAt, p.method, p.reps, p.sourceWeightKg, p.note, prefix = "payload.",
+        c.id, exerciseId, p.weightKg, p.measuredAt, p.method, p.reps, p.sourceWeightKg, p.note, prefix = "payload.",
         machineId = Patch("machineId" in (c.payload?.keys ?: emptySet()), p.machineId),
     )
     // 없는 종목은 PARENT_MISSING, 다른 사용자의 종목은 FORBIDDEN
-    val ex = exerciseRefs(listOf(p.exerciseId))[p.exerciseId] ?: parentMissing("exercise not found")
+    val ex = exerciseRefs(listOf(exerciseId))[exerciseId] ?: parentMissing("exercise not found")
     if (ex.ownerId != null && ex.ownerId != userId) forbidden()
     upsertOneRmRow(userId, r, at, machineField = "payload.machineId")
-    return applied(c)
+    return applied(c, exerciseId.takeIf { it != p.exerciseId })
 }
 
 private fun Transaction.applyScheduled(userId: UUID, c: Change, at: Instant): ChangeResult {

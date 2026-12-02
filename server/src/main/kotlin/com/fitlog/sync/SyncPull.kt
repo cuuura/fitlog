@@ -32,14 +32,15 @@ internal fun Transaction.buildChanges(entity: String, ids: Collection<UUID>): Li
     return when (entity) {
         "exercise" -> Exercises.selectAll().where { Exercises.id inList ids }.map {
             val del = it[Exercises.deletedAt] != null
+            val merged = it[Exercises.mergedIntoId]
             Change(
                 entity, it[Exercises.id], if (del) "DELETE" else "UPSERT", null,
-                if (del) null else payloadOf(
+                if (del && merged == null) null else payloadOf(
                     ExercisePayload(
                         it[Exercises.id], it[Exercises.nameKo], it[Exercises.nameEn], it[Exercises.type],
                         it[Exercises.primaryMuscle], it[Exercises.secondaryMuscles],
                         it[Exercises.sourceCol], it[Exercises.importBatchId], it[Exercises.equipment],
-                        it[Exercises.weightMeaning],
+                        it[Exercises.weightMeaning], merged,
                     ),
                 ),
                 it[Exercises.updatedAt], it[Exercises.serverSeq],

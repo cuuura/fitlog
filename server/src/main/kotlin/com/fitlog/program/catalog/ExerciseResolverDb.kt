@@ -13,9 +13,10 @@ import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.selectAll
 import java.util.UUID
+import com.fitlog.exercise.aliasIndex
 
 /** 검증기에 넘길 종목 참조 풀이. 보이는 종목(기본 + 그 사용자 것, 삭제 안 됨)을 한 번 읽어 메모리에서 푼다 */
-class ExerciseIndex(val rows: List<Row>) {
+class ExerciseIndex(val rows: List<Row>, private val aliases: Map<String, List<UUID>> = emptyMap()) {
     data class Row(val id: String, val ownerId: UUID?, val nameKo: String, val nameEn: String?)
 
     private val ids = rows.map { it.id }.toSet()
@@ -34,7 +35,12 @@ class ExerciseIndex(val rows: List<Row>) {
             ProgramValidator.normalizeName(it.nameKo) == key ||
                 (it.nameEn != null && ProgramValidator.normalizeName(it.nameEn) == key)
         }
-        if (matches.isEmpty()) return ResolveResult.Failed("no exercise named '$name'")
+        if (matches.isEmpty()) {
+            // 종목 합치기 별칭(옛 이름) → 대상 종목
+            val alias = aliases[key]?.singleOrNull()?.toString()
+            if (alias != null && alias in ids) return ResolveResult.Found(alias)
+            return ResolveResult.Failed("no exercise named '$name'")
+        }
         // 내 종목 우선, 같은 쪽에서 둘 이상이면 모호
         val mine = matches.filter { it.ownerId != null }.map { it.id }.distinct()
         if (mine.size == 1) return ResolveResult.Found(mine[0])
@@ -55,7 +61,7 @@ class ExerciseIndex(val rows: List<Row>) {
             val rows = Exercises.selectAll().where { Exercises.deletedAt.isNull() and visible }.map {
                 Row(it[Exercises.id].toString(), it[Exercises.ownerId], it[Exercises.nameKo], it[Exercises.nameEn])
             }
-            return ExerciseIndex(rows)
+            return ExerciseIndex(rows, if (userId == null) emptyMap() else org.jetbrains.exposed.sql.transactions.TransactionManager.current().aliasIndex(userId))
         }
     }
 }

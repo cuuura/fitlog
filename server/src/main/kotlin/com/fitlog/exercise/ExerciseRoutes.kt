@@ -160,10 +160,16 @@ fun Route.exerciseRoutes(config: AppConfig) {
                 .filter { e -> locationId == null || avail == null || avail.possible(e.id, e.equipment) }
                 .map { e -> avail?.let { e.copy(atLocation = it.at(e.id, e.equipment), machineNames = it.machineNames(e.id)) } ?: e }
         }
+        // 종목 합치기(stage5): 옛 이름(별칭)으로도 검색된다
+        val aliasHits: Set<UUID> = if (q == null) emptySet() else dbQuery {
+            com.fitlog.core.ExerciseAliases.selectAll().where { com.fitlog.core.ExerciseAliases.userId eq uid }
+                .filter { normalizeForSearch(it[com.fitlog.core.ExerciseAliases.name]).contains(q) }
+                .map { resolveMergedId(it[com.fitlog.core.ExerciseAliases.exerciseId]) }.toSet()
+        }
         val result = list
             .filter { e -> muscle == null || e.primaryMuscle == muscle || muscle in e.secondaryMuscles }
             .filter { e ->
-                q == null || normalizeForSearch(e.nameKo).contains(q) ||
+                q == null || e.id in aliasHits || normalizeForSearch(e.nameKo).contains(q) ||
                     (e.nameEn != null && normalizeForSearch(e.nameEn).contains(q))
             }
             .sortedWith(compareBy<Exercise> { LocationAvailability.rank(it.atLocation) }.thenBy { it.nameKo }.thenBy { it.id })

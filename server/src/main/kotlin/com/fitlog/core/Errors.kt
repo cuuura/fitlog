@@ -32,6 +32,9 @@ enum class ErrorCode(val status: HttpStatusCode) {
     // ---- v1.2 카카오 지도 장소 검색(contracts/v1.2/gym-map.md)
     PLACE_SEARCH_NOT_CONFIGURED(HttpStatusCode.ServiceUnavailable),
     PLACE_SEARCH_FAILED(HttpStatusCode.BadGateway),
+    // ---- v1.2 종목 합치기(contracts/v1.2/gym-machine-stage5-merge.md)
+    TYPE_MISMATCH(HttpStatusCode.BadRequest),
+    SESSION_IN_PROGRESS(HttpStatusCode.Conflict),
 }
 
 /** 핸들러에서 던지면 StatusPages가 계약의 에러 형식으로 바꾼다 */

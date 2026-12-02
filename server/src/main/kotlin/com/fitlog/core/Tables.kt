@@ -117,7 +117,51 @@ object Exercises : Table("exercise") {
     val equipment = array<String>("equipment").default(emptyList())
     /** V26: 무게 의미 PER_HAND | ASSISTED, null = 보통. contracts/v1.2/precision-stage3.md 1절 */
     val weightMeaning = text("weight_meaning").nullable()
+    /** V27: 합쳐졌으면 대상 종목 id (deleted_at 도 함께 설정됨) */
+    val mergedIntoId = uuid("merged_into_id").nullable()
     override val primaryKey = PrimaryKey(id)
+}
+
+/** V27: 합친 종목의 옛 이름(대상 종목의 별칭) */
+object ExerciseAliases : Table("exercise_alias") {
+    val exerciseId = uuid("exercise_id")
+    val userId = uuid("user_id")
+    val name = text("name")
+    val mergeId = uuid("merge_id").nullable()
+    override val primaryKey = PrimaryKey(userId, exerciseId, name)
+}
+
+/** V27: 종목 합치기 한 건 */
+object ExerciseMerges : Table("exercise_merge") {
+    val id = uuid("id")
+    val userId = uuid("user_id")
+    val fromExerciseId = uuid("from_exercise_id")
+    val intoExerciseId = uuid("into_exercise_id")
+    val machineId = uuid("machine_id").nullable()
+    val sourceCol = text("source")
+    val status = text("status")
+    val counts = jsonbText("counts").default("{}")
+    val connectionId = uuid("connection_id").nullable()
+    val clientName = text("client_name").nullable()
+    val reason = text("reason").nullable()
+    val createdAt = timestamp("created_at")
+    val decidedAt = timestamp("decided_at").nullable()
+    val doneAt = timestamp("done_at").nullable()
+    val undoneAt = timestamp("undone_at").nullable()
+    val undoUntil = timestamp("undo_until").nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** V27: 합치기 장부(옮긴 행마다 한 줄) */
+object ExerciseMergeItems : Table("exercise_merge_item") {
+    val mergeId = uuid("merge_id")
+    val seq = integer("seq")
+    val entity = text("entity")
+    val rowId = text("row_id")
+    val col = text("col")
+    val oldValue = jsonbText("old_value").nullable()
+    val newValue = jsonbText("new_value").nullable()
+    override val primaryKey = PrimaryKey(mergeId, seq)
 }
 
 object WorkoutSessions : Table("workout_session") {

@@ -69,6 +69,7 @@ internal const val INSTRUCTIONS = """Fitlog 헬스 기록 서버입니다. / Fit
 - 기록·PR·추이는 기구별입니다(get_exercise_records.machines). 서로 다른 기구의 무게를 비교하거나 합쳐 말하지 마세요. / Records, PRs and progress are per machine (get_exercise_records.machines). Never compare or combine weights from different machines.
 - 무게 표기: 기구의 loadBasis 가 PER_SIDE 면 weightKg 는 양쪽 원판 합계(빈 무게 제외)입니다. '한쪽에 20 두 장'은 80. TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자 그대로. 모르면 사용자가 말한 숫자를 그대로 쓰고 지어내지 마세요. / Weight convention: if the machine's loadBasis is PER_SIDE, weightKg is the total of plates on both sides, excluding the empty weight ('two 20 plates per side' = 80). TOTAL is the total including the empty weight; STACK is the pin number as is. If unsure use the number the user said and never invent.
 - 덤벨 종목(weightMeaning PER_HAND)의 weightKg 는 한 개 무게입니다(양손 20kg씩 = 20). 어시스트 종목(ASSISTED)의 weightKg 는 보조 무게이며 숫자를 줄이는 것이 강도를 올리는 것입니다. / For dumbbell exercises (weightMeaning PER_HAND) weightKg is the weight of ONE dumbbell (20 kg in each hand = 20). For assisted exercises (ASSISTED) weightKg is the assistance weight; lowering the number raises the intensity.
+- 예전에 기구별로 따로 만든 종목이 보이면 request_exercise_merge 로 기본 종목 + 기구로 합치자고 제안하세요. 사용자가 앱에서 승인해야 합쳐집니다. / If you see old per-machine custom exercises, propose merging them into the base exercise + machine with request_exercise_merge; the user must approve it in the app.
 - 기록·처방 전에 get_profile.currentLocation 으로 지금 장소를 확인하세요. 사용자가 다른 곳에서 했다고 하면 log_session 에 location 을 넣고, 잠깐 들른 곳이면 save_location 의 makeCurrent 를 쓰지 마세요. / Before logging or prescribing, check get_profile.currentLocation. If the user trained elsewhere, pass location to log_session; for a place they only dropped by, do not use makeCurrent in save_location."""
 
 /** 슬라이딩 윈도 호출 한도 (메모리) */
@@ -100,7 +101,7 @@ private fun rpcResult(id: JsonElement?, result: JsonElement): JsonObject = build
     put("result", result)
 }
 
-private val ALL_TOOLS: List<Tool> = READ_TOOLS + EDIT_READ_TOOLS + WRITE_TOOLS + EDIT_WRITE_TOOLS + WEIGHT_STEP_TOOLS + LOCATION_TOOLS + PLACE_TOOLS + STRENGTH_TOOLS + ANALYSIS_TOOLS + HISTORY_READ_TOOLS + HISTORY_WRITE_TOOLS
+private val ALL_TOOLS: List<Tool> = READ_TOOLS + EDIT_READ_TOOLS + WRITE_TOOLS + EDIT_WRITE_TOOLS + WEIGHT_STEP_TOOLS + LOCATION_TOOLS + PLACE_TOOLS + STRENGTH_TOOLS + ANALYSIS_TOOLS + HISTORY_READ_TOOLS + HISTORY_WRITE_TOOLS + MERGE_TOOLS
 private val TOOLS_BY_NAME = ALL_TOOLS.associateBy { it.name }
 
 private fun toolJson(t: Tool): JsonObject = buildJsonObject {
