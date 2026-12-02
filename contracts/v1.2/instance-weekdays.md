@@ -1,0 +1,37 @@
+# 진행 중 프로그램의 요일 바꾸기·요일 고정 (2026-12-02)
+
+사용자 사례: AI가 만든 주 4회 프로그램이 월·수·금·일로 잡혔고, 사용자는 월·화·목·금을 원함. 진행 중 인스턴스에서 앱은 정책(SHIFT/FIXED_DATE) 전환만 되고 요일은 못 바꾸며, MCP는 정의 전체를 다시 보내야 요일이 바뀌고 정책은 못 바꾼다.
+
+DB 변경 없음. 엔진(`engine/`) 변경 없음. 모든 새 필드는 선택이다.
+
+## 1. REST `PATCH /v1/program-instances/{id}`
+
+`PatchInstance`에 선택 필드 `weekdays`(날 키 → `MON`~`SUN`)를 추가한다. 시작 때의 `weekdays`와 같은 뜻이다.
+
+- 인스턴스 정의 사본의 `days[].weekday`만 바꾼다(`applyWeekdays` 재사용). 안 준 날은 그대로. 원본 프로그램은 바뀌지 않는다.
+- 검증: 모르는 날 키·잘못된 요일 400 `weekdays.<key>`, 바꾼 뒤 같은 요일 중복 400 `weekdays`.
+- `skipPolicy`와 함께 올 수 있다. 순서는 **요일 먼저 적용 → 정책 검사**. 결과 정책이 FIXED_DATE인데 요일 없는 날이 남으면 지금과 같은 400.
+- 지난 회차·기록은 다시 판정하지 않는다. 진행 중(끝나지 않은) 회차가 있어도 허용한다(세트·무게는 그대로이고 예정일만 달라진다).
+- FIXED_DATE에서 다음 예정일은 기존 규칙 그대로(마지막 반영일 다음 날부터 그 날의 요일을 찾음). 요일을 바꾼 것 때문에 과거 날짜가 새로 '자동 건너뜀'으로 생기면 안 된다. 옮긴 날짜(plan-move) 중 아직 지나지 않은 회차의 것은 지운다(요일을 새로 정했으므로).
+- 변경 이력(program-history.md): 정의가 실제로 바뀌었으면 `DEFINITION` 종류로 한 건 남기고(되돌리기 가능, 기존 정의 교체와 같은 방식), 정책이 바뀌었으면 기존대로 `STATUS` 한 건.
+- 응답은 지금과 같은 `Instance`(바뀐 `definition`, `next`의 예정일 포함).
+
+## 2. MCP `edit_program_instance`
+
+새 입력 두 개: `weekdays`(날 키 → 요일), `skipPolicy`(`SHIFT`|`FIXED_DATE`).
+
+- 호출 모양은 셋 중 하나: `definition` / `swap` / **일정만**(`weekdays`·`skipPolicy` 중 하나 이상). `definition`과 `weekdays`·`skipPolicy`는 함께 줄 수 있다(정의 적용 뒤 요일·정책 적용). `swap`과는 함께 못 쓴다.
+- 일정만 바꿀 때는 무게 검사(처방 차단)를 하지 않는다(무게가 안 바뀐다).
+- 응답 structured에 선택 필드 `schedule`: `{ skipPolicy, weekdays: { A: "MON", … }, upcoming: [{ date?, dayKey, dayName }] }`(다음 4회차, SHIFT면 date 없음). text에도 "요일: A 월 · B 화 … / 요일 고정(또는 밀기) / 다음 예정: 12/3(목) A …"를 넣는다.
+- 도구 설명에 추가: "요일만 바꾸려면 weekdays, 정해진 요일에 고정하려면 skipPolicy FIXED_DATE. SHIFT(기본)는 날짜를 고정하지 않고 운동한 순서대로 다음 회차가 나온다(요일은 표시일 뿐). 사용자가 '월·화·목·금에 한다'처럼 요일을 정했으면 weekdays + FIXED_DATE."
+- `start_program` 설명과 서버 안내문(INSTRUCTIONS), `resources/prompts/program-ko.txt`에도 한 줄: 사용자가 요일을 말했으면 프로그램 `days[].weekday`를 그 요일로 적고 시작할 때 `skipPolicy: FIXED_DATE`를 쓸 것, 임의로 다른 요일을 고르지 말 것.
+- `list_program_instances`·`get_plan` 응답에 `skipPolicy`와 날별 요일이 보이는지 확인하고, 안 보이면 넣는다.
+- `e2e/run.py`에 일정만 바꾸는 호출 케이스 추가(쓰기 한도 분당 20 주의).
+
+## 3. 앱 (`features/programs/instance_detail_page.dart`)
+
+- '건너뛴 날 처리'(정책) 구역에 '운동 요일' 줄: 지금 요일 요약("A 월 · B 화 · C 목 · D 금", 없으면 "정해지지 않음")과 [요일 바꾸기](키 `instance-weekdays-edit`).
+- 누르면 공통 입력 시트(`showFormSheet`): 날마다 요일 칩 한 줄(시작 화면 일정 카드의 요일 칩과 같은 모양, 키 `instance-weekday-<dayKey>-<MON..SUN>`), 같은 요일을 두 날이 쓰면 저장 버튼 비활성 + 안내 문구. 저장은 `PATCH`의 `weekdays`(바뀐 날만). 실패는 시트 안에 표시.
+- 요일이 하나도 없는 프로그램에서 '요일 고정'을 고르면(지금은 비활성) 요일 시트를 먼저 띄우고, 저장할 때 `weekdays`와 `skipPolicy: FIXED_DATE`를 한 번에 보낸다.
+- 저장 뒤 인스턴스·계획·목록·달력 provider를 새로 고친다.
+- `InstancePatch`에 `weekdays`(비면 안 보냄). 웹(`features/web/`)은 이번 범위 아님.
