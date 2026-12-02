@@ -28,6 +28,8 @@ const _v7 = [
   // v12(종목–기구 연동 2단계) 마이그레이션이 이 두 표에 열을 더한다.
   'CREATE TABLE IF NOT EXISTS sessions (id TEXT NOT NULL PRIMARY KEY)',
   'CREATE TABLE IF NOT EXISTS session_exercises (id TEXT NOT NULL PRIMARY KEY)',
+  // v13(무게 의미) 마이그레이션이 exercises에 열을 더한다.
+  'CREATE TABLE IF NOT EXISTS exercises (id TEXT NOT NULL PRIMARY KEY)',
   'PRAGMA user_version = 7',
 ];
 

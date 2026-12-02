@@ -10,6 +10,7 @@ import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
 import '../../core/ids.dart';
 import '../../core/pr_calc.dart';
+import '../../core/pr_lower.dart';
 import '../../domain/repositories.dart';
 
 class _Bus<T> {
@@ -63,6 +64,7 @@ class MemoryExerciseRepository implements ExerciseRepository {
     primaryMuscle: i.primaryMuscle,
     secondaryMuscles: i.secondaryMuscles,
     equipment: i.equipment,
+    weightMeaning: i.weightMeaning,
     builtIn: false,
     updatedAt: now(),
   );
@@ -191,7 +193,7 @@ class MemorySessionRepository implements SessionRepository {
   }).cast<List<Session>>();
 
   @override
-  Stream<Map<String, int>> watchPrCounts(E1rmFormula formula) => _bus.watch(() {
+  Stream<Map<String, int>> watchPrCounts(E1rmFormula formula, {Set<String> lowerIsBetter = const {}}) => _bus.watch(() {
     final sets = <PrSet>[];
     for (final s in _sessions.values) {
       for (final e in s.exercises) {
@@ -210,7 +212,7 @@ class MemorySessionRepository implements SessionRepository {
         }
       }
     }
-    return prCountsBySession(sets, formula);
+    return prCountsWithLower(sets, formula, lowerIsBetter);
   }).cast<Map<String, int>>();
 
   /// SessionSummary 계산 규칙(openapi): setCount·totalVolumeKg는 워밍업 제외, 완료 여부와 무관하게 값이 있는 세트.

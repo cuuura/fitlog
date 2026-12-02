@@ -220,6 +220,11 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (data.lowerIsBetter && _metric == ProgressMetric.weight)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(l.progressAxisAssisted, key: const Key('progress-axis-assisted'), style: theme.textTheme.labelMedium),
+          ),
         SizedBox(
           height: 260,
           child: LineChart(

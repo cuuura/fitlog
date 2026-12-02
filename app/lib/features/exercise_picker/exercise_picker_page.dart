@@ -8,6 +8,7 @@ import '../../core/ids.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/weight_meaning.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../locations/locations_labels.dart';
 import '../locations/locations_logic.dart';
@@ -219,6 +220,7 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
   late Muscle _primary = widget.editing?.primaryMuscle ?? Muscle.CHEST;
   late final Set<Muscle> _secondary = {...?widget.editing?.secondaryMuscles};
   late final Set<String> _equipment = {...?widget.editing?.equipment};
+  late WeightMeaning? _meaning = widget.editing?.weightMeaning;
   bool _showError = false;
 
   @override
@@ -250,6 +252,7 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
         for (final c in equipmentCodes)
           if (_equipment.contains(c)) c,
       ],
+      weightMeaning: _meaning,
     );
     final ctrl = ref.read(exerciseControllerProvider);
     if (widget.editing == null) {
@@ -325,6 +328,8 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
               ),
           ],
         ),
+        Text(l.weightMeaningTitle, style: label),
+        WeightMeaningChips(value: _meaning, onChanged: (m) => setState(() => _meaning = m)),
         Text(l.exerciseSecondaryMuscles, style: label),
         Wrap(
           spacing: 8,

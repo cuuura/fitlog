@@ -1,5 +1,5 @@
 // 3대 운동 1RM 화면의 데이터 변환. 화면과 분리한 순수 함수.
-import '../../core/api/program_dto.dart' show ExerciseRecords, OneRmMeasurement;
+import '../../core/api/program_dto.dart' show ExerciseRecords, OneRmFreshness, OneRmMeasurement;
 import '../../core/api/stats_dto.dart' show ProgressPoint;
 
 /// 한 종목의 현재 1RM. 측정값이 있으면 그것, 없으면 운동 기록 추정값.
@@ -12,8 +12,12 @@ class Big3Current {
     this.estWeightKg,
     this.estReps,
     this.formula,
+    this.freshness = OneRmFreshness.none,
   });
   final double kg;
+
+  /// v1.2 3단계: 서버가 준 1RM 나이·신뢰도·오래됨 경고.
+  final OneRmFreshness freshness;
 
   /// 직접 입력한 값(실측 또는 환산). false면 운동 기록 자동 추정(합계에 '추정 포함').
   final bool measured;
@@ -40,6 +44,7 @@ Big3Current? big3Current(ExerciseRecords r) {
       estWeightKg: m.sourceWeightKg,
       estReps: m.reps,
       formula: r.formula,
+      freshness: r.freshness,
     );
   }
   final e = r.bestE1rm;
@@ -51,6 +56,7 @@ Big3Current? big3Current(ExerciseRecords r) {
       estWeightKg: e.weightKg,
       estReps: e.reps,
       formula: r.formula,
+      freshness: r.freshness,
     );
   }
   return null;

@@ -17,6 +17,7 @@ import '../exercise_picker/exercise_labels.dart';
 import '../progress/exercise_progress_page.dart' show RingDot, exerciseProgressProvider;
 import '../progress/progress_logic.dart';
 import '../records/exercise_records_page.dart' show exerciseRecordsProvider, formulaLabel, oneRmListProvider;
+import '../../core/ui/one_rm_notice.dart';
 import '../records/one_rm_sheet.dart';
 import '../session/session_controller.dart' show exerciseMapProvider;
 import '../session/session_format.dart';
@@ -140,6 +141,7 @@ class _Big3PageState extends ConsumerState<Big3Page> {
                           src,
                           style: TextStyle(fontSize: 13, color: cur!.measured ? c.accentStrong : c.fg2),
                         ),
+                      if (cur != null) OneRmNotice(freshness: cur.freshness, unit: unit),
                     ],
                   ),
                 ),

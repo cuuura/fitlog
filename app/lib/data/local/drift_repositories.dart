@@ -10,6 +10,7 @@ import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/ids.dart';
 import '../../core/pr_calc.dart';
+import '../../core/pr_lower.dart';
 import '../../core/one_rm_calc.dart';
 import '../../domain/repositories.dart';
 import '../sync/sync_engine.dart';
@@ -273,7 +274,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
   });
 
   @override
-  Stream<Map<String, int>> watchPrCounts(E1rmFormula formula) => _changes.asyncMap((_) async {
+  Stream<Map<String, int>> watchPrCounts(E1rmFormula formula, {Set<String> lowerIsBetter = const {}}) => _changes.asyncMap((_) async {
     final q = db.select(db.workoutSets).join([
       innerJoin(db.sessionExercises, db.sessionExercises.id.equalsExp(db.workoutSets.sessionExerciseId)),
       innerJoin(db.sessions, db.sessions.id.equalsExp(db.sessionExercises.sessionId)),
@@ -302,7 +303,7 @@ class DriftSessionRepository extends _DriftBase implements SessionRepository {
       );
       if (p != null) sets.add(p);
     }
-    return prCountsBySession(sets, formula);
+    return prCountsWithLower(sets, formula, lowerIsBetter);
   });
 
   /// SessionSummary 계산 규칙(openapi): setCount·totalVolumeKg는 워밍업 제외, 완료 여부와 무관하게 값이 있는 세트.

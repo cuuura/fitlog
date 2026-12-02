@@ -61,12 +61,16 @@ class ExerciseProgress {
   /// 기간과 무관한 전체 최고.
   final RecordPoint? bestWeight;
   final RecordPoint? bestE1rm;
+
+  /// v1.2 3단계: true면 낮은 값이 좋다(ASSISTED 종목의 보조 무게).
+  final bool lowerIsBetter;
   const ExerciseProgress({
     required this.exerciseId,
     required this.formula,
     this.points = const [],
     this.bestWeight,
     this.bestE1rm,
+    this.lowerIsBetter = false,
   });
 
   factory ExerciseProgress.fromJson(Map<String, Object?> j) => ExerciseProgress(
@@ -75,6 +79,7 @@ class ExerciseProgress {
     points: [for (final p in (j['points'] as List? ?? const [])) ProgressPoint.fromJson((p as Map).cast())],
     bestWeight: _rp(j['bestWeight']),
     bestE1rm: _rp(j['bestE1rm']),
+    lowerIsBetter: j['lowerIsBetter'] == true,
   );
 }
 
@@ -124,6 +129,8 @@ class ExerciseComparison {
   final RecordPoint? bestWeight;
   final RecordPoint? bestE1rm;
 
+  /// v1.2 3단계: true면 낮은 값이 PR(ASSISTED 종목).
+  final bool lowerIsBetter;
   /// 3단계: 지난번 비교 세션이 다른 기구였다(같은 기구의 직전 세션이 없어 직전 세션을 썼다).
   final bool machineDiffers;
   final String? previousMachineName;
@@ -133,15 +140,17 @@ class ExerciseComparison {
     this.previous,
     this.bestWeight,
     this.bestE1rm,
+    this.lowerIsBetter = false,
     this.machineDiffers = false,
     this.previousMachineName,
   });
 
-  /// 오늘 최고 무게가 이전 최고보다 엄격히 큰가(이전 기록이 없으면 false).
+  /// 오늘 최고 무게가 이전 최고보다 엄격히 큰가(이전 기록이 없으면 false). [lowerIsBetter]면 엄격히 작은가.
   bool get isWeightPr {
     final top = current.topWeightKg;
     final best = bestWeight?.weightKg;
-    return top != null && best != null && top > best;
+    if (top == null || best == null) return false;
+    return lowerIsBetter ? top < best : top > best;
   }
 
   bool get isE1rmPr {
@@ -156,6 +165,7 @@ class ExerciseComparison {
     previous: j['previous'] == null ? null : Snap.fromJson((j['previous'] as Map).cast()),
     bestWeight: _rp(j['bestWeight']),
     bestE1rm: _rp(j['bestE1rm']),
+    lowerIsBetter: j['lowerIsBetter'] == true,
     machineDiffers: j['machineDiffers'] == true,
     previousMachineName: j['previousMachineName'] is String ? j['previousMachineName'] as String : null,
   );

@@ -11,6 +11,8 @@ import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/exercise_unit_toggle.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/one_rm_notice.dart';
+import '../../core/ui/weight_meaning.dart';
 import '../../core/ui/weight_step_sheet.dart';
 import '../../core/ui/undo.dart';
 import '../../core/units.dart';
@@ -132,6 +134,8 @@ class ExerciseRecordsPage extends ConsumerWidget {
           Flexible(child: Text(l.recordsCurrentOneRm)),
           if (label != null) ...[
             const SizedBox(width: 8),
+            OneRmLowTag(freshness: r.freshness),
+            const SizedBox(width: 4),
             Container(
               key: const Key('records-current-source'),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -147,7 +151,15 @@ class ExerciseRecordsPage extends ConsumerWidget {
           ],
         ],
       ),
-      subtitle: sub == null ? null : Text(sub, style: TextStyle(color: c.fg2)),
+      subtitle: (sub == null && r.freshness.staleWarning == null)
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (sub != null) Text(sub, style: TextStyle(color: c.fg2)),
+                OneRmNotice(freshness: r.freshness, unit: unit),
+              ],
+            ),
       trailing: Text(
         kg == null ? l.recordsNone : Units.format(kg, unit),
         style: kg == null ? Theme.of(context).textTheme.titleMedium : AppNum.medium(context, color: muted ? c.fg2 : null),
@@ -228,7 +240,12 @@ class ExerciseRecordsPage extends ConsumerWidget {
       key: Key(key),
       minTileHeight: 64,
       leading: pr ? Icon(Icons.star_rounded, color: c.pr, size: 28) : const SizedBox(width: 28),
-      title: Text(title),
+      title: Row(
+        children: [
+          Flexible(child: Text(title)),
+          if (key == 'records-best-weight') ...[const SizedBox(width: 6), WeightMeaningTag(exerciseId: exerciseId)],
+        ],
+      ),
       subtitle: sub == null ? null : Text(sub, style: TextStyle(color: c.fg2)),
       trailing: Text(
         value ?? l.recordsNone,
@@ -281,13 +298,14 @@ class ExerciseRecordsPage extends ConsumerWidget {
       children.addAll([
         stat(
           'records-best-weight',
-          l.recordsBestWeight,
+          r.lowerIsBetter ? l.recordsBestAssisted : l.recordsBestWeight,
           s.bestWeight == null ? null : Units.format(s.bestWeight!.weightKg, unit),
           sub: s.bestWeight == null
               ? null
               : '${l.recordsRepsValue(s.bestWeight!.reps)} · ${formatDate(s.bestWeight!.achievedAt.toLocal())}',
           pr: s.bestWeight != null,
         ),
+        if (!r.lowerIsBetter)
         stat(
           'records-best-e1rm',
           l.recordsBestE1rm,
@@ -411,6 +429,21 @@ class ExerciseRecordsPage extends ConsumerWidget {
                     : Theme.of(context).colorScheme.primary,
               ),
               onPressed: () => showWeightStepSheet(
+                context,
+                exerciseId: exerciseId,
+                exerciseName: ex == null ? l.recordsTitle : exerciseDisplayName(context, ex),
+              ),
+            ),
+            IconButton(
+              key: const Key('records-weight-meaning'),
+              tooltip: l.weightMeaningTitle,
+              icon: Icon(
+                Icons.fitness_center,
+                color: ref.watch(exerciseWeightMeaningProvider(exerciseId)) == null
+                    ? null
+                    : Theme.of(context).colorScheme.primary,
+              ),
+              onPressed: () => showWeightMeaningSheet(
                 context,
                 exerciseId: exerciseId,
                 exerciseName: ex == null ? l.recordsTitle : exerciseDisplayName(context, ex),
