@@ -1196,6 +1196,8 @@ class MemoryLocationRepository implements LocationRepository {
         machines: next.machines,
         dumbbellsStatus: next.dumbbellsStatus,
         platesStatus: next.platesStatus,
+        equipmentStatus: next.equipmentStatus,
+        machinesStatus: next.machinesStatus,
         platesAssumed: next.platesAssumed,
         reviewItems: next.reviewItems,
       );
@@ -1216,6 +1218,8 @@ class MemoryLocationRepository implements LocationRepository {
         machines: next.machines,
         dumbbellsStatus: next.dumbbellsStatus,
         platesStatus: next.platesStatus,
+        equipmentStatus: next.equipmentStatus,
+        machinesStatus: next.machinesStatus,
         platesAssumed: next.platesAssumed,
         reviewItems: next.reviewItems,
       );
@@ -1321,6 +1325,8 @@ class MemoryLocationRepository implements LocationRepository {
       machines: [for (final m in loc.machines) m.id == after.id ? src : m],
       dumbbellsStatus: loc.dumbbellsStatus,
       platesStatus: loc.platesStatus,
+      equipmentStatus: loc.equipmentStatus,
+      machinesStatus: loc.machinesStatus,
       platesAssumed: loc.platesAssumed,
       reviewItems: [
         for (final r in loc.reviewItems)
@@ -1369,6 +1375,8 @@ class MemoryLocationRepository implements LocationRepository {
       machines: next.machines,
       dumbbellsStatus: next.dumbbellsStatus,
       platesStatus: next.platesStatus,
+      equipmentStatus: next.equipmentStatus,
+      machinesStatus: next.machinesStatus,
       platesAssumed: next.platesAssumed,
       reviewItems: [
         for (final r in next.reviewItems)

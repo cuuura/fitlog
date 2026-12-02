@@ -203,6 +203,19 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
     );
   }
 
+  /// 기구 목록이 전부인지 일부인지 저장(PUT machinesStatus).
+  Future<void> _setMachinesStatus(GymLocation loc, ListStatus s) async {
+    if (loc.effectiveMachinesStatus == s) return;
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _repo.update(loc.copyWith(machinesStatus: s));
+      ref.invalidate(locationsProvider);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.commonError)));
+    }
+  }
+
   Future<void> _delete(GymLocation loc, GymMachine m) async {
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -258,7 +271,7 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
       key: Key('location-detail-${loc.id}'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        LocationReviewCard(location: loc),
+        LocationReviewCard(location: loc, onOpenMachine: (m) => _edit(loc, editing: m)),
         Row(
           children: [
             Expanded(child: Text(loc.name, key: const Key('location-detail-name'), style: text.titleLarge)),
@@ -316,6 +329,16 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
         Row(
           children: [
             Expanded(child: Text(l.machSection, style: text.titleMedium)),
+            for (final s in [ListStatus.COMPLETE, ListStatus.PARTIAL])
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  key: Key('machines-status-${s.name}'),
+                  label: Text(s == ListStatus.COMPLETE ? l.locDbStatusComplete : l.locDbStatusPartial),
+                  selected: loc.effectiveMachinesStatus == s,
+                  onSelected: (_) => _setMachinesStatus(loc, s),
+                ),
+              ),
             TextButton.icon(
               key: const Key('machine-add'),
               icon: const Icon(Icons.add),

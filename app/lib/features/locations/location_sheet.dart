@@ -82,6 +82,9 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
   /// 덤벨 목록이 전부인지 일부인지. 새 장소·예전 응답은 전부, 모름은 어느 쪽도 고르지 않은 상태.
   late ListStatus? _dbStatus = widget.editing == null ? ListStatus.COMPLETE : widget.editing!.effectiveDumbbellsStatus;
 
+  /// 장비 목록이 전부인지 일부인지(새 장소·예전 응답은 전부, 모름은 어느 쪽도 고르지 않은 상태).
+  late ListStatus? _eqStatus = widget.editing == null ? ListStatus.COMPLETE : widget.editing!.effectiveEquipmentStatus;
+
   /// 범위 시트에서 받은 범위와 그때 덤벨 칸 문구. 칸을 더 고치지 않았으면 목록 대신 범위를 보낸다.
   DumbbellRange? _range;
   String? _rangeText;
@@ -163,6 +166,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
         dumbbells: db,
         dumbbellsStatus: _dbStatus,
         equipment: equipment,
+        equipmentStatus: _eqStatus,
         address: address.isEmpty ? null : address,
         lat: widget.prefill?.lat,
         lng: widget.prefill?.lng,
@@ -179,6 +183,7 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
           dumbbells: db,
           dumbbellsStatus: _dbStatus,
           equipment: equipment,
+          equipmentStatus: _eqStatus,
         ),
         place: placeForAddressEdit(existing, address),
         dumbbellRange: range,
@@ -237,6 +242,22 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
           ],
         ),
         Text(l.locEquipmentHelp, style: Theme.of(context).textTheme.bodySmall),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(l.locDbStatusLabel, style: label),
+            for (final s in [ListStatus.COMPLETE, ListStatus.PARTIAL])
+              ChoiceChip(
+                key: Key('location-eq-status-${s.name}'),
+                label: Text(s == ListStatus.COMPLETE ? l.locDbStatusComplete : l.locDbStatusPartial),
+                selected: _eqStatus == s,
+                onSelected: (_) => setState(() => _eqStatus = s),
+              ),
+          ],
+        ),
+        Text(l.locEqStatusHelp, style: Theme.of(context).textTheme.bodySmall),
         TextField(
           key: const Key('location-bar'),
           controller: _bar,

@@ -40,6 +40,7 @@ String loadBasisLabel(AppLocalizations l, LoadBasis? b) => switch (b) {
   LoadBasis.TOTAL => l.machBasisTotal,
   LoadBasis.PER_SIDE => l.machBasisPerSide,
   LoadBasis.STACK => l.machBasisStack,
+  LoadBasis.PER_ARM => l.machBasisPerArm,
   null => l.machBasisUnknown,
 };
 
@@ -311,7 +312,7 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
           spacing: 8,
           runSpacing: 4,
           children: [
-            for (final b in [LoadBasis.TOTAL, LoadBasis.PER_SIDE, LoadBasis.STACK, null])
+            for (final b in [LoadBasis.TOTAL, LoadBasis.PER_SIDE, LoadBasis.PER_ARM, LoadBasis.STACK, null])
               ChoiceChip(
                 key: Key('machine-basis-${b?.name ?? 'UNKNOWN'}'),
                 label: Text(loadBasisLabel(l, b)),

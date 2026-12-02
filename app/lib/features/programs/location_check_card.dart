@@ -97,7 +97,13 @@ class LocationCheckCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(u.exerciseName, style: theme.textTheme.titleSmall),
+          Text(u.exerciseName, style: theme.textTheme.titleSmall?.copyWith(color: u.notRegistered ? c.fg2 : null)),
+          if (u.notRegistered)
+            Text(
+              l.locCheckNotRegistered,
+              key: Key('loc-check-not-registered-${key ?? u.exerciseId}'),
+              style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
+            ),
           const SizedBox(height: 4),
           if (u.alternatives.isEmpty)
             Text(l.locCheckNoAlt, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2))

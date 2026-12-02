@@ -210,6 +210,9 @@ class ReviewItem {
     'count': ?count,
   };
 
+  static const equipmentPartial = 'EQUIPMENT_PARTIAL';
+  static const machinesPartial = 'MACHINES_PARTIAL';
+  static const isoLateralBasis = 'ISO_LATERAL_BASIS';
   static const dumbbellsPartial = 'DUMBBELLS_PARTIAL';
   static const dumbbellsEmpty = 'DUMBBELLS_EMPTY';
   static const platesAssumed = 'PLATES_ASSUMED';
@@ -266,7 +269,7 @@ MachineKind machineKindFrom(Object? raw) => MachineKind.values.where((k) => k.na
 
 /// 무게 표기 방식: 합계 / 한쪽 원판만 / 스택 숫자 그대로. 모르는 값·없음은 null(모름).
 // ignore: constant_identifier_names
-enum LoadBasis { TOTAL, PER_SIDE, STACK }
+enum LoadBasis { TOTAL, PER_SIDE, STACK, PER_ARM }
 
 LoadBasis? loadBasisFrom(Object? raw) => LoadBasis.values.where((k) => k.name == raw).firstOrNull;
 
@@ -543,11 +546,17 @@ class GymLocation {
   /// 계약 gym-registration-fixes: 덤벨·원판 목록 상태(null = 서버가 안 줌 → 전부로 본다), 원판이 비어 있을 때 "STANDARD"(표준 원판 기준), 서버가 계산한 점검 목록.
   final ListStatus? dumbbellsStatus;
   final ListStatus? platesStatus;
+
+  /// 계약 gym-registration-fixes2: 장비·기구 목록 상태(null = 서버가 안 줌 → 전부로 본다).
+  final ListStatus? equipmentStatus;
+  final ListStatus? machinesStatus;
   final String? platesAssumed;
   final List<ReviewItem> reviewItems;
 
   /// 덤벨 목록을 내림에 쓸 때의 상태: 모르면(예전 응답) 지금까지처럼 전부.
   ListStatus get effectiveDumbbellsStatus => dumbbellsStatus ?? ListStatus.COMPLETE;
+  ListStatus get effectiveEquipmentStatus => equipmentStatus ?? ListStatus.COMPLETE;
+  ListStatus get effectiveMachinesStatus => machinesStatus ?? ListStatus.COMPLETE;
 
   const GymLocation({
     required this.id,
@@ -565,6 +574,8 @@ class GymLocation {
     this.machines = const [],
     this.dumbbellsStatus,
     this.platesStatus,
+    this.equipmentStatus,
+    this.machinesStatus,
     this.platesAssumed,
     this.reviewItems = const [],
   });
@@ -588,6 +599,8 @@ class GymLocation {
     ],
     dumbbellsStatus: listStatusFrom(j['dumbbellsStatus']),
     platesStatus: listStatusFrom(j['platesStatus']),
+    equipmentStatus: listStatusFrom(j['equipmentStatus']),
+    machinesStatus: listStatusFrom(j['machinesStatus']),
     platesAssumed: j['platesAssumed'] as String?,
     reviewItems: [
       for (final r in (j['reviewItems'] as List? ?? const []))
@@ -622,6 +635,8 @@ class GymLocation {
     if (dumbbellRange != null) 'dumbbellRange': dumbbellRange.toJson() else 'dumbbells': dumbbells,
     'dumbbellsStatus': ?dumbbellsStatus?.name,
     'platesStatus': ?platesStatus?.name,
+    'equipmentStatus': ?equipmentStatus?.name,
+    'machinesStatus': ?machinesStatus?.name,
     'equipment': equipment,
     if (sendMachines) 'machines': [for (final m in machines) m.toJson()],
     if (place != null)
@@ -650,6 +665,8 @@ class GymLocation {
     List<GymMachine>? machines,
     ListStatus? dumbbellsStatus,
     ListStatus? platesStatus,
+    ListStatus? equipmentStatus,
+    ListStatus? machinesStatus,
   }) => GymLocation(
     id: id,
     name: name ?? this.name,
@@ -666,6 +683,8 @@ class GymLocation {
     machines: machines ?? this.machines,
     dumbbellsStatus: dumbbellsStatus ?? this.dumbbellsStatus,
     platesStatus: platesStatus ?? this.platesStatus,
+    equipmentStatus: equipmentStatus ?? this.equipmentStatus,
+    machinesStatus: machinesStatus ?? this.machinesStatus,
     platesAssumed: platesAssumed,
     reviewItems: reviewItems,
   );

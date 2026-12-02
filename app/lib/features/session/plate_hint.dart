@@ -62,7 +62,7 @@ String? _baseHint(
 
 String? _machineHint(AppLocalizations l, double weightKg, WeightUnit unit, GymLocation? location, GymMachine m) {
   final basis = m.loadBasis;
-  if (basis != LoadBasis.TOTAL && basis != LoadBasis.PER_SIDE) return null;
+  if (basis != LoadBasis.TOTAL && basis != LoadBasis.PER_SIDE && basis != LoadBasis.PER_ARM) return null;
   final empty = m.emptyWeightKg ?? 0;
   String kg(double v) => '${Units.format(v, WeightUnit.KG, withUnit: false)}kg';
   final shown = Units.format(weightKg, unit);
@@ -74,6 +74,13 @@ String? _machineHint(AppLocalizations l, double weightKg, WeightUnit unit, GymLo
         ? l.plateMachTotalBarOnly(kg(empty))
         : l.plateMachTotal(kg(empty), groupedBreakdown(plan.plates));
     return plan.exact ? '$shown ($inner)' : '$shown ≈ ${kg(plan.achieved)} ($inner)';
+  }
+  if (basis == LoadBasis.PER_ARM) {
+    // 한쪽 팔 무게 = 그 팔에 낀 원판 합계(빈 무게 제외): 한쪽 원판 조합은 PER_SIDE 의 한쪽과 같은 계산(양쪽 합계 = 2배).
+    final plan = computePlates(weightKg: weightKg * 2, unit: WeightUnit.KG, location: location, barKg: 0);
+    if (plan == null || plan.isBarOnly) return null;
+    final arm = l.plateMachPerArm(groupedBreakdown(plan.plates));
+    return plan.exact ? '$shown ($arm)' : '$shown ≈ ${kg(plan.achieved / 2)} ($arm)';
   }
   final plan = computePlates(weightKg: weightKg, unit: WeightUnit.KG, location: location, barKg: 0);
   if (plan == null || plan.isBarOnly) return null;

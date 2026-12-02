@@ -4966,5 +4966,15 @@
   "instanceWeekdaysSheetTitle": "운동 요일 바꾸기",
   "instanceWeekdaysDuplicate": "같은 요일을 쓰는 날이 있어요. 날마다 다른 요일을 골라 주세요.",
   "instanceWeekdaysFixedHint": "요일 고정을 쓰려면 날마다 요일을 골라 주세요.",
-  "instanceSkipFixedNeedsWeekdays": "요일을 정하면 쓸 수 있어요"
+  "instanceSkipFixedNeedsWeekdays": "요일을 정하면 쓸 수 있어요",
+  "machBasisPerArm": "한쪽 팔",
+  "plateMachPerArm": "한쪽 팔 {side}",
+  "locEqStatusHelp": "'일부'면 목록에 없는 장비도 있을 수 있어요. '전부'일 때만 목록에 없으면 없는 것으로 봐요.",
+  "machStatusHelp": "'일부'면 목록에 없는 기구도 있을 수 있어요.",
+  "reviewMachinesComplete": "목록이 전부예요",
+  "reviewOpenLocation": "장비 확인",
+  "reviewOpenMachine": "기구 열기",
+  "reviewStatusSaved": "전부로 표시했어요.",
+  "locCheckNotRegistered": "이 장소에 등록되지 않음 · 있으면 장비에 추가",
+  "@plateMachPerArm": {"placeholders": {"side": {"type": "String"}}}
 }

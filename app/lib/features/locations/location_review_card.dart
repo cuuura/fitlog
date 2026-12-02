@@ -13,8 +13,11 @@ import 'locations_logic.dart' show locationsProvider;
 import 'location_sheet.dart' show showLocationSheet;
 
 class LocationReviewCard extends ConsumerStatefulWidget {
-  const LocationReviewCard({super.key, required this.location});
+  const LocationReviewCard({super.key, required this.location, this.onOpenMachine});
   final GymLocation location;
+
+  /// ISO_LATERAL_BASIS 처럼 기구를 열어 고칠 항목에서 그 기구의 시트를 연다(없으면 버튼을 숨긴다).
+  final void Function(GymMachine machine)? onOpenMachine;
 
   @override
   ConsumerState<LocationReviewCard> createState() => _LocationReviewCardState();
@@ -57,6 +60,17 @@ class _LocationReviewCardState extends ConsumerState<LocationReviewCard> {
         await ref.read(locationRepositoryProvider).update(_loc.copyWith(dumbbellsStatus: ListStatus.COMPLETE), dumbbellRange: r);
       },
       l.reviewRangeSaved,
+    );
+  }
+
+  /// 목록이 전부라고 표시(PUT machinesStatus COMPLETE). 기구는 보내지 않는다.
+  Future<void> _machinesComplete() async {
+    final l = AppLocalizations.of(context);
+    await _run(
+      () async {
+        await ref.read(locationRepositoryProvider).update(_loc.copyWith(machinesStatus: ListStatus.COMPLETE));
+      },
+      l.reviewStatusSaved,
     );
   }
 
@@ -121,6 +135,28 @@ class _LocationReviewCardState extends ConsumerState<LocationReviewCard> {
           onPressed: _busy ? null : () => showLocationSheet(context, editing: _loc),
           child: Text(l.reviewEditPlates),
         ));
+      case ReviewItem.equipmentPartial:
+        return _row(key, it.message, TextButton(
+          key: Key('review-open-location-$index'),
+          onPressed: _busy ? null : () => showLocationSheet(context, editing: _loc),
+          child: Text(l.reviewOpenLocation),
+        ));
+      case ReviewItem.machinesPartial:
+        return _row(key, it.message, TextButton(
+          key: Key('review-machines-complete-$index'),
+          onPressed: _busy ? null : _machinesComplete,
+          child: Text(l.reviewMachinesComplete),
+        ));
+      case ReviewItem.isoLateralBasis:
+        final iso = _loc.machines.where((e) => e.id == it.machineId).firstOrNull;
+        final open = widget.onOpenMachine;
+        return _row(key, it.message, iso == null || open == null
+            ? null
+            : TextButton(
+                key: Key('review-open-machine-$index'),
+                onPressed: _busy ? null : () => open(iso),
+                child: Text(l.reviewOpenMachine),
+              ));
       case ReviewItem.machineUnlinked:
         final m = _loc.machines.where((e) => e.id == it.machineId).firstOrNull;
         return Padding(

@@ -16,6 +16,7 @@ class LocationCheckItem {
     required this.exerciseName,
     this.missing = const [],
     this.alternatives = const [],
+    this.reason,
   });
   final String? liftKey;
   final String exerciseId;
@@ -24,6 +25,12 @@ class LocationCheckItem {
   /// 이 장소에 없는 장비 코드.
   final List<String> missing;
   final List<LocationCheckAlt> alternatives;
+
+  /// NO_EQUIPMENT(장비가 없다고 확실함) / NOT_REGISTERED(등록 안 됨, 확인 필요). 없거나 모르는 값이면 null(= NO_EQUIPMENT 처럼 본다).
+  final String? reason;
+
+  bool get notRegistered => reason == notRegisteredReason;
+  static const notRegisteredReason = 'NOT_REGISTERED';
 }
 
 class LocationCheck {
@@ -62,6 +69,7 @@ class LocationCheck {
               if (m is String) m,
           ],
           alternatives: alts,
+          reason: u['reason'] is String ? u['reason'] as String : null,
         ),
       );
     }

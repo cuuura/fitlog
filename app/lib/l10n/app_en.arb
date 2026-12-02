@@ -4778,5 +4778,15 @@
   "instanceWeekdaysSheetTitle": "Change workout days",
   "instanceWeekdaysDuplicate": "Two days share the same weekday. Pick a different weekday for each day.",
   "instanceWeekdaysFixedHint": "To fix to weekdays, pick a weekday for every day.",
-  "instanceSkipFixedNeedsWeekdays": "Available once weekdays are set"
+  "instanceSkipFixedNeedsWeekdays": "Available once weekdays are set",
+  "machBasisPerArm": "One arm",
+  "plateMachPerArm": "One arm {side}",
+  "locEqStatusHelp": "If partial, the list may be missing equipment. Only when complete is anything not listed treated as unavailable.",
+  "machStatusHelp": "If partial, there may be machines not on this list.",
+  "reviewMachinesComplete": "The list is complete",
+  "reviewOpenLocation": "Check equipment",
+  "reviewOpenMachine": "Open machine",
+  "reviewStatusSaved": "Marked as complete.",
+  "locCheckNotRegistered": "Not registered at this location · add it to equipment if available",
+  "@plateMachPerArm": {"placeholders": {"side": {"type": "String"}}}
 }
