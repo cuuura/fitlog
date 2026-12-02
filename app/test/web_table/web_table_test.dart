@@ -249,9 +249,9 @@ void main() {
       expect(f.content, contains('스쿼트,1,220.5,lb,5'));
     });
 
-    testWidgets('행을 누르면 세션 상세로', (t) async {
+    testWidgets('날짜 칸의 열기 아이콘을 누르면 세션 상세로', (t) async {
       await pumpTable(t);
-      await t.tap(find.byKey(const Key('web-table-row-0')));
+      await t.tap(find.byKey(const Key('web-table-open-0')));
       await t.pumpAndSettle();
       expect(find.textContaining('detail '), findsOneWidget);
     });
