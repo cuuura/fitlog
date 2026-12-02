@@ -4,6 +4,9 @@ import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
 import com.fitlog.core.BodyMeasurements
 import com.fitlog.core.Exercises
+import com.fitlog.core.GymLocations
+import com.fitlog.core.GymMachines
+import com.fitlog.location.loadMachines
 import com.fitlog.core.OneRmMeasurements
 import com.fitlog.core.ProgramInstances
 import com.fitlog.core.Programs
@@ -53,7 +56,7 @@ private val fileDateFmt = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneO
 
 private const val SETS_HEADER =
     "date,session_id,program,day,exercise_ko,exercise_en,exercise_type,set_no,is_warmup,weight_kg,added_weight_kg," +
-        "reps,rpe,rir,rest_sec,duration_sec,distance_m,target_reps,target_weight_kg,is_amrap,note,superset_group,set_type"
+        "reps,rpe,rir,rest_sec,duration_sec,distance_m,target_reps,target_weight_kg,is_amrap,note,superset_group,set_type,location,machine"
 private const val BODY_HEADER = "date,weight_kg,source,body_fat_pct,skeletal_muscle_kg," +
     "body_fat_mass_kg,lean_body_mass_kg,total_body_water_kg,protein_kg,mineral_kg,bone_mass_kg,visceral_fat_level,bmr_kcal,inbody_score,external_key"
 private const val ONE_RM_HEADER = "date,exercise_ko,exercise_en,weight_kg,method,reps,source_weight_kg,note"
@@ -139,6 +142,13 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
         .where { (BodyMeasurements.userId eq uid) and BodyMeasurements.deletedAt.isNull() }
         .orderBy(BodyMeasurements.measuredAt).toList()
 
+    // 장소(삭제 제외) + 기구. 세션이 가리키는 장소·기구 이름은 삭제된 것도 풀어 준다(이름 스냅샷)
+    val locations = GymLocations.selectAll().where { (GymLocations.userId eq uid) and GymLocations.deletedAt.isNull() }
+        .orderBy(GymLocations.createdAt to SortOrder.ASC, GymLocations.id to SortOrder.ASC).toList()
+    val machinesByLoc = loadMachines(locations.map { it[GymLocations.id] })
+    val locNames = locationNames(uid, sessions)
+    val machineNames = machineNames(uid, ses)
+
     val oneRms = OneRmMeasurements.selectAll()
         .where { (OneRmMeasurements.userId eq uid) and OneRmMeasurements.deletedAt.isNull() }
         .orderBy(OneRmMeasurements.measuredAt to SortOrder.ASC, OneRmMeasurements.createdAt to SortOrder.ASC).toList()
@@ -158,6 +168,35 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                 put("type", e[Exercises.type])
                 put("primaryMuscle", e[Exercises.primaryMuscle])
                 putJsonArray("secondaryMuscles") { e[Exercises.secondaryMuscles].forEach { add(JsonPrimitive(it)) } }
+            })
+        }
+        // 장소가 없으면 키를 생략한다(이전 형식과 같게 유지)
+        if (locations.isNotEmpty()) putJsonArray("locations") {
+            for (l in locations) add(buildJsonObject {
+                put("id", l[GymLocations.id].toString())
+                put("name", l[GymLocations.name])
+                if (l[GymLocations.isDefault]) put("isDefault", true)
+                l[GymLocations.address]?.let { put("address", it) }
+                l[GymLocations.lat]?.let { put("lat", num(it)) }
+                l[GymLocations.lng]?.let { put("lng", num(it)) }
+                l[GymLocations.placeProvider]?.let { put("placeProvider", it) }
+                l[GymLocations.placeId]?.let { put("placeId", it) }
+                put("barKg", num(l[GymLocations.barKg]))
+                put("plates", AppJson.parseToJsonElement(l[GymLocations.plates]))
+                put("dumbbells", AppJson.parseToJsonElement(l[GymLocations.dumbbells]))
+                putJsonArray("equipment") { l[GymLocations.equipment].forEach { add(JsonPrimitive(it)) } }
+                putJsonArray("machines") {
+                    for (m in machinesByLoc[l[GymLocations.id]].orEmpty()) add(buildJsonObject {
+                        put("id", m.id)
+                        put("name", m.name)
+                        put("kind", m.kind)
+                        putJsonArray("exerciseIds") { m.exerciseIds.forEach { add(JsonPrimitive(it)) } }
+                        m.weightSteps?.let { put("weightSteps", AppJson.encodeToJsonElement(com.fitlog.engine.WeightStepProfile.serializer(), it)) }
+                        m.emptyWeightKg?.let { put("emptyWeightKg", JsonPrimitive(it)) }
+                        m.loadBasis?.let { put("loadBasis", it) }
+                        m.note?.let { put("note", it) }
+                    })
+                }
             })
         }
         putJsonArray("programs") {
@@ -204,6 +243,9 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                     s[WorkoutSessions.endedAt]?.let { put("endedAt", Times.format(it)) }
                     put("tz", s[WorkoutSessions.tz])
                     s[WorkoutSessions.note]?.let { put("note", it) }
+                    s[WorkoutSessions.locationId]?.let { lid ->
+                        putJsonObject("location") { put("id", lid.toString()); locNames[lid]?.let { put("name", it) } }
+                    }
                     s[WorkoutSessions.scheduledWorkoutId]?.let { put("scheduledWorkoutId", it.toString()) }
                     com.fitlog.session.readinessOf(s)?.let { r ->
                         putJsonObject("readiness") { r.sleep?.let { put("sleep", it) }; r.energy?.let { put("energy", it) }; r.soreness?.let { put("soreness", it) } }
@@ -220,6 +262,10 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
                         for ((se, ss) in exs) add(buildJsonObject {
                             putJsonObject("exercise") { put("id", se[SessionExercises.exerciseId].toString()) }
                             se[SessionExercises.note]?.let { put("note", it) }
+                            se[SessionExercises.machineId]?.let { mid ->
+                                val mn = se[SessionExercises.machineName] ?: machineNames[mid]
+                                if (mn != null) putJsonObject("machine") { put("id", mid.toString()); put("name", mn) }
+                            }
                             se[SessionExercises.supersetGroup]?.let { put("supersetGroup", it) }
                             putJsonArray("sets") { for (w in ss) add(setJson(w)) }
                         })
@@ -288,6 +334,22 @@ private fun Transaction.buildBundle(uid: UUID, exportedAt: Instant): JsonObject 
     }
 }
 
+/** 세션이 가리키는 장소 id → 이름(삭제된 장소 포함) */
+private fun Transaction.locationNames(uid: UUID, sessions: List<ResultRow>): Map<UUID, String> {
+    val ids = sessions.mapNotNull { it[WorkoutSessions.locationId] }.distinct()
+    if (ids.isEmpty()) return emptyMap()
+    return GymLocations.selectAll().where { (GymLocations.userId eq uid) and (GymLocations.id inList ids) }
+        .associate { it[GymLocations.id] to it[GymLocations.name] }
+}
+
+/** 줄이 가리키는 기구 id → 현재 이름(이름 스냅샷이 없을 때만 쓴다. 삭제된 기구 포함) */
+private fun Transaction.machineNames(uid: UUID, ses: List<ResultRow>): Map<UUID, String> {
+    val ids = ses.filter { it[SessionExercises.machineName] == null }.mapNotNull { it[SessionExercises.machineId] }.distinct()
+    if (ids.isEmpty()) return emptyMap()
+    return GymMachines.selectAll().where { (GymMachines.userId eq uid) and (GymMachines.id inList ids) }
+        .associate { it[GymMachines.id] to it[GymMachines.name] }
+}
+
 private fun setJson(w: ResultRow): JsonObject = buildJsonObject {
     put("id", w[WorkoutSets.id].toString())
     put("isWarmup", w[WorkoutSets.isWarmup])
@@ -350,11 +412,14 @@ private fun Transaction.setsCsv(uid: UUID): String {
     val setsBySe = if (seIds.isEmpty()) emptyMap() else WorkoutSets.selectAll()
         .where { (WorkoutSets.sessionExerciseId inList seIds) and WorkoutSets.deletedAt.isNull() }
         .orderBy(WorkoutSets.position to SortOrder.ASC, WorkoutSets.id to SortOrder.ASC).toList().groupBy { it[WorkoutSets.sessionExerciseId] }
+    val locNames = locationNames(uid, sessions)
+    val machineNames = machineNames(uid, ses.values.flatten())
 
     for (s in sessions) {
         val sid = s[WorkoutSessions.id]
         val date = local(s[WorkoutSessions.startedAt], s[WorkoutSessions.tz])
         val program = s[WorkoutSessions.programInstanceId]?.let { programNameByInstance[it] }
+        val locName = s[WorkoutSessions.locationId]?.let { locNames[it] }
         for (se in ses[sid] ?: emptyList()) {
             val ex = exById[se[SessionExercises.exerciseId]]
             val list = setsBySe[se[SessionExercises.id]] ?: continue
@@ -369,6 +434,7 @@ private fun Transaction.setsCsv(uid: UUID): String {
                     w[WorkoutSets.distanceM]?.let(::plain), w[WorkoutSets.targetReps]?.toString(),
                     w[WorkoutSets.targetWeightKg]?.let(::plain), w[WorkoutSets.isAmrap].toString(),
                     w[WorkoutSets.note], se[SessionExercises.supersetGroup], w[WorkoutSets.setType],
+                    locName, se[SessionExercises.machineName] ?: se[SessionExercises.machineId]?.let { machineNames[it] },
                 )
             }
         }

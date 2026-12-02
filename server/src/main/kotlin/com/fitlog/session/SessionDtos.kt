@@ -87,6 +87,9 @@ data class Session(
     val readiness: Readiness? = null,
     /** v1.2 기구 1단계: 운동한 장소(gym_location.id, 소프트 참조). 없으면 생략 */
     val locationId: UUID? = null,
+    /** readOnly (장소 확장 묶음 1): 장소 이름(삭제된 장소도), 삭제된 장소면 locationDeleted true */
+    val locationName: String? = null,
+    val locationDeleted: Boolean? = null,
 )
 
 /** 운동 전 컨디션. 각 1~5, 5가 가장 좋음(soreness 는 5 = 근육통 없음) */
@@ -108,6 +111,10 @@ data class SessionSummary(
     /** v1.1 LOG-6 */
     val caloriesKcal: Int? = null,
     val caloriesEstimated: Boolean? = null,
+    /** 장소 확장 묶음 1 3-1: 운동한 장소(삭제된 장소도 이름을 풀어 준다. 삭제된 장소면 locationDeleted true) */
+    val locationId: UUID? = null,
+    val locationName: String? = null,
+    val locationDeleted: Boolean? = null,
 )
 
 @Serializable

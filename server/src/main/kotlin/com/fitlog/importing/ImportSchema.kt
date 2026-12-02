@@ -6,6 +6,7 @@ import com.fitlog.body.BODY_EXT_KEYS
 import com.fitlog.body.putBodyExt
 import com.fitlog.body.withExt
 import com.fitlog.core.ErrorDetail
+import com.fitlog.location.validated
 import com.fitlog.scheduled.ScheduledItem
 import com.fitlog.scheduled.ScheduledSet
 import com.fitlog.scheduled.ScheduledWorkout
@@ -33,7 +34,8 @@ internal sealed interface PExRef {
 
 /** 장소·기구 참조(v1.2 기구 2단계): id 또는 이름 하나 */
 internal sealed interface PNameRef {
-    data class ById(val id: UUID) : PNameRef
+    /** [name]: 내보내기 파일 전용(id 와 이름 스냅샷 함께). MCP 는 하나만 허용 */
+    data class ById(val id: UUID, val name: String? = null) : PNameRef
     data class ByName(val name: String) : PNameRef
 }
 
@@ -100,6 +102,12 @@ internal class POneRm(
     val reps: Int?, val sourceWeightKg: Double?, val note: String?,
 )
 
+/** 내보내기 파일의 장소(v1.2 장소 확장 묶음 1). input 은 검증·정리를 마친 값 */
+internal class PLocation(
+    val ptr: String, val id: UUID?, val input: com.fitlog.location.LocationInput, val place: com.fitlog.location.PlaceVals,
+    val machines: List<com.fitlog.location.Machine>,
+)
+
 internal class ParsedBundle(
     val note: String?,
     val exercises: List<PExercise>,
@@ -111,6 +119,8 @@ internal class ParsedBundle(
     val oneRms: List<POneRm> = emptyList(),
     /** v1.2: 종목 id → KG|LB (ptr 은 /exerciseUnits/<id>) */
     val exerciseUnits: Map<UUID, String> = emptyMap(),
+    /** v1.2 장소 확장 묶음 1: 내 장소·기구 백업 */
+    val locations: List<PLocation> = emptyList(),
 )
 
 internal val EXERCISE_TYPE_NAMES = listOf("BARBELL", "DUMBBELL", "MACHINE", "BODYWEIGHT", "BAND", "CARDIO")
@@ -135,10 +145,13 @@ internal object ImportSchema {
     const val MAX_SCHEDULED = 30
     const val MAX_ONE_RMS = 500
 
-    fun parse(root: JsonElement, errors: MutableList<ErrorDetail>): ParsedBundle = Run(errors).bundle(root)
+    const val MAX_LOCATIONS = 10
+
+    /** [lenientRefs]: 앱 가져오기(내보내기 파일 왕복)에서만 true. 세션 location·machine 에 id 와 name 을 함께 허용 */
+    fun parse(root: JsonElement, errors: MutableList<ErrorDetail>, lenientRefs: Boolean = false): ParsedBundle = Run(errors, lenientRefs).bundle(root)
 }
 
-private class Run(val errors: MutableList<ErrorDetail>) {
+private class Run(val errors: MutableList<ErrorDetail>, val lenientRefs: Boolean = false) {
     fun err(path: String, msg: String) {
         errors += ErrorDetail(path, msg)
     }
@@ -254,7 +267,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
 
     fun bundle(root: JsonElement): ParsedBundle {
         val o = obj(root, "") ?: return ParsedBundle(null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
-        keys(o, "", setOf("schemaVersion", "note", "exercises", "programs", "startPrograms", "sessions", "bodyMeasurements", "scheduledWorkouts", "oneRmMeasurements", "exerciseUnits"), setOf("schemaVersion"))
+        keys(o, "", setOf("schemaVersion", "note", "exercises", "programs", "startPrograms", "sessions", "bodyMeasurements", "scheduledWorkouts", "oneRmMeasurements", "exerciseUnits", "locations"), setOf("schemaVersion"))
         if ("schemaVersion" in o) {
             val b = decimal(o["schemaVersion"])
             if (b == null || b.compareTo(BigDecimal.ONE) != 0) err("/schemaVersion", "must be 1")
@@ -269,7 +282,55 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         val sets = sessions.sumOf { s -> s.exercises.sumOf { it.sets.size } }
         if (sets > ImportSchema.MAX_SETS_TOTAL) err("/sessions", "too many sets (max ${ImportSchema.MAX_SETS_TOTAL} per bundle)")
         val oneRms = arr(o, "oneRmMeasurements", "", 0, ImportSchema.MAX_ONE_RMS)?.mapIndexedNotNull { i, el -> oneRm(el, "/oneRmMeasurements/$i") }.orEmpty()
-        return ParsedBundle(note, exercises, programs, starts, sessions, bodies, scheduled, oneRms, exerciseUnits(o))
+        val locations = arr(o, "locations", "", 0, ImportSchema.MAX_LOCATIONS)?.mapIndexedNotNull { i, el -> location(el, "/locations/$i") }.orEmpty()
+        return ParsedBundle(note, exercises, programs, starts, sessions, bodies, scheduled, oneRms, exerciseUnits(o), locations)
+    }
+
+    /** 내보내기 파일의 장소 한 개. 모양은 LocationInput·Machine 의 규칙을 그대로 쓴다 */
+    fun location(el: JsonElement, path: String): PLocation? {
+        val o = obj(el, path) ?: return null
+        val before = errors.size
+        keys(o, path, setOf("id", "name", "isDefault", "address", "lat", "lng", "placeProvider", "placeId", "barKg", "plates", "dumbbells", "equipment", "machines"), setOf("name"))
+        val id = uuid(o, "id", path)
+        val name = str(o, "name", path, 1, 40)
+        val isDefault = bool(o, "isDefault", path) ?: false
+        val barKg = num(o, "barKg", path, 0.0, 100.0) ?: 20.0
+        val plates = mutableListOf<com.fitlog.location.Plate>()
+        arr(o, "plates", path)?.forEachIndexed { i, p ->
+            val pp = "$path/plates/$i"
+            obj(p, pp)?.let { po ->
+                val kg = num(po, "kg", pp, exclMin = 0.0, max = 100.0)
+                val pairs = int(po, "pairs", pp, 1, 50)
+                if (kg != null && pairs != null) plates += com.fitlog.location.Plate(kg, pairs)
+            }
+        }
+        val dumbbells = mutableListOf<Double>()
+        arr(o, "dumbbells", path)?.forEachIndexed { i, d ->
+            val v = decimal(d)?.toDouble()
+            if (v == null) err("$path/dumbbells/$i", "must be a number") else dumbbells += v
+        }
+        val equipment = mutableListOf<String>()
+        arr(o, "equipment", path)?.forEachIndexed { i, e ->
+            val sv = prim(e)?.takeIf { it.isString }?.content
+            if (sv == null) err("$path/equipment/$i", "must be a string") else equipment += sv
+        }
+        val placeObj = JsonObject(listOf("address", "lat", "lng").mapNotNull { k -> o[k]?.takeIf { it !is JsonNull }?.let { k to it } }.toMap() +
+            listOf("placeProvider" to "provider", "placeId" to "placeId").mapNotNull { (k, to) -> o[k]?.takeIf { it !is JsonNull }?.let { to to it } }.toMap())
+        val machines = mutableListOf<com.fitlog.location.Machine>()
+        arr(o, "machines", path, 0, com.fitlog.location.MAX_MACHINES)?.forEachIndexed { i, m ->
+            try { machines += com.fitlog.location.parseMachine(m, "$path/machines/$i") }
+            catch (e: com.fitlog.core.ApiException) { err(e.field?.let { f -> if (f.startsWith("/")) f else "/$f" } ?: "$path/machines/$i", e.message ?: "invalid machine") }
+        }
+        var input: com.fitlog.location.LocationInput? = null
+        var place = com.fitlog.location.PlaceVals()
+        if (errors.size == before && name != null) {
+            try {
+                input = com.fitlog.location.LocationInput(id, name, isDefault, barKg, plates, dumbbells, equipment).validated()
+                place = com.fitlog.location.parsePlace(placeObj, path)
+            } catch (e: com.fitlog.core.ApiException) { err(path, e.message ?: "invalid location") }
+        }
+        if (errors.size > before || input == null) return null
+        return PLocation(path, id, input, place, machines)
     }
 
     fun exerciseUnits(o: JsonObject): Map<UUID, String> {
@@ -495,6 +556,7 @@ private class Run(val errors: MutableList<ErrorDetail>) {
         val k = eo.keys.toSet()
         return when {
             k == setOf("id") -> uuid(eo, "id", path)?.let { PNameRef.ById(it) }
+            lenientRefs && k == setOf("id", "name") -> uuid(eo, "id", path)?.let { u -> PNameRef.ById(u, str(eo, "name", path, 1)) }
             k == setOf("name") -> str(eo, "name", path, 1)?.let { PNameRef.ByName(it) }
             else -> { err(path, "must have exactly one of 'id' or 'name'"); null }
         }

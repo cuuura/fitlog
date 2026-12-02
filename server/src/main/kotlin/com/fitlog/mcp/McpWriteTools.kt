@@ -312,7 +312,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
         description = "import 스키마(exercises, programs, startPrograms, sessions, bodyMeasurements)의 묶음을 가져옵니다. 충돌이 없으면 바로 저장, 있으면 저장하지 않고 충돌 목록을 돌려줍니다. / Import a bundle; saves immediately if no conflicts, otherwise returns the conflicts without saving.",
         write = true,
         input = S.obj(
-            "bundle" to S.anyObj("import.schema.json 형식 (schemaVersion: 1 필수). 스키마: /v1/public/schema/import.json. 사용자가 lb 로 말한 종목은 무게를 kg 로 바꾸고 exercises[].unit 또는 exerciseUnits{종목id: LB} 로 단위 지정"),
+            "bundle" to S.anyObj("import.schema.json 형식 (schemaVersion: 1 필수). 스키마: /v1/public/schema/import.json. 사용자가 lb 로 말한 종목은 무게를 kg 로 바꾸고 exercises[].unit 또는 exerciseUnits{종목id: LB} 로 단위 지정. sessions[].exercises[].sets[].weightKg 는 기구 loadBasis 가 PER_SIDE 면 양쪽 원판 합계(빈 무게 제외), TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자 그대로. 세션 location 이 없으면 시작이 36시간 이내일 때만 현재 장소"),
             "resolutions" to resolutionsS, "onConflict" to onConflictS,
             required = listOf("bundle"),
         ),
@@ -410,7 +410,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
         description = "이미 한 운동 세션 한 건(종목·세트)을 기록합니다. 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 set_exercise_units 로 LB 지정하세요. 종목은 id 또는 이름으로 지정합니다. 기구·브랜드·그립이 다른 것은 새 종목이 아니라 기본 종목 + 줄의 machine({name} 또는 {id})으로 기록하세요(장소는 session.location, 생략하면 현재 장소; list_exercise_machines 로 기구 확인). 기구 이름을 못 찾거나 여럿이면 UNKNOWN_MACHINE 충돌(MAP_TO | CREATE_MACHINE | NO_MACHINE)을 돌려줍니다. 응답의 resolved 에 종목 줄마다 쓰인 기구가 나옵니다. exercises·sets 배열 순서가 수행 순서입니다. 앞으로 할 하루짜리 운동 계획은 schedule_workout, 여러 주 반복 규칙은 create_program 을 쓰세요. / Log one workout session that was already done; exercises by id or name. For a future one-day plan use schedule_workout; for a multi-week program use create_program.",
         write = true,
         input = S.obj(
-            "session" to S.anyObj("import.schema.json 의 session: startedAt, location?({id}|{name}, 생략=현재 장소), exercises[{exercise:{id|name}, machine?({id}|{name}: 그 장소에서 쓴 기구, 모르면 생략·지어내지 말 것), supersetGroup?(1~8자, 같은 값끼리 슈퍼세트), sets[{weightKg, reps, setType?(NORMAL|DROP|FAILURE), isWarmup?,...}]}] ..."),
+            "session" to S.anyObj("import.schema.json 의 session: startedAt, location?({id}|{name}, 생략=현재 장소), exercises[{exercise:{id|name}, machine?({id}|{name}: 그 장소에서 쓴 기구, 모르면 생략·지어내지 말 것), supersetGroup?(1~8자, 같은 값끼리 슈퍼세트), sets[{weightKg(kg. 기구 loadBasis 가 PER_SIDE 면 양쪽 원판 합계·빈 무게 제외, TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자 그대로. 모르면 사용자가 말한 숫자), reps, setType?(NORMAL|DROP|FAILURE), isWarmup?,...}]}] ..."),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("session"),
         ),

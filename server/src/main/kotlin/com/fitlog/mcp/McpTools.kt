@@ -32,6 +32,7 @@ import com.fitlog.program.schema.ProgramValidator
 import com.fitlog.program.schema.ValidationResult
 import com.fitlog.scheduled.ScheduledStatus
 import com.fitlog.scheduled.listScheduled
+import com.fitlog.location.loadMachines
 import com.fitlog.session.listSummaries
 import com.fitlog.session.loadSession
 import com.fitlog.stats.statsProgress
@@ -247,6 +248,7 @@ private val sessionSummaryOut = S.obj(
     "id" to idS, "date" to S.str("세션 시간대 기준 날짜", format = "date"), "startedAt" to S.str(format = "date-time"),
     "endedAt" to S.str(format = "date-time"), "tz" to S.str(), "exerciseCount" to S.int(), "setCount" to S.int(),
     "totalVolumeKg" to S.num(),
+    "locationName" to S.str("운동한 장소 이름(없으면 생략). 지워진 장소도 이름이 나옴"),
     required = listOf("id", "startedAt", "tz", "exerciseCount", "setCount", "totalVolumeKg"),
 )
 private val deletionOut = S.obj(
@@ -286,6 +288,11 @@ internal val READ_TOOLS: List<Tool> = listOf(
             "weightUnit" to S.str("호환용 전역 단위(더 이상 계산에 쓰지 않음). 종목별 단위는 exerciseUnits"), "exerciseWeightSteps" to S.obj(desc = "종목별 중량 단계 프로필(exerciseId → {unit,mode,step,min,max,segments,values}). 처방은 이 값 중 계산값 이하로 내림. 지정은 set_exercise_weight_steps"), "exerciseUnits" to S.obj(desc = "종목별 표시 단위(exerciseId → KG 또는 LB), 없는 종목은 KG. MCP 값은 항상 kg. LB 종목은 lb 로 바꿔 보여 줄 것(1lb=0.45359237kg), 사용자가 lb 로 말한 무게는 kg 로 바꿔 넣고 그 종목은 단위를 LB 로 지정할 것(set_exercise_units)"), "timezone" to S.str("IANA 시간대"),
             "e1rmFormula" to S.str(), "defaultRestSec" to S.int(), "heightCm" to S.num(), "sex" to S.str(), "birthYear" to S.int(),
             "latestBodyWeight" to S.obj("measuredAt" to S.str(format = "date-time"), "weightKg" to S.num()),
+            "currentLocation" to S.obj(
+                "id" to idS, "name" to S.str(), "machineCount" to S.int(), "equipment" to S.arr(S.str()), "hasDumbbells" to S.bool(),
+                desc = "지금 장소 요약(처방·기록 전에 확인). 좌표·주소는 넣지 않음. 현재 장소가 없으면 생략. 상세는 list_locations",
+            ),
+            "locationCount" to S.int("내 장소 수"),
             required = listOf("weightUnit", "timezone", "e1rmFormula"),
         ),
         run = { ctx, _ ->
@@ -311,11 +318,27 @@ internal val READ_TOOLS: List<Tool> = listOf(
                         put("measuredAt", Times.format(bw[BodyMeasurements.measuredAt]))
                         put("weightKg", bw[BodyMeasurements.weightKg]!!.toDouble())
                     })
+                    // 장소 확장 묶음 1 5절: 지금 장소 요약(좌표·주소 없음)
+                    val locs = com.fitlog.core.GymLocations.selectAll()
+                        .where { (com.fitlog.core.GymLocations.userId eq ctx.userId) and com.fitlog.core.GymLocations.deletedAt.isNull() }.toList()
+                    put("locationCount", locs.size)
+                    val curId = com.fitlog.core.UserSettingsTable.selectAll().where { com.fitlog.core.UserSettingsTable.userId eq ctx.userId }
+                        .singleOrNull()?.get(com.fitlog.core.UserSettingsTable.currentLocationId)
+                    locs.firstOrNull { it[com.fitlog.core.GymLocations.id] == curId }?.let { l ->
+                        put("currentLocation", buildJsonObject {
+                            put("id", l[com.fitlog.core.GymLocations.id].toString())
+                            put("name", l[com.fitlog.core.GymLocations.name])
+                            put("machineCount", loadMachines(listOf(l[com.fitlog.core.GymLocations.id]))[l[com.fitlog.core.GymLocations.id]].orEmpty().size)
+                            put("equipment", buildJsonArray { l[com.fitlog.core.GymLocations.equipment].forEach { add(JsonPrimitive(it)) } })
+                            put("hasDumbbells", AppJson.parseToJsonElement(l[com.fitlog.core.GymLocations.dumbbells]).let { it is JsonArray && it.isNotEmpty() })
+                        })
+                    }
                 }
             }
             val bw = (data["latestBodyWeight"] as? JsonObject)?.get("weightKg")
+            val curLoc = (data["currentLocation"] as? JsonObject)?.get("name")?.let { (it as JsonPrimitive).content }
             ToolOutput("시간대 ${(data["timezone"] as JsonPrimitive).content}, 1RM 추정식 ${(data["e1rmFormula"] as JsonPrimitive).content}" +
-                (bw?.let { ", 최신 체중 ${(it as JsonPrimitive).content}kg" } ?: ""), data)
+                (bw?.let { ", 최신 체중 ${(it as JsonPrimitive).content}kg" } ?: "") + (curLoc?.let { ", 현재 장소 $it" } ?: ""), data)
         },
     ),
     Tool(
@@ -451,7 +474,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
             "locationId" to S.str("이 장소 기준으로 기구·단계를 계산(설정은 안 바꿈). 생략=현재 장소", format = "uuid"),
             required = listOf("instanceId"),
         ),
-        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[machine?{id,name,source}, machineOptions?[{id,name,emptyWeightKg?,loadBasis?}], sets[plannedSetKey,targetReps,targetWeightKg,displayWeight,displayUnit]]")),
+        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[machine?{id,name,source}, machineOptions?[{id,name,emptyWeightKg?,loadBasis?}], sets[plannedSetKey,targetReps,targetWeightKg(kg. machine.loadBasis 가 PER_SIDE 면 양쪽 원판 합계·빈 무게 제외, TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자),displayWeight,displayUnit]]")),
         run = { ctx, a ->
             val id = a.uuid("instanceId")
             val count = a.int("count", 1, 8, 3)!!
@@ -478,18 +501,34 @@ internal val READ_TOOLS: List<Tool> = listOf(
         input = S.obj(
             "from" to S.str("시작 날짜 YYYY-MM-DD(내 시간대)", format = "date"), "to" to S.str("끝 날짜 YYYY-MM-DD(포함)", format = "date"),
             "limit" to S.int("기본 20, 최대 100", 1, 100),
+            "locationId" to S.str("그 장소의 세션만(장소 id). none 이면 장소 없는 세션만"),
+            "locationName" to S.str("그 이름의 장소 세션만(대소문자 무시 정확 일치). 없으면 빈 결과와 note"),
         ),
-        output = listOut("sessions", sessionSummaryOut),
+        output = listOut("sessions", sessionSummaryOut, "note" to S.str("장소 이름을 못 찾았을 때 안내")),
         run = { ctx, a ->
             val limit = a.int("limit", 1, 100, 20)!!
             val from = a.str("from")?.let { parseDate(it, "from") }
             val to = a.str("to")?.let { parseDate(it, "to") }
             if (from != null && to != null && to < from) validation("to must be on or after from", "to")
+            val locIdArg = a.str("locationId")
+            val locNameArg = a.str("locationName")?.trim()?.takeIf { it.isNotEmpty() }
+            val noLoc = locIdArg == "none"
+            val locUuid = if (locIdArg == null || noLoc) null else Ids.parse(locIdArg, "locationId")
+            var note: String? = null
             val rows = dbQuery {
                 val zone = ZoneId.of(userTz(ctx.userId))
                 val before = to?.plusDays(1)?.atStartOfDay(zone)?.toInstant()
                 val start = from?.atStartOfDay(zone)?.toInstant()
-                listSummaries(ctx.userId, before, limit).filter { start == null || !it.startedAt.isBefore(start) }
+                var ids: List<java.util.UUID>? = locUuid?.let { listOf(it) }
+                if (locIdArg == null && locNameArg != null) {
+                    ids = com.fitlog.core.GymLocations.selectAll()
+                        .where { (com.fitlog.core.GymLocations.userId eq ctx.userId) and com.fitlog.core.GymLocations.deletedAt.isNull() }
+                        .filter { it[com.fitlog.core.GymLocations.name].trim().equals(locNameArg, ignoreCase = true) }
+                        .map { it[com.fitlog.core.GymLocations.id] }
+                    if (ids.isEmpty()) note = "no location named '$locNameArg' (case-insensitive exact match); see list_locations"
+                }
+                if (ids != null && ids.isEmpty()) emptyList()
+                else listSummaries(ctx.userId, before, limit, locationIds = ids, noLocation = noLoc).filter { start == null || !it.startedAt.isBefore(start) }
             }
             val items = buildJsonArray {
                 rows.forEach {
@@ -499,7 +538,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
                 }
             }
             ToolOutput("세션 ${rows.size}건" + (rows.firstOrNull()?.let { " (최신 ${it.startedAt.atZone(ZoneId.of(it.tz)).toLocalDate()})" } ?: ""),
-                list("sessions", items, rows.size))
+                list("sessions", items, rows.size, note?.let { mapOf("note" to JsonPrimitive(it)) } ?: emptyMap()))
         },
     ),
     Tool(
@@ -507,8 +546,9 @@ internal val READ_TOOLS: List<Tool> = listOf(
         description = "세션 한 건의 종목·세트·계획 목표를 모두 조회합니다. / Get a full workout session with exercises, sets and plan targets.",
         write = false, input = S.obj("id" to idS, required = listOf("id")),
         output = S.obj(
-            "session" to S.anyObj("세션(startedAt, endedAt, tz, exercises[supersetGroup?, sets[weightKg, reps, isWarmup, setType(NORMAL|DROP|FAILURE), ...]])"),
+            "session" to S.anyObj("세션(startedAt, endedAt, tz, locationId?, locationName?, exercises[machineName?, supersetGroup?, sets[weightKg, reps, isWarmup, setType(NORMAL|DROP|FAILURE), ...]])"),
             "exerciseNames" to S.map(S.str(), "종목 id → 이름"),
+            "locationName" to S.str("운동한 장소 이름(없으면 생략)"),
             required = listOf("session"),
         ),
         run = { ctx, a ->
@@ -523,7 +563,10 @@ internal val READ_TOOLS: List<Tool> = listOf(
             val setCount = s.exercises.sumOf { it.sets.size }
             ToolOutput(
                 "${s.startedAt.atZone(ZoneId.of(s.tz)).toLocalDate()} 세션: 종목 ${s.exercises.size}개, 세트 ${setCount}개",
-                JsonObject(mapOf("session" to enc(s), "exerciseNames" to JsonObject(names.mapValues { JsonPrimitive(it.value) }))),
+                JsonObject(
+                    mapOf("session" to enc(s), "exerciseNames" to JsonObject(names.mapValues { JsonPrimitive(it.value) })) +
+                        (s.locationName?.let { mapOf("locationName" to JsonPrimitive(it)) } ?: emptyMap()),
+                ),
             )
         },
     ),

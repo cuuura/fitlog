@@ -24,7 +24,11 @@ fun Route.sessionRoutes(config: AppConfig) {
         val limit = call.request.queryParameters["limit"]?.let {
             it.toIntOrNull()?.takeIf { n -> n in 1..100 } ?: validation("limit must be between 1 and 100", "limit")
         } ?: 20
-        call.respond(dbQuery { listSummaries(uid, before, limit) })
+        // 장소 확장 묶음 1 3-1: ?locationId=<id> 그 장소만, none 이면 장소 없는 세션만
+        val loc = call.request.queryParameters["locationId"]
+        val none = loc == "none"
+        val locId = if (loc == null || none) null else Ids.parse(loc, "locationId")
+        call.respond(dbQuery { listSummaries(uid, before, limit, locationIds = locId?.let { listOf(it) }, noLocation = none) })
     }
 
     get("/sessions/{id}") {
