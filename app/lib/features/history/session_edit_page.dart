@@ -592,14 +592,25 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
                               ),
                             ),
                             Expanded(
-                              child: Text(
-                                exercises[se.exerciseId] == null
-                                    ? '…'
-                                    : exerciseDisplayName(
-                                        context,
-                                        exercises[se.exerciseId]!,
-                                      ),
-                                style: theme.textTheme.titleMedium,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    exercises[se.exerciseId] == null
+                                        ? '…'
+                                        : exerciseDisplayName(
+                                            context,
+                                            exercises[se.exerciseId]!,
+                                          ),
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  if (se.machineName != null)
+                                    Text(
+                                      l.machChipLabel(se.machineName!),
+                                      key: Key('edit-ex-machine-${se.id}'),
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                ],
                               ),
                             ),
                             IconButton(

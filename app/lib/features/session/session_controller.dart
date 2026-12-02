@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' show ScaffoldMessengerState;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 
+import '../../core/api/analysis_dto.dart' show GymLocation;
 import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/clock.dart';
@@ -16,8 +17,10 @@ import '../../core/ui/undo.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../data/providers.dart';
 import '../../domain/repositories.dart';
+import '../locations/locations_logic.dart';
 import '../rest_timer/rest_timer_controller.dart';
 import 'current_set.dart' show currentSetOf, restSecFor;
+import 'machine_logic.dart';
 import 'plan_ladder_store.dart';
 import 'step_note.dart';
 import 'superset.dart';
@@ -103,6 +106,10 @@ class PlanLabel {
 
 final planLabelsProvider = Provider<Map<String, PlanLabel>>((ref) => {});
 
+/// 세션 id → lift 키 → 계획이 준 기구 후보(단계 포함). 오프라인에서 장소 캐시에 없는 기구의 단계를 찾는 보조 출처.
+/// 메모리 캐시이고 앱을 다시 켜면 사라진다.
+final planMachineOptionsProvider = Provider<Map<String, Map<String, List<PlannedMachineOption>>>>((ref) => {});
+
 /// 세션 id → lift 키 → 시작 때의 사다리 단계(세션 화면 '2/3단계'와 요약 '다음엔 …'용). 메모리 캐시이고,
 /// 앱을 껐다 켜면 [sessionLaddersProvider]가 기기 저장소([PlanLadderStore])에서 다시 채운다.
 final planLaddersProvider = Provider<Map<String, Map<String, PlannedLadder>>>((ref) => {});
@@ -140,12 +147,14 @@ int? _planDefIndex(PlannedExercise e) {
 }
 
 /// 프로그램 본운동(보조 제외, 정의 인덱스가 있는) 종목들을 세션 순서대로.
+/// 기구를 바꿔 나뉜 카드(같은 정의 인덱스)는 맨 앞 카드만 센다.
 List<({SessionExercise se, int index})> programMainExercises(Session session) {
   final sorted = [...session.exercises]..sort((a, b) => a.position.compareTo(b.position));
+  final seen = <int>{};
   return [
     for (final e in sorted)
       if (e.liftKey != null && !e.accessory && !e.liftKey!.startsWith('acc:'))
-        if (definitionIndexOf(e) case final i?) (se: e, index: i),
+        if (definitionIndexOf(e) case final i? when seen.add(i)) (se: e, index: i),
   ];
 }
 
@@ -195,15 +204,24 @@ class SessionController {
   /// 진행 중 세션이 있으면 그것을, 없으면 새로 시작한다.
   Future<Session> start() async {
     final tz = await _ref.read(deviceTimezoneProvider)();
-    return _repo.startSession(tz: tz);
+    return _repo.startSession(tz: tz, locationId: _currentLocationId());
   }
+
+  /// 세션 시작 때 저장할 현재 장소 id(목록에 있으면 그것, 없으면 설정 값, 없으면 null).
+  String? _currentLocationId() =>
+      _ref.read(currentLocationProvider)?.id ?? _ref.read(settingsProvider).currentLocationId;
 
   /// 프로그램 회차 세션 시작(PRG-5): 계획을 받아 세션을 만든다. 무게 없는 계획 세트는 지난 기록으로 채운다.
   Future<Session> startProgram(String instanceId, {String? programName, Readiness? readiness}) async {
     final tz = await _ref.read(deviceTimezoneProvider)();
     final plan = await _ref.read(planCacheProvider).nextPlan(instanceId);
     if (plan == null) throw StateError('no plan for $instanceId');
-    final session = await _repo.startSession(tz: tz, plan: plan, readiness: readiness);
+    final session = await _repo.startSession(
+      tz: tz,
+      plan: plan,
+      readiness: readiness,
+      locationId: _currentLocationId(),
+    );
     if (session.programInstanceId == instanceId &&
         session.planSeq == plan.planSeq) {
       _ref.read(planOrdersProvider)[session.id] = [
@@ -220,12 +238,19 @@ class SessionController {
       _ref.invalidate(sessionLaddersProvider(session.id));
       final stepNotes = stepNotesOf(plan);
       if (stepNotes.isNotEmpty) _ref.read(planStepNotesProvider)[session.id] = stepNotes;
+      final options = {
+        for (final e in plan.exercises)
+          if (e.machineOptions.isNotEmpty) e.key: e.machineOptions,
+      };
+      if (options.isNotEmpty) _ref.read(planMachineOptionsProvider)[session.id] = options;
       _ref.read(planLabelsProvider)[session.id] = PlanLabel(
         programName: programName ?? '',
         dayName: plan.dayName,
         week: plan.week,
       );
-      await _fillMissingWeights(session);
+      // 계획이 기구를 못 준 종목(옛 서버·연결 기구 없음)도 앱이 자동 선택한다.
+      final withMachines = await autoSelectMachines(session);
+      await _fillMissingWeights(withMachines);
     }
     return session;
   }
@@ -235,8 +260,16 @@ class SessionController {
   /// 목표 무게가 없는 세트는 프로그램 시작과 같이 지난 기록으로 채운다.
   Future<Session> startScheduled(ScheduledWorkout w, {Readiness? readiness}) async {
     final tz = await _ref.read(deviceTimezoneProvider)();
-    final session = await _repo.startSession(tz: tz, scheduled: w, readiness: readiness);
-    if (session.scheduledWorkoutId == w.id) await _fillMissingWeights(session);
+    final session = await _repo.startSession(
+      tz: tz,
+      scheduled: w,
+      readiness: readiness,
+      locationId: _currentLocationId(),
+    );
+    if (session.scheduledWorkoutId == w.id) {
+      final withMachines = await autoSelectMachines(session);
+      await _fillMissingWeights(withMachines);
+    }
     return session;
   }
 
@@ -257,10 +290,12 @@ class SessionController {
             s,
       ];
       if (needs.isEmpty) continue;
-      final last = await _repo.lastSetsFor(
-        se.exerciseId,
-        excludeSessionId: session.id,
-      );
+      // 기구가 정해진 카드는 그 기구로 한 지난 기록을 먼저 본다(기구가 다르면 무게를 직접 비교하지 않는다).
+      final last =
+          (se.machineId == null
+              ? null
+              : await _repo.lastSetsFor(se.exerciseId, excludeSessionId: session.id, machineId: se.machineId)) ??
+          await _repo.lastSetsFor(se.exerciseId, excludeSessionId: session.id);
       final prev = last?.sets.where((w) => !w.isWarmup).toList();
       if (prev == null || prev.isEmpty) continue;
       for (var i = 0; i < needs.length; i++) {
@@ -297,10 +332,14 @@ class SessionController {
     bool accessory = false,
     bool firstSet = false,
   }) async {
+    final session = await _repo.watchSession(sessionId).first;
+    final machine = session == null ? null : await _autoMachine(session, exerciseId);
     final se = await _repo.addExercise(
       sessionId,
       exerciseId,
       accessory: accessory,
+      machineId: machine?.id,
+      machineName: machine?.name,
     );
     if (firstSet) await _addSetTo(sessionId, se);
     return se;
@@ -332,7 +371,20 @@ class SessionController {
   }
 
   /// 종목 바꾸기 "이번만": 이 세션 종목의 exerciseId만 바꾼다(liftKey·기록 유지).
-  Future<void> swapThisTime(String seId, String exerciseId) => _repo.swapExercise(seId, exerciseId);
+  Future<void> swapThisTime(String seId, String exerciseId) async {
+    await _repo.swapExercise(seId, exerciseId);
+    await _reselectMachineAfterSwap(seId, exerciseId);
+  }
+
+  /// 종목을 바꾸면 기구는 새 종목 기준으로 다시 자동 선택한다(고를 게 없으면 비운다).
+  Future<void> _reselectMachineAfterSwap(String seId, String exerciseId) async {
+    final session = await _repo.watchActiveSession().first;
+    final se = session?.exercises.where((e) => e.id == seId).firstOrNull;
+    if (session == null || se == null) return;
+    final machine = await _autoMachine(session, exerciseId);
+    if (machine?.id == se.machineId && machine?.name == se.machineName) return;
+    await _repo.setExerciseMachine(seId, machineId: machine?.id, machineName: machine?.name);
+  }
 
   /// 프로그램 종목인지(앞으로 계속 바꾸기를 고를 수 있는지): 세션이 인스턴스에 묶였고 본 종목 키가 있다.
   bool canSwapPersistently(Session session, SessionExercise se) =>
@@ -345,6 +397,7 @@ class SessionController {
   Future<void> swapPersistent(Session session, SessionExercise se, String exerciseId) async {
     await _ref.read(programRepositoryProvider).swapLift(session.programInstanceId!, se.liftKey!, exerciseId);
     await _repo.swapExercise(se.id, exerciseId);
+    await _reselectMachineAfterSwap(se.id, exerciseId);
     try {
       await _ref.read(planCacheProvider).refresh(instanceId: session.programInstanceId);
     } catch (_) {}
@@ -403,6 +456,162 @@ class SessionController {
   }
   Future<void> deleteSet(String setId) => _repo.deleteSet(setId);
 
+  // ---------- 장소·기구 (종목–기구 연동 2단계) ----------
+
+  Future<List<GymLocation>> _locations() async {
+    // 네트워크를 기다리지 않는다: 이미 읽어 둔 목록만 쓴다(없으면 읽기를 시작해 두고 이번엔 자동 선택을 건너뛴다).
+    return _ref.read(locationsProvider).value ?? const <GymLocation>[];
+  }
+
+  /// 세션의 장소: 세션에 저장된 장소, 없으면 지금 운동 장소.
+  GymLocation? _sessionLocation(Session session, List<GymLocation> all) =>
+      locationById(all, session.locationId) ?? _ref.read(currentLocationProvider);
+
+  /// 이 장소·종목에 자동으로 붙일 기구(계획의 machine → 마지막 기구 → 하나뿐).
+  Future<MachineRef?> _autoMachine(
+    Session session,
+    String exerciseId, {
+    PlannedMachine? planned,
+    String? locationId,
+    List<GymLocation>? locations,
+  }) async {
+    final all = locations ?? await _locations();
+    final loc = locationId != null ? locationById(all, locationId) : _sessionLocation(session, all);
+    if (loc == null) return planned == null ? null : MachineRef(planned.id, planned.name);
+    String? localLast;
+    try {
+      localLast = await _repo.lastMachineIdFor(loc.id, exerciseId, excludeSessionId: session.id);
+    } catch (_) {}
+    return autoSelectMachine(
+      exerciseId: exerciseId,
+      location: loc,
+      planned: planned,
+      localLastId: localLast,
+      serverLastId: _ref.read(settingsProvider).lastMachine[loc.id]?[exerciseId],
+    );
+  }
+
+  /// 기구를 안 고른 카드에 자동 선택을 적용한다. 바뀐 세션을 돌려준다.
+  /// [replaceStale]이면 다른 장소 기구가 붙어 있고 끝낸 세트가 없는 카드도 새 장소 기준으로 다시 고른다(고를 게 없으면 비운다).
+  Future<Session> autoSelectMachines(Session session, {String? locationId, bool replaceStale = false}) async {
+    final all = await _locations();
+    final loc = locationId != null ? locationById(all, locationId) : _sessionLocation(session, all);
+    if (loc == null) return session;
+    var changed = false;
+    for (final se in session.exercises) {
+      final stale = replaceStale &&
+          se.machineId != null &&
+          !se.sets.any((w) => w.completedAt != null) &&
+          locateMachine(all, se.machineId)?.location.id != null &&
+          locateMachine(all, se.machineId)!.location.id != loc.id;
+      if (se.machineId != null && !stale) continue;
+      final pick = await _autoMachine(session, se.exerciseId, locationId: loc.id, locations: all);
+      if (pick == null && !stale) continue;
+      if (pick?.id == se.machineId) continue;
+      await _repo.setExerciseMachine(se.id, machineId: pick?.id, machineName: pick?.name);
+      changed = true;
+    }
+    return changed ? (await _repo.watchSession(session.id).first ?? session) : session;
+  }
+
+  /// 운동 중 장소 바꾸기: 세션의 장소를 바꾸고, 아직 기구를 안 고른 카드는 새 장소 기준으로 다시 자동 선택한다.
+  Future<void> changeSessionLocation(Session session, String? locationId) async {
+    await _repo.setSessionLocation(session.id, locationId);
+    if (locationId == null) return;
+    final fresh = await _repo.watchSession(session.id).first ?? session;
+    await autoSelectMachines(fresh, locationId: locationId, replaceStale: true);
+  }
+
+  /// 기구 변경에 쓸 중량 단계: 새 기구의 단계, 없으면 종목 단계. 둘 다 없으면 null(무게를 그대로 둔다).
+  WeightStepProfile? _profileFor(Session session, SessionExercise se, MachineRef? to, List<GymLocation> all) {
+    if (to != null) {
+      final fromCache = locateMachine(all, to.id)?.machine.weightSteps;
+      if (fromCache != null) return fromCache;
+      final options = _ref.read(planMachineOptionsProvider)[session.id]?[se.liftKey] ?? const <PlannedMachineOption>[];
+      final fromPlan = options.where((o) => o.id == to.id).firstOrNull?.weightSteps;
+      if (fromPlan != null) return fromPlan;
+    }
+    final perExercise = _ref.read(settingsProvider).exerciseWeightSteps[se.exerciseId];
+    if (perExercise != null) return perExercise;
+    // 서버와 같은 순서: 기구 단계 → 종목 단계 → 장소 덤벨 → (기본 반올림: 앱은 무게를 그대로 둔다).
+    final type = _ref.read(exerciseMapProvider).value?[se.exerciseId]?.type;
+    final loc = locationById(all, session.locationId) ?? _ref.read(currentLocationProvider);
+    if (type == ExerciseType.DUMBBELL && loc != null && loc.dumbbells.isNotEmpty) {
+      return WeightStepProfile(mode: WeightStepMode.LIST, values: loc.dumbbells);
+    }
+    return null;
+  }
+
+  /// 기구 변경 미리보기(2-1 시트): 남은 세트 무게가 어떻게 바뀌는지.
+  Future<MachineChangePlan> previewMachineChange(Session session, SessionExercise se, MachineRef? to) async {
+    final all = await _locations();
+    final last = to == null
+        ? null
+        : await _repo.lastSetsFor(se.exerciseId, excludeSessionId: session.id, machineId: to.id);
+    return planMachineChange(sets: se.sets, profile: _profileFor(session, se, to, all), lastOnNewMachine: last?.sets);
+  }
+
+  /// 카드의 기구를 [to]로 바꾼다(null = 기구 지정 안 함). 남은 세트 무게는 새 기구 지난 기록 → 새 기구 단계 내림 순으로 맞춘다.
+  /// [splitRemaining]이고 끝낸 세트와 남은 세트가 모두 있으면 남은 세트만 새 카드(같은 슈퍼세트 묶음)로 옮긴다.
+  /// 되돌리는 함수를 돌려준다(실행 취소).
+  Future<Future<void> Function()> applyMachineChange(
+    Session session,
+    SessionExercise se,
+    MachineRef? to, {
+    bool splitRemaining = false,
+  }) async {
+    final plan = await previewMachineChange(session, se, to);
+    final oldMachine = (id: se.machineId, name: se.machineName);
+    final notes = _ref.read(planStepNotesProvider)[session.id];
+    if (notes != null) {
+      for (final w in se.sets) {
+        if (w.plannedSetKey != null) notes.remove(w.plannedSetKey);
+      }
+    }
+    final hasDone = se.sets.any((w) => w.completedAt != null);
+
+    Future<void> applyWeights(List<WorkoutSet> targets) async {
+      for (var i = 0; i < targets.length && i < plan.newWeights.length; i++) {
+        final nw = plan.newWeights[i];
+        if (nw == null) continue;
+        final nt = plan.newTargets[i];
+        await _repo.updateSet(targets[i].copyWith(weightKg: () => nw, targetWeightKg: nt == null ? null : () => nt));
+      }
+    }
+
+    if (splitRemaining && hasDone && plan.unfinished.isNotEmpty) {
+      final index = {for (var i = 0; i < se.sets.length; i++) se.sets[i].id: i};
+      final created = await _repo.splitExercise(
+        se.id,
+        moveSetIds: [for (final w in plan.unfinished) w.id],
+        machineId: to?.id,
+        machineName: to?.name,
+      );
+      await applyWeights(created.sets);
+      return () async {
+        await _repo.removeExercise(created.id);
+        for (final w in plan.unfinished) {
+          await restoreSetAt(
+            _repo,
+            sessionId: session.id,
+            sessionExerciseId: se.id,
+            old: w,
+            index: index[w.id] ?? se.sets.length,
+          );
+        }
+      };
+    }
+
+    await _repo.setExerciseMachine(se.id, machineId: to?.id, machineName: to?.name);
+    await applyWeights(plan.unfinished);
+    return () async {
+      await _repo.setExerciseMachine(se.id, machineId: oldMachine.id, machineName: oldMachine.name);
+      for (var i = 0; i < plan.unfinished.length; i++) {
+        if (plan.newWeights[i] != null) await _repo.updateSet(plan.unfinished[i]);
+      }
+    };
+  }
+
   static String? _blank(String? s) =>
       (s == null || s.trim().isEmpty) ? null : s.trim();
 
@@ -415,9 +624,12 @@ class SessionController {
     if (se.sets.isNotEmpty) {
       base = se.sets.last;
     } else {
-      final last = await _ref
-          .read(sessionRepositoryProvider)
-          .lastSetsFor(se.exerciseId, excludeSessionId: sessionId);
+      final repo = _ref.read(sessionRepositoryProvider);
+      final last =
+          (se.machineId == null
+              ? null
+              : await repo.lastSetsFor(se.exerciseId, excludeSessionId: sessionId, machineId: se.machineId)) ??
+          await repo.lastSetsFor(se.exerciseId, excludeSessionId: sessionId);
       final prev = last?.sets;
       if (prev == null || prev.isEmpty) {
         base = null;

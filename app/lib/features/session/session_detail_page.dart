@@ -171,6 +171,12 @@ class SessionDetailPage extends ConsumerWidget {
                         );
                       },
                     ),
+                    if (se.machineName != null)
+                      Text(
+                        l.machChipLabel(se.machineName!),
+                        key: Key('detail-machine-${se.id}'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     if (se.note != null) Text(se.note!, style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
                     if (se.sets.isEmpty) Text(l.sessionNoSets),

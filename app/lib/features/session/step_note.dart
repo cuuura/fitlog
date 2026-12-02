@@ -38,6 +38,9 @@ PlanStepNote? stepNoteFor(SessionExercise se, Map<String, PlanStepNote>? notes) 
   return first;
 }
 
-/// "계산 57kg → 50kg · 짐박스 강남 · 라잉 레그컬".
-String stepNoteLine(AppLocalizations l, PlanStepNote n, WeightUnit unit) =>
-    l.sessionStepLine(Units.format(n.rawKg, unit), Units.format(n.targetKg, unit), n.label);
+/// "계산 57kg → 50kg · 짐박스 강남 · 라잉 레그컬". [machineChosen]이면(카드에 기구 칩이 있으면) 장소·기구 이름은
+/// 칩과 겹치므로 빼고 "계산 57kg → 50kg"만 남긴다(종목–기구 연동 2단계).
+String stepNoteLine(AppLocalizations l, PlanStepNote n, WeightUnit unit, {bool machineChosen = false}) =>
+    machineChosen
+        ? l.sessionStepLineShort(Units.format(n.rawKg, unit), Units.format(n.targetKg, unit))
+        : l.sessionStepLine(Units.format(n.rawKg, unit), Units.format(n.targetKg, unit), n.label);

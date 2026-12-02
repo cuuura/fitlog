@@ -113,6 +113,18 @@ class SessionSummaryPage extends ConsumerWidget {
             ],
           ),
           SessionCaloriesLine(sessionId: sessionId),
+          if (session.exercises.any((e) => e.machineName != null)) ...[
+            const SizedBox(height: 12),
+            Text(l.machSummaryTitle, style: text.titleSmall),
+            const SizedBox(height: 4),
+            for (final se in session.exercises)
+              if (se.machineName != null)
+                Text(
+                  '${nameOf(se.exerciseId)} · ${se.machineName}',
+                  key: Key('summary-machine-${se.id}'),
+                  style: text.bodyMedium,
+                ),
+          ],
           const SizedBox(height: 16),
           for (final c in prs) _PrCard(c: c, name: nameOf(c.exerciseId), unit: ref.watch(exerciseUnitProvider(c.exerciseId))),
           if (misses.isNotEmpty) _MissCard(misses: misses),

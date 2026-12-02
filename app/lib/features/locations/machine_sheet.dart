@@ -64,13 +64,23 @@ Future<GymMachine?> showMachineSheet(
   GymMachine? editing,
   required List<GymMachine> others,
   required Future<void> Function(GymMachine machine) onSave,
+  List<String> initialExerciseIds = const [],
 }) => showFormSheet<GymMachine>(
   context,
-  builder: (_) => MachineSheet(editing: editing, others: others, onSave: onSave),
+  builder: (_) => MachineSheet(editing: editing, others: others, onSave: onSave, initialExerciseIds: initialExerciseIds),
 );
 
 class MachineSheet extends ConsumerStatefulWidget {
-  const MachineSheet({super.key, this.editing, required this.others, required this.onSave});
+  const MachineSheet({
+    super.key,
+    this.editing,
+    required this.others,
+    required this.onSave,
+    this.initialExerciseIds = const [],
+  });
+
+  /// 새 기구일 때 미리 연결해 둘 종목(운동 화면의 기구 고르기에서 추가할 때 그 종목).
+  final List<String> initialExerciseIds;
   final GymMachine? editing;
   final List<GymMachine> others;
   final Future<void> Function(GymMachine machine) onSave;
@@ -83,7 +93,10 @@ class _MachineSheetState extends ConsumerState<MachineSheet> {
   late final _name = TextEditingController(text: widget.editing?.name ?? '');
   late final _note = TextEditingController(text: widget.editing?.note ?? '');
   late MachineKind _kind = widget.editing?.kind ?? MachineKind.OTHER;
-  late final List<String> _exerciseIds = [...?widget.editing?.exerciseIds];
+  late final List<String> _exerciseIds = [
+    ...?widget.editing?.exerciseIds,
+    if (widget.editing == null) ...widget.initialExerciseIds,
+  ];
   late bool _useSteps = widget.editing?.weightSteps != null;
   late final WeightStepEditorController _steps;
   late LoadBasis? _basis = widget.editing?.loadBasis;

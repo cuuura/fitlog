@@ -23,6 +23,8 @@ import '../exercise_picker/exercise_labels.dart';
 import '../rest_timer/session_wakelock.dart';
 import 'current_set.dart';
 import 'fatigue_banner.dart';
+import 'machine_chips.dart';
+import 'machine_logic.dart' show hasMachine;
 import 'plan_logic.dart';
 import 'previous_match.dart';
 import 'ref_a_header.dart';
@@ -193,9 +195,16 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
       child: Scaffold(
         appBar: AppBar(
           // 큰 글씨에서는 제목 자리에 경과 시간만 두고, 종료 버튼은 줄여서 앱바 폭을 넘지 않게 한다.
+          // 큰 글씨에서는 앱바에 자리가 없어 장소 칩을 목록 맨 위로 옮긴다.
           title: largeText
               ? _Elapsed(startedAt: session.startedAt)
-              : Text(l.sessionTitle),
+              : Row(
+                  children: [
+                    Flexible(child: Text(l.sessionTitle)),
+                    const SizedBox(width: 8),
+                    Flexible(child: SessionLocationChip(session: session)),
+                  ],
+                ),
           actions: [
             if (!largeText) ...[
               Center(child: _Elapsed(startedAt: session.startedAt)),
@@ -246,6 +255,8 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
           ),
           header: Column(
             children: [
+              if (largeText)
+                Align(alignment: Alignment.centerLeft, child: SessionLocationChip(session: session)),
               if (session.isProgram) DeloadBanner(session: session),
               if (session.isProgram) _PlanHeader(session: session),
               if (session.exercises.isNotEmpty)
@@ -631,6 +642,7 @@ class _ExerciseCard extends ConsumerWidget {
                                   ],
                                 ],
                               ),
+                              MachineChipRow(session: session, se: se, type: type, unit: unit),
                               ExerciseCompareLine(
                                 seId: se.id,
                                 sets: se.sets,
@@ -673,7 +685,7 @@ class _ExerciseCard extends ConsumerWidget {
                               ),
                               if (stepNote != null)
                                 Text(
-                                  stepNoteLine(l, stepNote, unit),
+                                  stepNoteLine(l, stepNote, unit, machineChosen: hasMachine(se)),
                                   key: Key('step-note-${se.id}'),
                                   style: Theme.of(context).textTheme.bodySmall,
                                 ),
