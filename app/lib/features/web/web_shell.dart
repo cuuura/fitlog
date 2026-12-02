@@ -1,5 +1,6 @@
 // 웹 셸: 넓으면 왼쪽 내비(232px), 좁으면 하단 내비 + 위쪽 "앱에서 기록해요" 띠.
 // 목적지는 이번 주·계획·프로그램·기록·분석 5개. 운동 수행은 웹에 없다.
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../sync_status/sync_status_indicator.dart';
 import '../trainer/trainer_providers.dart' show trainerEnabledProvider;
 import 'app_download_button.dart';
+import 'palette/web_palette.dart';
 import 'web_mode.dart';
 
 /// 웹 목적지 개수. 라우터의 앞쪽 가지 5개가 여기에 대응한다(그 뒤 가지는 설정·MY 하위 화면).
@@ -50,13 +52,16 @@ class WebShell extends ConsumerWidget {
     final trainer = ref.watch(trainerEnabledProvider);
     final content = _WebContentFrame(child: navigationShell);
     if (wide) {
-      return Scaffold(
-        body: Row(
-          children: [
-            _SideNav(selected: idx < webNavCount ? idx : (idx == webMembersBranch ? webNavCount : -1), onSelect: _go),
-            VerticalDivider(width: 1, thickness: 1, color: AppColors.of(context).line),
-            Expanded(child: content),
-          ],
+      return WebPaletteShortcuts(
+        onOpen: () => showWebPalette(context),
+        child: Scaffold(
+          body: Row(
+            children: [
+              _SideNav(selected: idx < webNavCount ? idx : (idx == webMembersBranch ? webNavCount : -1), onSelect: _go),
+              VerticalDivider(width: 1, thickness: 1, color: AppColors.of(context).line),
+              Expanded(child: content),
+            ],
+          ),
         ),
       );
     }
@@ -144,6 +149,8 @@ class _SideNav extends ConsumerWidget {
                 style: AppNum.style(context, 28, weight: FontWeight.w700, color: c.accentStrong),
               ),
             ),
+            _SearchButton(onTap: () => showWebPalette(context)),
+            const SizedBox(height: 8),
             for (var i = 0; i < webNavCount; i++)
               _SideItem(
                 key: Key('web-nav-${_dests[i].key}'),
@@ -214,6 +221,40 @@ class _SideNav extends ConsumerWidget {
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 사이드바의 빠른 검색 진입: "검색  Ctrl K".
+class _SearchButton extends StatelessWidget {
+  const _SearchButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final mac = defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;
+    return InkWell(
+      key: const Key('web-nav-search'),
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          border: Border.all(color: c.line),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.search, size: 18, color: c.fg2),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(AppLocalizations.of(context).webPaletteSearch, style: TextStyle(fontSize: 14, color: c.fg2)),
+            ),
+            Text(mac ? '⌘ K' : 'Ctrl K', style: TextStyle(fontSize: 12, color: c.fg2)),
           ],
         ),
       ),

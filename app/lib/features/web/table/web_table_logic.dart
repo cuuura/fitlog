@@ -2,11 +2,14 @@
 import '../../../core/api/dto.dart';
 import '../../../core/pr_calc.dart' show prE1rm;
 import '../../../core/units.dart';
+import '../../session/session_controller.dart' show SetLimits;
 import '../../export/csv_build.dart';
 
 /// 표의 한 줄 = 세트 하나.
 class TableSetRow {
   const TableSetRow({
+    required this.setId,
+    required this.sessionExerciseId,
     required this.sessionId,
     required this.startedAt,
     required this.programInstanceId,
@@ -29,6 +32,9 @@ class TableSetRow {
     this.machineName = '',
   });
 
+  /// 이 줄이 가리키는 세트 id(편집·삭제·포커스 추적용)와 그 세트가 든 세션 종목 id.
+  final String setId;
+  final String sessionExerciseId;
   final String sessionId;
 
   /// 세션의 장소 id(없으면 null)와 표에 보일 장소 이름(삭제된 장소는 "이름(삭제됨)", 없으면 빈 글자).
@@ -128,6 +134,8 @@ List<TableSetRow> buildTableRows(
         }
         rows.add(
           TableSetRow(
+            setId: w.id,
+            sessionExerciseId: se.id,
             sessionId: s.id,
             startedAt: local,
             programInstanceId: s.programInstanceId,
@@ -192,12 +200,7 @@ class TableFilter {
   /// 장소 id 이거나 [noLocationKey]. null이면 전체.
   final String? locationKey;
 
-  TableFilter copyWith({
-    TablePeriod? period,
-    Object? exerciseId = _keep,
-    Object? programKey = _keep,
-    Object? locationKey = _keep,
-  }) => TableFilter(
+  TableFilter copyWith({TablePeriod? period, Object? exerciseId = _keep, Object? programKey = _keep, Object? locationKey = _keep}) => TableFilter(
     period: period ?? this.period,
     exerciseId: identical(exerciseId, _keep) ? this.exerciseId : exerciseId as String?,
     programKey: identical(programKey, _keep) ? this.programKey : programKey as String?,
@@ -211,10 +214,8 @@ List<TableSetRow> filterRows(List<TableSetRow> rows, TableFilter f, DateTime tod
     for (final r in rows)
       if ((cut == null || !r.startedAt.isBefore(cut)) &&
           (f.exerciseId == null || r.exerciseId == f.exerciseId) &&
-          (f.programKey == null ||
-              (f.programKey == freeProgramKey ? r.programInstanceId == null : r.programInstanceId == f.programKey)) &&
-          (f.locationKey == null ||
-              (f.locationKey == noLocationKey ? r.locationId == null : r.locationId == f.locationKey)))
+          (f.programKey == null || (f.programKey == freeProgramKey ? r.programInstanceId == null : r.programInstanceId == f.programKey)) &&
+          (f.locationKey == null || (f.locationKey == noLocationKey ? r.locationId == null : r.locationId == f.locationKey)))
         r,
   ];
 }
@@ -232,12 +233,7 @@ bool _missing(TableSetRow r, TableColumn col) => switch (col) {
 };
 
 /// 정렬. 같으면 원래 순서(날짜·세션·세트)를 유지한다. 값 없는 칸은 방향과 상관없이 맨 뒤.
-List<TableSetRow> sortRows(
-  List<TableSetRow> rows,
-  TableColumn col, {
-  required bool ascending,
-  required String Function(TableSetRow) sessionLabel,
-}) {
+List<TableSetRow> sortRows(List<TableSetRow> rows, TableColumn col, {required bool ascending, required String Function(TableSetRow) sessionLabel}) {
   int base(TableSetRow a, TableSetRow b) => switch (col) {
     TableColumn.date => a.startedAt.compareTo(b.startedAt),
     TableColumn.session => sessionLabel(a).compareTo(sessionLabel(b)),
@@ -284,13 +280,10 @@ String repsText(TableSetRow r) {
   return '${d ~/ 60}:${(d % 60).toString().padLeft(2, '0')}';
 }
 
-String effortText(TableSetRow r, {required String rpeLabel, required String rirLabel}) => [
-  if (r.rpe != null) '$rpeLabel ${_trim(r.rpe!)}',
-  if (r.rir != null) '$rirLabel ${r.rir}',
-].join(' · ');
+String effortText(TableSetRow r, {required String rpeLabel, required String rirLabel}) =>
+    [if (r.rpe != null) '$rpeLabel ${_trim(r.rpe!)}', if (r.rir != null) '$rirLabel ${r.rir}'].join(' · ');
 
-String dateText(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+String dateText(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 /// 걸러지고 정렬된 행 그대로 CSV(UTF-8 BOM). 무게·e1RM 의 단위는 별도 칸.
 String buildTableCsv(
@@ -321,4 +314,84 @@ String buildTableCsv(
         r.note,
       ],
   ]);
+}
+
+/// 표에서 직접 고칠 수 있는 칸.
+const editableColumns = [TableColumn.weight, TableColumn.reps, TableColumn.effort, TableColumn.note];
+
+/// 칸 입력이 잘못된 이유.
+enum TableEditError { weight, reps, rpe, rir }
+
+/// 이 줄의 이 칸을 고칠 수 있는지(시간 세트의 횟수 칸은 못 고친다).
+bool isCellEditable(TableSetRow r, TableColumn col) => switch (col) {
+  TableColumn.weight || TableColumn.effort || TableColumn.note => true,
+  TableColumn.reps => !(r.reps == null && r.durationSec != null),
+  _ => false,
+};
+
+/// 이 칸을 고칠 때 처음 보일 글자(무게는 그 종목 단위, 숫자만).
+String editInitialText(TableSetRow r, TableColumn col, WeightUnit unit) => switch (col) {
+  TableColumn.weight => r.weightKg == null ? '' : _num(r.weightKg!, unit),
+  TableColumn.reps => r.reps == null ? '' : '${r.reps}',
+  TableColumn.effort => r.rpe != null ? _trim(r.rpe!) : (r.rir == null ? '' : '${r.rir}'),
+  TableColumn.note => r.note ?? '',
+  _ => '',
+};
+
+/// 입력 [text] 를 세트 [w] 에 적용한다(세션 편집 화면 `_commit` 과 같은 검사). 잘못되면 error, 바뀐 게 없으면 changed=null.
+/// 노력도는 RPE 가 있거나 RIR 도 없으면 RPE(1~10, 0.5 단위), RIR 만 있는 세트는 RIR(0~10 정수).
+({WorkoutSet? changed, TableEditError? error}) applyCellEdit(
+  WorkoutSet w,
+  TableColumn col,
+  String text, {
+  required WeightUnit unit,
+  required bool bodyweight,
+}) {
+  final t = text.trim();
+  WorkoutSet? next;
+  switch (col) {
+    case TableColumn.weight:
+      double? kg;
+      if (t.isNotEmpty) {
+        final v = double.tryParse(t.replaceAll(',', '.'));
+        kg = v == null ? null : Units.fromDisplay(v, unit);
+        if (kg == null || (!bodyweight && !SetLimits.validWeight(kg))) return (changed: null, error: TableEditError.weight);
+      }
+      final old = bodyweight ? w.addedWeightKg : w.weightKg;
+      if (old == kg) return (changed: null, error: null);
+      next = w.copyWith(weightKg: bodyweight ? null : () => kg, addedWeightKg: bodyweight ? () => kg : null);
+    case TableColumn.reps:
+      int? reps;
+      if (t.isNotEmpty) {
+        reps = int.tryParse(t);
+        if (reps == null || !SetLimits.validReps(reps)) return (changed: null, error: TableEditError.reps);
+      }
+      if (w.reps == reps) return (changed: null, error: null);
+      next = w.copyWith(reps: () => reps);
+    case TableColumn.effort:
+      if (w.rpe == null && w.rir != null) {
+        int? rir;
+        if (t.isNotEmpty) {
+          rir = int.tryParse(t);
+          if (rir == null || !SetLimits.validRir(rir)) return (changed: null, error: TableEditError.rir);
+        }
+        if (w.rir == rir) return (changed: null, error: null);
+        next = w.copyWith(rir: () => rir);
+      } else {
+        double? rpe;
+        if (t.isNotEmpty) {
+          rpe = double.tryParse(t.replaceAll(',', '.'));
+          if (rpe == null || !SetLimits.validRpe(rpe)) return (changed: null, error: TableEditError.rpe);
+        }
+        if (w.rpe == rpe) return (changed: null, error: null);
+        next = w.copyWith(rpe: () => rpe);
+      }
+    case TableColumn.note:
+      final n = t.isEmpty ? null : t;
+      if (w.note == n) return (changed: null, error: null);
+      next = w.copyWith(note: () => n);
+    default:
+      return (changed: null, error: null);
+  }
+  return (changed: next, error: null);
 }

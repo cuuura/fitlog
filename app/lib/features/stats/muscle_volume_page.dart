@@ -7,6 +7,7 @@ import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
+import '../../core/ui/muscle_map.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
@@ -63,9 +64,26 @@ class _MuscleVolumePageState extends ConsumerState<MuscleVolumePage> {
       }
       final data = async.value;
       if (data == null) return const Center(child: CircularProgressIndicator());
+      // 최근 주(마지막 주) 근육별 세트.
+      final mapSets = {for (final m in data.latest?.muscles ?? const <MuscleVolume>[]) m.muscle: m.sets};
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (mapSets.isNotEmpty) ...[
+            MuscleMap(
+              key: const Key('muscle-map'),
+              height: 150,
+              intensity: normalizeMuscleSets(mapSets),
+              semanticsLabel: l.muscleMapSemantics(muscleSetsSummary(l, mapSets) ?? ''),
+            ),
+            Center(
+              child: Text(
+                l.muscleMapNote,
+                style: TextStyle(fontSize: 12, color: AppColors.of(context).fg2),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           SegmentedButton<_Metric>(
             key: const Key('volume-metric'),
             showSelectedIcon: false,
