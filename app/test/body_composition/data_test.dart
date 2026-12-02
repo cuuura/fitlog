@@ -69,10 +69,10 @@ void main() {
       expect(upd.externalKey, 'HEALTH_CONNECT:2026-11-20T01:00Z');
     });
 
-    test('새 설치도 최신 스키마(13)', () async {
+    test('새 설치도 최신 스키마(14)', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 13);
+      expect(db.schemaVersion, 14);
       expect(await db.select(db.bodyMeasurements).get(), isEmpty);
     });
 

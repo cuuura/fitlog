@@ -86,6 +86,7 @@ class DriftExerciseRepository extends _DriftBase implements ExerciseRepository {
               primaryMuscle: Value(input.primaryMuscle.name),
               secondaryMuscles: Value(musclesToText(input.secondaryMuscles)),
               equipment: Value(input.equipment.join(',')),
+              weightMeaning: Value(input.weightMeaning?.name),
               builtIn: const Value(false),
               updatedAt: Value(at),
               deletedAt: const Value(null),
@@ -118,6 +119,7 @@ class DriftExerciseRepository extends _DriftBase implements ExerciseRepository {
           primaryMuscle: Value(input.primaryMuscle.name),
           secondaryMuscles: Value(musclesToText(input.secondaryMuscles)),
           equipment: Value(input.equipment.join(',')),
+          weightMeaning: Value(input.weightMeaning?.name),
           updatedAt: Value(stamp(old.updatedAt)),
         ),
       );
