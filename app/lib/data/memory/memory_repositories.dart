@@ -5,6 +5,7 @@ import '../../core/api/ai_dto.dart';
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/api/history_dto.dart';
+import '../../core/api/place_dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
 import '../../core/ids.dart';
@@ -1090,6 +1091,25 @@ class MemoryLocationRepository implements LocationRepository {
   Future<void> delete(String id) async {
     if (failure != null) throw failure!;
     items.removeWhere((e) => e.id == id);
+  }
+
+  /// 테스트가 바꾸는 지도 설정. 기본은 꺼짐.
+  PlacesConfig placesConfig = PlacesConfig.off;
+  List<PlaceResult> placeResults = [];
+  Object? placesConfigFailure;
+  int placesConfigCalls = 0;
+
+  @override
+  Future<PlacesConfig> getPlacesConfig() async {
+    placesConfigCalls++;
+    if (placesConfigFailure != null) throw placesConfigFailure!;
+    return placesConfig;
+  }
+
+  @override
+  Future<PlaceSearchPage> searchPlaces({String? query, double? lat, double? lng, int? radius, int? page}) async {
+    if (failure != null) throw failure!;
+    return PlaceSearchPage(items: placeResults);
   }
 }
 

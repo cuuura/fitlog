@@ -39,6 +39,9 @@ dependencies:
   health: ^14.0.0
   image_picker: ^1.2.4
   google_mlkit_text_recognition: ^1.0.3
+  webview_flutter: ^4.14.1
+  webview_flutter_android: ^4.14.1
+  permission_handler: ^13.0.2
 
 dev_dependencies:
   flutter_test:

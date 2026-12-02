@@ -8,6 +8,7 @@ import '../core/api/ai_dto.dart';
 import '../core/api/analysis_dto.dart';
 import '../core/api/dto.dart';
 import '../core/api/history_dto.dart';
+import '../core/api/place_dto.dart';
 import '../core/api/program_dto.dart';
 import '../core/api/stats_dto.dart';
 
@@ -263,6 +264,12 @@ abstract interface class LocationRepository {
   /// 둘 다 안 주면 서버가 기구·주소를 그대로 둔다.
   Future<GymLocation> update(GymLocation location, {bool machines = false, Map<String, Object?>? place});
   Future<void> delete(String id);
+
+  /// v1.2 지도 기능 설정(search·map). 앱을 켜 두는 동안 한 번만 읽고, 못 읽으면 둘 다 false(다음에 다시 시도).
+  Future<PlacesConfig> getPlacesConfig();
+
+  /// v1.2 장소 검색(카카오 프록시). 온라인 필요, 실패는 ApiException.
+  Future<PlaceSearchPage> searchPlaces({String? query, double? lat, double? lng, int? radius, int? page});
 }
 
 abstract interface class PlanCache {

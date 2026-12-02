@@ -9,6 +9,10 @@
     <!-- v2.0 결과지 사진: image_picker 카메라. 카메라가 없는 기기에도 설치되게 required=false. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- v1.2 지도 선택 화면(WebView)의 '내 위치' 버튼. 거부해도 지도는 쓸 수 있다. GPS 없는 기기에도 설치되게 required=false. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <!-- v2.0 Health Connect 읽기 전용(쓰기 없음): 체중·체지방률·제지방량·체수분·기초대사량. 과거 기록(30일 이전)은 HISTORY.
          뼈 무게(READ_BONE_MASS)는 health 플러그인이 아직 읽지 못해 선언하지 않는다. -->
     <uses-permission android:name="android.permission.health.READ_WEIGHT"/>

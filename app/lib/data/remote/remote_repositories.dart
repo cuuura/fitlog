@@ -9,6 +9,7 @@ import '../../core/api/ai_dto.dart';
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/history_dto.dart';
+import '../../core/api/place_dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
 import '../../domain/repositories.dart';
@@ -211,6 +212,23 @@ class RemoteLocationRepository implements LocationRepository {
     await api.deleteLocation(id);
     await _refreshCache();
   }
+
+  PlacesConfig? _placesConfig;
+
+  @override
+  Future<PlacesConfig> getPlacesConfig() async {
+    final hit = _placesConfig;
+    if (hit != null) return hit;
+    try {
+      return _placesConfig = await api.getPlacesConfig();
+    } catch (_) {
+      return PlacesConfig.off; // 캐시하지 않는다: 다음에 다시 읽어 본다.
+    }
+  }
+
+  @override
+  Future<PlaceSearchPage> searchPlaces({String? query, double? lat, double? lng, int? radius, int? page}) =>
+      api.searchPlaces(query: query, lat: lat, lng: lng, radius: radius, page: page);
 }
 
 /// 서버 데이터가 바뀐 뒤 앱이 할 일(동기화 pull, 계획 캐시 갱신). providers에서 연결한다.

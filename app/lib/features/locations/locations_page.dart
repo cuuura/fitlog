@@ -12,6 +12,7 @@ import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'location_detail.dart';
 import 'location_sheet.dart';
+import 'map_picker.dart';
 import 'locations_labels.dart';
 import 'locations_logic.dart';
 
@@ -112,6 +113,19 @@ class _LocationsViewState extends ConsumerState<_LocationsView> {
       await showLocationSheet(context);
     }
 
+    final mapOn = ref.watch(placesConfigProvider).value?.map ?? false;
+
+    // 지도에서 고른 곳으로 새 장소 시트를 연다(이름·주소가 채워진 채). 뒤로 가면 아무 일 없다.
+    Future<void> findOnMap() async {
+      if (all.length >= maxLocations) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.locLimit(maxLocations))));
+        return;
+      }
+      final place = await ref.read(mapPickerLauncherProvider)(context, lat: current?.lat, lng: current?.lng);
+      if (place == null || !context.mounted) return;
+      await showLocationSheet(context, prefill: place);
+    }
+
     void open(GymLocation loc) {
       if (wide) {
         setState(() => _selectedId = loc.id);
@@ -123,6 +137,16 @@ class _LocationsViewState extends ConsumerState<_LocationsView> {
     final list = ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
+        if (mapOn)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton.icon(
+              key: const Key('locations-map-find'),
+              icon: const Icon(Icons.map_outlined),
+              label: Text(l.mapFindGym),
+              onPressed: findOnMap,
+            ),
+          ),
         for (final loc in all)
           Card(
             key: Key('location-row-${loc.id}'),
@@ -209,6 +233,15 @@ class _LocationsViewState extends ConsumerState<_LocationsView> {
               Text(l.locEmpty, key: const Key('locations-empty'), textAlign: TextAlign.center),
               const SizedBox(height: 12),
               FilledButton(key: const Key('locations-empty-add'), onPressed: add, child: Text(l.locAdd)),
+              if (mapOn) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('locations-map-find'),
+                  icon: const Icon(Icons.map_outlined),
+                  label: Text(l.mapFindGym),
+                  onPressed: findOnMap,
+                ),
+              ],
             ],
           ),
         ),

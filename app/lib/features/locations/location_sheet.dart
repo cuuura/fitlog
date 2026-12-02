@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_dto.dart';
+import '../../core/api/place_dto.dart';
 import '../../core/ids.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../data/providers.dart';
@@ -42,23 +43,27 @@ Map<String, Object?>? placeForAddressEdit(GymLocation existing, String newAddres
   return place;
 }
 
+String? _blankToNull(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
+
 String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
 /// 저장하면 저장된 장소를, 취소하면 null을 돌려준다.
-Future<GymLocation?> showLocationSheet(BuildContext context, {GymLocation? editing}) =>
-    showFormSheet<GymLocation>(context, builder: (_) => LocationSheet(editing: editing));
+/// [prefill]: 지도에서 고른 장소. 새 장소 시트의 이름·주소를 채우고, 저장하면 place(좌표·provider·placeId)도 함께 보낸다.
+Future<GymLocation?> showLocationSheet(BuildContext context, {GymLocation? editing, PlaceResult? prefill}) =>
+    showFormSheet<GymLocation>(context, builder: (_) => LocationSheet(editing: editing, prefill: prefill));
 
 class LocationSheet extends ConsumerStatefulWidget {
-  const LocationSheet({super.key, this.editing});
+  const LocationSheet({super.key, this.editing, this.prefill});
   final GymLocation? editing;
+  final PlaceResult? prefill;
 
   @override
   ConsumerState<LocationSheet> createState() => _LocationSheetState();
 }
 
 class _LocationSheetState extends ConsumerState<LocationSheet> {
-  late final _name = TextEditingController(text: widget.editing?.name ?? '');
-  late final _address = TextEditingController(text: widget.editing?.address ?? '');
+  late final _name = TextEditingController(text: widget.editing?.name ?? _prefillName(widget.prefill));
+  late final _address = TextEditingController(text: widget.editing?.address ?? widget.prefill?.address ?? '');
   late final _bar = TextEditingController(text: _num(widget.editing?.barKg ?? 20));
   late final _dumbbells = TextEditingController(text: (widget.editing?.dumbbells ?? const []).map(_num).join(', '));
   late final Set<String> _equipment = {...?widget.editing?.equipment};
@@ -77,6 +82,12 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
     _bar.dispose();
     _dumbbells.dispose();
     super.dispose();
+  }
+
+  /// 이름 입력칸은 40자까지라 긴 상호는 잘라 넣는다.
+  static String _prefillName(PlaceResult? p) {
+    final n = p?.name.trim() ?? '';
+    return n.length > 40 ? n.substring(0, 40) : n;
   }
 
   bool get _nameOk {
@@ -121,6 +132,10 @@ class _LocationSheetState extends ConsumerState<LocationSheet> {
         dumbbells: db,
         equipment: equipment,
         address: address.isEmpty ? null : address,
+        lat: widget.prefill?.lat,
+        lng: widget.prefill?.lng,
+        placeProvider: widget.prefill == null ? null : (widget.prefill!.provider ?? 'KAKAO'),
+        placeId: _blankToNull(widget.prefill?.placeId),
       ));
     } else {
       saved = await repo.update(

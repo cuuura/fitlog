@@ -7,6 +7,7 @@ import 'csv_import_dto.dart';
 import 'dto.dart';
 import 'history_dto.dart';
 import 'muscle_fatigue_dto.dart';
+import 'place_dto.dart';
 import 'program_dto.dart';
 import 'stats_dto.dart';
 import 'trainer_dto.dart';
@@ -716,6 +717,28 @@ class ApiClient {
     ),
   );
   Future<void> deleteLocation(String id) => _call(() async => dio.delete('/v1/locations/$id'));
+
+  /// v1.2 지도: 서버에 카카오 키가 있는지.
+  Future<PlacesConfig> getPlacesConfig() =>
+      _call(() async => PlacesConfig.fromJson(_map(await dio.get('/v1/places/config'))));
+
+  /// v1.2 지도: 장소 검색 프록시. [query]가 비면 [lat]·[lng] 주변 "헬스장".
+  Future<PlaceSearchPage> searchPlaces({String? query, double? lat, double? lng, int? radius, int? page}) => _call(
+    () async => PlaceSearchPage.fromJson(
+      _map(
+        await dio.get(
+          '/v1/places/search',
+          queryParameters: {
+            if (query != null && query.isNotEmpty) 'query': query,
+            'lat': ?lat,
+            'lng': ?lng,
+            'radius': ?radius,
+            'page': ?page,
+          },
+        ),
+      ),
+    ),
+  );
 
   /// v1.1 FTG-1. 컨디션은 선택. 온라인 전용.
   Future<FatigueResult> getFatigue(String instanceId, {int? sleep, int? energy, int? soreness}) => _call(

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
 import '../../core/theme.dart';
+import '../settings/privacy_link.dart';
 import '../../core/units.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
@@ -15,6 +16,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_controller.dart';
 import '../exercise_picker/exercise_labels.dart';
 import 'location_sheet.dart';
+import 'map_picker.dart';
+import 'map_picker_logic.dart';
 import 'locations_labels.dart';
 import 'locations_logic.dart';
 import 'machine_sheet.dart';
@@ -59,6 +62,28 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
   Future<void> _putMachines(GymLocation loc, List<GymMachine> next) async {
     await ref.read(locationRepositoryProvider).update(loc.copyWith(machines: next), machines: true);
     ref.invalidate(locationsProvider);
+  }
+
+  /// 지도에서 위치만 다시 지정한다: place만 보내고(이름·기구·다른 값은 그대로) 저장한다.
+  Future<void> _relocate(GymLocation loc) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final place = await ref.read(mapPickerLauncherProvider)(context, lat: loc.lat, lng: loc.lng);
+    if (place == null || !mounted) return;
+    try {
+      await ref.read(locationRepositoryProvider).update(loc, place: place.toPlaceJson());
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.commonError)));
+      return;
+    }
+    ref.invalidate(locationsProvider);
+  }
+
+  Future<void> _openMap(GymLocation loc) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await openExternalUrl(kakaoMapLink(loc.name, loc.lat!, loc.lng!));
+    if (!ok) messenger.showSnackBar(SnackBar(content: Text(l.mapOpenFailed)));
   }
 
   Future<void> _edit(GymLocation loc, {GymMachine? editing}) async {
@@ -121,6 +146,8 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
     if (loc == null) return Center(child: Text(l.locDetailPick, key: const Key('location-detail-empty')));
     final current = ref.watch(currentLocationProvider);
     final isCurrent = current?.id == loc.id;
+    final mapOn = ref.watch(placesConfigProvider).value?.map ?? false;
+    final hasCoords = loc.lat != null && loc.lng != null;
     final exercises = {for (final e in ref.watch(allExercisesProvider).value ?? const <Exercise>[]) e.id: e};
     final machines = [
       for (final m in loc.machines)
@@ -149,13 +176,36 @@ class _LocationDetailPaneState extends ConsumerState<LocationDetailPane> {
             ),
           ],
         ),
-        if (loc.address != null)
+        if (loc.address != null || hasCoords)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text(loc.address!, key: const Key('location-detail-address'), style: TextStyle(color: c.fg2)),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (loc.address != null)
+                  Text(loc.address!, key: const Key('location-detail-address'), style: TextStyle(color: c.fg2)),
+                if (hasCoords)
+                  TextButton.icon(
+                    key: const Key('location-detail-view-map'),
+                    icon: const Icon(Icons.open_in_new, size: 16),
+                    label: Text(l.mapViewOnMap),
+                    onPressed: () => _openMap(loc),
+                  ),
+              ],
+            ),
           ),
         for (final line in info) Text(line, style: TextStyle(fontSize: 13, color: c.fg2)),
         const SizedBox(height: 8),
+        if (mapOn) ...[
+          OutlinedButton.icon(
+            key: const Key('location-detail-relocate'),
+            icon: const Icon(Icons.pin_drop_outlined),
+            label: Text(l.mapRelocate),
+            onPressed: () => _relocate(loc),
+          ),
+          const SizedBox(height: 8),
+        ],
         if (isCurrent)
           Chip(
             key: const Key('location-detail-current'),
