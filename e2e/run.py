@@ -1556,6 +1556,31 @@ def mcp_tools(R):
                 gc = next((c for c in g.get("conflicts", []) if c.get("code") == "EXERCISE_LOOKS_LIKE_MACHINE"), None)
                 expect(g.get("status") == "NEEDS_RESOLUTION" and gc and gc.get("suggested", {}).get("exerciseId")
                        and gc.get("allowed") == ["USE_EXISTING_WITH_MACHINE", "CREATE_ANYWAY"], f"EXERCISE_LOOKS_LIKE_MACHINE: {json.dumps(g, ensure_ascii=False)[:500]}")
+                # 장소 확장 묶음 1: 무게 표기 규칙(PER_SIDE 기구의 interpretedAs), 36시간 규칙, get_profile.currentLocation, list_sessions 장소 필터, previousCurrentLocationId
+                ia = r0.get("interpretedAs") or {}
+                expect(ia.get("loadBasis") == "PER_SIDE" and ia.get("emptyWeightKg") == 12.5 and "PER_SIDE" in ia.get("text", ""),
+                       f"log_session interpretedAs: {json.dumps(r0, ensure_ascii=False)}")
+                recent = tool_ok(R, ic["access"], isid, "log_session", {"session": {"startedAt": now_iso(-1800), "exercises": [
+                    {"exercise": ex_ref, "sets": [{"weightKg": 40, "reps": 10}]}]}})
+                expect(recent.get("status") == "SAVED", f"최근 세션(장소 생략): {json.dumps(recent, ensure_ascii=False)[:300]}")
+                old = tool_ok(R, ic["access"], isid, "log_session", {"session": {"startedAt": "2025-01-10T10:00:00+09:00", "exercises": [
+                    {"exercise": ex_ref, "sets": [{"weightKg": 40, "reps": 10}]}]}})
+                expect(old.get("status") == "SAVED", f"오래된 세션(장소 생략): {json.dumps(old, ensure_ascii=False)[:300]}")
+                prof = tool_ok(R, ic["access"], isid, "get_profile", {})
+                cur = prof.get("currentLocation") or {}
+                expect(cur.get("name") == "e2e 짐박스" and cur.get("machineCount", 0) >= 2 and prof.get("locationCount", 0) >= 1
+                       and not ({"lat", "lng", "address"} & set(cur)), f"get_profile currentLocation: {json.dumps(prof, ensure_ascii=False)[:500]}")
+                mine = tool_ok(R, ic["access"], isid, "list_sessions", {"locationName": "e2e 짐박스", "limit": 100})
+                none = tool_ok(R, ic["access"], isid, "list_sessions", {"locationId": "none", "limit": 100})
+                expect(mine.get("count", 0) >= 1 and all(x.get("locationName") == "e2e 짐박스" for x in mine["sessions"]),
+                       f"list_sessions locationName: {json.dumps(mine, ensure_ascii=False)[:400]}")
+                expect(any(x.get("date") == "2025-01-10" for x in none["sessions"]) and all("locationName" not in x for x in none["sessions"]),
+                       f"오래된 세션은 장소 없음: {json.dumps(none, ensure_ascii=False)[:400]}")
+                sess_one = tool_ok(R, ic["access"], isid, "get_session", {"id": mine["sessions"][0]["id"]})
+                expect(sess_one.get("locationName") == "e2e 짐박스", f"get_session locationName: {json.dumps(sess_one, ensure_ascii=False)[:300]}")
+                trip = tool_ok(R, ic["access"], isid, "save_location", {"name": "e2e 들른 곳", "makeCurrent": True})
+                expect(trip.get("previousCurrentLocationId") == cur.get("id"), f"previousCurrentLocationId: {json.dumps(trip, ensure_ascii=False)[:300]}")
+                tool_ok(R, ic["access"], isid, "save_location", {"id": cur["id"], "makeCurrent": True})
             if name == "start_program":
                 # v1.2 start-from-1rm: oneRm 으로 시작하면 응답에 nextSession(세트별 처방)이 온다
                 st = tool_ok(R, b["access"], sid, "start_program", {"program": {"templateKey": "stronglifts-5x5"}, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d"),

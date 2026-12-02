@@ -88,8 +88,8 @@ class SupersetSetTypeTest {
         val json = c.get("/v1/export.json") { auth(uid) }.bodyAsText()
         assertTrue(json.contains("\"supersetGroup\":\"C\"") && json.contains("\"setType\":\"DROP\""), json)
         val csv = c.get("/v1/export.csv?kind=sets") { auth(uid) }.bodyAsText().removePrefix("﻿").lines()
-        assertTrue(csv[0].endsWith(",superset_group,set_type"))
-        assertTrue(csv[1].endsWith(",C,DROP"), csv[1])
+        assertTrue(csv[0].endsWith(",superset_group,set_type,location,machine"))
+        assertTrue(csv[1].endsWith(",C,DROP,,"), csv[1])
     }
 
     @Test

@@ -78,3 +78,15 @@ fun Transaction.rememberLastMachines(uid: UUID, sessionIds: Collection<UUID>) {
         it[updatedAt] = Times.now()
     }
 }
+
+/** 장소 소프트 삭제 때 user_settings.last_machine 에서 그 장소 키를 지운다(장소 확장 묶음 1 3-1) */
+fun Transaction.forgetLastMachineOf(uid: UUID, locationId: UUID) {
+    val row = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull() ?: return
+    val cur = parseLastMachine(row[UserSettingsTable.lastMachine])
+    val key = locationId.toString()
+    if (key !in cur) return
+    UserSettingsTable.update({ UserSettingsTable.userId eq uid }) {
+        it[lastMachine] = AppJson.encodeToString(LAST_MACHINE_SERIALIZER, cur - key)
+        it[updatedAt] = Times.now()
+    }
+}

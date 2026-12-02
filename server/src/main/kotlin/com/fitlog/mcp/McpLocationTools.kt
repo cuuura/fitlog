@@ -69,7 +69,7 @@ private val machineS = S.obj(
     "removeExerciseIds" to S.arr(idS, "이 종목들의 연결만 해제. exerciseIds 와 같이 보내면 오류"),
     "weightSteps" to S.anyObj("이 기구의 중량 단계 프로필(set_exercise_weight_steps 의 프로필과 같은 모양). null 이면 단계 삭제(연결만 남김)"),
     "emptyWeightKg" to S.num("빈 무게 kg(썰매·스미스 바 등, 0~500). null 이면 삭제", min = 0.0, max = 500.0),
-    "loadBasis" to S.str("무게 표기: TOTAL(합계) | PER_SIDE(한쪽 원판만) | STACK(스택 숫자 그대로). null 이면 모름", enum = LOAD_BASES),
+    "loadBasis" to S.str("무게 표기: TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(스택 핀 숫자 그대로). 기록·처방의 weightKg 가 이 뜻입니다. null 이면 모름", enum = LOAD_BASES),
     "note" to S.str("메모 0~200자. 빈 문자열·null 이면 삭제"),
     required = listOf("name"),
     desc = "기구 한 개. 기존 기구는 보낸 필드만 바뀝니다",
@@ -227,7 +227,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                 S.obj(
                     "id" to idS, "name" to S.str(), "kind" to S.str(enum = MACHINE_KINDS),
                     "preview" to S.arr(S.num(), "중량 단계 앞 10개(프로필 단위). 단계가 없으면 생략"),
-                    "emptyWeightKg" to S.num(), "loadBasis" to S.str(enum = LOAD_BASES),
+                    "emptyWeightKg" to S.num(), "loadBasis" to S.str("TOTAL(빈 무게 포함 합계) | PER_SIDE(양쪽 원판 합계, 빈 무게 제외) | STACK(핀 숫자 그대로)", enum = LOAD_BASES),
                     "isLastUsed" to S.bool("이 장소·종목에서 마지막으로 쓴 기구인지"),
                     "last" to S.obj("date" to S.str(format = "date"), "weightKg" to S.num(), "reps" to S.int(), desc = "이 기구로 한 가장 최근 세션의 가장 무거운 본세트. 기록이 없으면 생략"),
                     required = listOf("id", "name", "kind", "isLastUsed"),
@@ -278,6 +278,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             "location" to locationOutS,
             "created" to S.bool("새 장소를 만들었으면 true"),
             "isCurrent" to S.bool(),
+            "previousCurrentLocationId" to S.str("makeCurrent 로 현재 장소가 바뀌었을 때 이전 현재 장소 id(없었으면 생략). 잠깐 들른 곳이었다면 이 id 로 save_location makeCurrent 를 다시 불러 되돌리세요", format = "uuid"),
             "message" to S.str(),
             required = listOf("location", "created"),
         ),
@@ -303,6 +304,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
             val isDefault = a.bool("isDefault")
             val barKg = a.num("barKg")
 
+            var previousCurrent: UUID? = null
             val (loc, created, isCurrent, names) = dbQuery {
                 lockUser(uid)
                 val existing = id?.let { loadLocation(uid, it) }
@@ -322,6 +324,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                 else createLocation(uid, input, placeRaw, machines)
                 if (makeCurrent) {
                     ensureSettings(uid)
+                    previousCurrent = currentLocationId(uid)?.takeIf { it != saved.id }
                     UserSettingsTable.update({ UserSettingsTable.userId eq uid }) {
                         it[currentLocationId] = saved.id
                         it[updatedAt] = Times.now()
@@ -337,6 +340,7 @@ internal val LOCATION_TOOLS: List<Tool> = listOf(
                     put("location", locationJson(loc, isCurrent, names))
                     put("created", created)
                     put("isCurrent", isCurrent)
+                    previousCurrent?.let { put("previousCurrentLocationId", it.toString()) }
                     put("message", if (isCurrent) "저장했습니다. 현재 장소이므로 처방 무게가 이 장소의 기구 단계를 따릅니다." else "저장했습니다. 현재 장소로 지정하려면 makeCurrent=true 로 다시 부르거나 앱에서 장소를 바꾸세요.")
                 },
             )

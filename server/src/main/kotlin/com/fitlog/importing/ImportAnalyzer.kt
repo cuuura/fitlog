@@ -107,6 +107,9 @@ private class Cand(
 
 private fun norm(s: String) = ProgramValidator.normalizeName(s)
 
+/** 장소를 적지 않은 세션에 현재 장소를 붙이는 한계(contracts/v1.2/location-uses-bundle1.md 2-3) */
+private const val RECENT_HOURS = 36L
+
 /**
  * 검증·이름 해석·충돌 탐지·해결 적용을 한 번에 한다(쓰기 없음). 호출자는 DB 트랜잭션 안에서 부르고,
  * 저장할 때는 먼저 lockUser 를 호출해야 한다.
@@ -165,7 +168,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         req.resolutions.forEach { (k, r) ->
             if (r.action !in ACTIONS) err("/resolutions/${escPtr(k)}/action", "must be one of ${ACTIONS.joinToString(", ")}")
         }
-        bundle = ImportSchema.parse(req.bundle, errors)
+        bundle = ImportSchema.parse(req.bundle, errors, lenientRefs = ctx.channel == ImportChannel.APP_JSON)
 
         loadVisibleExercises()
         fallbackTz = req.tz?.takeIf { validTz(it) } ?: recentSessionTz() ?: DEFAULT_TZ
@@ -182,6 +185,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         programs()
         startPrograms()
         scheduledWorkouts()
+        locations()
         sessions()
         bodies()
         oneRms()
@@ -525,16 +529,19 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
     private class LocRow(val id: UUID, val name: String, val deleted: Boolean)
 
     /** 세션 장소 해석 결과. explicit: 묶음이 장소를 적었음(저장 대상), clear: NO_LOCATION, pending: 해결 대기·오류 */
-    private class SessLoc(val id: UUID?, val name: String?, val explicit: Boolean = false, val clear: Boolean = false, val pending: Boolean = false)
+    private class SessLoc(val id: UUID?, val name: String?, val explicit: Boolean = false, val clear: Boolean = false, val pending: Boolean = false, val implicitCurrent: Boolean = false)
 
     /** 줄 기구 해석 결과. set=false 면 칸을 건드리지 않는다 */
     private class LineMachine(
         val set: Boolean, val id: UUID?, val name: String?, val matchedBy: String?, val locationName: String?, val pending: Boolean = false,
     )
 
-    private val myLocations by lazy {
-        GymLocations.selectAll().where { GymLocations.userId eq uid }.map { LocRow(it[GymLocations.id], it[GymLocations.name], it[GymLocations.deletedAt] != null) }
+    private val myLocations: MutableList<LocRow> by lazy {
+        GymLocations.selectAll().where { GymLocations.userId eq uid }.map { LocRow(it[GymLocations.id], it[GymLocations.name], it[GymLocations.deletedAt] != null) }.toMutableList()
     }
+    /** 묶음 locations[] 의 id → 내 장소 id(재사용·새로 만듦). 기구도 같은 방식 */
+    private val locRemap = mutableMapOf<UUID, UUID>()
+    private val machRemap = mutableMapOf<UUID, UUID>()
     private val machineCache = mutableMapOf<UUID, List<Machine>>()
     private fun machinesOf(loc: UUID): List<Machine> = machineCache.getOrPut(loc) { tx().loadMachines(listOf(loc))[loc].orEmpty() }
     private val createdMachines = mutableMapOf<Pair<UUID, String>, WMachine>()
@@ -551,15 +558,77 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
 
     private fun squash(s: String) = s.lowercase().filter { !it.isWhitespace() }
 
-    /** 세션 장소: 적었으면 그것, 없으면 현재 장소. 이름을 못 찾으면 UNKNOWN_LOCATION 충돌 */
-    private fun resolveLocation(s: PSession): SessLoc {
-        val ref = s.location ?: return currentLocation()?.let { SessLoc(it.id, it.name) } ?: SessLoc(null, null)
+    /**
+     * 내보내기 파일의 locations[](장소 확장 묶음 1 2-2): id 가 내 장소면 재사용(덮어쓰지 않음) → 이름이 같은 살아 있는 내 장소 재사용 → 없으면 새로 만든다.
+     * 새 장소의 기구 exerciseIds 는 묶음 종목 매핑을 거친 id. 세션의 location.id·machine.id 는 locRemap·machRemap 으로 바꿔 끼운다.
+     */
+    private fun locations() {
+        if (bundle.locations.isEmpty()) return
+        var alive = myLocations.count { !it.deleted }
+        val newNames = mutableMapOf<String, UUID>()
+        for (l in bundle.locations) {
+            val nameKey = l.input.name.trim().lowercase()
+            val byId = l.id?.let { id -> myLocations.firstOrNull { it.id == id && !it.deleted } }
+            val hit = byId ?: myLocations.filter { !it.deleted && it.name.trim().equals(l.input.name.trim(), ignoreCase = true) }.firstOrNull()
+            val sameName = newNames[nameKey]
+            if (hit != null || sameName != null) {
+                val target = hit?.id ?: sameName!!
+                l.id?.let { locRemap[it] = target }
+                count("locations", "reuse")
+                if (hit != null) {
+                    val mine = machinesOf(hit.id)
+                    for (bm in l.machines) {
+                        val bid = UUID.fromString(bm.id)
+                        val found = mine.firstOrNull { it.id.equals(bm.id, ignoreCase = true) } ?: mine.firstOrNull { it.name.trim().equals(bm.name.trim(), ignoreCase = true) }
+                        if (found != null) machRemap[bid] = UUID.fromString(found.id)
+                    }
+                }
+                continue
+            }
+            if (alive >= com.fitlog.location.MAX_LOCATIONS) {
+                err(l.ptr, "too many locations (max ${com.fitlog.location.MAX_LOCATIONS} per user)")
+                continue
+            }
+            alive++
+            val newId = l.id?.takeIf { id -> GymLocations.selectAll().where { GymLocations.id eq id }.empty() } ?: detId(uid, hash, "${l.ptr}#location")
+            l.id?.let { locRemap[it] = newId }
+            newNames[nameKey] = newId
+            myLocations += LocRow(newId, l.input.name, false)
+            plan.locations += WLocation(newId, l.input, l.place)
+            count("locations", "create")
+            val usedNames = mutableSetOf<String>()
+            l.machines.forEachIndexed { j, bm ->
+                if (!usedNames.add(bm.name.trim().lowercase())) return@forEachIndexed
+                val bid = UUID.fromString(bm.id)
+                val mid = bid.takeIf { GymMachines.selectAll().where { GymMachines.id eq it }.empty() && plan.machines.none { w -> w.id == it } }
+                    ?: detId(uid, hash, "${l.ptr}/machines/$j#machine")
+                machRemap[bid] = mid
+                val exIds = bm.exerciseIds.mapNotNull { e ->
+                    val eu = UUID.fromString(e)
+                    val rid = remap[eu.toString()]?.let { UUID.fromString(it) } ?: eu
+                    rid.takeIf { bundleExIds.containsKey(it) || visible.any { v -> v.id == it } }
+                }.toMutableSet()
+                plan.machines += WMachine(mid, newId, bm.name, exIds, bm.kind, bm.weightSteps, bm.emptyWeightKg, bm.loadBasis, bm.note)
+                count("machines", "NEW")
+            }
+        }
+    }
+
+    /** 세션 장소: 적었으면 그것. 없으면 시작이 36시간 이내(또는 기구 이름을 적은 줄이 있을 때)만 현재 장소. 이름을 못 찾으면 UNKNOWN_LOCATION 충돌 */
+    private fun resolveLocation(s: PSession, machineNamed: Boolean = false): SessLoc {
+        val ref = s.location ?: return run {
+            val recent = !s.startedAt.isBefore(Times.now().minus(Duration.ofHours(RECENT_HOURS)))
+            val cur = if (recent || machineNamed) currentLocation() else null
+            if (cur == null) SessLoc(null, null) else SessLoc(cur.id, cur.name, implicitCurrent = recent)
+        }
         val ptr = "${s.ptr}/location"
         return when (ref) {
             is PNameRef.ById -> {
-                val rid = remap[ref.id.toString()]?.let { UUID.fromString(it) } ?: ref.id
+                val rid0 = remap[ref.id.toString()]?.let { UUID.fromString(it) } ?: ref.id
+                val rid = locRemap[rid0] ?: rid0
                 val row = myLocations.firstOrNull { it.id == rid }
-                if (row == null) { err("$ptr/id", "unknown location"); SessLoc(null, null, pending = true) }
+                if (row == null && ref.name != null) SessLoc(null, null, explicit = true, clear = true) // 내보내기 파일의 지워진 장소: 장소 없이
+                else if (row == null) { err("$ptr/id", "unknown location"); SessLoc(null, null, pending = true) }
                 else SessLoc(row.id, row.name, explicit = true)
             }
             is PNameRef.ByName -> locationMemo.getOrPut(squash(ref.name)) {
@@ -616,8 +685,8 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         return Triple(wm.id, wm.name, "CREATED")
     }
 
-    /** log_session 응답의 resolved 한 줄: {exercise{id,name}, machine?{id,name,locationName}, matchedBy?} */
-    private fun resolvedLine(row: ExRow, m: LineMachine) = buildJsonObject {
+    /** log_session 응답의 resolved 한 줄: {exercise{id,name}, machine?{id,name,locationName}, matchedBy?, interpretedAs?} */
+    private fun resolvedLine(row: ExRow, m: LineMachine, weights: List<Double?> = emptyList()) = buildJsonObject {
         put("exercise", buildJsonObject { put("id", row.id.toString()); put("name", row.nameKo) })
         if (m.set && m.id != null) {
             put("machine", buildJsonObject {
@@ -626,10 +695,36 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 m.locationName?.let { put("locationName", it) }
             })
             m.matchedBy?.let { put("matchedBy", it) }
+            interpretedAs(m.id, weights.filterNotNull().maxOrNull())?.let { put("interpretedAs", it) }
+        }
+    }
+
+    /** 무게 표기 규칙(location-uses-bundle1.md 1절): 기구 loadBasis 가 있으면 AI 가 되읽어 확인할 문장을 돌려준다 */
+    private fun interpretedAs(machineId: UUID, weight: Double?): JsonObject? {
+        val (basis, empty) = plan.machines.firstOrNull { it.id == machineId }?.let { it.loadBasis to it.emptyWeightKg }
+            ?: GymMachines.selectAll().where { (GymMachines.id eq machineId) and (GymMachines.userId eq uid) }.singleOrNull()
+                ?.let { it[GymMachines.loadBasis] to it[GymMachines.emptyWeightKg]?.toDouble() }
+            ?: return null
+        if (basis == null) return null
+        fun f(d: Double) = BigDecimal.valueOf(d).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        val w = weight?.let { f(it) }
+        val e = empty?.let { f(it) }
+        val text = when (basis) {
+            "PER_SIDE" -> "PER_SIDE: " + (if (weight != null) "${w}kg = 양쪽 원판 합계(한쪽 ${f(weight / 2)}kg)" else "weightKg 는 양쪽 원판 합계") +
+                (if (e != null) ", 빈 무게 ${e}kg 제외" else ", 빈 무게 제외")
+            "TOTAL" -> "TOTAL: " + (if (weight != null) "${w}kg = 빈 무게 포함 합계" else "weightKg 는 빈 무게 포함 합계") +
+                (if (e != null && weight != null) "(빈 무게 ${e}kg + 원판 ${f(maxOf(weight - empty!!, 0.0))}kg)" else if (e != null) "(빈 무게 ${e}kg)" else "")
+            else -> "STACK: " + (if (weight != null) "핀 ${w} 그대로" else "weightKg 는 핀 숫자 그대로")
+        }
+        return buildJsonObject {
+            put("loadBasis", basis)
+            empty?.let { put("emptyWeightKg", it) }
+            put("text", text)
         }
     }
 
     private fun myMachine(id: UUID): Pair<String, UUID>? =
+        plan.machines.firstOrNull { it.id == id }?.let { it.name to it.locationId } ?:
         GymMachines.selectAll().where { (GymMachines.id eq id) and (GymMachines.userId eq uid) }.singleOrNull()
             ?.let { it[GymMachines.name] to it[GymMachines.locationId] }
 
@@ -641,9 +736,12 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
         if (loc.pending) return LineMachine(false, null, null, null, null, pending = true)
         when (ref) {
             is PNameRef.ById -> {
-                val m = myMachine(ref.id)
+                val mid = machRemap[ref.id] ?: ref.id
+                val m = myMachine(mid)
+                // 내보내기 파일의 지워진 기구: id 는 버리고 이름만 남긴다
+                if (m == null && ref.name != null) return LineMachine(true, null, ref.name.take(40), null, null)
                 if (m == null) { err("$ptr/id", "unknown machine"); return LineMachine(false, null, null, null, null, pending = true) }
-                return LineMachine(true, ref.id, m.first, "ID", locationName(m.second))
+                return LineMachine(true, mid, m.first, "ID", locationName(m.second))
             }
             is PNameRef.ByName -> {
                 val locId = loc.id
@@ -1127,12 +1225,14 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
             }
             if (bad) continue
             // 장소·기구(기구 2단계): 장소를 먼저 정하고 줄마다 기구를 해석한다
-            val sloc = resolveLocation(s)
+            val machineNamed = s.exercises.any { it.machine != null } || impliedBy.any { it != null }
+            val sloc = resolveLocation(s, machineNamed)
             val lines = resolved.mapIndexed { i, (ex, row) -> resolveLineMachine(ex, row, impliedBy[i], sloc) }
             if (sloc.pending || lines.any { it.pending }) continue
             val anyMachine = lines.any { it.set && it.id != null }
             val locSet = sloc.explicit || (anyMachine && sloc.id != null)
             val locId = if (sloc.clear) null else sloc.id
+            val defaultLoc = if (!locSet && sloc.implicitCurrent) sloc.id else null
             val total = sets.sumOf { it.size }
             val endedAt = s.endedAt ?: s.startedAt.plus(Duration.ofMinutes(3L * total))
 
@@ -1151,12 +1251,12 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                         },
                         ex.supersetGroup,
                         lines[ei].set, lines[ei].id, lines[ei].name,
-                        resolvedLine(row, lines[ei]),
+                        resolvedLine(row, lines[ei], sets[ei].map { it.weightKg }),
                     )
                 }
                 val first = resolved.first().second.nameKo
                 val label = "${s.startedAt.atZone(ZoneId.of(tz)).toLocalDate()} $first" + if (resolved.size > 1) " 외 ${resolved.size - 1}" else ""
-                return WSession(sid, s.startedAt, endedAt, tz, s.note, null, s.planSeq, exs, label, false, readiness = s.readiness, locationSet = locSet, locationId = locId)
+                return WSession(sid, s.startedAt, endedAt, tz, s.note, null, s.planSeq, exs, label, false, readiness = s.readiness, locationSet = locSet, locationId = locId, defaultLocationId = defaultLoc)
             }
 
             val firstWs = build("", eid(s.ptr, s.id))
@@ -1179,7 +1279,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                 Out.NEW -> {}
             }
             val ws = (if (c.keepBoth) build("#2", c.id) else if (c.remapped) build("#remap", c.id) else firstWs).let {
-                WSession(c.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, c.inPlace, readiness = it.readiness, locationSet = it.locationSet, locationId = it.locationId)
+                WSession(c.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, c.inPlace, readiness = it.readiness, locationSet = it.locationSet, locationId = it.locationId, defaultLocationId = it.defaultLocationId)
             }
 
             // 지원 검사: 명시한 세트 id 가 다른 세션 것이면 거절
@@ -1192,7 +1292,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     .firstOrNull { it[SessionExercises.sessionId] != ws.id }
                 if (clash != null) {
                     ws2 = build("#remap", ws.id).let {
-                        WSession(ws.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, ws.replace, readiness = it.readiness, locationSet = it.locationSet, locationId = it.locationId)
+                        WSession(ws.id, it.startedAt, it.endedAt, it.tz, it.note, null, it.planSeq, it.exercises, it.label, ws.replace, readiness = it.readiness, locationSet = it.locationSet, locationId = it.locationId, defaultLocationId = it.defaultLocationId)
                     }
                 }
             }

@@ -231,6 +231,7 @@ internal fun Transaction.softDeleteLocation(uid: UUID, id: UUID): Boolean {
         it[isDefault] = false
     }
     softDeleteMachinesOf(id, now)
+    forgetLastMachineOf(uid, id)
     UserSettingsTable.update({ (UserSettingsTable.userId eq uid) and (UserSettingsTable.currentLocationId eq id) }) {
         it[currentLocationId] = null
         it[updatedAt] = now

@@ -154,7 +154,30 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     }
     hook?.invoke("exercises")
 
-    // ---- 기구(기구 2단계: CREATE_MACHINE · USE_EXISTING_WITH_MACHINE)
+    // ---- 장소(내보내기 파일의 새 장소, 장소 확장 묶음 1). 되돌리기는 장소를 소프트 삭제한다(기구도 함께)
+    for (l in p.locations) {
+        val pl = l.place
+        GymLocations.insert {
+            it[id] = l.id
+            it[userId] = uid
+            it[name] = l.input.name
+            it[isDefault] = false
+            it[barKg] = java.math.BigDecimal.valueOf(l.input.barKg)
+            it[plates] = AppJson.encodeToString(com.fitlog.location.platesSer, l.input.plates)
+            it[dumbbells] = AppJson.encodeToString(com.fitlog.location.dumbbellsSer, l.input.dumbbells)
+            it[equipment] = l.input.equipment
+            it[address] = pl.address
+            it[lat] = pl.lat?.let { v -> java.math.BigDecimal.valueOf(v).setScale(6, java.math.RoundingMode.HALF_UP) }
+            it[lng] = pl.lng?.let { v -> java.math.BigDecimal.valueOf(v).setScale(6, java.math.RoundingMode.HALF_UP) }
+            it[placeProvider] = pl.provider
+            it[placeId] = pl.placeId
+            it[createdAt] = now
+            it[updatedAt] = now
+        }
+        items += Item("gym_location", l.id, "CREATED", l.input.name)
+    }
+
+    // ---- 기구(기구 2단계: CREATE_MACHINE · USE_EXISTING_WITH_MACHINE, 장소 확장 묶음 1의 새 장소 기구)
     for (m in p.machines) {
         val pos = (GymMachines.select(GymMachines.position).where { (GymMachines.locationId eq m.locationId) and GymMachines.deletedAt.isNull() }
             .maxOfOrNull { it[GymMachines.position] } ?: -1) + 1
@@ -163,7 +186,11 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             it[userId] = uid
             it[locationId] = m.locationId
             it[name] = m.name
-            it[kind] = "OTHER"
+            it[kind] = m.kind
+            it[weightSteps] = m.weightSteps?.let { w -> AppJson.encodeToString(com.fitlog.engine.WeightStepProfile.serializer(), w) }
+            it[emptyWeightKg] = m.emptyWeightKg?.let { v -> java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP) }
+            it[loadBasis] = m.loadBasis
+            it[GymMachines.note] = m.note
             it[position] = pos
             it[createdAt] = now
             it[updatedAt] = now
@@ -325,7 +352,9 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
         )
         // 기구 2단계: 키가 있는 칸만 쓴다(없으면 기존 값 유지)
         val columns = SessionColumnPatch(
-            if (ws.locationSet) Patch(true, ws.locationId) else Patch.absent(),
+            if (ws.locationSet) Patch(true, ws.locationId)
+            else if (!ws.replace && ws.defaultLocationId != null) Patch(true, ws.defaultLocationId)
+            else Patch.absent(),
             ws.exercises.associate { e ->
                 e.id to if (e.machineSet) ExerciseColumnPatch(Patch(true, e.machineId), Patch(true, e.machineName)) else ExerciseColumnPatch.KEEP
             },
@@ -390,6 +419,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
     put("bodyMeasurements", p.bodies.size)
     put("oneRmMeasurements", p.oneRms.size)
     put("exerciseUnits", p.unitPatch.size)
+    put("locations", p.locations.size)
     put("machines", p.machines.size)
     put("scheduledWorkouts", p.scheduled.size)
     put(

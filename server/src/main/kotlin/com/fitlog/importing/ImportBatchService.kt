@@ -9,7 +9,9 @@ import com.fitlog.core.OneRmMeasurements
 import com.fitlog.records.softDeleteOneRmRow
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.Exercises
+import com.fitlog.core.GymLocations
 import com.fitlog.core.ImportBatches
+import com.fitlog.location.softDeleteLocation
 import com.fitlog.core.ImportItems
 import com.fitlog.core.InstantSerializer
 import com.fitlog.core.ProgramInstances
@@ -120,6 +122,8 @@ internal fun Transaction.revertImport(userId: UUID, id: UUID): ImportBatch {
                 }
             }
             "scheduled_workout" -> softDeleteScheduledRow(userId, eid, now)
+            // 가져오기가 새로 만든 장소(기구 포함). 이미 지워졌으면 그대로 둔다
+            "gym_location" -> if (GymLocations.selectAll().where { (GymLocations.id eq eid) and (GymLocations.userId eq userId) }.any()) softDeleteLocation(userId, eid)
             "one_rm_measurement" -> {
                 val o = OneRmMeasurements.selectAll().where { (OneRmMeasurements.id eq eid) and (OneRmMeasurements.userId eq userId) }.singleOrNull()
                 if (o != null && o[OneRmMeasurements.deletedAt] == null) softDeleteOneRmRow(eid, now)

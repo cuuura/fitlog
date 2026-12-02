@@ -90,6 +90,7 @@ internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
         .toList()
         .groupBy({ it[WorkoutSets.sessionExerciseId] }, { it.toWorkoutSet() })
     val kcal = com.fitlog.stats.sessionCalories(userId, listOf(id))[id]
+    val loc = s[WorkoutSessions.locationId]?.let { locationLabels(userId, listOf(it))[it] }
     return Session(
         id = s[WorkoutSessions.id],
         startedAt = s[WorkoutSessions.startedAt],
@@ -121,6 +122,8 @@ internal fun Transaction.loadSession(userId: UUID, id: UUID): Session? {
         caloriesEstimated = kcal?.let { true },
         readiness = readinessOf(s),
         locationId = s[WorkoutSessions.locationId],
+        locationName = loc?.first,
+        locationDeleted = loc?.second?.takeIf { it },
     )
 }
 

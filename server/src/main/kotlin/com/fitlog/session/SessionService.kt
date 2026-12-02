@@ -142,13 +142,28 @@ internal fun Transaction.deleteSessionRest(userId: UUID, id: UUID, engine: Progr
     row[WorkoutSessions.programInstanceId]?.let { replayInstances(engine, userId, setOf(it)) }
 }
 
-internal fun Transaction.listSummaries(userId: UUID, before: Instant?, limit: Int, from: Instant? = null, to: Instant? = null): List<SessionSummary> {
+/** 장소 id → (이름, 삭제됨). 삭제된 장소도 풀어 준다 */
+internal fun Transaction.locationLabels(userId: UUID, ids: Collection<UUID>): Map<UUID, Pair<String, Boolean>> {
+    val list = ids.distinct()
+    if (list.isEmpty()) return emptyMap()
+    return com.fitlog.core.GymLocations.selectAll()
+        .where { (com.fitlog.core.GymLocations.userId eq userId) and (com.fitlog.core.GymLocations.id inList list) }
+        .associate { it[com.fitlog.core.GymLocations.id] to (it[com.fitlog.core.GymLocations.name] to (it[com.fitlog.core.GymLocations.deletedAt] != null)) }
+}
+
+/** [locationIds] 가 있으면 그 장소들의 세션만, [noLocation] 이면 장소 없는 세션만 */
+internal fun Transaction.listSummaries(
+    userId: UUID, before: Instant?, limit: Int, from: Instant? = null, to: Instant? = null,
+    locationIds: List<UUID>? = null, noLocation: Boolean = false,
+): List<SessionSummary> {
     val sessions = WorkoutSessions.selectAll()
         .where {
             val base = (WorkoutSessions.userId eq userId) and WorkoutSessions.deletedAt.isNull()
             var c = if (before != null) base and (WorkoutSessions.startedAt less before) else base
             if (from != null) c = c and (WorkoutSessions.startedAt greaterEq from)
             if (to != null) c = c and (WorkoutSessions.startedAt lessEq to)
+            if (locationIds != null) c = c and (WorkoutSessions.locationId inList locationIds)
+            if (noLocation) c = c and WorkoutSessions.locationId.isNull()
             c
         }
         .orderBy(WorkoutSessions.startedAt to SortOrder.DESC, WorkoutSessions.id to SortOrder.DESC)
@@ -178,6 +193,7 @@ internal fun Transaction.listSummaries(userId: UUID, before: Instant?, limit: In
         }
 
     val kcal = com.fitlog.stats.sessionCalories(userId, ids)
+    val locs = locationLabels(userId, sessions.mapNotNull { it[WorkoutSessions.locationId] })
     return sessions.map {
         val sid = it[WorkoutSessions.id]
         SessionSummary(
@@ -192,6 +208,9 @@ internal fun Transaction.listSummaries(userId: UUID, before: Instant?, limit: In
             importBatchId = it[WorkoutSessions.importBatchId],
             caloriesKcal = kcal[sid],
             caloriesEstimated = kcal[sid]?.let { true },
+            locationId = it[WorkoutSessions.locationId],
+            locationName = it[WorkoutSessions.locationId]?.let { l -> locs[l]?.first },
+            locationDeleted = it[WorkoutSessions.locationId]?.let { l -> locs[l]?.second }?.takeIf { d -> d },
         )
     }
 }
