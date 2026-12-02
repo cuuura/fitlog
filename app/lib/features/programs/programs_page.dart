@@ -18,6 +18,7 @@ import 'program_add_sheet.dart';
 import 'program_phase.dart';
 import 'program_common.dart';
 import 'programs_providers.dart';
+import '../trainer/member_side_widgets.dart' show AssignedBadge;
 
 enum _Seg { active, mine }
 
@@ -148,6 +149,7 @@ class _ActiveTab extends ConsumerWidget {
                 _ProgramCard(
                   key: Key('instance-${i.id}'),
                   title: i.name,
+                  badge: i.assignedBy == null ? null : AssignedBadge(key: Key('assigned-${i.id}'), assignedBy: i.assignedBy!),
                   meta: [
                     statusLabel(l, i.status),
                     if (i.state.week != null)
@@ -263,7 +265,7 @@ class _MineTab extends ConsumerWidget {
                                 source: p.source,
                                 importBatchId: p.importBatchId,
                               )
-                            : null,
+                            : (p.assignedBy != null ? AssignedBadge(key: Key('assigned-${p.id}'), assignedBy: p.assignedBy!) : null),
                         meta: [
                           if (running.contains(p.id)) l.progRunning,
                           l.progWeekDays(p.dayCount),

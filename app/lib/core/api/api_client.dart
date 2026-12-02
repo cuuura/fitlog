@@ -8,6 +8,7 @@ import 'dto.dart';
 import 'muscle_fatigue_dto.dart';
 import 'program_dto.dart';
 import 'stats_dto.dart';
+import 'trainer_dto.dart';
 
 /// 계약의 에러 형식 `{ "error": { code, message, field } }`.
 class ApiException implements Exception {
@@ -87,6 +88,34 @@ class ApiClient {
   /// v1.0: 인증 요청에 붙일 Play Integrity 토큰(contracts/v1.0/security.md).
   final IntegrityTokenSource integrity;
   ApiClient(this.dio, {this.integrity = const NoIntegrity()});
+
+  /// v2.0 트레이너가 회원 [memberId] 의 데이터를 보는 클라이언트. 같은 메서드를 그대로 부르되
+  /// 회원 경로(프로그램·인스턴스·세션·신체·통계·분석)가 `/v1/trainer/members/{m}/…` 로 바뀐다
+  /// (contracts/v2.0/trainer.md 3.3~3.4: 기존 경로를 트레이너 접두사로 그대로 노출). 인증·재시도 인터셉터는 그대로 쓴다.
+  ApiClient forMember(String memberId) {
+    final d = dio.clone();
+    d.interceptors.insert(
+      0,
+      InterceptorsWrapper(
+        onRequest: (o, h) {
+          o.path = memberScopedPath(o.path, memberId);
+          h.next(o);
+        },
+      ),
+    );
+    return ApiClient(d, integrity: integrity);
+  }
+
+  /// [forMember] 가 바꾸는 경로 규칙. 해당 없는 경로는 그대로.
+  static String memberScopedPath(String path, String memberId) {
+    const roots = ['/v1/programs', '/v1/program-instances', '/v1/sessions', '/v1/body/measurements', '/v1/stats/', '/v1/analysis/'];
+    for (final r in roots) {
+      if (path == r || path.startsWith(r.endsWith('/') ? r : '$r/') || path.startsWith('$r?')) {
+        return '/v1/trainer/members/$memberId${path.substring('/v1'.length)}';
+      }
+    }
+    return path;
+  }
 
   Future<Options> _integrityOptions(String bodyToken) async {
     final t = await integrity.token(integrityRequestHash(bodyToken));
@@ -662,4 +691,129 @@ class ApiClient {
       ),
     ),
   );
+
+  // ---------- v2.0: 트레이너 모드 (contracts/v2.0/trainer.md 3절) ----------
+
+  Future<TrainerModeResult> putTrainerMode(bool enabled) => _call(
+    () async => TrainerModeResult.fromJson(_map(await dio.put('/v1/me/trainer', data: {'enabled': enabled}))),
+  );
+
+  // 트레이너: 초대
+  Future<Invite> createInvite({String? note, int maxUses = 1, int expiresInDays = 7}) => _call(
+    () async => Invite.fromJson(
+      _map(
+        await dio.post(
+          '/v1/trainer/invites',
+          data: {
+            if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+            'maxUses': maxUses,
+            'expiresInDays': expiresInDays,
+          },
+        ),
+      ),
+    ),
+  );
+  Future<List<Invite>> getInvites() => _call(() async => Invite.listFrom((await dio.get('/v1/trainer/invites')).data));
+  Future<void> revokeInvite(String id) => _call(() async => dio.delete('/v1/trainer/invites/$id'));
+
+  // 회원: 코드 입력 → 미리보기 → 수락
+  Future<InvitePreview> previewInvite(String code) =>
+      _call(() async => InvitePreview.fromJson(_map(await dio.get('/v1/trainer-invites/$code'))));
+  Future<MyTrainer> acceptInvite(String code, {bool shareBody = true}) => _call(
+    () async => MyTrainer.fromJson(_map(await dio.post('/v1/trainer-invites/$code/accept', data: {'shareBody': shareBody}))),
+  );
+
+  // 연결 관리
+  Future<List<MyTrainer>> getMyTrainers() => _call(() async => MyTrainer.listFrom((await dio.get('/v1/me/trainers')).data));
+  Future<MyTrainer> patchMyTrainer(String linkId, {required bool shareBody}) => _call(
+    () async => MyTrainer.fromJson(_map(await dio.patch('/v1/me/trainers/$linkId', data: {'shareBody': shareBody}))),
+  );
+  Future<void> deleteMyTrainer(String linkId) => _call(() async => dio.delete('/v1/me/trainers/$linkId'));
+  Future<List<MemberSummary>> getTrainerMembers() =>
+      _call(() async => MemberSummary.listFrom((await dio.get('/v1/trainer/members')).data));
+  Future<MemberSummary> patchTrainerMember(String memberId, {String? label}) => _call(
+    () async => MemberSummary.fromJson(_map(await dio.patch('/v1/trainer/members/$memberId', data: {'label': label}))),
+  );
+  Future<void> deleteTrainerMember(String memberId) => _call(() async => dio.delete('/v1/trainer/members/$memberId'));
+
+  // 트레이너: 기록 열람(세션 상세·목록은 기존 DTO 재사용)
+  Future<MemberOverview> getMemberOverview(String memberId) =>
+      _call(() async => MemberOverview.fromJson(_map(await dio.get('/v1/trainer/members/$memberId/overview'))));
+  Future<List<MemberSessionRow>> getMemberSessions(String memberId, {DateTime? from, DateTime? to, DateTime? before, int limit = 30}) =>
+      _call(
+        () async => [
+          for (final j in _list(
+            await dio.get(
+              '/v1/trainer/members/$memberId/sessions',
+              queryParameters: {
+                'from': ?from?.toUtc().toIso8601String(),
+                'to': ?to?.toUtc().toIso8601String(),
+                'before': ?before?.toUtc().toIso8601String(),
+                'limit': limit,
+              },
+            ),
+          ))
+            MemberSessionRow.fromJson(j),
+        ],
+      );
+  Future<List<MemberProgramRow>> getMemberPrograms(String memberId) => _call(
+    () async => [for (final j in _list(await dio.get('/v1/trainer/members/$memberId/programs'))) MemberProgramRow.fromJson(j)],
+  );
+  Future<List<MemberInstanceRow>> getMemberInstances(String memberId) => _call(
+    () async => [
+      for (final j in _list(await dio.get('/v1/trainer/members/$memberId/program-instances'))) MemberInstanceRow.fromJson(j),
+    ],
+  );
+
+  /// 프로그램 배정: [sourceProgramId](내 프로그램·템플릿 복사) 또는 [definition] 중 하나. 만든 회원 프로그램 id.
+  Future<String> assignProgram(String memberId, {String? sourceProgramId, Map<String, Object?>? definition}) => _call(() async {
+    final r = _map(
+      await dio.post(
+        '/v1/trainer/members/$memberId/programs',
+        data: {'sourceProgramId': ?sourceProgramId, 'definition': ?definition},
+      ),
+    );
+    return r['programId'] as String;
+  });
+
+  // 피드백
+  Future<TrainerFeedback> postMemberFeedback(
+    String memberId, {
+    required String targetType,
+    required String targetId,
+    String? parentId,
+    required String body,
+  }) => _call(
+    () async => TrainerFeedback.fromJson(
+      _map(
+        await dio.post(
+          '/v1/trainer/members/$memberId/feedback',
+          data: {'targetType': targetType, 'targetId': targetId, 'parentId': ?parentId, 'body': body},
+        ),
+      ),
+    ),
+  );
+  Future<List<TrainerFeedback>> getMemberFeedback(String memberId, {String? sessionId, int limit = 100}) => _call(
+    () async => TrainerFeedback.listFrom(
+      (await dio.get('/v1/trainer/members/$memberId/feedback', queryParameters: {'sessionId': ?sessionId, 'limit': limit})).data,
+    ),
+  );
+  Future<List<TrainerFeedback>> getFeedback({String? sessionId, bool unreadOnly = false, int limit = 100}) => _call(
+    () async => TrainerFeedback.listFrom(
+      (await dio.get(
+        '/v1/feedback',
+        queryParameters: {'sessionId': ?sessionId, if (unreadOnly) 'unreadOnly': true, 'limit': limit},
+      )).data,
+    ),
+  );
+  Future<int> getFeedbackUnreadCount() =>
+      _call(() async => ((_map(await dio.get('/v1/feedback/unread-count'))['count'] as num?) ?? 0).toInt());
+  Future<TrainerFeedback> replyFeedback(String parentId, String body) => _call(
+    () async => TrainerFeedback.fromJson(_map(await dio.post('/v1/feedback', data: {'parentId': parentId, 'body': body}))),
+  );
+  Future<TrainerFeedback> patchFeedback(String id, String body) =>
+      _call(() async => TrainerFeedback.fromJson(_map(await dio.patch('/v1/feedback/$id', data: {'body': body}))));
+  Future<void> deleteFeedback(String id) => _call(() async => dio.delete('/v1/feedback/$id'));
+  Future<void> markFeedbackRead(List<String> ids) =>
+      _call(() async => dio.post('/v1/feedback/read', data: {'ids': ids}));
 }

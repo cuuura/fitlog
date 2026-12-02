@@ -8,6 +8,9 @@ import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/api/trainer_dto.dart' show TrainerFeedbackTarget;
+import '../trainer/feedback_widgets.dart';
+import '../trainer/trainer_providers.dart' show memberSessionProvider;
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../scheduled/save_as_scheduled.dart';
@@ -47,13 +50,22 @@ Future<bool> confirmDeleteSession(
 }
 
 class SessionDetailPage extends ConsumerWidget {
-  const SessionDetailPage({super.key, required this.sessionId});
+  const SessionDetailPage({super.key, required this.sessionId, this.memberId});
   final String sessionId;
+
+  /// v2.0: 트레이너가 회원의 세션을 볼 때(읽기 전용). 편집·삭제·비교 메뉴를 숨기고 서버의 회원 경로로 읽는다.
+  final String? memberId;
+
+  bool get readOnly => memberId != null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final async = ref.watch(sessionByIdProvider(sessionId));
+    final AsyncValue<Session?> async = readOnly
+        ? ref.watch(memberSessionProvider((memberId: memberId!, sessionId: sessionId)))
+        : ref.watch(sessionByIdProvider(sessionId));
+    // 내 세션이면 트레이너 피드백(답글 가능), 회원 세션이면 트레이너로서 피드백을 단다.
+    final fkey = FeedbackKey(memberId: memberId, sessionId: sessionId);
     final exercises = ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     final s = async.value;
 
@@ -67,7 +79,7 @@ class SessionDetailPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(formatDate(local)),
-        actions: [
+        actions: readOnly ? const [] : [
           IconButton(
             key: const Key('detail-compare'),
             tooltip: l.progressCompareButton,
@@ -125,6 +137,13 @@ class SessionDetailPage extends ConsumerWidget {
               ),
             ),
           if (s.note != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.note!)),
+          FeedbackSlot(
+            fkey: fkey,
+            type: TrainerFeedbackTarget.SESSION,
+            targetId: s.id,
+            alwaysOpen: true,
+            builder: (_, _) => const SizedBox.shrink(),
+          ),
           const SizedBox(height: 12),
           for (final se in s.exercises)
             Card(
@@ -133,12 +152,22 @@ class SessionDetailPage extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Builder(
-                      builder: (_) {
+                    FeedbackSlot(
+                      fkey: fkey,
+                      type: TrainerFeedbackTarget.SESSION_EXERCISE,
+                      targetId: se.id,
+                      builder: (_, button) {
                         final ex = exercises[se.exerciseId];
-                        return Text(
-                          ex == null ? '…' : '${exerciseDisplayName(context, ex)} · ${typeLabel(l, ex.type)}',
-                          style: Theme.of(context).textTheme.titleMedium,
+                        return Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ex == null ? '…' : '${exerciseDisplayName(context, ex)} · ${typeLabel(l, ex.type)}',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            ?button,
+                          ],
                         );
                       },
                     ),
@@ -146,7 +175,20 @@ class SessionDetailPage extends ConsumerWidget {
                     const SizedBox(height: 4),
                     if (se.sets.isEmpty) Text(l.sessionNoSets),
                     for (var i = 0; i < se.sets.length; i++)
-                      _line(context, l, se.sets[i], i, exercises[se.exerciseId]?.type ?? ExerciseType.BARBELL, ref.watch(exerciseUnitProvider(se.exerciseId))),
+                      FeedbackSlot(
+                        fkey: fkey,
+                        type: TrainerFeedbackTarget.SET,
+                        targetId: se.sets[i].id,
+                        builder: (_, button) => _line(
+                          context,
+                          l,
+                          se.sets[i],
+                          i,
+                          exercises[se.exerciseId]?.type ?? ExerciseType.BARBELL,
+                          ref.watch(exerciseUnitProvider(se.exerciseId)),
+                          button,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -156,7 +198,7 @@ class SessionDetailPage extends ConsumerWidget {
     );
   }
 
-  Widget _line(BuildContext context, AppLocalizations l, WorkoutSet w, int i, ExerciseType type, WeightUnit unit) {
+  Widget _line(BuildContext context, AppLocalizations l, WorkoutSet w, int i, ExerciseType type, WeightUnit unit, [Widget? feedbackButton]) {
     final c = AppColors.of(context);
     final extra = [
       if (type == ExerciseType.DUMBBELL) l.sessionPerSide,
@@ -180,6 +222,7 @@ class SessionDetailPage extends ConsumerWidget {
           ),
           Text(formatSetBrief(w, type, unit), style: AppNum.style(context, 20)),
           if (extra.isNotEmpty) Text(extra, style: TextStyle(fontSize: 12, color: c.fg2)),
+          ?feedbackButton,
         ],
       ),
     );

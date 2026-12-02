@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/program_dto.dart';
 import '../../data/providers.dart';
+import '../../domain/repositories.dart' show ExerciseRepository, ProgramRepository;
+import '../trainer/trainer_providers.dart' show memberProgramRepositoryProvider;
 import 'program_common.dart';
 
 final programListProvider = FutureProvider.autoDispose<List<ProgramSummary>>(
@@ -65,11 +67,20 @@ final programSuggestProvider = FutureProvider.autoDispose.family<List<SuggestIte
   }
 });
 
-final startViewProvider = FutureProvider.autoDispose.family<StartView, String>((ref, id) async {
-  final repo = ref.watch(programRepositoryProvider);
+final startViewProvider = FutureProvider.autoDispose.family<StartView, String>(
+  (ref, id) => loadStartView(ref.watch(programRepositoryProvider), ref.watch(exerciseRepositoryProvider), id),
+);
+
+/// v2.0 트레이너가 회원에게 시작할 때의 시작 화면 읽기(원본 프로그램은 내 계정, 겹침 안내는 회원 인스턴스).
+final memberStartViewProvider = FutureProvider.autoDispose.family<StartView, ({String memberId, String programId})>(
+  (ref, k) => loadStartView(ref.watch(memberProgramRepositoryProvider(k.memberId)), ref.watch(exerciseRepositoryProvider), k.programId),
+);
+
+/// 시작 화면용 읽기. [repo] 만 바꾸면 회원 시작(v2.0 트레이너 배정)도 같은 화면을 쓴다.
+Future<StartView> loadStartView(ProgramRepository repo, ExerciseRepository exRepo, String id) async {
   final p = await repo.getProgram(id);
   final suggestions = await repo.suggest(id);
-  final lifts = await loadLiftRefs(ref.watch(exerciseRepositoryProvider), p.definition);
+  final lifts = await loadLiftRefs(exRepo, p.definition);
   // 겹침 안내는 부가 정보라서, 못 읽어도 시작은 막지 않는다.
   final running = <RunningProgram>[];
   try {
@@ -89,7 +100,7 @@ final startViewProvider = FutureProvider.autoDispose.family<StartView, String>((
     }
   } catch (_) {}
   return StartView(p, lifts, suggestions, running: running);
-});
+}
 
 class InstanceView {
   const InstanceView({

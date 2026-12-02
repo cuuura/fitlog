@@ -31,13 +31,15 @@ import 'period_editor.dart';
 import 'program_definition.dart';
 import 'wide_editor.dart';
 import '../web/web_mode.dart';
+import '../trainer/trainer_providers.dart' show memberProgramRepositoryProvider;
+import '../../domain/repositories.dart' show ProgramRepository;
 
 enum EditorMode { create, edit, copy, instance }
 
 const _basicPaths = ['/name', '/description', '/barKg', '/tmPercent', '/cycleWeeks', '/durationWeeks', '/onEnd', '/phases'];
 
 class ProgramEditorPage extends ConsumerStatefulWidget {
-  const ProgramEditorPage({super.key, this.programId, this.copyFromProgramId, this.instanceId});
+  const ProgramEditorPage({super.key, this.programId, this.copyFromProgramId, this.instanceId, this.memberId});
 
   /// 내 프로그램 고치기.
   final String? programId;
@@ -47,6 +49,9 @@ class ProgramEditorPage extends ConsumerStatefulWidget {
 
   /// 이 진행 중 프로그램만 고치기.
   final String? instanceId;
+
+  /// v2.0: 트레이너가 이 회원에게 배정한 진행 중 프로그램([instanceId])을 고칠 때. 읽기·저장이 회원 경로로 간다.
+  final String? memberId;
 
   @override
   ConsumerState<ProgramEditorPage> createState() => _ProgramEditorPageState();
@@ -64,6 +69,10 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   bool _saving = false;
   bool _saved = false;
   late final LiftNames _names = LiftNames(ref.read(exerciseRepositoryProvider));
+
+  ProgramRepository get _repo => widget.memberId == null
+      ? ref.read(programRepositoryProvider)
+      : ref.read(memberProgramRepositoryProvider(widget.memberId!));
 
   EditorMode get _mode => widget.instanceId != null
       ? EditorMode.instance
@@ -85,7 +94,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   Future<void> _load() async {
     setState(() => _loadError = null);
     try {
-      final repo = ref.read(programRepositoryProvider);
+      final repo = _repo;
       ProgramDef def;
       switch (_mode) {
         case EditorMode.create:
@@ -130,7 +139,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   Future<void> _save() async {
     final def = _def!;
     final l = AppLocalizations.of(context);
-    final repo = ref.read(programRepositoryProvider);
+    final repo = _repo;
     final out = def.toJson(keepUnused: _keepUnused).cast<String, Object?>();
     setState(() {
       _saving = true;
@@ -218,7 +227,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   /// 인스턴스 정의 교체. 빠진 시작 무게가 있으면 값을 물어 다시 보낸다. 성공이면 null, 실패면 보여 줄 문구.
   Future<String?> _replaceWithPrompt(String instanceId, Map<String, Object?> def) async {
     final l = AppLocalizations.of(context);
-    final repo = ref.read(programRepositoryProvider);
+    final repo = _repo;
     try {
       await repo.replaceInstanceDefinition(instanceId, def);
       return null;
@@ -287,7 +296,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   /// 시트에서 붙여넣기 → 새 프로그램: 검증하고 만든다. 만든 id 또는 보여 줄 오류 문구.
   Future<({String? id, String? error})> _createFromPaste(Json definition) async {
     final l = AppLocalizations.of(context);
-    final repo = ref.read(programRepositoryProvider);
+    final repo = _repo;
     final out = definition.cast<String, Object?>();
     try {
       await repo.validateProgram(out);

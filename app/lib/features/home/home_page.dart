@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../trainer/member_side_widgets.dart' show FeedbackUnreadChip;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -79,6 +80,7 @@ class HomePage extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const PendingDeletionBanner(),
+          const FeedbackUnreadChip(), // v2.0 트레이너 새 피드백
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(

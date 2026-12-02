@@ -160,6 +160,14 @@ class AuthController extends Notifier<AuthStatus> {
     ref.notifyListeners();
   }
 
+  /// v2.0 트레이너 모드를 켜거나 끈 결과를 내 정보에 반영하고 화면(하단 탭 등)을 다시 그리게 한다.
+  void applyTrainerEnabled(bool enabled) {
+    final m = _me;
+    if (m == null) return;
+    _me = m.withTrainerEnabled(enabled);
+    ref.notifyListeners();
+  }
+
   /// 비밀번호를 바꾼다. 서버가 다른 기기의 리프레시 토큰을 모두 폐기하므로 새 토큰을 로그인과 같은 방식으로 저장해 이 기기는 계속 쓴다.
   /// 현재 비밀번호가 틀리면 400 VALIDATION_FAILED(field currentPassword)를 [ApiException]으로 올린다(로그아웃되지 않는다).
   Future<void> changePassword(String currentPassword, String newPassword) async {
