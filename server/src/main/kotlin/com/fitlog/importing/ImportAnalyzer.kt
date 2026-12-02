@@ -347,7 +347,7 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                     } else if (!c.inPlace && guardBundleExercise(e)) {
                         skippedBundleExIds += c.id
                     } else {
-                        plan.exercises += WExercise(c.id, e.nameKo, e.nameEn, e.type, e.primaryMuscle, e.secondary, c.inPlace)
+                        plan.exercises += WExercise(c.id, e.nameKo, e.nameEn, e.type, e.primaryMuscle, e.secondary, c.inPlace, e.weightMeaning)
                         count("exercises", kindWhat(c))
                         registerBundleEx(ExRow(c.id, uid, e.nameKo, e.nameEn, e.type))
                         e.unit?.let { bundleUnits[c.id] = it }

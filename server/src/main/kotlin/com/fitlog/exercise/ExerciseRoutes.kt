@@ -49,6 +49,8 @@ data class ExerciseInput(
     val secondaryMuscles: List<String> = emptyList(),
     /** v1.1: 필요한 기구 코드(EQUIPMENT_CODES). 생략(null)이면 등록 때는 빈 배열, 수정 때는 기존 값 유지 */
     val equipment: List<String>? = null,
+    /** 선택: PER_HAND(덤벨 한 개 무게) | ASSISTED(보조 무게) | NORMAL(보통). 생략(null)이면 등록 때는 보통, 수정 때는 기존 값 유지. precision-stage3.md 1절 */
+    val weightMeaning: String? = null,
 )
 
 /** openapi Exercise (ExerciseInput + builtIn, updatedAt) */
@@ -67,6 +69,8 @@ data class Exercise(
     @Serializable(with = UUIDSerializer::class) val importBatchId: UUID? = null,
     /** v1.1: 필요한 기구 코드. 빈 배열 = 제한 없음(장소 필터에서 항상 보임) */
     val equipment: List<String> = emptyList(),
+    /** AI 처방 3단계: 유효 무게 의미 PER_HAND | ASSISTED, 보통이면 생략. 목록·등록·수정 응답은 내 덮어쓰기까지 반영한 값 */
+    val weightMeaning: String? = null,
 )
 
 /** v1.1 기구 코드 (종목·장소 공용) */
@@ -98,6 +102,8 @@ fun ExerciseInput.validated(fieldPrefix: String = ""): ExerciseInput {
     equipment?.forEachIndexed { i, e ->
         if (e !in EQUIPMENT_CODES) validation("equipment[$i] must be one of $EQUIPMENT_CODES", "${fieldPrefix}equipment[$i]")
     }
+    if (weightMeaning != null && weightMeaning !in WEIGHT_MEANINGS && weightMeaning != WM_NORMAL)
+        validation("weightMeaning must be PER_HAND, ASSISTED or NORMAL", "${fieldPrefix}weightMeaning")
     return copy(
         equipment = equipment?.distinct(),
         nameKo = ko,
@@ -119,6 +125,7 @@ fun ResultRow.toExercise(): Exercise = Exercise(
     source = this[Exercises.sourceCol],
     importBatchId = this[Exercises.importBatchId],
     equipment = this[Exercises.equipment],
+    weightMeaning = this[Exercises.weightMeaning],
 )
 
 private fun normalizeForSearch(s: String): String = s.filterNot { it.isWhitespace() }.lowercase()
@@ -143,8 +150,8 @@ fun Route.exerciseRoutes(config: AppConfig) {
             if (type != null) cond = cond and (Exercises.type eq type)
             // v1.1 EXR-4: 장소가 있고 그 장소에 기구가 지정돼 있으면 필요한 기구가 모두 장소에 있는 종목만
             val available = locationId?.let { loadLocation(uid, it).equipment }?.takeIf { it.isNotEmpty() }
-            Exercises.selectAll().where(cond).map { it.toExercise() }
-                .filter { e -> available == null || available.containsAll(e.equipment) }
+            withEffectiveMeanings(uid, Exercises.selectAll().where(cond).map { it.toExercise() }
+                .filter { e -> available == null || available.containsAll(e.equipment) })
         }
         val result = list
             .filter { e -> muscle == null || e.primaryMuscle == muscle || muscle in e.secondaryMuscles }
@@ -175,6 +182,7 @@ fun Route.exerciseRoutes(config: AppConfig) {
                         it[primaryMuscle] = input.primaryMuscle
                         it[secondaryMuscles] = input.secondaryMuscles
                         it[equipment] = input.equipment.orEmpty()
+                        it[weightMeaning] = input.weightMeaning?.takeIf { m -> m in WEIGHT_MEANINGS }
                         it[createdAt] = now
                         it[updatedAt] = now
                         it[serverSeq] = ChangeSeq.next
@@ -186,13 +194,14 @@ fun Route.exerciseRoutes(config: AppConfig) {
                         it[primaryMuscle] = input.primaryMuscle
                         it[secondaryMuscles] = input.secondaryMuscles
                         input.equipment?.let { eq -> it[equipment] = eq }
+                        input.weightMeaning?.let { m -> it[weightMeaning] = m.takeIf { v -> v in WEIGHT_MEANINGS } }
                         it[deletedAt] = null
                         it[updatedAt] = now
                         it[serverSeq] = ChangeSeq.next
                     }
                     else -> throw ApiException(ErrorCode.CONFLICT, "exercise id already in use", "id")
                 }
-                Exercises.selectAll().where { Exercises.id eq input.id }.single().toExercise()
+                withEffectiveMeanings(uid, listOf(Exercises.selectAll().where { Exercises.id eq input.id }.single().toExercise())).single()
             }
         } catch (e: ExposedSQLException) {
             if (isUniqueViolation(e)) throw ApiException(ErrorCode.CONFLICT, "exercise id already in use", "id")
@@ -219,10 +228,11 @@ fun Route.exerciseRoutes(config: AppConfig) {
                 it[primaryMuscle] = input.primaryMuscle
                 it[secondaryMuscles] = input.secondaryMuscles
                 input.equipment?.let { eq -> it[equipment] = eq }
+                input.weightMeaning?.let { m -> it[weightMeaning] = m.takeIf { v -> v in WEIGHT_MEANINGS } }
                 it[updatedAt] = Times.now()
                 it[serverSeq] = ChangeSeq.next
             }
-            Exercises.selectAll().where { Exercises.id eq pathId }.single().toExercise()
+            withEffectiveMeanings(uid, listOf(Exercises.selectAll().where { Exercises.id eq pathId }.single().toExercise())).single()
         }
         call.respond(updated)
     }

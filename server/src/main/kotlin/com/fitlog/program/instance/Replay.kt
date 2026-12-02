@@ -2,6 +2,7 @@ package com.fitlog.program.instance
 
 import com.fitlog.core.AppJson
 import com.fitlog.core.DeloadDecisions
+import com.fitlog.exercise.assistedExerciseIds
 import com.fitlog.core.Exercises
 import com.fitlog.core.Ids
 import com.fitlog.core.ProgramAdjustments
@@ -95,7 +96,8 @@ internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition, lo
         .where { (Exercises.id inList ids) and (Exercises.type eq "DUMBBELL") }
         .map { it[Exercises.id].toString() }.toSet()
     val (steps, sources) = effectiveWeightSteps(userId, userSteps, dumbbellIds, locationId)
-    return EngineSettings(formula, barbells, lbIds, minStep, steps, sources)
+    val assisted = assistedExerciseIds(userId, ids.map { it.toString() })
+    return EngineSettings(formula, barbells, lbIds, minStep, steps, sources, assisted)
 }
 
 internal class SessionEv(val planSeq: Int, val date: LocalDate, val event: ProgramEvent.Completed)

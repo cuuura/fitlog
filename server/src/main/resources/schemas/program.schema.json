@@ -634,6 +634,12 @@
               "default": 5,
               "description": "시간 세트만 있는 종목: 증량 대신 목표 초에 더하는 값"
             },
+            "stepUp": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3,
+              "description": "종목에 중량 단계 프로필이 있으면 증량을 incrementKg 대신 지금 무게에서 유효 무게 stepUp칸 위(보조 종목은 아래)로. 프로필이 없으면 incrementKg"
+            },
             "failuresBeforeDeload": {
               "type": "integer",
               "minimum": 1,
@@ -795,6 +801,12 @@
               "default": 5,
               "description": "시간 세트만 있는 종목: 증량 대신 목표 초(범위 양 끝)에 더하는 값"
             },
+            "stepUp": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3,
+              "description": "종목에 중량 단계 프로필이 있으면 증량을 incrementKg 대신 지금 무게에서 유효 무게 stepUp칸 위(보조 종목은 아래)로. 프로필이 없으면 incrementKg"
+            },
             "failuresBeforeDeload": {
               "type": "integer",
               "minimum": 1,
@@ -861,6 +873,17 @@
                 "amount": {
                   "type": "number",
                   "description": "method의 값. when이 AMRAP_REPS이면 쓰지 않음(steps 사용)"
+                },
+                "requireRir": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true면 기록된 RIR이 있는 세트는 RIR >= 목표 rir(세트 rir > 종목 rir > 프로그램 defaultRir, 없으면 조건 없음)여야 성공. RIR을 안 적은 세트는 횟수로만 판정"
+                },
+                "stepUp": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3,
+                  "description": "method가 ADD_KG일 때: 종목에 중량 단계 프로필이 있으면 amount 대신 유효 무게 stepUp칸 위(보조 종목은 아래)로. 프로필이 없으면 amount"
                 }
               }
             },

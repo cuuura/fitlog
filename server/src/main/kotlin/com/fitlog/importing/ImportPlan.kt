@@ -24,7 +24,7 @@ import java.util.UUID
 
 internal class WExercise(
     val id: UUID, val nameKo: String, val nameEn: String?, val type: String, val primaryMuscle: String,
-    val secondary: List<String>, val replace: Boolean,
+    val secondary: List<String>, val replace: Boolean, val weightMeaning: String? = null,
 )
 
 internal class WProgram(val id: UUID, val name: String, val def: ProgramDefinition, val replace: Boolean)

@@ -194,6 +194,8 @@ sealed interface Rule {
         val incrementKg: kotlin.Double, val failuresBeforeDeload: Int = 3, val deloadPercent: kotlin.Double = 0.1,
         /** 시간 세트만 있는 lift 는 증량 대신 목표 초를 이만큼 늘린다 */
         @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val incrementSec: Int = 5,
+        /** 선택(1~3): 종목에 중량 단계 프로필이 있으면 증량을 incrementKg 대신 지금 무게에서 유효 값 stepUp 칸 위(보조면 아래)로 */
+        val stepUp: Int? = null,
     ) : Rule
 
     @Serializable @SerialName("AMRAP_TABLE")
@@ -214,6 +216,8 @@ sealed interface Rule {
     data class Double(
         val incrementKg: kotlin.Double, val failuresBeforeDeload: Int = 3, val deloadPercent: kotlin.Double = 0.1,
         @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) val incrementSec: Int = 5,
+        /** 선택(1~3): Linear.stepUp 과 같다 */
+        val stepUp: Int? = null,
     ) : Rule
 
     /** v1.2 사용자 정의 증량 규칙(contracts/v1.2/edit.md 1절) */
@@ -269,6 +273,11 @@ data class CustomSuccess(
     val afterConsecutive: Int = 1,
     val method: SuccessMethod = SuccessMethod.ADD_KG,
     val amount: kotlin.Double = 0.0,
+    /** 선택: true 면 기록된 RIR 이 있는 세트는 RIR >= 목표 rir 이어야 성공(RIR 을 안 적은 세트는 횟수로만 판정). precision-stage3.md 4절 */
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val requireRir: Boolean = false,
+    /** 선택(1~3): ADD_KG 일 때 증량을 amount 대신 종목 중량 단계 프로필의 유효 값 stepUp 칸 위(보조면 아래)로. 프로필이 없으면 amount */
+    val stepUp: Int? = null,
 )
 
 @Serializable
@@ -348,6 +357,11 @@ data class EngineSettings(
     val weightSteps: Map<String, WeightStepProfile> = emptyMap(),
     /** 종목 id → 위 weightSteps 의 출처(gym-equipment.md 4절). 엔진 계산에는 쓰지 않고 PlannedSet 표시(stepSource·stepLabel)에만 쓴다 */
     val weightStepSources: Map<String, StepSource> = emptyMap(),
+    /**
+     * 무게 의미가 ASSISTED(보조 무게, 가벼울수록 어렵다)인 종목 id(precision-stage3.md 1-2). 이 종목이 주인인 키는 진행 방향이 반대고
+     * (성공 = 보조 감소, 디로드 = 보조 증가) 계획 무게 반올림은 위로 한다. Replay.engineSettings 가 채운다
+     */
+    val assistedExerciseIds: Set<String> = emptySet(),
 )
 
 /** 실제로 수행한 세트. plannedSetKey 로 계획과 잇는다(없으면 계획 밖 추가 세트) */

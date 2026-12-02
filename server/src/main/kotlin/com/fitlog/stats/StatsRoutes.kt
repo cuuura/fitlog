@@ -38,6 +38,10 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.lessEq
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.selectAll
+import com.fitlog.exercise.assistedAmongNow
+import com.fitlog.exercise.isAssistedNow
+import com.fitlog.records.lighter
+import com.fitlog.records.pointNoE1rm
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -69,6 +73,8 @@ data class ExerciseProgress(
     val points: List<ProgressPoint>,
     val bestWeight: RecordPoint? = null,
     val bestE1rm: RecordPoint? = null,
+    /** 보조(ASSISTED) 종목이면 true: topWeightKg·bestWeight 는 가장 낮은 보조 무게, PR 은 더 낮아질 때, e1RM 없음, 볼륨 0 */
+    val lowerIsBetter: Boolean? = null,
 )
 
 @Serializable
@@ -95,6 +101,7 @@ data class ComparisonExercise(
     val previousMachineName: String? = null,
     val bestWeight: RecordPoint? = null,
     val bestE1rm: RecordPoint? = null,
+    val lowerIsBetter: Boolean? = null,
 )
 
 @Serializable
@@ -162,11 +169,11 @@ internal fun loadStatSets(uid: UUID, exerciseIds: Collection<UUID>, until: Insta
 
 private fun parseTime(s: String?, field: String): Instant? = s?.trim()?.takeIf { it.isNotEmpty() }?.let { Times.parse(it, field) }
 
-private fun bestWeightOf(sets: List<DoneSet>, formula: E1rmFormula): RecordPoint? =
-    sets.minWithOrNull(heavier)?.let { point(it, formula) }
+private fun bestWeightOf(sets: List<DoneSet>, formula: E1rmFormula, assisted: Boolean = false): RecordPoint? =
+    if (assisted) sets.minWithOrNull(lighter)?.let { pointNoE1rm(it) } else sets.minWithOrNull(heavier)?.let { point(it, formula) }
 
-private fun bestE1rmOf(sets: List<DoneSet>, formula: E1rmFormula): RecordPoint? =
-    bestEstimated(sets, formula)?.let { point(it.first, formula) }
+private fun bestE1rmOf(sets: List<DoneSet>, formula: E1rmFormula, assisted: Boolean = false): RecordPoint? =
+    if (assisted) null else bestEstimated(sets, formula)?.let { point(it.first, formula) }
 
 private fun e1rmOf(formula: E1rmFormula, s: DoneSet): Double? = ProgramEngine.estimateOneRm(formula, s.weightKg, s.reps)
 
@@ -198,16 +205,19 @@ internal fun statsProgress(uid: UUID, exerciseId: UUID, fromArg: String?, toArg:
     val sessions = all.groupBy { it.key() }.toSortedMap(sessionOrder)
     val maxWeight = HashMap<UUID?, Double>()
     val maxE1rm = HashMap<UUID?, Double>()
+    val assisted = isAssistedNow(uid, exerciseId)
     val points = ArrayList<ProgressPoint>()
     for ((key, rows) in sessions) {
         val byMachine = rows.groupBy { it.set.machineId }
             .entries.sortedWith(compareBy({ e -> e.value.minOf { it.exPosition } }, { e -> e.key?.toString() ?: "" }))
         for ((mid, mrows) in byMachine) {
             val sets = mrows.map { it.set }
-            val top = sets.maxOf { it.weightKg }
+            // 보조(ASSISTED) 종목: 가장 낮은 보조 무게가 최고, PR 은 더 낮아질 때, e1RM 없음
+            val top = if (assisted) sets.minOf { it.weightKg } else sets.maxOf { it.weightKg }
             val topReps = sets.filter { it.weightKg == top }.maxOf { it.reps }
-            val e1rm = sets.mapNotNull { e1rmOf(formula, it) }.maxOrNull()
-            val prevW = maxWeight[mid] ?: Double.NEGATIVE_INFINITY
+            val e1rm = if (assisted) null else sets.mapNotNull { e1rmOf(formula, it) }.maxOrNull()
+            val prevW = maxWeight[mid] ?: if (assisted) Double.POSITIVE_INFINITY else Double.NEGATIVE_INFINITY
+            val weightBetter = if (assisted) top < prevW else top > prevW
             val prevE = maxE1rm[mid] ?: Double.NEGATIVE_INFINITY
             if (key.first in from..to) {
                 points += ProgressPoint(
@@ -216,15 +226,15 @@ internal fun statsProgress(uid: UUID, exerciseId: UUID, fromArg: String?, toArg:
                     topWeightKg = top,
                     topReps = topReps,
                     bestE1rmKg = e1rm,
-                    volumeKg = volume(sets),
+                    volumeKg = if (assisted) 0.0 else volume(sets),
                     workSetCount = sets.size,
-                    isWeightPr = top > prevW,
+                    isWeightPr = weightBetter,
                     isE1rmPr = e1rm != null && e1rm > prevE,
                     machineId = mid,
                     machineName = mid?.let { sets.maxByOrNull { s -> s.at }?.machineName },
                 )
             }
-            if (top > prevW) maxWeight[mid] = top
+            if (weightBetter) maxWeight[mid] = top
             if (e1rm != null && e1rm > prevE) maxE1rm[mid] = e1rm
         }
     }
@@ -233,8 +243,9 @@ internal fun statsProgress(uid: UUID, exerciseId: UUID, fromArg: String?, toArg:
         exerciseId = exerciseId,
         formula = formula.name,
         points = points.takeLast(limit),
-        bestWeight = bestWeightOf(allSets, formula),
-        bestE1rm = bestE1rmOf(allSets, formula),
+        bestWeight = bestWeightOf(allSets, formula, assisted),
+        bestE1rm = bestE1rmOf(allSets, formula, assisted),
+        lowerIsBetter = if (assisted) true else null,
     )
 }
 
@@ -242,16 +253,16 @@ internal fun statsProgress(uid: UUID, exerciseId: UUID, fromArg: String?, toArg:
 
 private class SessionHead(val id: UUID, val startedAt: Instant, val instanceId: UUID?, val dayKey: String?)
 
-private fun snap(head: SessionHead, rows: List<StatSet>, formula: E1rmFormula): Snap {
+private fun snap(head: SessionHead, rows: List<StatSet>, formula: E1rmFormula, assisted: Boolean = false): Snap {
     val sets = rows.sortedWith(compareBy({ it.exPosition }, { it.setPosition }, { it.set.at })).map { it.set }
     return Snap(
         sessionId = head.id,
         startedAt = head.startedAt,
         sets = sets.map { SnapSet(it.weightKg, it.reps) },
         setCount = sets.size,
-        topWeightKg = sets.maxOfOrNull { it.weightKg },
-        bestE1rmKg = sets.mapNotNull { e1rmOf(formula, it) }.maxOrNull(),
-        volumeKg = volume(sets),
+        topWeightKg = if (assisted) sets.minOfOrNull { it.weightKg } else sets.maxOfOrNull { it.weightKg },
+        bestE1rmKg = if (assisted) null else sets.mapNotNull { e1rmOf(formula, it) }.maxOrNull(),
+        volumeKg = if (assisted) 0.0 else volume(sets),
     )
 }
 
@@ -293,8 +304,10 @@ fun statsComparison(uid: UUID, sessionId: UUID): SessionComparison {
     val byExercise = loadStatSets(uid, exerciseIds, until = head.startedAt).groupBy { it.set.exerciseId }
     val newestFirst = compareByDescending<SessionHead> { it.startedAt }.thenByDescending { it.id }
 
+    val assistedIds = assistedAmongNow(uid, exerciseIds)
     val result = exerciseIds.map { exId ->
         val exSets = byExercise[exId].orEmpty()
+        val assisted = exId in assistedIds
         val myMachine = currentMachine[exId]
         // 같은 기구 묶음의 기록만 PR 기준(gym-machine-stage3.md 1-4)
         val earlier = exSets.filter { sessionOrder.compare(it.key(), headKey) < 0 && it.set.machineId == myMachine }.map { it.set }
@@ -314,12 +327,13 @@ fun statsComparison(uid: UUID, sessionId: UUID): SessionComparison {
         val prevCand = if (differs) all.filter { it.head.id == prev!!.id }.maxByOrNull { it.machineId != null } else null
         ComparisonExercise(
             exerciseId = exId,
-            current = snap(head, exSets.filter { it.set.sessionId == head.id }, formula),
-            previous = prev?.let { p -> snap(p, exSets.filter { it.set.sessionId == p.id }, formula) },
+            current = snap(head, exSets.filter { it.set.sessionId == head.id }, formula, assisted),
+            previous = prev?.let { p -> snap(p, exSets.filter { it.set.sessionId == p.id }, formula, assisted) },
             machineDiffers = if (differs) true else null,
             previousMachineName = prevCand?.machineName,
-            bestWeight = bestWeightOf(earlier, formula),
-            bestE1rm = bestE1rmOf(earlier, formula),
+            bestWeight = bestWeightOf(earlier, formula, assisted),
+            bestE1rm = bestE1rmOf(earlier, formula, assisted),
+            lowerIsBetter = if (assisted) true else null,
         )
     }
     return SessionComparison(sessionId, formula.name, result)

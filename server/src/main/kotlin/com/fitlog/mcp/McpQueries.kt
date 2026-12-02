@@ -1,5 +1,7 @@
 package com.fitlog.mcp
 
+import com.fitlog.exercise.isAssisted
+import com.fitlog.exercise.effectiveWeightMeanings
 import com.fitlog.records.exerciseRecords
 import com.fitlog.core.AppJson
 import com.fitlog.core.Exercises
@@ -171,6 +173,12 @@ internal fun Transaction.mcpTrainingSummary(uid: UUID, from: LocalDate, to: Loca
     val ids = sessions.map { it[WorkoutSessions.id] }
 
     val perExercise = LinkedHashMap<UUID, Agg>()
+    val assistedIds: Set<UUID> = if (ids.isEmpty()) emptySet() else {
+        val used = WorkoutSets.join(SessionExercises, JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
+            .select(SessionExercises.exerciseId).where { (SessionExercises.sessionId inList ids) and SessionExercises.deletedAt.isNull() }
+            .map { it[SessionExercises.exerciseId] }.toSet()
+        effectiveWeightMeanings(uid, used).filterValues { it == com.fitlog.exercise.WM_ASSISTED }.keys
+    }
     if (ids.isNotEmpty()) {
         WorkoutSets.join(SessionExercises, JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
             .select(SessionExercises.exerciseId, WorkoutSets.weightKg, WorkoutSets.reps)
@@ -182,11 +190,13 @@ internal fun Transaction.mcpTrainingSummary(uid: UUID, from: LocalDate, to: Loca
                 val w = it[WorkoutSets.weightKg]
                 val r = it[WorkoutSets.reps]
                 a.sets++
+                val assisted = it[SessionExercises.exerciseId] in assistedIds
                 if (w != null && r != null) {
-                    a.volume = a.volume.add(w.multiply(BigDecimal(r)))
+                    // 보조(ASSISTED) 종목: 볼륨 제외, 최고 = 가장 낮은 보조 무게, e1RM 없음
+                    if (!assisted) a.volume = a.volume.add(w.multiply(BigDecimal(r)))
                     val wd = w.toDouble()
-                    if (a.maxWeight == null || wd > a.maxWeight!!) a.maxWeight = wd
-                    ProgramEngine.estimateOneRm(formula, wd, r)?.let { e ->
+                    if (a.maxWeight == null || (if (assisted) wd < a.maxWeight!! else wd > a.maxWeight!!)) a.maxWeight = wd
+                    if (!assisted) ProgramEngine.estimateOneRm(formula, wd, r)?.let { e ->
                         if (a.bestE1rm == null || e > a.bestE1rm!!) a.bestE1rm = e
                     }
                 }
@@ -214,6 +224,7 @@ internal fun Transaction.mcpTrainingSummary(uid: UUID, from: LocalDate, to: Loca
                     put("sets", a.sets)
                     put("volumeKg", a.volume.setScale(2, java.math.RoundingMode.HALF_UP).toDouble())
                     a.maxWeight?.let { put("maxWeightKg", it) }
+                    if (id in assistedIds) put("lowerIsBetter", true)
                     a.bestE1rm?.let { put("bestE1rmKg", it) }
                 })
             }

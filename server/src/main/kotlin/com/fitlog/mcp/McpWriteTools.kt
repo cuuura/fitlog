@@ -1,6 +1,8 @@
 package com.fitlog.mcp
 
 import com.fitlog.account.patchExerciseUnits
+import com.fitlog.account.patchExerciseWeightMeanings
+import com.fitlog.account.loadSettings
 import com.fitlog.core.AppJson
 import com.fitlog.core.DeletionRequests
 import com.fitlog.core.GymLocations
@@ -321,7 +323,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "create_program", title = "프로그램 만들기",
-        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. 작업 무게(WORKING) 기준 종목은 의도를 적으세요: lifts.<key>.startPercent(1RM 대비 시작 비율 0.3~1.0) 또는 세트의 rir(목표 여유 횟수 0~5)이 있으면 서버가 1RM 에서 시작 무게를 역산합니다. 최상위 workingPercent 는 '1RM 대비 첫 본세트 무게' 비율(보통 0.65~0.85)이며 1.0 을 넣지 마세요. 비우면 횟수·rir 로 자동 계산합니다. 설명에 RIR 을 적었다면 세트에도 rir 을 넣으세요. 응답의 programWarnings 를 확인하세요. lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. / Validate and save a program definition as my program. For working-weight lifts state the intent: lifts.<key>.startPercent (0.3-1.0 of 1RM) or per-set rir (0-5) lets the server derive start weights from a 1RM.",
+        description = "프로그램 정의를 검증해 내 프로그램으로 저장합니다. 작업 무게(WORKING) 기준 종목은 의도를 적으세요: lifts.<key>.startPercent(1RM 대비 시작 비율 0.3~1.0) 또는 세트의 rir(목표 여유 횟수 0~5)이 있으면 서버가 1RM 에서 시작 무게를 역산합니다. 최상위 workingPercent 는 '1RM 대비 첫 본세트 무게' 비율(보통 0.65~0.85)이며 1.0 을 넣지 마세요. 비우면 횟수·rir 로 자동 계산합니다. 설명에 RIR 을 적었다면 세트에도 rir 을 넣으세요. 응답의 programWarnings 를 확인하세요. 증량 조건: CUSTOM success.requireRir=true 면 RIR 을 기록한 세트는 RIR >= 목표 rir 이어야 성공(안 적은 세트는 횟수로만 판정), LINEAR·DOUBLE·CUSTOM(ADD_KG success)의 stepUp(1~3)은 종목에 중량 단계 프로필이 있으면 증량을 incrementKg 대신 유효 무게 stepUp칸 위(보조 종목은 아래)로 합니다. Progression: CUSTOM success.requireRir=true requires logged RIR >= target rir for success (sets without logged RIR are judged by reps); stepUp (1-3) on LINEAR/DOUBLE/CUSTOM ADD_KG moves up that many valid weight-step values instead of incrementKg when the exercise has a weight-step profile (down for assisted). lb 로 말한 무게는 kg 로 바꾸고 그 종목은 set_exercise_units 로 LB 지정하세요. / Validate and save a program definition as my program. For working-weight lifts state the intent: lifts.<key>.startPercent (0.3-1.0 of 1RM) or per-set rir (0-5) lets the server derive start weights from a 1RM.",
         write = true,
         input = S.obj(
             "definition" to S.anyObj("program.schema.json 형식. 스키마: /v1/public/schema/program.json"),
@@ -518,6 +520,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             "id" to idS, "nameKo" to S.str(), "nameEn" to S.str(), "type" to S.str(enum = EXERCISE_TYPES.toList()),
             "primaryMuscle" to S.str(enum = MUSCLES.toList()), "secondaryMuscles" to S.arr(S.str(enum = MUSCLES.toList())),
             "unit" to S.str(UNIT_DESC, enum = listOf("KG", "LB")),
+            "weightMeaning" to S.str("무게 의미. PER_HAND = weightKg 가 덤벨 한 개 무게, ASSISTED = 보조 무게(숫자를 줄이는 것이 강도를 올리는 것, 1RM 계산 제외). 생략 = 보통 / PER_HAND = one dumbbell, ASSISTED = assistance weight", enum = listOf("PER_HAND", "ASSISTED")),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("nameKo", "type", "primaryMuscle"),
         ),
@@ -529,21 +532,33 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
     ),
     Tool(
         name = "set_exercise_units", title = "종목 단위 지정",
-        description = "종목별 표시 단위(KG|LB)를 지정합니다. 사용자가 lb 로 말한 종목은 무게를 kg 로 바꿔 기록하고 이 도구로 LB 를 지정하세요. 값이 null 이면 KG(기본)로 되돌립니다. 보이는 종목(기본·내 종목)만 가능하며 기록된 무게(kg)는 바뀌지 않습니다. / Set per-exercise display units (KG|LB); null resets to KG. Weights stay in kg.",
+        description = "종목별 표시 단위(KG|LB)를 지정합니다. 사용자가 lb 로 말한 종목은 무게를 kg 로 바꿔 기록하고 이 도구로 LB 를 지정하세요. 값이 null 이면 KG(기본)로 되돌립니다. 선택 meanings 로 종목별 무게 의미(PER_HAND 덤벨 한 개 무게 | ASSISTED 보조 무게 | NORMAL 보통으로 덮어씀, null 이면 종목 기본값으로)도 지정할 수 있습니다(units·meanings 중 하나는 필요). 보이는 종목(기본·내 종목)만 가능하며 기록된 무게(kg)는 바뀌지 않습니다. / Set per-exercise display units (KG|LB); null resets to KG. Optional meanings sets per-exercise weight meaning (PER_HAND one dumbbell | ASSISTED assistance weight | NORMAL override to normal; null resets to the exercise default). Weights stay in kg.",
         write = true,
         input = S.obj(
             "units" to S.map(S.str(enum = listOf("KG", "LB")), "종목 id → KG|LB (null 이면 KG 로 되돌림). 병합(merge-patch): 적지 않은 종목은 그대로"),
-            required = listOf("units"),
+            "meanings" to S.map(S.str(enum = listOf("PER_HAND", "ASSISTED", "NORMAL")), "종목 id → 무게 의미(PER_HAND|ASSISTED|NORMAL, null 이면 종목 기본값). 병합(merge-patch)"),
         ),
         output = S.obj(
             "exerciseUnits" to S.map(S.str(enum = listOf("KG", "LB")), "변경 뒤 전체 종목별 단위(없는 종목은 KG)"),
+            "exerciseWeightMeanings" to S.map(S.str(enum = listOf("PER_HAND", "ASSISTED", "NORMAL")), "변경 뒤 전체 무게 의미 덮어쓰기"),
             "message" to S.str(), required = listOf("exerciseUnits"),
         ),
         idempotent = true,
         run = { ctx, a ->
-            val units = a.obj("units", required = true)!!
-            if (units.isEmpty()) validation("units must not be empty", "units")
+            val units = a.obj("units") ?: JsonObject(emptyMap())
+            val meanings = a.obj("meanings") ?: JsonObject(emptyMap())
+            if (units.isEmpty() && meanings.isEmpty()) validation("units or meanings must not be empty", "units")
             if (units.size > 200) validation("units must have at most 200 entries", "units")
+            if (meanings.size > 200) validation("meanings must have at most 200 entries", "meanings")
+            val meaningPatch = linkedMapOf<UUID, String?>()
+            meanings.forEach { (k, v) ->
+                val id = Ids.parse(k, "meanings.$k")
+                meaningPatch[id] = if (v is kotlinx.serialization.json.JsonNull) null else {
+                    val m = (v as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    if (m == null || m !in com.fitlog.account.WEIGHT_MEANING_OVERRIDES) validation("meanings value must be PER_HAND, ASSISTED or NORMAL (or null)", "meanings.$k")
+                    m
+                }
+            }
             val patch = linkedMapOf<UUID, String?>()
             units.forEach { (k, v) ->
                 val id = Ids.parse(k, "units.$k")
@@ -553,19 +568,26 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                     u
                 }
             }
-            val (merged, names) = dbQuery {
+            val (merged, mergedMeanings, names) = dbQuery {
                 lockUser(ctx.userId)
                 val rows = Exercises.selectAll().where {
-                    (Exercises.id inList patch.keys.toList()) and Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq ctx.userId))
+                    (Exercises.id inList (patch.keys + meaningPatch.keys).toList()) and Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq ctx.userId))
                 }.associate { it[Exercises.id] to it[Exercises.nameKo] }
                 patch.keys.firstOrNull { it !in rows }?.let { validation("unknown exercise (must be a built-in or your own exercise)", "units.$it") }
-                patchExerciseUnits(ctx.userId, patch.mapKeys { it.key.toString() }) to rows
+                meaningPatch.keys.firstOrNull { it !in rows }?.let { validation("unknown exercise (must be a built-in or your own exercise)", "meanings.$it") }
+                val mergedUnits = if (patch.isEmpty()) loadSettings(ctx.userId).exerciseUnits.orEmpty()
+                else patchExerciseUnits(ctx.userId, patch.mapKeys { it.key.toString() })
+                val mergedMeanings = if (meaningPatch.isEmpty()) loadSettings(ctx.userId).exerciseWeightMeanings.orEmpty()
+                else patchExerciseWeightMeanings(ctx.userId, meaningPatch.mapKeys { it.key.toString() })
+                Triple(mergedUnits, mergedMeanings, rows)
             }
-            val text = patch.entries.joinToString(", ") { (id, u) -> "${names[id] ?: id} → ${(u ?: "KG").lowercase()}" }
+            val text = (patch.entries.map { (id, u) -> "${names[id] ?: id} → ${(u ?: "KG").lowercase()}" } +
+                meaningPatch.entries.map { (id, m) -> "${names[id] ?: id} 무게 의미 → ${m ?: "기본값"}" }).joinToString(", ")
             ToolOutput(
                 "종목 단위를 지정했습니다: $text.",
                 buildJsonObject {
                     put("exerciseUnits", buildJsonObject { merged.toSortedMap().forEach { (k, v) -> put(k, v) } })
+                    put("exerciseWeightMeanings", buildJsonObject { mergedMeanings.toSortedMap().forEach { (k, v) -> put(k, v) } })
                     put("message", "종목 단위를 지정했습니다. 앱은 다시 불러올 때 반영됩니다.")
                 },
             )

@@ -58,7 +58,7 @@ data class MachineRecord(
 )
 
 /** 세트를 기구 묶음으로 나눠 묶음마다 최고 무게·최고 e1RM·마지막 시각·세션 수. lastAt 최근 순(같으면 이름·id). 트랜잭션 안에서 호출 */
-internal fun machineRecords(sets: List<DoneSet>, formula: E1rmFormula): List<MachineRecord> {
+internal fun machineRecords(sets: List<DoneSet>, formula: E1rmFormula, assisted: Boolean = false): List<MachineRecord> {
     if (sets.isEmpty()) return emptyList()
     val groups = sets.groupBy { it.machineId }
     val ids = groups.keys.filterNotNull()
@@ -74,8 +74,8 @@ internal fun machineRecords(sets: List<DoneSet>, formula: E1rmFormula): List<Mac
             machineId = mid,
             machineName = if (mid == null) NO_MACHINE_NAME else snapshot ?: rows[mid]?.first ?: "기구",
             locationName = if (mid == null) null else rows[mid]?.second,
-            bestWeight = g.minWithOrNull(heavier)?.let { point(it, formula) },
-            bestE1rm = bestEstimated(g, formula)?.let { point(it.first, formula) },
+            bestWeight = g.minWithOrNull(if (assisted) lighter else heavier)?.let { if (assisted) pointNoE1rm(it) else point(it, formula) },
+            bestE1rm = if (assisted) null else bestEstimated(g, formula)?.let { point(it.first, formula) },
             lastAt = latest.at,
             sessionCount = g.map { it.sessionId }.distinct().size,
         )

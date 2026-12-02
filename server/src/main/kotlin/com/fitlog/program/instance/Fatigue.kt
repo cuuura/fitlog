@@ -249,13 +249,16 @@ private fun Transaction.deloaded(engine: ProgramCalculator, uid: UUID, def: Prog
         val st = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(step) else step
         val bar = if (unit == WeightUnit.LB) WeightUnits.lbFriendly(def.barKg) else def.barKg
         val profile = ex.exerciseId?.let { settings.weightSteps[it] }
+        // 보조(ASSISTED) 종목은 디로드가 보조 증가(× (1 + percent))이고 반올림은 위로(precision-stage3.md 1-2)
+        val assisted = ex.exerciseId != null && ex.exerciseId in settings.assistedExerciseIds
+        val factor = if (assisted) 1.0 + percent else 1.0 - percent
         ex.copy(sets = ex.sets.map { s ->
             val w = s.targetWeightKg
             if (s.isWarmup || w == null || w <= 0.0) s
             else if (profile != null) {
-                // 종목 중량 단계 프로필이 있으면 줄인 값에서 프로필 안으로 내림(바벨 하한 없음)
-                val raw = w * (1.0 - percent)
-                val v = profile.floorValidKg(raw)
+                // 종목 중량 단계 프로필이 있으면 바꾼 값에서 프로필 안으로 내림(보조는 올림, 바벨 하한 없음)
+                val raw = w * factor
+                val v = if (assisted) profile.ceilValidKg(raw) else profile.floorValidKg(raw)
                 val changed = kotlin.math.abs(raw - v) > 0.004
                 val src = ex.exerciseId?.let { settings.weightStepSources[it] }
                 s.copy(
@@ -265,7 +268,8 @@ private fun Transaction.deloaded(engine: ProgramCalculator, uid: UUID, def: Prog
                     stepLabel = if (changed) src?.label() else null,
                 )
             }
-            else s.copy(targetWeightKg = engine.roundWeight(w * (1.0 - percent), st, bar, barbell, unit))
+            else if (assisted) s.copy(targetWeightKg = com.fitlog.engine.ProgramEngine.roundWeightCeil(w * factor, st, bar, barbell, unit))
+            else s.copy(targetWeightKg = engine.roundWeight(w * factor, st, bar, barbell, unit))
         })
     })
 }

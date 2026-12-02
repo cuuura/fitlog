@@ -87,7 +87,8 @@
         "type": { "enum": ["BARBELL", "DUMBBELL", "MACHINE", "BODYWEIGHT", "BAND", "CARDIO"] },
         "primaryMuscle": { "enum": ["CHEST", "BACK", "LATS", "TRAPS", "SHOULDERS", "REAR_DELTS", "BICEPS", "TRICEPS", "FOREARMS", "QUADS", "HAMSTRINGS", "GLUTES", "CALVES", "ADDUCTORS", "ABS", "OBLIQUES", "LOWER_BACK", "FULL_BODY", "CARDIO"] },
         "secondaryMuscles": { "type": "array", "items": { "type": "string" } },
-        "unit": { "enum": ["KG", "LB"], "description": "이 종목의 표시 단위(v1.2). 사용자가 lb 로 말한 종목은 LB. 무게 값은 항상 kg" }
+        "unit": { "enum": ["KG", "LB"], "description": "이 종목의 표시 단위(v1.2). 사용자가 lb 로 말한 종목은 LB. 무게 값은 항상 kg" },
+        "weightMeaning": { "enum": ["PER_HAND", "ASSISTED", "NORMAL"], "description": "무게 의미(AI 처방 3단계). PER_HAND = 덤벨 한 개 무게, ASSISTED = 보조 무게(가벼울수록 어렵다), 생략·NORMAL = 보통" }
       }
     },
     "program": {
