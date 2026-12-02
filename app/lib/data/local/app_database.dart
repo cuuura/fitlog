@@ -30,6 +30,9 @@ class Exercises extends Table {
   // v7: 필요한 기구 코드(쉼표로 이음, analysis.md §3)
   TextColumn get equipment => text().withDefault(const Constant(''))();
 
+  // v14: 무게 의미(PER_HAND|ASSISTED, null=보통). 서버가 준 유효 값을 그대로 보관한다.
+  TextColumn get weightMeaning => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -277,7 +280,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   /// v11 체성분 확장 열.
   List<GeneratedColumn> get _bodyCompositionColumns => [
@@ -386,6 +389,9 @@ class AppDatabase extends _$AppDatabase {
           if (!cols.contains('machine_id')) await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineId);
           if (!cols.contains('machine_name')) await m.addColumn(oneRmMeasurements, oneRmMeasurements.machineName);
         }
+      }
+      if (from < 14) {
+        await m.addColumn(exercises, exercises.weightMeaning);
       }
     },
   );

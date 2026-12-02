@@ -27,6 +27,7 @@ Exercise exerciseOf(ExerciseRow r) => Exercise(
   primaryMuscle: Muscle.values.byName(r.primaryMuscle),
   secondaryMuscles: parseMuscles(r.secondaryMuscles),
   equipment: parseEquipment(r.equipment),
+  weightMeaning: weightMeaningOrNull(r.weightMeaning),
   builtIn: r.builtIn,
   updatedAt: r.updatedAt.toUtc(),
   source: r.source == null ? null : SessionSource.values.byName(r.source!),
@@ -191,6 +192,7 @@ Map<String, Object?> exercisePayload(ExerciseRow r) => ExerciseInput(
   primaryMuscle: Muscle.values.byName(r.primaryMuscle),
   secondaryMuscles: parseMuscles(r.secondaryMuscles),
   equipment: parseEquipment(r.equipment),
+  weightMeaning: weightMeaningOrNull(r.weightMeaning),
 ).toJson();
 
 Map<String, Object?> sessionPayload(SessionRow r) => sessionOf(r, const []).toJson()..remove('exercises');
@@ -293,6 +295,7 @@ ExercisesCompanion exerciseCompanion(Exercise e, {DateTime? updatedAt}) => Exerc
   source: Value(e.source?.name),
   importBatchId: Value(e.importBatchId),
   equipment: Value(e.equipment.join(',')),
+  weightMeaning: Value(e.weightMeaning?.name),
 );
 
 // ---------- 서버 Change를 로컬에 덮어쓰기 ----------
