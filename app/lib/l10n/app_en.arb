@@ -4732,6 +4732,7 @@
   "machRatioSaved": "Ratio saved.",
   "machChangeHintRatio": "Remaining sets {from} → {to} (ratio {pct}%)",
   "@machChangeHintRatio": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}, "pct": {"type": "int"}}},
+  "platesUnknownCheck": "Plates not registered · check",
   "platesStandardAssumed": "Based on standard plates",
   "locPlatesHelp2": "One pair is one plate on each side. 0 pairs means you don't have it. 'Unknown' assumes there are plenty.",
   "locPlateUnknown": "Unknown",

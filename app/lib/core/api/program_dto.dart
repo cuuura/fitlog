@@ -836,7 +836,7 @@ class PlannedSet {
   /// v1.2 기구: 중량 단계로 내리기 전 계산 무게(kg). 단계가 적용된 세트에만 있다. 없으면 null.
   final double? rawWeightKg;
 
-  /// v1.2 기구: 단계 출처 "LOCATION_MACHINE"|"EXERCISE"|"LOCATION_DUMBBELLS". 모르는 값도 그대로 둔다.
+  /// v1.2 기구: 단계 출처 "LOCATION_MACHINE"|"EXERCISE"|"LOCATION_DUMBBELLS"|"LOCATION_PLATES". 모르는 값도 그대로 둔다.
   final String? stepSource;
 
   /// v1.2 기구: 사람이 읽는 출처("장소 · 기구", "장소 덤벨"). 없으면 null.
@@ -844,6 +844,12 @@ class PlannedSet {
 
   /// v1.2 기구 4단계: 기구 비율을 곱하기 전 기준 기구 무게(kg). 없으면 null(옛 서버·기구 없음·바벨).
   final double? baseWeightKg;
+
+  /// v1.2 원판 보정: 서버가 준 한쪽 원판 조합(stepSource LOCATION_PLATES). 없으면 null.
+  final PlannedPlateLoadout? plateLoadout;
+
+  /// v1.2 원판 보정: "PLATES_UNKNOWN" = 장소 원판이 등록되지 않아 보정하지 못함. 모르는 값은 그대로 둔다.
+  final String? stepWarning;
   const PlannedSet({
     required this.plannedSetKey,
     required this.targetReps,
@@ -864,7 +870,11 @@ class PlannedSet {
     this.stepSource,
     this.stepLabel,
     this.baseWeightKg,
+    this.plateLoadout,
+    this.stepWarning,
   });
+
+  bool get platesUnknown => stepWarning == 'PLATES_UNKNOWN';
 
   bool get isDrop => setType == 'DROP';
   bool get isTimed => targetDurationSec != null;
@@ -889,6 +899,8 @@ class PlannedSet {
     stepSource: j['stepSource'] as String?,
     stepLabel: j['stepLabel'] as String?,
     baseWeightKg: _num(j['baseWeightKg']),
+    plateLoadout: j['plateLoadout'] is Map ? PlannedPlateLoadout.fromJson((j['plateLoadout'] as Map).cast()) : null,
+    stepWarning: j['stepWarning'] as String?,
   );
   Map<String, Object?> toJson() => {
     'plannedSetKey': plannedSetKey,
@@ -910,7 +922,25 @@ class PlannedSet {
     'stepSource': ?stepSource,
     'stepLabel': ?stepLabel,
     'baseWeightKg': ?baseWeightKg,
+    if (plateLoadout != null) 'plateLoadout': plateLoadout!.toJson(),
+    'stepWarning': ?stepWarning,
   };
+}
+
+/// 서버가 계산한 원판 조합(계약 plate-loadout.md 3절). [perSideKg]는 한쪽(PER_ARM 이면 한 팔) 원판, 큰 것부터.
+class PlannedPlateLoadout {
+  final List<double> perSideKg;
+
+  /// "TOTAL"|"PER_SIDE"|"PER_ARM". 모르는 값도 그대로 둔다.
+  final String? basis;
+  final double emptyKg;
+  const PlannedPlateLoadout({required this.perSideKg, this.basis, this.emptyKg = 0});
+  factory PlannedPlateLoadout.fromJson(Map<String, Object?> j) => PlannedPlateLoadout(
+    perSideKg: [for (final v in (j['perSideKg'] as List? ?? const [])) (v as num).toDouble()],
+    basis: j['basis'] as String?,
+    emptyKg: _num(j['emptyKg']) ?? 0,
+  );
+  Map<String, Object?> toJson() => {'perSideKg': perSideKg, 'basis': ?basis, 'emptyKg': emptyKg};
 }
 
 /// 총 반복 목표(min~max).

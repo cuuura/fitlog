@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
+import '../../core/api/program_dto.dart';
 import '../../core/plates.dart';
 import '../../core/settings/plate_display.dart';
 import '../../core/settings/settings_controller.dart';
@@ -13,6 +14,48 @@ import '../../l10n/gen/app_localizations.dart';
 import '../locations/locations_logic.dart';
 import 'machine_logic.dart' show locateMachine;
 
+/// 계획 세트 하나의 원판 정보(서버 조합·경고). 계획이 준 목표 무게와 같을 때만 조합을 쓴다.
+class PlanPlateNote {
+  const PlanPlateNote({required this.weightKg, this.loadout, this.warning});
+  final double? weightKg;
+  final PlannedPlateLoadout? loadout;
+  final String? warning;
+  bool get platesUnknown => warning == 'PLATES_UNKNOWN';
+}
+
+/// 세션 id → plannedSetKey → 원판 정보. 시작 때의 계획에서 채우는 메모리 캐시.
+final planPlateNotesProvider = Provider<Map<String, Map<String, PlanPlateNote>>>((ref) => {});
+
+/// 계획에서 서버 원판 조합이나 경고가 있는 세트만 모은다.
+Map<String, PlanPlateNote> plateNotesOf(PlannedWorkout plan) => {
+  for (final e in plan.exercises)
+    for (final s in e.sets)
+      if (s.plateLoadout != null || s.stepWarning != null)
+        s.plannedSetKey: PlanPlateNote(weightKg: s.targetWeightKg, loadout: s.plateLoadout, warning: s.stepWarning),
+};
+
+/// 서버가 준 원판 조합으로 만든 안내. 기록 무게가 계획 목표와 다르면(사용자가 바꿈) null → 앱이 직접 계산한다.
+String? serverPlateHintText({
+  required AppLocalizations l,
+  required PlanPlateNote? note,
+  required double? weightKg,
+  required WeightUnit unit,
+}) {
+  final lo = note?.loadout;
+  if (lo == null || weightKg == null || weightKg <= 0 || lo.perSideKg.isEmpty) return null;
+  if (note!.weightKg == null || (note.weightKg! - weightKg).abs() > 1e-6) return null;
+  final side = groupedBreakdown(lo.perSideKg);
+  final shown = Units.format(weightKg, unit);
+  String kg(double v) => '${Units.format(v, WeightUnit.KG, withUnit: false)}kg';
+  final inner = switch (lo.basis) {
+    'TOTAL' => l.plateMachTotal(kg(lo.emptyKg), side),
+    'PER_ARM' => l.plateMachPerArm(side),
+    'PER_SIDE' => lo.emptyKg > 0 ? '${l.plateMachPerSide(side)}, ${l.plateMachEmptySeparate(kg(lo.emptyKg))}' : l.plateMachPerSide(side),
+    _ => null,
+  };
+  return inner == null ? null : '$shown ($inner)';
+}
+
 /// 표시할 문구. 설정이 꺼져 있거나 해당 없으면 null. 순수 함수라 화면 없이 시험한다.
 String? plateHintTextFor({
   required AppLocalizations l,
@@ -21,7 +64,10 @@ String? plateHintTextFor({
   required WeightUnit unit,
   required GymLocation? location,
   GymMachine? machine,
+  PlanPlateNote? plateNote,
 }) {
+  final server = serverPlateHintText(l: l, note: plateNote, weightKg: weightKg, unit: unit);
+  if (server != null) return server;
   final base = _baseHint(l, type, weightKg, unit, location, machine);
   if (base == null) return null;
   // 계약 gym-registration-fixes 3-2: 장소 원판이 비어 표준 원판으로 계산했으면 그렇다고 밝힌다(원판 조합 안내만).
@@ -90,8 +136,12 @@ String? _machineHint(AppLocalizations l, double weightKg, WeightUnit unit, GymLo
 }
 
 class PlateHint extends ConsumerWidget {
-  const PlateHint({super.key, required this.hintKey, required this.exerciseId, required this.type, required this.weightKg, this.machineId});
+  const PlateHint({super.key, required this.hintKey, required this.exerciseId, required this.type, required this.weightKg, this.machineId, this.sessionId, this.plannedSetKey});
   final String hintKey;
+
+  /// 서버 원판 조합·경고를 찾는 키(계획 세트일 때만).
+  final String? sessionId;
+  final String? plannedSetKey;
   final String? machineId;
   final String exerciseId;
   final ExerciseType type;
@@ -99,8 +149,18 @@ class PlateHint extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(plateDisplayProvider)) return const SizedBox.shrink();
+    final note = sessionId == null || plannedSetKey == null ? null : ref.read(planPlateNotesProvider)[sessionId]?[plannedSetKey];
+    final l = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    // 원판 미등록 경고는 원판 표시 설정과 상관없이 보여 준다(보정을 못 했다는 사실 안내).
+    final warn = note != null && note.platesUnknown
+        ? Text(l.platesUnknownCheck, key: Key('plate-warn-$hintKey'), style: TextStyle(fontSize: 12, color: colors.fg2))
+        : null;
+    if (!ref.watch(plateDisplayProvider)) {
+      return warn == null ? const SizedBox.shrink() : Padding(padding: const EdgeInsets.only(top: 2, bottom: 2), child: warn);
+    }
     final text = plateHintTextFor(
+      plateNote: note,
       l: AppLocalizations.of(context),
       type: type,
       weightKg: weightKg,
@@ -108,13 +168,16 @@ class PlateHint extends ConsumerWidget {
       location: ref.watch(currentLocationProvider),
       machine: machineId == null ? null : locateMachine(ref.watch(locationsProvider).value ?? const [], machineId)?.machine,
     );
-    if (text == null) return const SizedBox.shrink();
+    if (text == null && warn == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 2),
-      child: Text(
-        text,
-        key: Key('plate-$hintKey'),
-        style: TextStyle(fontSize: 12, color: AppColors.of(context).fg2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (text != null) Text(text, key: Key('plate-$hintKey'), style: TextStyle(fontSize: 12, color: colors.fg2)),
+          ?warn,
+        ],
       ),
     );
   }

@@ -4920,6 +4920,7 @@
   "machRatioSaved": "비율을 저장했어요.",
   "machChangeHintRatio": "남은 세트 무게 {from} → {to} (비율 {pct}%)",
   "@machChangeHintRatio": {"placeholders": {"from": {"type": "String"}, "to": {"type": "String"}, "pct": {"type": "int"}}},
+  "platesUnknownCheck": "원판 미등록 · 확인 필요",
   "platesStandardAssumed": "표준 원판 기준",
   "locPlatesHelp2": "한 쌍은 양쪽에 한 장씩이에요. 0쌍이면 없는 원판이에요. '모름'이면 충분히 있다고 봐요.",
   "locPlateUnknown": "모름",

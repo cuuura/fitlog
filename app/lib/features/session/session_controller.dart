@@ -12,6 +12,7 @@ import '../../core/api/dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/clock.dart';
 import '../../core/ids.dart';
+import '../../core/plate_loadout.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/ui/undo.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -23,6 +24,7 @@ import 'current_set.dart' show currentSetOf, restSecFor;
 import 'machine_logic.dart';
 import 'machine_ratio.dart';
 import 'plan_ladder_store.dart';
+import 'plate_hint.dart' show planPlateNotesProvider, plateNotesOf;
 import 'step_note.dart';
 import 'superset.dart';
 import 'previous_match.dart';
@@ -250,6 +252,8 @@ class SessionController {
       _ref.invalidate(sessionLaddersProvider(session.id));
       final stepNotes = stepNotesOf(plan);
       if (stepNotes.isNotEmpty) _ref.read(planStepNotesProvider)[session.id] = stepNotes;
+      final plateNotes = plateNotesOf(plan);
+      if (plateNotes.isNotEmpty) _ref.read(planPlateNotesProvider)[session.id] = plateNotes;
       final options = {
         for (final e in plan.exercises)
           if (e.machineOptions.isNotEmpty) e.key: e.machineOptions,
@@ -554,9 +558,11 @@ class SessionController {
     }
     final perExercise = _ref.read(settingsProvider).exerciseWeightSteps[se.exerciseId];
     if (perExercise != null) return perExercise;
-    // 서버와 같은 순서: 기구 단계 → 종목 단계 → 장소 덤벨 → (기본 반올림: 앱은 무게를 그대로 둔다).
+    // 서버와 같은 순서: 기구 단계 → 종목 단계 → 장소 원판 → 장소 덤벨 → (기본 반올림: 앱은 무게를 그대로 둔다).
     final type = _ref.read(exerciseMapProvider).value?[se.exerciseId]?.type;
     final loc = locationById(all, session.locationId) ?? _ref.read(currentLocationProvider);
+    final plates = plateLoadoutFor(location: loc, machine: to == null ? null : locateMachine(all, to.id)?.machine, type: type);
+    if (plates != null) return WeightStepProfile(mode: WeightStepMode.LIST, values: plates.values());
     if (type == ExerciseType.DUMBBELL && loc != null && loc.dumbbells.isNotEmpty && loc.effectiveDumbbellsStatus == ListStatus.COMPLETE) {
       return WeightStepProfile(mode: WeightStepMode.LIST, values: loc.dumbbells);
     }
