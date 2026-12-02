@@ -4,6 +4,7 @@ import 'dart:async';
 import '../../core/api/ai_dto.dart';
 import '../../core/api/analysis_dto.dart';
 import '../../core/api/dto.dart';
+import '../../core/api/history_dto.dart';
 import '../../core/api/program_dto.dart';
 import '../../core/api/stats_dto.dart';
 import '../../core/ids.dart';
@@ -644,6 +645,38 @@ class MemoryProgramRepository implements ProgramRepository {
 
   @override
   Future<void> deleteProgram(String id) async => programs.remove(id);
+
+  /// v1.2 이력(테스트용): 프로그램별 revision 목록·인스턴스별 변경 목록을 직접 채운다.
+  final Map<String, List<ProgramRevisionEntry>> revisions = {};
+  final Map<String, List<InstanceChange>> changes = {};
+  final List<({String programId, int revision, bool applyToInstances, int? expectedRevision})> restoreCalls = [];
+  final List<({String instanceId, String changeId})> revertCalls = [];
+
+  @override
+  Future<List<ProgramRevisionEntry>> programRevisions(String programId) async => revisions[programId] ?? const [];
+
+  @override
+  Future<ProgramRevisionEntry> programRevision(String programId, int revision) async =>
+      (revisions[programId] ?? const []).firstWhere((e) => e.revision == revision);
+
+  @override
+  Future<void> restoreProgramRevision(
+    String programId,
+    int revision, {
+    bool applyToInstances = false,
+    int? expectedRevision,
+  }) async {
+    restoreCalls.add((programId: programId, revision: revision, applyToInstances: applyToInstances, expectedRevision: expectedRevision));
+  }
+
+  @override
+  Future<List<InstanceChange>> listInstanceChanges(String instanceId) async => changes[instanceId] ?? const [];
+
+  @override
+  Future<String?> revertInstanceChange(String instanceId, String changeId) async {
+    revertCalls.add((instanceId: instanceId, changeId: changeId));
+    return null;
+  }
 
   @override
   Future<List<SuggestItem>> suggest(String programId) async => suggestions[programId] ?? const [];
