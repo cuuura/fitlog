@@ -15,7 +15,21 @@ import com.fitlog.core.forbidden
 import com.fitlog.core.notFound
 import com.fitlog.core.userId
 import com.fitlog.core.validation
+import com.fitlog.core.lockUser
+import com.fitlog.engine.ProgramCalculator
 import com.fitlog.engine.ProgramDefinition
+import com.fitlog.program.history.ApplyTarget
+import com.fitlog.program.history.ChangeActor
+import com.fitlog.program.history.ProgramUpdateResult
+import com.fitlog.program.history.applyProgramUpdate
+import com.fitlog.program.history.getProgramRevision
+import com.fitlog.program.history.listProgramRevisions
+import com.fitlog.program.history.parseApplyTarget
+import com.fitlog.program.history.parseExpectedRevision
+import com.fitlog.program.history.restoreProgramRevision
+import com.fitlog.program.history.toResponse
+import com.fitlog.program.history.writeProgram
+import io.ktor.server.request.receiveText
 import com.fitlog.engine.ProgramEngine
 import com.fitlog.engine.ProgramRules
 import com.fitlog.program.Durations
@@ -98,6 +112,8 @@ data class Program(
     @Serializable(with = UUIDSerializer::class) val importBatchId: UUID? = null,
     val sessionMinutes: SessionMinutes? = null,
     val assignedBy: com.fitlog.trainer.AssignedBy? = null,
+    /** v1.2 2단계: 정의 버전(저장할 때마다 +1). 저장 전 미리보기(validate)에서는 생략 */
+    val revision: Int? = null,
 )
 
 private fun decode(text: String): ProgramDefinition = AppJson.decodeFromString(ProgramDefinition.serializer(), text)
@@ -126,6 +142,7 @@ private fun program(r: ResultRow, assigners: Map<UUID, com.fitlog.trainer.Assign
         importBatchId = r[Programs.importBatchId],
         sessionMinutes = Durations.sessionMinutes(ProgramEngine, r[Programs.definition]),
         assignedBy = r[Programs.assignedBy]?.let { assigners[it] },
+        revision = r[Programs.revision],
     )
 }
 
@@ -134,9 +151,14 @@ internal fun Transaction.programView(r: ResultRow): Program = program(r, assigne
 
 /**
  * PUT /v1/programs/{id} 와 MCP update_program 이 같이 쓴다. 내 프로그램만(기본 템플릿 403, 남의 것·없음 404).
- * 응답 = GET /v1/programs/{id} 모양 + activeInstanceIds(이 프로그램의 ACTIVE·PAUSED 인스턴스)
+ * 저장하면 revision 이 오르고 스냅샷이 남는다(같은 내용이면 그대로). [apply] 가 있으면 같은 트랜잭션에서 진행 중 인스턴스에도 적용한다.
+ * [onApplied]: 인스턴스마다 적용 직후(MCP 처방 차단 검사, 던지면 전부 되돌려진다).
  */
-suspend fun updateProgram(uid: UUID, id: UUID, name: String?, definition: JsonElement): JsonObject {
+suspend fun updateProgram(
+    engine: ProgramCalculator, uid: UUID, id: UUID, name: String?, definition: JsonElement,
+    actor: ChangeActor = ChangeActor.USER, expectedRevision: Int? = null, apply: ApplyTarget? = null,
+    onApplied: (Transaction.(UUID, com.fitlog.program.instance.Instance) -> Unit)? = null,
+): ProgramUpdateResult {
     // 권한 확인이 먼저(남의 프로그램에 검증 결과를 흘리지 않는다)
     dbQuery {
         val row = Programs.selectAll().where { (Programs.id eq id) and Programs.deletedAt.isNull() }.firstOrNull()
@@ -152,28 +174,7 @@ suspend fun updateProgram(uid: UUID, id: UUID, name: String?, definition: JsonEl
     }
     val index = ExerciseIndex.load(uid)
     val def = ProgramValidator.validate(defEl, index.resolver).orThrow()
-    val text = AppJson.encodeToString(def)
-    return dbQuery {
-        val row = Programs.selectAll().where { (Programs.id eq id) and Programs.deletedAt.isNull() }.firstOrNull()
-            ?: notFound("program not found")
-        val owner = row[Programs.ownerId]
-        if (owner == null) forbidden("built-in templates cannot be edited")
-        if (owner != uid) notFound("program not found")
-        Programs.update({ Programs.id eq id }) {
-            it[Programs.name] = def.name
-            it[Programs.definition] = text
-            it[Programs.updatedAt] = Times.now()
-        }
-        val active = ProgramInstances.selectAll().where {
-            (ProgramInstances.programId eq id) and (ProgramInstances.userId eq uid) and
-                ProgramInstances.deletedAt.isNull() and (ProgramInstances.status inList listOf("ACTIVE", "PAUSED"))
-        }.orderBy(ProgramInstances.createdAt).map { it[ProgramInstances.id].toString() }
-        val p = Programs.selectAll().where { Programs.id eq id }.first().let { programView(it) }
-        JsonObject(
-            (AppJson.encodeToJsonElement(Program.serializer(), p) as JsonObject) +
-                ("activeInstanceIds" to JsonArray(active.map(::JsonPrimitive))),
-        )
-    }
+    return dbQuery { applyProgramUpdate(engine, uid, id, def.name, def, actor, expectedRevision, apply, onApplied = onApplied) }
 }
 
 /** 템플릿 + uid 소유 프로그램 단건(+extraOwner 소유도). 없으면 404 */
@@ -238,27 +239,22 @@ fun Route.programRoutes(config: AppConfig) {
         val saved = try {
             dbQuery {
                 val existing = Programs.selectAll().where { Programs.id eq id }.firstOrNull()
-                if (existing == null) {
-                    Programs.insert {
-                        it[Programs.id] = id
-                        it[ownerId] = uid
-                        it[name] = def.name
-                        it[definition] = text
-                        it[sourceCol] = "USER"
-                        it[createdAt] = now
-                        it[updatedAt] = now
-                    }
-                } else {
-                    if (existing[Programs.ownerId] != uid) {
-                        throw ApiException(ErrorCode.CONFLICT, "program id is already used", "id")
-                    }
-                    Programs.update({ Programs.id eq id }) {
-                        it[name] = def.name
-                        it[definition] = text
-                        it[updatedAt] = now
-                        it[deletedAt] = null
-                    }
+                if (existing != null && existing[Programs.ownerId] != uid) {
+                    throw ApiException(ErrorCode.CONFLICT, "program id is already used", "id")
                 }
+                lockUser(uid)
+                writeProgram(
+                    id, uid, def.name, text, ChangeActor.USER, applyOnSame = true,
+                    onInsert = {
+                        it[Programs.sourceCol] = "USER"
+                        it[Programs.createdAt] = now
+                        it[Programs.updatedAt] = now
+                    },
+                    onUpdate = {
+                        it[Programs.updatedAt] = now
+                        it[Programs.deletedAt] = null
+                    },
+                )
                 Programs.selectAll().where { Programs.id eq id }.first().let { programView(it) }
             }
         } catch (e: ExposedSQLException) {
@@ -280,14 +276,45 @@ fun Route.programRoutes(config: AppConfig) {
         val id = Ids.parse(call.parameters["id"])
         val body: JsonElement = call.receive()
         val obj = body as? JsonObject ?: validation("body must be an object")
-        for (k in obj.keys) if (k != "name" && k != "definition") validation("unknown property '$k'", k)
+        for (k in obj.keys) if (k != "name" && k != "definition" && k != "expectedRevision" && k != "applyToInstances") validation("unknown property '$k'", k)
         val defEl = obj["definition"] ?: validation("definition is required", "definition")
         val name = obj["name"]?.let { n ->
             val p = n as? JsonPrimitive
             if (p == null || !p.isString) validation("name must be a string", "name")
             p.content
         }
-        call.respond(updateProgram(uid, id, name, defEl))
+        val expected = parseExpectedRevision(obj["expectedRevision"])
+        val apply = parseApplyTarget(obj["applyToInstances"])
+        call.respond(updateProgram(config.engine, uid, id, name, defEl, ChangeActor.USER, expected, apply).toResponse(apply != null))
+    }
+
+    // v1.2 program-history.md 2절: 프로그램 revision 목록·단건·되돌리기
+    get("/programs/{id}/revisions") {
+        val uid = call.userId
+        val id = Ids.parse(call.parameters["id"])
+        call.respond(dbQuery { listProgramRevisions(uid, id, 100) })
+    }
+
+    get("/programs/{id}/revisions/{rev}") {
+        val uid = call.userId
+        val id = Ids.parse(call.parameters["id"])
+        val rev = call.parameters["rev"]?.toIntOrNull() ?: validation("rev must be an integer", "rev")
+        call.respond(dbQuery { getProgramRevision(uid, id, rev) })
+    }
+
+    post("/programs/{id}/revisions/{rev}/restore") {
+        val uid = call.userId
+        val id = Ids.parse(call.parameters["id"])
+        val rev = call.parameters["rev"]?.toIntOrNull() ?: validation("rev must be an integer", "rev")
+        val text = call.receiveText()
+        val obj = (if (text.isBlank()) JsonObject(emptyMap()) else AppJson.parseToJsonElement(text)) as? JsonObject
+            ?: validation("body must be an object")
+        for (k in obj.keys) if (k != "expectedRevision" && k != "applyToInstances") validation("unknown property '$k'", k)
+        val expected = parseExpectedRevision(obj["expectedRevision"])
+        val apply = parseApplyTarget(obj["applyToInstances"])
+        call.respond(
+            dbQuery { restoreProgramRevision(config.engine, uid, id, rev, apply, expected, ChangeActor.USER) }.toResponse(apply != null),
+        )
     }
 
     delete("/programs/{id}") {

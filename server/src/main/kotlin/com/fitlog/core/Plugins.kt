@@ -41,6 +41,9 @@ fun Application.installCore(config: AppConfig) {
     }
 
     install(StatusPages) {
+        exception<com.fitlog.program.history.RevisionConflict> { call, e ->
+            call.respond(ErrorCode.CONFLICT.status, ErrorResponse(ErrorBody(ErrorCode.CONFLICT.name, e.message ?: "revision conflict", "expectedRevision")))
+        }
         exception<ApiException> { call, e ->
             call.respond(e.code.status, ErrorResponse(ErrorBody(e.code.name, e.message, e.field, e.details)))
         }
