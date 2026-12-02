@@ -1,5 +1,6 @@
 package com.fitlog.mcp
 
+import com.fitlog.location.locationCheck
 import com.fitlog.account.loadSettings
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
@@ -436,8 +437,13 @@ internal val READ_TOOLS: List<Tool> = listOf(
         name = "validate_program", title = "프로그램 검증",
         description = "프로그램 정의를 저장하지 않고 검증합니다. 오류는 JSON 포인터 경로로 알려줍니다. / Validate a program definition without saving; errors use JSON pointer paths.",
         write = false,
-        input = S.obj("definition" to S.anyObj("program.schema.json 형식의 프로그램 정의"), required = listOf("definition")),
+        input = S.obj(
+            "definition" to S.anyObj("program.schema.json 형식의 프로그램 정의"),
+            "locationId" to S.str("이 장소 기준으로 못 하는 종목(locationCheck)을 확인. 생략=현재 장소", format = "uuid"),
+            required = listOf("definition"),
+        ),
         output = S.obj(
+            "locationCheck" to locationCheckS,
             "valid" to S.bool(), "name" to S.str(), "dayCount" to S.int(),
             "errors" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
             "warnings" to S.arr(S.obj("path" to S.str(), "message" to S.str(), required = listOf("path", "message"))),
@@ -449,11 +455,14 @@ internal val READ_TOOLS: List<Tool> = listOf(
             when (val r = ProgramValidator.validate(def, index.resolver)) {
                 is ValidationResult.Valid -> {
                     val warnings = com.fitlog.engine.programWarnings(r.definition, userFormulaOf(ctx.userId))
+                    val locId = if (a.has("locationId")) a.uuid("locationId") else null
+                    val check = com.fitlog.core.dbQuery { locationCheck(ctx.userId, r.definition, locId) }
                     ToolOutput(
-                        "유효한 프로그램 정의입니다 ('${r.definition.name}', ${r.definition.days.size}일)" + programWarningText(warnings),
+                        "유효한 프로그램 정의입니다 ('${r.definition.name}', ${r.definition.days.size}일)" + programWarningText(warnings) + locationCheckText(check),
                         buildJsonObject {
                             put("valid", true); put("name", r.definition.name); put("dayCount", r.definition.days.size)
                             if (warnings.isNotEmpty()) put("warnings", programWarningJson(warnings))
+                            check?.let { put("locationCheck", locationCheckJson(it)) }
                         },
                     )
                 }

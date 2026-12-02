@@ -87,6 +87,8 @@ data class PreviewResult(
     val inputs: PreviewInputs,
     /** inputs 중 요청에 없어서 서버가 자동 계산으로 채운 키 */
     val derived: List<String> = emptyList(),
+    /** 장소 확장 묶음 2 1-4: 이 장소에서 못 하는 종목. 장소가 없으면 생략 */
+    val locationCheck: com.fitlog.location.LocationCheck? = null,
 )
 
 /** Instance.state: engine.md State 중 화면에 필요한 것 */

@@ -35,6 +35,7 @@ import com.fitlog.engine.OnEndType
 import com.fitlog.engine.Needs
 import com.fitlog.engine.PlannedDay
 import com.fitlog.engine.PlannedExercise
+import com.fitlog.location.locationCheck
 import com.fitlog.location.machineContext
 import com.fitlog.engine.PlannedSet
 import com.fitlog.engine.ProgramCalculator
@@ -407,7 +408,7 @@ internal fun Transaction.previewStart(
     val tm = prep.initial.tm
     val working = prep.initial.working
     val derived = tm.keys.filter { it !in body.tm } + working.keys.filter { it !in body.working }
-    return PreviewResult(workouts, PreviewInputs(tm, working, prep.initial.e1rm), derived.distinct())
+    return PreviewResult(workouts, PreviewInputs(tm, working, prep.initial.e1rm), derived.distinct(), locationCheck(uid, prep.def, locId))
 }
 
 /** adjust 로 바꿀 수 있는 키: 종류(tm·working·e1rm) → 상태에 있는 키 + 프로그램이 요구하는 키 */

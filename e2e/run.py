@@ -1804,6 +1804,12 @@ def mcp_tools(R):
             if name == "preview_program":
                 expect(len(sc.get("sessions", [])) == 6, f"preview_program 기본 6회차 기대: {len(sc.get('sessions', []))}")
                 expect(sc["sessions"][0]["exercises"][0]["sets"][0].get("weightKg") == 80.0, f"preview_program 첫 세트 무게: {json.dumps(sc['sessions'][0], ensure_ascii=False)[:300]}")
+                # 장소 확장 묶음 2 1-4: locationId 를 주면 그 장소에서 못 하는 종목(locationCheck)
+                dl = api(R, "POST", "/v1/locations", R.need("app_access"), {"name": "e2e 덤벨짐", "equipment": ["DUMBBELL"]})
+                expect(dl.status == 201, f"덤벨 장소 생성: {dl.status} {dl.text[:200]}")
+                lc = tool_ok(R, conn["access"], sid, "preview_program", {**cases[name]() , "locationId": dl.json()["id"], "scenario": "ALL_SUCCESS", "count": 2}).get("locationCheck") or {}
+                expect(lc.get("locationName") == "e2e 덤벨짐" and any(u.get("liftKey") == "squat" and u.get("reason") == "NO_EQUIPMENT" and u.get("missing") for u in lc.get("unavailable", [])),
+                       f"preview_program locationCheck 에 스쿼트 기대: {json.dumps(lc, ensure_ascii=False)[:400]}")
             if name == "restore_change":
                 expect(sc["instance"]["state"]["working"]["squat"] != 105, f"restore_change 뒤 squat 이 되돌려지지 않음: {sc['instance']['state']}")
                 expect(sc.get("revertChangeId") and "증량" in sc.get("message", ""), f"restore_change 응답: {json.dumps(sc, ensure_ascii=False)[:300]}")

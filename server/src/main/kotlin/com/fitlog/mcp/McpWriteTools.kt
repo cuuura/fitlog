@@ -1,5 +1,6 @@
 package com.fitlog.mcp
 
+import com.fitlog.location.locationCheck
 import com.fitlog.account.patchExerciseUnits
 import com.fitlog.account.patchExerciseWeightMeanings
 import com.fitlog.account.loadSettings
@@ -284,7 +285,7 @@ private suspend fun createDeletionRequest(ctx: ToolCtx, entity: String, id: UUID
 
 /** start_program 결과가 저장됐으면 만들어진(또는 이미 있던 같은) 인스턴스의 nextSession·warnings 를 더한다. 저장 안 됐으면 그대로 */
 private suspend fun withStartReport(
-    ctx: ToolCtx, out: ToolOutput, given: GivenWeights, override: Pair<String, List<String>>? = null,
+    ctx: ToolCtx, out: ToolOutput, given: GivenWeights, override: Pair<String, List<String>>? = null, locationId: UUID? = null,
 ): ToolOutput {
     if ((out.data["status"] as? JsonPrimitive)?.content != "SAVED") return out
     val batchId = (out.data["importBatchId"] as? JsonPrimitive)?.content?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: return out
@@ -295,13 +296,17 @@ private suspend fun withStartReport(
             .firstOrNull()?.get(ImportItems.entityId) ?: return@dbQuery null
         val row = loadInstanceRow(ctx.userId, instanceId) ?: return@dbQuery null
         val inst = mcpInstanceView(ctx.config.engine, row)
-        Triple(programReport(ctx.userId, inst, mapOf("tm" to given.tm, "working" to given.working)), inst.id, basisFor(ctx.userId, inst.id, given))
+        // 장소 확장 묶음 2 1-4: 이 장소에 없을 수 있는 종목은 막지 않고 경고로만 더한다
+        val check = locationCheck(ctx.userId, com.fitlog.program.instance.InstanceCtx(row).definition, locationId)
+        Triple(programReport(ctx.userId, inst, mapOf("tm" to given.tm, "working" to given.working)).plusWarnings(notAvailableHereWarnings(check)), inst.id, basisFor(ctx.userId, inst.id, given)) to check
     } ?: return out
-    val (r, instanceId, basis) = report
+    val (triple, check) = report
+    val (r, instanceId, basis) = triple
     val extra = buildMap<String, JsonElement> {
         put("instanceId", JsonPrimitive(instanceId.toString()))
         if (basis.isNotEmpty()) put("basis", basis)
         override?.let { put("overridden", overriddenJson(it.first, it.second)) }
+        check?.let { put("locationCheck", locationCheckJson(it)) }
     }
     return ToolOutput(out.text + r.text(), r.applyTo(JsonObject(out.data + extra)), out.code)
 }
@@ -362,10 +367,11 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
             ),
             "slotChoices" to S.map(idS, "선택형 보조 슬롯 키 → 종목 id. 슬롯은 프로그램 정의의 lifts.<key>.slot 이 있는 곳(라벨·근육 조건). 주동근이 조건에 맞는 종목만 가능. 안 주면 앱에서 나중에 고름"),
             "override" to overrideS,
+            "locationId" to S.str("이 장소 기준으로 못 하는 종목을 확인(없을 수 있으면 warnings 에 NOT_AVAILABLE_HERE, 막지 않음). 생략=현재 장소", format = "uuid"),
             "onConflict" to onConflictS, "resolutions" to resolutionsS, "note" to noteS,
             required = listOf("program", "startDate"),
         ),
-        output = withProps(writeOut, "nextSession" to nextSessionS, "warnings" to warningsS, "basis" to basisS, "overridden" to overriddenS),
+        output = withProps(writeOut, "locationCheck" to locationCheckS, "nextSession" to nextSessionS, "warnings" to warningsS, "basis" to basisS, "overridden" to overriddenS),
         run = { ctx, a ->
             val program = a.obj("program", required = true)!!
             val startDate = a.str("startDate", required = true)!!
@@ -404,7 +410,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
                     }
                 },
             )
-            withStartReport(ctx, out, given, reason?.takeIf { out.data["created"]?.jsonPrimitive?.content == "true" }?.let { it to codes })
+            withStartReport(ctx, out, given, reason?.takeIf { out.data["created"]?.jsonPrimitive?.content == "true" }?.let { it to codes }, if (a.has("locationId")) a.uuid("locationId") else null)
         },
     ),
     Tool(

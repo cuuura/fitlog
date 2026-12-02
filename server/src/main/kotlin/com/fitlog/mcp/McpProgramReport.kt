@@ -37,6 +37,8 @@ internal class ProgramReport(val nextSession: JsonObject?, val warnings: List<Js
         }
     }
 
+    fun plusWarnings(extra: List<JsonObject>) = if (extra.isEmpty()) this else ProgramReport(nextSession, warnings + extra, summary)
+
     /** structured data 에 nextSession·warnings 를 더한다(없으면 키 자체를 넣지 않는다) */
     fun applyTo(data: JsonObject): JsonObject = JsonObject(
         data + buildMap<String, JsonElement> {
@@ -225,11 +227,11 @@ internal val nextSessionS = S.obj(
 
 internal val warningsS = S.arr(
     S.obj(
-        "code" to S.str(enum = listOf("TOO_HEAVY", "LOOKS_LIKE_ONE_RM")),
+        "code" to S.str(enum = listOf("TOO_HEAVY", "LOOKS_LIKE_ONE_RM", "NOT_AVAILABLE_HERE")),
         "liftKey" to S.str(), "exercise" to S.str(), "message" to S.str(),
         required = listOf("code", "liftKey", "exercise", "message"),
     ),
-    "경고(저장은 막지 않음): TOO_HEAVY 현재 1RM 기준 너무 무거운 세트, LOOKS_LIKE_ONE_RM working/tm 값이 현재 1RM 의 97% 이상",
+    "경고(저장은 막지 않음): TOO_HEAVY 현재 1RM 기준 너무 무거운 세트, LOOKS_LIKE_ONE_RM working/tm 값이 현재 1RM 의 97% 이상, NOT_AVAILABLE_HERE 지금 장소에 없을 수 있는 종목(start_program 에 locationId 를 주면 그 장소 기준)",
 )
 
 /** 스키마 [base] 의 properties 에 [extra] 를 더한 사본 */

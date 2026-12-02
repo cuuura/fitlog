@@ -1,5 +1,7 @@
 package com.fitlog.mcp
 
+import com.fitlog.location.LocationCheck
+import com.fitlog.location.locationCheck
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppJson
 import com.fitlog.core.ErrorCode
@@ -167,8 +169,10 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
             "count" to S.int("미리 볼 회차 수. 기본 6, 1~12", 1, 12),
             "scenario" to S.str("HOLD(기본: 결과를 가정하지 않은 계획) | ALL_SUCCESS | ALL_FAIL | FAIL_EVERY", enum = listOf("HOLD", "ALL_SUCCESS", "ALL_FAIL", "FAIL_EVERY")),
             "failEvery" to S.int("scenario FAIL_EVERY 일 때 n 회차마다 실패(2~6)", 2, 6),
+            "locationId" to S.str("이 장소 기준으로 못 하는 종목(locationCheck)을 확인. 생략=현재 장소", format = "uuid"),
         ),
         output = S.obj(
+            "locationCheck" to locationCheckS,
             "sessions" to S.arr(
                 JsonObject(
                     (nextSessionS["properties"] as JsonObject).let { props ->
@@ -301,6 +305,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
     val e1rm = a.numMap("e1rm")
     val scenario = parseScenario(a.str("scenario"), a.int("failEvery", 2, 6))
     val failEvery = a.int("failEvery", 2, 6)
+    val locationId = if (a.has("locationId")) a.uuid("locationId") else null
     // 저장 전 정의는 저장 경로와 같은 검증기로 확인한다(DB 읽기만)
     val inline: ProgramDefinition? = defEl?.let { validateDefinition(ctx.userId, it) }
     return dbQuery {
@@ -346,6 +351,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
                 if (v != null) e1rmV.putIfAbsent(k, v)
             }
         }
+        val check = locationCheck(uid, def, locationId)
         val programWarn = programWarnings(def, settings.e1rmFormula)
         val warnJson = buildJsonArray { programWarn.forEach { add(buildJsonObject { put("path", it.path); put("message", it.message) }) } }
         if (missingTw().isNotEmpty() || missingE().isNotEmpty()) {
@@ -357,6 +363,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
                     put("sessions", JsonArray(emptyList()))
                     put("missingInputs", JsonArray(missingInputs))
                     put("programWarnings", warnJson)
+                    check?.let { put("locationCheck", AppJson.encodeToJsonElement(LocationCheck.serializer(), it)) }
                     put("message", "값이 모자라 계산하지 못했습니다. / Missing start values; nothing computed.")
                 },
             )
@@ -438,7 +445,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
         val basis = basisFor(def, settings, GivenWeights(oneRm, tm, working, e1rm))
         val heavySets = sessions.count { it["wouldBlock"] != null }
         ToolOutput(
-            "'${def.name}' 미리보기 ${sessions.size}회차" + if (heavySets > 0) " — 저장을 막을 회차 ${heavySets}개(wouldBlock)" else "",
+            "'${def.name}' 미리보기 ${sessions.size}회차" + (if (heavySets > 0) " — 저장을 막을 회차 ${heavySets}개(wouldBlock)" else "") + locationCheckText(check),
             buildJsonObject {
                 put("programName", def.name)
                 put("sessions", JsonArray(sessions))
@@ -447,6 +454,7 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
                 if (programWarn.isNotEmpty()) put("programWarnings", warnJson)
                 if (basis.isNotEmpty()) put("basis", basis)
                 if (missingInputs.isNotEmpty()) put("missingInputs", JsonArray(missingInputs))
+                check?.let { put("locationCheck", AppJson.encodeToJsonElement(LocationCheck.serializer(), it)) }
                 put("message", "미리보기입니다. 아무것도 저장하지 않았습니다. / Preview only; nothing was saved.")
             },
         )
