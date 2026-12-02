@@ -35,6 +35,7 @@ import com.fitlog.stats.statsRoutes
 import com.fitlog.trainer.feedbackRoutes
 import com.fitlog.trainer.trainerProgramRoutes
 import com.fitlog.trainer.trainerReadRoutes
+import com.fitlog.trainer.trainerStartRoutes
 import com.fitlog.trainer.trainerRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
@@ -113,6 +114,7 @@ fun Application.module(config: AppConfig) {
                     // v2.0 트레이너 모드
                     trainerRoutes(config)
                     trainerReadRoutes(config)
+                    trainerStartRoutes(config)
                     trainerProgramRoutes(config)
                     feedbackRoutes(config)
                 }

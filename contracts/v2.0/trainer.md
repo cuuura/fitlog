@@ -153,6 +153,21 @@ CREATE TABLE trainer_feedback_read (
 - 공통: `PATCH /v1/feedback/{id}` `{ body }`(작성자만), `DELETE /v1/feedback/{id}`(작성자만, 소프트 삭제) , `POST /v1/feedback/read` `{ ids: [] }` → 204
 - 트레이너 경로의 회원 답글 읽음 처리도 같은 `POST /v1/feedback/read` 사용(자기가 볼 수 있는 피드백만 처리, 나머지는 무시).
 
+### 3.6 시작 화면용 회원 기준 조회
+
+프로그램 시작·에디터 화면이 회원의 1RM·설정으로 계산되도록, 아래 읽기·계산 경로를 `{m}` 기준으로 노출한다. 전부 `requireTrainer` + `requireLink`, 기존 로직을 `userId = memberId` 로 그대로 호출하며 **아무것도 저장하지 않는다**(쓰기 경로는 3.4 그대로).
+
+- `GET  /v1/trainer/members/{m}/programs/{id}` → 기존 `GET /v1/programs/{id}` 모양. 기본 템플릿, 회원 소유, **트레이너 본인 프로그램**(배정 전 원본)을 읽을 수 있다. 그 밖은 404.
+- `POST /v1/trainer/members/{m}/programs/validate` → 기존 검증 모양. 회원 종목을 먼저, 없으면 트레이너 개인 종목도 인정(배정 때 회원 쪽으로 옮겨짐).
+- `GET  /v1/trainer/members/{m}/programs/{id}/suggest` → 기존 제안 모양. `oneRmKg`·`suggestedKg` 는 **회원**의 1RM·단위 설정 기준. 프로그램 범위는 위와 같다.
+- `POST /v1/trainer/members/{m}/programs/{id}/preview` → 기존 미리보기 모양(무게 적합도 포함, 회원 기준). 프로그램 범위는 위와 같다.
+- `GET  /v1/trainer/members/{m}/program-instances/{id}/accessories` → 회원 인스턴스의 보조 운동 목록(기존 모양).
+- `GET  /v1/trainer/members/{m}/program-instances/{id}/fatigue?sleep=&energy=&soreness=` → 기존 피로도 모양.
+- `GET  /v1/trainer/members/{m}/program-instances/{id}/slot-candidates?liftKey=&locationId=` → 기존 슬롯 후보 모양.
+- `GET  /v1/trainer/members/{m}/recommendations/accessories?instanceId=&locationId=&limit=` → 기존 `GET /v1/recommendations/accessories` 모양(회원 기준). 앱의 `forMember` 경로 규칙은 `/v1/recommendations` 를 바꾸지 않으므로 필요하면 직접 호출한다.
+
+인스턴스 경로는 회원 소유가 아닌 id 면 404. 연결이 없으면 404 `MEMBER_NOT_FOUND`, 트레이너 기능이 꺼져 있으면 403 `TRAINER_DISABLED`.
+
 ## 4. MCP (선택, 트레이너만)
 
 v2.0 에서는 MCP 도구를 늘리지 않는다(트레이너 AI 배정은 v2.x). 기존 도구는 본인 데이터만.

@@ -23,6 +23,7 @@ import com.fitlog.core.userId
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.program.instance.engineSettings
+import com.fitlog.program.instance.visiblePrograms
 import com.fitlog.engine.Needs
 import com.fitlog.engine.startPercent
 import com.fitlog.engine.ProgramDefinition
@@ -44,6 +45,7 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.greaterEq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.or
@@ -209,6 +211,44 @@ private fun latestMeasured(uid: UUID, exerciseId: UUID): ResultRow? =
         .limit(1).singleOrNull()
 
 /** A2 소유 (v0.2). 경로는 /v1 아래 상대 경로로 등록한다 */
+/** 프로그램 시작 입력 제안(uid 의 1RM 기준). 트레이너 위임 경로는 uid=회원, extraOwner=트레이너로 부른다 */
+internal fun Transaction.programSuggestions(uid: UUID, programId: UUID, extraOwner: UUID? = null): List<SuggestItem> {
+    val row = Programs.selectAll().where {
+        (Programs.id eq programId) and Programs.deletedAt.isNull() and visiblePrograms(uid, extraOwner)
+    }.singleOrNull() ?: notFound("program not found")
+    val def = AppJson.decodeFromString<ProgramDefinition>(row[Programs.definition])
+    // E1RM 키가 TM·WORKING 도 쓰면 두 항목(TM/WORKING 과 E1RM)을 모두 낸다
+    val inputs = ProgramEngine.requiredInputs(def).entries.map { it.key to it.value } +
+        ProgramEngine.requiredE1rm(def).filter { k -> ProgramEngine.requiredInputs(def)[k] != Needs.E1RM }.map { it to Needs.E1RM }
+    val optionalKeys = ProgramEngine.optionalInputs(def)
+    val formula = userFormula(uid)
+    val settings = engineSettings(uid, def)
+    val now = Times.now()
+    return inputs.mapNotNull { (key, needs) ->
+        val exerciseId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            ?: return@mapNotNull null
+        val current = currentOneRm(uid, exerciseId, formula, now)
+        val oneRm = current?.oneRmKg
+        val percent = startPercent(def, key, needs)
+        SuggestItem(
+            key = key,
+            exerciseId = exerciseId,
+            needs = needs.name,
+            oneRmKg = oneRm,
+            oneRmSource = current?.source,
+            suggestedKg = oneRm?.let {
+                roundSuggestion(BigDecimal.valueOf(it).multiply(BigDecimal.valueOf(percent)).toDouble(), def, exerciseId.toString() in settings.lbExerciseIds, settings.minStepKg)
+            },
+            optional = if (key in optionalKeys) true else null,
+            derivedFrom = def.lifts[key]?.derive?.from,
+            derivedRatio = def.lifts[key]?.derive?.ratio,
+            inferredFrom = current?.inferredFrom,
+            inferenceRatio = current?.inferenceRatio,
+            percent = percent,
+        )
+    }
+}
+
 fun Route.recordsRoutes(config: AppConfig) {
     strengthRoutes(config)
 
@@ -288,42 +328,7 @@ fun Route.recordsRoutes(config: AppConfig) {
     get("/programs/{id}/suggest") {
         val uid = call.userId
         val programId = Ids.parse(call.parameters["id"])
-        val items = dbQuery {
-            val row = Programs.selectAll().where {
-                (Programs.id eq programId) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
-            }.singleOrNull() ?: notFound("program not found")
-            val def = AppJson.decodeFromString<ProgramDefinition>(row[Programs.definition])
-            // E1RM 키가 TM·WORKING 도 쓰면 두 항목(TM/WORKING 과 E1RM)을 모두 낸다
-            val inputs = ProgramEngine.requiredInputs(def).entries.map { it.key to it.value } +
-                ProgramEngine.requiredE1rm(def).filter { k -> ProgramEngine.requiredInputs(def)[k] != Needs.E1RM }.map { it to Needs.E1RM }
-            val optionalKeys = ProgramEngine.optionalInputs(def)
-            val formula = userFormula(uid)
-            val settings = engineSettings(uid, def)
-            val now = Times.now()
-            inputs.mapNotNull { (key, needs) ->
-                val exerciseId = def.lifts[key]?.exercise?.id?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                    ?: return@mapNotNull null
-                val current = currentOneRm(uid, exerciseId, formula, now)
-                val oneRm = current?.oneRmKg
-                val percent = startPercent(def, key, needs)
-                SuggestItem(
-                    key = key,
-                    exerciseId = exerciseId,
-                    needs = needs.name,
-                    oneRmKg = oneRm,
-                    oneRmSource = current?.source,
-                    suggestedKg = oneRm?.let {
-                        roundSuggestion(BigDecimal.valueOf(it).multiply(BigDecimal.valueOf(percent)).toDouble(), def, exerciseId.toString() in settings.lbExerciseIds, settings.minStepKg)
-                    },
-                    optional = if (key in optionalKeys) true else null,
-                    derivedFrom = def.lifts[key]?.derive?.from,
-                    derivedRatio = def.lifts[key]?.derive?.ratio,
-                    inferredFrom = current?.inferredFrom,
-                    inferenceRatio = current?.inferenceRatio,
-                    percent = percent,
-                )
-            }
-        }
+        val items = dbQuery { programSuggestions(uid, programId) }
         call.respond(items)
     }
 }

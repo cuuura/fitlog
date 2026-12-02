@@ -176,6 +176,13 @@ suspend fun updateProgram(uid: UUID, id: UUID, name: String?, definition: JsonEl
     }
 }
 
+/** 템플릿 + uid 소유 프로그램 단건(+extraOwner 소유도). 없으면 404 */
+internal fun Transaction.visibleProgramView(uid: UUID, id: UUID, extraOwner: UUID? = null): Program =
+    Programs.selectAll().where {
+        val own = Programs.ownerId.isNull() or (Programs.ownerId eq uid)
+        (Programs.id eq id) and Programs.deletedAt.isNull() and (if (extraOwner == null) own else own or (Programs.ownerId eq extraOwner))
+    }.firstOrNull()?.let { programView(it) } ?: notFound("program not found")
+
 /** A1 소유 (v0.2). 경로는 /v1 아래 상대 경로로 등록한다 */
 fun Route.programRoutes(config: AppConfig) {
     // 템플릿 시드는 프로세스당 한 번(Application.kt 수정 없이)
@@ -264,12 +271,7 @@ fun Route.programRoutes(config: AppConfig) {
     get("/programs/{id}") {
         val uid = call.userId
         val id = Ids.parse(call.parameters["id"])
-        val p = dbQuery {
-            Programs.selectAll().where {
-                (Programs.id eq id) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
-            }.firstOrNull()?.let { programView(it) }
-        } ?: notFound("program not found")
-        call.respond(p)
+        call.respond(dbQuery { visibleProgramView(uid, id) })
     }
 
     // v1.2 edit.md 3절: 내 프로그램 정의 고치기. 진행 중 인스턴스는 바뀌지 않는다(적용은 PUT definition)

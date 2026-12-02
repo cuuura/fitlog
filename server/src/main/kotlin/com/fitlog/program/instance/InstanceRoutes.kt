@@ -43,6 +43,7 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
+import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
@@ -195,6 +196,15 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
     )
 }
 
+/**
+ * 프로그램 조회 범위: 기본 템플릿 + uid 소유. extraOwner 가 있으면 그 사용자(트레이너 본인) 프로그램도 읽을 수 있다
+ * (트레이너가 회원 기준으로 시작 화면을 계산할 때, 아직 배정 전인 트레이너의 프로그램을 원본으로 쓴다).
+ */
+internal fun visiblePrograms(uid: UUID, extraOwner: UUID? = null): Op<Boolean> {
+    val base = Programs.ownerId.isNull() or (Programs.ownerId eq uid)
+    return if (extraOwner == null) base else base or (Programs.ownerId eq extraOwner)
+}
+
 internal fun Transaction.ownInstance(userId: UUID, id: UUID): ResultRow =
     loadInstanceRow(userId, id) ?: notFound("program instance not found")
 
@@ -239,10 +249,10 @@ private fun Transaction.prepareStart(
     engine: ProgramCalculator, uid: UUID, programId: UUID, policy: SkipPolicy,
     tm: Map<String, Double>, working: Map<String, Double>, weekdays: Map<String, String>,
     e1rm: Map<String, Double> = emptyMap(), durationWeeks: Int? = null, onEnd: OnEnd? = null,
-    slotChoices: Map<String, UUID> = emptyMap(),
+    slotChoices: Map<String, UUID> = emptyMap(), extraProgramOwner: UUID? = null,
 ): StartPrep {
     val program = Programs.selectAll().where {
-        (Programs.id eq programId) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
+        (Programs.id eq programId) and Programs.deletedAt.isNull() and visiblePrograms(uid, extraProgramOwner)
     }.singleOrNull() ?: validation("unknown program", "programId")
     val stored: ProgramDefinition = try {
         AppJson.decodeFromString(program[Programs.definition])
@@ -321,9 +331,11 @@ internal fun Transaction.startInstance(engine: ProgramCalculator, uid: UUID, bod
 }
 
 /** 시작 전 미리 계산. 저장하지 않는다(lockUser 도 하지 않음) */
-private fun Transaction.previewStart(engine: ProgramCalculator, uid: UUID, programId: UUID, body: PreviewRequest): PreviewResult {
+internal fun Transaction.previewStart(
+    engine: ProgramCalculator, uid: UUID, programId: UUID, body: PreviewRequest, extraProgramOwner: UUID? = null,
+): PreviewResult {
     val visible = Programs.selectAll().where {
-        (Programs.id eq programId) and Programs.deletedAt.isNull() and (Programs.ownerId.isNull() or (Programs.ownerId eq uid))
+        (Programs.id eq programId) and Programs.deletedAt.isNull() and visiblePrograms(uid, extraProgramOwner)
     }.any()
     if (!visible) notFound("program not found")
     val tz = body.tz ?: "UTC"
@@ -331,7 +343,7 @@ private fun Transaction.previewStart(engine: ProgramCalculator, uid: UUID, progr
     val startDate = body.startDate?.let(::parseStartDate) ?: InstanceClock.today(tz)
     val policy = body.skipPolicy?.let { parseSkipPolicy(it) } ?: SkipPolicy.SHIFT
     if (body.count !in 1..4) validation("count must be between 1 and 4", "count")
-    val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd, body.slotChoices)
+    val prep = prepareStart(engine, uid, programId, policy, body.tm, body.working, body.weekdays, body.e1rm, body.durationWeeks, body.onEnd, body.slotChoices, extraProgramOwner)
     val rows = planRows(engine, prep.def, policy, startDate, prep.initial, body.count, null, engineSettings(uid, prep.def), today = InstanceClock.today(tz))
     val settings = engineSettings(uid, prep.def)
     val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
@@ -448,7 +460,7 @@ internal fun Transaction.deleteInstance(uid: UUID, id: UUID) {
     ProgramInstances.deleteWhere { ProgramInstances.id eq id }
 }
 
-private fun Transaction.accessories(id: UUID): List<Accessory> =
+internal fun Transaction.accessories(id: UUID): List<Accessory> =
     ProgramAccessories.selectAll()
         .where { (ProgramAccessories.instanceId eq id) and ProgramAccessories.deletedAt.isNull() }
         .orderBy(ProgramAccessories.dayKey to SortOrder.ASC, ProgramAccessories.position to SortOrder.ASC, ProgramAccessories.id to SortOrder.ASC)

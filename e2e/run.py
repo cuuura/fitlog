@@ -259,6 +259,13 @@ class Runner:
                 traceback.print_exc()
         _ = t0
 
+    @staticmethod
+    def need_in(d, *keys):
+        for k in keys:
+            if k not in d:
+                raise Fail(f"선행 점검이 실패해 진행할 수 없음(필요한 값: {k})")
+        return [d[k] for k in keys] if len(keys) > 1 else d[keys[0]]
+
     def need(self, *keys):
         for k in keys:
             if k not in self.ctx:
@@ -1653,6 +1660,147 @@ def after_restart(R):
 
 
 # =============================================================================================
+# 트레이너 모드(v2.0, contracts/v2.0/trainer.md): 계정 A(트레이너)와 B(회원)의 전체 흐름
+# =============================================================================================
+def c_trainer(R):
+    pw = "e2e-password-1"
+    ua, ub = "e2etr" + secrets.token_hex(4), "e2emb" + secrets.token_hex(4)
+    state = {}
+
+    def signup_and_enable():
+        for key, u, disp in (("a", ua, "E2E 트레이너"), ("b", ub, "E2E 회원")):
+            r = app_register(R, u, pw, display=disp)
+            expect_status(r, 200, f"{key} 가입")
+            state[key] = r.json()["accessToken"]
+            R.ctx.setdefault("throwaway_users", []).append((u, pw))
+        me = api(R, "GET", "/v1/me", state["a"]).json()
+        expect(me.get("trainerSelfEnable") is True and me.get("trainerEnabled") is False, f"트레이너 기본 상태: {me}")
+        # 켜기 전에는 트레이너 API 가 403
+        expect_status(api(R, "POST", "/v1/trainer/invites", state["a"], {}), 403, "켜기 전 초대 생성")
+        r = api(R, "PUT", "/v1/me/trainer", state["a"], {"enabled": True})
+        expect_status(r, 200, "트레이너 켜기")
+        expect(r.json().get("trainerEnabled") is True, f"켜기 응답: {r.text[:200]}")
+    R.run("trainer.signup_and_enable", signup_and_enable)
+
+    def invite_preview_accept():
+        a, b = R.need_in(state, "a", "b")
+        r = api(R, "POST", "/v1/trainer/invites", a, {"note": "E2E 회원"})
+        expect_status(r, 201, "초대 생성")
+        inv = r.json()
+        expect(inv["state"] == "ACTIVE" and len(inv["code"]) == 8, f"초대 모양: {inv}")
+        state["code"] = inv["code"]
+        expect_status(api(R, "GET", "/v1/trainer-invites/ZZZZZZZZ", b), 404, "없는 코드 미리보기")
+        expect_status(api(R, "GET", f"/v1/trainer-invites/{inv['code']}", a), 409, "자기 초대 미리보기")
+        pv = api(R, "GET", f"/v1/trainer-invites/{inv['code']}", b)
+        expect_status(pv, 200, "미리보기")
+        expect(pv.json()["trainer"]["displayName"] == "E2E 트레이너", f"미리보기 트레이너: {pv.text[:200]}")
+        ac = api(R, "POST", f"/v1/trainer-invites/{inv['code']}/accept", b, {})
+        expect_status(ac, 201, "수락")
+        expect(ac.json()["shareBody"] is True, f"수락 응답: {ac.text[:200]}")
+        expect_status(api(R, "POST", f"/v1/trainer-invites/{inv['code']}/accept", b, {}), (404, 409), "소진된 코드 재수락")
+        mine = api(R, "GET", "/v1/me/trainers", b).json()["items"]
+        expect(len(mine) == 1, f"내 트레이너 목록: {mine}")
+    R.run("trainer.invite_preview_accept", invite_preview_accept)
+
+    def list_members():
+        a = R.need_in(state, "a")
+        items = api(R, "GET", "/v1/trainer/members", a).json()["items"]
+        expect(len(items) == 1, f"회원 목록: {items}")
+        m = items[0]
+        state["member_id"] = m["member"]["id"]
+        expect(m["member"]["displayName"] == "E2E 회원" and m["sessionsLast7d"] == 0 and m["unreadFeedback"] == 0, f"회원 요약: {m}")
+        # 연결 안 된 임의 회원은 404
+        expect_status(api(R, "GET", f"/v1/trainer/members/{uuid.uuid4()}/overview", a), 404, "남의 회원")
+    R.run("trainer.list_members", list_members)
+
+    def member_logs_and_trainer_reads():
+        a, b, m = R.need_in(state, "a", "b", "member_id")
+        ex = api(R, "GET", "/v1/exercises", b).json()
+        squat = next(e for e in ex if e.get("builtIn") or e.get("ownerId") is None)
+        t0 = datetime.now(timezone.utc) - timedelta(hours=2)
+        fmt = lambda t: t.strftime("%Y-%m-%dT%H:%M:%S.000Z")  # noqa: E731
+        sid = str(uuid.uuid4())
+        body = {"id": sid, "startedAt": fmt(t0), "endedAt": fmt(t0 + timedelta(minutes=30)), "tz": "Asia/Seoul",
+                "exercises": [{"id": str(uuid.uuid4()), "exerciseId": squat["id"], "position": 0, "sets": [
+                    {"id": str(uuid.uuid4()), "position": i, "weightKg": 60 + i * 5, "reps": 5,
+                     "completedAt": fmt(t0 + timedelta(minutes=5 * (i + 1)))} for i in range(2)]}]}
+        expect_status(api(R, "PUT", f"/v1/sessions/{sid}", b, body), (200, 201), "회원 세션 기록")
+        state["session_id"] = sid
+        lst = api(R, "GET", f"/v1/trainer/members/{m}/sessions", a)
+        expect_status(lst, 200, "트레이너의 세션 목록")
+        found = [x for x in lst.json() if x["id"] == sid]
+        expect(found and found[0].get("feedbackCount") == 0, f"세션 목록에 회원 세션 없음: {lst.text[:300]}")
+        one = api(R, "GET", f"/v1/trainer/members/{m}/sessions/{sid}", a)
+        expect_status(one, 200, "트레이너의 세션 상세")
+        expect(len(one.json()["exercises"]) == 1 and one.json()["feedback"] == [], f"세션 상세: {one.text[:300]}")
+        expect_status(api(R, "GET", f"/v1/trainer/members/{m}/overview", a), 200, "개요")
+        # 트레이너가 회원 세션을 고칠 수는 없다
+        expect_status(api(R, "PUT", f"/v1/trainer/members/{m}/sessions/{sid}", a, body), (404, 405), "트레이너의 세션 쓰기")
+        # 회원 B 는 트레이너 경로를 쓸 수 없다
+        expect_status(api(R, "GET", f"/v1/trainer/members/{m}/sessions", b), 403, "회원의 트레이너 경로")
+    R.run("trainer.member_logs_and_trainer_reads", member_logs_and_trainer_reads)
+
+    def assign_and_start():
+        a, b, m = R.need_in(state, "a", "b", "member_id")
+        tpl = R.ctx.get("program_id") or next(p["id"] for p in api(R, "GET", "/v1/programs?source=TEMPLATE", a).json()
+                                              if p.get("templateKey") == "stronglifts-5x5")
+        # 시작 화면용 회원 기준 조회(3.6): 템플릿 읽기·제안·미리보기가 회원 경로로 동작
+        expect_status(api(R, "GET", f"/v1/trainer/members/{m}/programs/{tpl}", a), 200, "회원 기준 프로그램 조회")
+        expect_status(api(R, "GET", f"/v1/trainer/members/{m}/programs/{tpl}/suggest", a), 200, "회원 기준 제안")
+        w = {"squat": 60, "bench": 40, "row": 40, "ohp": 30, "deadlift": 80}
+        pv = api(R, "POST", f"/v1/trainer/members/{m}/programs/{tpl}/preview", a, {"working": w, "tz": "Asia/Seoul", "count": 2})
+        expect_status(pv, 200, "회원 기준 미리보기")
+        expect(len(pv.json()["workouts"]) == 2, f"미리보기: {pv.text[:200]}")
+        asg = api(R, "POST", f"/v1/trainer/members/{m}/programs", a, {"sourceProgramId": tpl})
+        expect_status(asg, 201, "프로그램 배정")
+        pid = asg.json()["programId"]
+        iid = str(uuid.uuid4())
+        st = api(R, "POST", f"/v1/trainer/members/{m}/program-instances", a,
+                 {"id": iid, "programId": pid, "startDate": datetime.now().strftime("%Y-%m-%d"), "tz": "Asia/Seoul", "tm": {}, "working": w})
+        expect_status(st, 201, "회원 인스턴스 시작")
+        expect(st.json()["status"] == "ACTIVE", f"시작 응답: {st.text[:200]}")
+        # 회원은 자기 목록에서 본다(assignedBy 표시)
+        bi = api(R, "GET", f"/v1/program-instances/{iid}", b)
+        expect_status(bi, 200, "회원의 인스턴스 조회")
+        expect(bi.json().get("assignedBy", {}).get("displayName") == "E2E 트레이너", f"assignedBy: {bi.text[:300]}")
+        plan = api(R, "GET", f"/v1/trainer/members/{m}/program-instances/{iid}/plan?count=1", a)
+        expect_status(plan, 200, "트레이너의 계획 조회")
+        expect(plan.json()[0]["exercises"], "배정 계획이 비어 있음")
+        state["instance_id"] = iid
+    R.run("trainer.assign_and_start_for_member", assign_and_start)
+
+    def feedback_roundtrip():
+        a, b, m, sid = R.need_in(state, "a", "b", "member_id", "session_id")
+        r = api(R, "POST", f"/v1/trainer/members/{m}/feedback", a, {"targetType": "SESSION", "targetId": sid, "body": "스쿼트 자세 좋아요"})
+        expect_status(r, 201, "피드백 작성")
+        fid = r.json()["id"]
+        expect(r.json()["author"]["isTrainer"] is True, f"피드백 모양: {r.text[:300]}")
+        expect_status(api(R, "POST", f"/v1/trainer/members/{m}/feedback", a, {"targetType": "SESSION", "targetId": str(uuid.uuid4()), "body": "x"}),
+                      404, "없는 대상")
+        uc = api(R, "GET", "/v1/feedback/unread-count", b)
+        expect_status(uc, 200, "안 읽은 개수")
+        expect(uc.json()["count"] == 1, f"안 읽은 개수 1 기대: {uc.text}")
+        rp = api(R, "POST", "/v1/feedback", b, {"parentId": fid, "body": "감사합니다"})
+        expect_status(rp, 201, "회원 답글")
+        expect(rp.json()["author"]["isTrainer"] is False, f"답글 모양: {rp.text[:200]}")
+        rd = api(R, "POST", "/v1/feedback/read", b, {"ids": [fid]})
+        expect_status(rd, 204, "읽음 처리")
+        expect(api(R, "GET", "/v1/feedback/unread-count", b).json()["count"] == 0, "읽음 뒤 개수가 0 이 아님")
+        # 트레이너는 세션 상세에서 피드백과 답글을 본다
+        sd = api(R, "GET", f"/v1/trainer/members/{m}/sessions/{sid}", a).json()
+        expect(len(sd["feedback"]) == 2, f"세션 피드백 2개 기대(피드백+답글): {sd['feedback']}")
+    R.run("trainer.feedback_roundtrip", feedback_roundtrip)
+
+    def unlink():
+        a, b, m = R.need_in(state, "a", "b", "member_id")
+        link = api(R, "GET", "/v1/me/trainers", b).json()["items"][0]["linkId"]
+        expect_status(api(R, "DELETE", f"/v1/me/trainers/{link}", b), 204, "회원이 연결 끊기")
+        expect_status(api(R, "GET", f"/v1/trainer/members/{m}/sessions", a), 404, "끊긴 뒤 트레이너 접근")
+        expect_status(api(R, "GET", f"/v1/program-instances/{state['instance_id']}", b), 200, "끊겨도 배정 프로그램은 회원에게 남음")
+    R.run("trainer.unlink_keeps_member_data", unlink)
+
+
+# =============================================================================================
 # 계정 관리(v1.5, contracts/v1.5/account-admin.md). 서버에 ADMIN_USERNAMES 가 설정돼 있을 때만(--admin-username)
 # =============================================================================================
 def c_admin(R):
@@ -1840,6 +1988,7 @@ def main():
         c_auth(R)
         print("[앱 REST 흐름]")
         c_app_flow(R)
+        section("[트레이너 모드]", c_trainer)
         section("[계정 관리(관리자)]", c_admin)
         section("[OAuth 등록·인가·토큰]", c_oauth)
         section("[MCP 프로토콜]", mcp_protocol)
