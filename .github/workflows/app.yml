@@ -43,7 +43,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21" # image_picker 의 릴리스 lint 가 JDK 17 에서 List.removeLast 로 죽어 21 사용
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.50.1"
