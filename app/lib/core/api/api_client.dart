@@ -273,6 +273,19 @@ class ApiClient {
       _map(await dio.put('/v1/me/settings', data: {'exerciseUnits': {exerciseId: unit?.name}})),
     ),
   );
+  /// 종목별 중량 단계 merge-patch. [profile]이 null이면 그 종목 프로필을 지운다.
+  Future<Settings> putExerciseWeightStep(String exerciseId, WeightStepProfile? profile) => _call(
+    () async => Settings.fromJson(
+      _map(
+        await dio.put(
+          '/v1/me/settings',
+          data: {
+            'exerciseWeightSteps': {exerciseId: profile?.toJson()},
+          },
+        ),
+      ),
+    ),
+  );
   Future<List<Consent>> getConsents() =>
       _call(() async => [for (final j in _list(await dio.get('/v1/me/consents'))) Consent.fromJson(j)]);
   Future<Consent> postConsent(ConsentInput c) =>

@@ -15,6 +15,7 @@ import '../../core/ui/confirm.dart';
 import '../../core/ui/exercise_unit_toggle.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/undo.dart';
+import '../../core/ui/weight_step_sheet.dart';
 import '../../core/widgets/reorder.dart';
 import '../../core/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -707,6 +708,11 @@ class _ExerciseCard extends ConsumerWidget {
                               session: session,
                               se: se,
                             ),
+                            _ExAction.weightStep => showWeightStepSheet(
+                              context,
+                              exerciseId: se.exerciseId,
+                              exerciseName: name,
+                            ),
                           },
                         ),
                         ReorderableDragStartListener(
@@ -859,11 +865,16 @@ class _ExerciseCard extends ConsumerWidget {
         label: l.sessionSwapExercise,
         key: Key('swap-exercise-${se.id}'),
       ),
+      RowMenuItem(
+        value: _ExAction.weightStep,
+        label: l.weightStepTitle,
+        key: Key('weight-step-${se.id}'),
+      ),
     ];
   }
 }
 
-enum _ExAction { bind, unbind, swap }
+enum _ExAction { bind, unbind, swap, weightStep }
 
 /// 슈퍼세트 묶음 색(묶음 번호별).
 Color _groupColor(BuildContext context, int i) {
