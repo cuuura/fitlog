@@ -27,6 +27,7 @@ import '../calendar/calendar_providers.dart';
 import '../../core/clock.dart';
 import '../calendar/calendar_cells.dart';
 import '../calendar/calendar_logic.dart';
+import '../calendar/calendar_plan_providers.dart';
 import '../calendar/history_calendar_header.dart';
 import '../scheduled/scheduled_providers.dart';
 import 'history_summary_card.dart';
@@ -298,7 +299,10 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           .where((v) => v.workout.plannedDate == dayKey(sel))
           .toList();
       final c = AppColors.of(context);
-      if (daySched.isNotEmpty) {
+      final dayPlans =
+          ref.watch(plannedProgramSessionsProvider((first: sel, last: sel)))[sel] ??
+          const <DatedPlan>[];
+      if (daySched.isNotEmpty || dayPlans.isNotEmpty) {
         slivers.add(
           SliverToBoxAdapter(
             child: Padding(
@@ -314,6 +318,11 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         slivers.add(
           SliverList.list(
             children: [
+              for (final d in dayPlans)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: DayPlanTile(item: d),
+                ),
               for (final v in daySched)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -323,7 +332,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           ),
         );
       }
-      if (daySessions.isEmpty && daySched.isEmpty) {
+      if (daySessions.isEmpty && daySched.isEmpty && dayPlans.isEmpty) {
         slivers.add(
           SliverToBoxAdapter(
             child: Padding(

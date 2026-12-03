@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import 'instance_detail_page.dart';
 import 'planned_session_view.dart';
 import 'program_common.dart';
+import 'planned_session_lookup.dart';
 import 'programs_providers.dart';
 
 class PlannedSessionPage extends ConsumerWidget {
@@ -21,7 +22,7 @@ class PlannedSessionPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final async = ref.watch(instanceViewProvider(instanceId));
+    final async = ref.watch(plannedSessionViewProvider((id: instanceId, seq: planSeq)));
     final view = async.value;
     final plan = view?.plan.where((w) => w.planSeq == planSeq).firstOrNull;
     return Scaffold(

@@ -12,11 +12,16 @@ import '../scheduled/scheduled_logic.dart';
 import '../scheduled/scheduled_providers.dart';
 import '../session/session_controller.dart' show planItemsProvider;
 import 'calendar_logic.dart';
+import 'calendar_plan_providers.dart';
 
 /// [first]~[last] 사이 "예정" 윤곽 점을 찍을 날: 프로그램 다음 회차의 예정일(FIXED_DATE, 또는 SHIFT의 시작 전 시작일·옮긴 날짜) +
 /// 하루짜리 예정 운동(건너뜀·완료 제외).
-Set<DateTime> plannedDays(WidgetRef ref, DateTime first, DateTime last) {
+/// [programSessions]가 true면 범위 안 날짜가 있는 프로그램 회차 전부(오늘 이후)도 더한다(기록 탭 달력).
+Set<DateTime> plannedDays(WidgetRef ref, DateTime first, DateTime last, {bool programSessions = false}) {
   final planned = <DateTime>{};
+  if (programSessions) {
+    planned.addAll(ref.watch(plannedProgramSessionsProvider((first: first, last: last))).keys);
+  }
   for (final p in ref.watch(planItemsProvider).value ?? const []) {
     final sd = p.next?.scheduledDate;
     if (sd == null) continue;
@@ -268,6 +273,56 @@ class MonthDayCell extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 고른 날의 프로그램 예정 회차 한 줄: 프로그램 이름 · 날 이름 · 종목/세트 수. 누르면 그 회차 미리보기.
+class DayPlanTile extends StatelessWidget {
+  const DayPlanTile({super.key, required this.item});
+  final DatedPlan item;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final c = AppColors.of(context);
+    final w = item.plan;
+    final sets = w.exercises.fold<int>(0, (n, e) => n + e.sets.length);
+    return InkWell(
+      key: Key('day-plan-${item.instance.id}-${w.planSeq}'),
+      onTap: () => context.push(Routes.instancePlan(item.instance.id, w.planSeq)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.event_repeat_outlined, color: c.fg2),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.instance.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      '${w.dayName} · ${l.schedCounts(w.exercises.length, sets)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: c.fg2),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: c.fg2),
+            ],
           ),
         ),
       ),

@@ -52,13 +52,15 @@ class HistoryCalendarHeader extends ConsumerWidget {
             .watch(calendarRangeProvider((first: days.first, last: days.last)))
             .value ??
         const <DateTime, List<SessionSummary>>{};
-    final planned = plannedDays(ref, days.first, days.last);
+    final planned = plannedDays(ref, days.first, days.last, programSessions: true);
     final prCounts = ref.watch(sessionPrCountsProvider).value ?? const <String, int>{};
     bool prDay(DateTime d) => byDay[d]?.any((s) => (prCounts[s.id] ?? 0) > 0) ?? false;
     final sched = ref.watch(
       scheduledViewsProvider((from: dayKey(days.first), to: dayKey(days.last))),
     );
     final schedDays = {for (final v in sched) v.workout.plannedDate};
+    // 월 달력의 윤곽 점: 하루짜리 예정 운동 + 날짜가 있는 프로그램 회차.
+    bool monthPlanned(DateTime d) => schedDays.contains(dayKey(d)) || planned.contains(d);
 
     final String title;
     if (expanded) {
@@ -107,9 +109,7 @@ class HistoryCalendarHeader extends ConsumerWidget {
                           isSelected: days[r * 7 + i] == selected,
                           worked: byDay.containsKey(days[r * 7 + i]),
                           hasPr: prDay(days[r * 7 + i]),
-                          scheduled: schedDays.contains(
-                            dayKey(days[r * 7 + i]),
-                          ),
+                          scheduled: monthPlanned(days[r * 7 + i]),
                           onTap: () => onSelect(days[r * 7 + i]),
                         ),
                       ),
@@ -129,9 +129,8 @@ class HistoryCalendarHeader extends ConsumerWidget {
                     isFuture: days[i].isAfter(today),
                     worked: byDay.containsKey(days[i]),
                     hasPr: prDay(days[i]),
-                    planned:
-                        planned.contains(days[i]) &&
-                        !byDay.containsKey(days[i]),
+                    // 운동한 날과 겹치면 점은 운동한 표시만, 읽기 문구에는 예정도 넣는다.
+                    planned: planned.contains(days[i]),
                     isSelected: days[i] == selected,
                     onTap: () => onSelect(days[i]),
                   ),
