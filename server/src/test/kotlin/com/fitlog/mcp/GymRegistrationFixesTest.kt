@@ -398,11 +398,11 @@ class GymRegistrationFixesTest {
     }
 
     @Test
-    fun tool_count_stays_46_and_save_location_schema_has_new_fields() = a2Test {
+    fun tool_count_is_47_and_save_location_schema_has_new_fields() = a2Test {
         val ctx = plainClient().ctx()
         val tools = ctx.c.mcpPost(ctx.conn.access, ctx.sid, """{"jsonrpc":"2.0","id":3,"method":"tools/list"}""").json()
             .result()["tools"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(46, tools.size)
+        assertEquals(47, tools.size)
         val props = tools.first { it.str("name") == "save_location" }["inputSchema"]!!.jsonObject["properties"]!!.jsonObject
         assertNotNull(props["dumbbellRange"]); assertNotNull(props["dumbbellsStatus"]); assertNotNull(props["platesStatus"])
         val machineProps = props["machines"]!!.jsonObject["items"]!!.jsonObject["properties"]!!.jsonObject

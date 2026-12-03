@@ -70,6 +70,8 @@ internal val resolutionsS = S.map(
 internal val writeOut = S.obj(
     "status" to S.str("SAVED 또는 NEEDS_RESOLUTION", enum = listOf("SAVED", "NEEDS_RESOLUTION")),
     "created" to S.bool("false 면 같은 묶음이 이미 저장되어 있어 바뀐 것이 없음"),
+    "counts" to S.anyObj("created=false 일 때 종류별 UNCHANGED/SKIP 등 개수"),
+    "noChangeReason" to S.str("created=false 일 때 바뀐 것이 없는 이유. 기존 세션 수정은 edit_sessions"),
     "importBatchId" to idS,
     "batch" to S.anyObj("ImportBatch: id, createdAt, channel, clientName, note, summary"),
     "conflicts" to S.arr(S.anyObj("Conflict: conflictId, code, path, message, allowed, existing?, candidates?, suggested?")),
@@ -102,6 +104,12 @@ private fun parseResolutions(a: Args): Map<String, Resolution> {
     }
 }
 
+/** created=false 인 이유(contracts/v1.2/session-edit.md 2절). 같은 묶음 재전송이면 null(기존 문구 유지) */
+private fun noChangeReason(out: ImportOutcome.Saved): String? =
+    if (!out.sameBundle && (out.counts["sessions"]?.get("UNCHANGED") ?: 0) > 0)
+        "기존 세션과 같은 세션으로 보았습니다(import 는 기존 세션의 장소·기구·세트를 고치지 않습니다). 기존 세션 수정은 edit_sessions 를 쓰세요."
+    else null
+
 /** 쓰기 도구 공통: 묶음을 만들어 config.importer 로 가져온다 (import.md 파이프라인) */
 internal suspend fun importBundle(
     ctx: ToolCtx, a: Args, bundle: JsonObject, tz: String? = null,
@@ -130,7 +138,7 @@ internal suspend fun importBundle(
             }
             val msg = if (out.created) "저장했습니다" + (if (sum.isNotEmpty()) " ($sum)" else "") + ". $SAVED_NOTICE." +
                 (if (machineLines.isNotEmpty()) " 기구: " + machineLines.joinToString("; ") + "." else "")
-            else "이미 저장된 같은 묶음입니다. 바뀐 것이 없습니다."
+            else noChangeReason(out) ?: "이미 저장된 같은 묶음입니다. 바뀐 것이 없습니다."
             ToolOutput(
                 msg,
                 buildJsonObject {
@@ -139,6 +147,10 @@ internal suspend fun importBundle(
                     put("importBatchId", b.id.toString())
                     put("batch", enc(b))
                     if (out.resolved.isNotEmpty()) put("resolved", JsonArray(out.resolved))
+                    if (!out.created) {
+                        put("counts", enc(out.counts))
+                        put("noChangeReason", noChangeReason(out) ?: "이미 저장된 같은 묶음입니다. 바뀐 것이 없습니다.")
+                    }
                     put("message", "$SAVED_NOTICE")
                 },
             )

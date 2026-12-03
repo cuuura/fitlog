@@ -56,6 +56,7 @@ EXPECTED_WRITE_TOOLS = [
     "schedule_workout", "skip_scheduled_workout", "update_program", "edit_program_instance", "set_exercise_units",
     "set_exercise_weight_steps", "restore_change", "save_location",
     "request_exercise_merge",  # v1.2 기구 5단계: PENDING 요청만 만든다(앱 승인 필요)
+    "edit_sessions",  # v1.2 session-edit.md: 기록된 세션의 장소·기구·세트 제자리 수정
 ]
 EXPECTED_TOOLS = EXPECTED_READ_TOOLS + EXPECTED_WRITE_TOOLS
 
@@ -1383,6 +1384,13 @@ def build_call_cases(R, cc):
     cases["request_exercise_merge"] = lambda: {"fromExerciseName": cc.merge_from_name, "intoExerciseId": cc.exercise_id,
                                                "reason": "e2e 점검용: 기구별로 따로 만든 종목 정리"}
     cases["list_merge_requests"] = lambda: {}
+    # session-edit.md: 앱이 기록한 세션(cc.session_id)의 첫 세트 무게 정정. 먼저 dryRun 으로 부르고 사후 검증에서 적용한다
+    def edit_sessions_args():
+        s = tool_ok(R, R.need("mcp_j")["access"], R.need("mcp_j_sid"), "get_session", {"id": cc.session_id})["session"]
+        st = s["exercises"][0]["sets"][0]
+        cc.edit_set = {"sessionId": cc.session_id, "setId": st["id"], "old": st.get("weightKg"), "new": (st.get("weightKg") or 0) + 2.5}
+        return {"dryRun": True, "edits": [{"sessionId": cc.session_id, "sets": [{"setId": st["id"], "weightKg": cc.edit_set["new"]}]}]}
+    cases["edit_sessions"] = edit_sessions_args
     return cases
 
 
@@ -1390,7 +1398,7 @@ def build_call_cases(R, cc):
 CALL_ORDER = ["get_profile", "search_exercises", "list_programs", "get_program", "validate_program", "create_program",
               "create_exercise", "start_program", "list_program_instances", "get_plan", "adjust_program_instance",
               "get_program_analysis", "update_program", "edit_program_instance", "restore_change", "get_change_history", "preview_program", "log_session", "log_body_weight", "log_body_measurement", "log_one_rm", "get_strength_summary", "recommend_accessories", "get_fatigue", "import_bundle", "set_exercise_units", "set_exercise_weight_steps", "save_location", "list_locations", "list_exercise_machines", "search_gyms", "request_exercise_merge", "list_merge_requests", "schedule_workout", "list_scheduled_workouts",
-              "skip_scheduled_workout", "list_sessions", "get_session", "get_exercise_records",
+              "skip_scheduled_workout", "list_sessions", "get_session", "edit_sessions", "get_exercise_records",
               "get_exercise_progress", "get_training_summary", "get_body_measurements", "request_deletion", "list_deletion_requests", "search", "fetch"]
 
 
@@ -1501,6 +1509,8 @@ def mcp_tools(R):
         def f():
             sid = R.need("mcp_b_sid")
             conn = b
+            if name == "edit_sessions":
+                conn, sid = j_conn()
             if name == "request_exercise_merge":
                 conn, sid = j_conn()
                 if not getattr(cc, "merge_from_name", None):
@@ -1806,6 +1816,20 @@ def mcp_tools(R):
                        f"list_sessions 에 앱이 기록한 세션이 없음: {json.dumps(sc, ensure_ascii=False)[:300]}")
             if name == "get_session":
                 expect(sc["session"]["id"] == cc.session_id, "get_session 이 다른 세션을 돌려줌")
+            if name == "edit_sessions":
+                # dryRun 은 DB 를 안 바꾼다 → 같은 요청을 적용 → get_session 으로 세트 id 보존·무게 변경 확인 → 되돌림
+                es = cc.edit_set
+                expect(sc.get("status") == "DRY_RUN" and sc["changes"] and sc["changes"][0]["field"] == "weightKg",
+                       f"edit_sessions dryRun: {json.dumps(sc, ensure_ascii=False)[:300]}")
+                cur = tool_ok(R, conn["access"], sid, "get_session", {"id": es["sessionId"]})["session"]["exercises"][0]["sets"][0]
+                expect(cur["id"] == es["setId"] and cur.get("weightKg") == es["old"], "edit_sessions dryRun 이 데이터를 바꿈")
+                req = {"edits": [{"sessionId": es["sessionId"], "sets": [{"setId": es["setId"], "weightKg": es["new"]}]}]}
+                ap = tool_ok(R, conn["access"], sid, "edit_sessions", req)
+                expect(ap.get("status") == "APPLIED", f"edit_sessions 적용: {json.dumps(ap, ensure_ascii=False)[:300]}")
+                cur = tool_ok(R, conn["access"], sid, "get_session", {"id": es["sessionId"]})["session"]["exercises"][0]["sets"][0]
+                expect(cur["id"] == es["setId"] and cur.get("weightKg") == es["new"], f"edit_sessions 뒤 세트: {cur}")
+                back = {"edits": [{"sessionId": es["sessionId"], "sets": [{"setId": es["setId"], "weightKg": es["old"]}]}]}
+                expect(tool_ok(R, conn["access"], sid, "edit_sessions", back).get("status") == "APPLIED", "edit_sessions 되돌리기 실패")
             if name == "get_exercise_records":
                 expect(sc["records"].get("bestWeight"), "get_exercise_records 에 bestWeight 없음")
             if name == "get_exercise_progress":
@@ -1929,7 +1953,7 @@ def mcp_tools(R):
                 a, sid = g_conn()
             if name == "save_location":
                 a, sid = h_conn()
-            if name in ("request_exercise_merge", "list_merge_requests"):
+            if name in ("request_exercise_merge", "list_merge_requests", "edit_sessions"):
                 a, sid = j_conn()
             schema = (R.ctx["_tools_by_name"].get(name) or {}).get("inputSchema", {})
             for label, bad in schema_bad_args(schema):

@@ -101,7 +101,7 @@ private fun Transaction.persist(ctx: ImportContext, a: Analyzer): ImportOutcome.
             id = detId(uid, a.hash, "/empty"), createdAt = Times.now(), channel = ctx.channel.name,
             clientName = ctx.clientName, note = a.bundle.note, summary = emptyMap(),
         )
-        return ImportOutcome.Saved(batch, false)
+        return ImportOutcome.Saved(batch, false, counts = a.preview().counts, sameBundle = prev != null)
     }
 
     val hook = ImportPipeline.afterPhase

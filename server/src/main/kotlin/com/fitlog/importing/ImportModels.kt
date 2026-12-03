@@ -97,6 +97,10 @@ sealed interface ImportOutcome {
         val batch: ImportBatch, val created: Boolean,
         /** 기구 2단계: 저장한 세션 종목 줄마다 {exercise, machine?, matchedBy?}. 새로 저장한 세션이 없으면 빈 목록 */
         val resolved: List<JsonObject> = emptyList(),
+        /** created=false 일 때 항목 종류별 UNCHANGED/SKIP 등 분석 개수(변경 없음 사유 설명용) */
+        val counts: Map<String, Map<String, Int>> = emptyMap(),
+        /** created=false 이면서 되돌리지 않은 같은 묶음(해시)이 이미 저장돼 있는 경우 */
+        val sameBundle: Boolean = false,
     ) : ImportOutcome
 
     /** 해결 안 된 충돌이 있어 저장하지 않음 (openapi 409 CONFLICT_UNRESOLVED) */

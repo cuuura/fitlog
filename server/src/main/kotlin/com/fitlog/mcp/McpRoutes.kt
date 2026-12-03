@@ -74,7 +74,8 @@ internal const val INSTRUCTIONS = """Fitlog 헬스 기록 서버입니다. / Fit
 - 기록·처방 전에 get_profile.currentLocation 으로 지금 장소를 확인하세요. 사용자가 다른 곳에서 했다고 하면 log_session 에 location 을 넣고, 잠깐 들른 곳이면 save_location 의 makeCurrent 를 쓰지 마세요. / Before logging or prescribing, check get_profile.currentLocation. If the user trained elsewhere, pass location to log_session; for a place they only dropped by, do not use makeCurrent in save_location.
 - 좌우 독립(isoLateral) 기구: 좌우 독립 기구는 loadBasis PER_ARM 으로 저장하고 두 팔·한 팔 모두 한쪽 무게로 적으세요. 좌우가 다르면 가벼운 쪽 + 메모. 제조사·모델·유형은 모르면 비우고 지어내지 마세요. 저장 후 reviewItems 를 사용자에게 알려 주세요. / Iso-lateral machines: store with loadBasis PER_ARM and always write the one-arm weight (both arms or one arm); unequal sides = lighter side + note. Leave brand/model/type empty if unknown; report reviewItems after saving.
 - 사용자가 운동 요일을 말했으면 프로그램 days[].weekday 를 그 요일로 적고 start_program 에 skipPolicy FIXED_DATE 를 쓰세요(임의로 다른 요일을 고르지 마세요). 진행 중인 프로그램의 요일·정책은 edit_program_instance 의 weekdays·skipPolicy 로 바꿉니다. / If the user named workout weekdays, put them in days[].weekday and start with skipPolicy FIXED_DATE (never pick other weekdays on your own); change a running instance's weekdays/policy with edit_program_instance weekdays/skipPolicy.
-- 다른 헬스장에서 할 프로그램이면 preview_program 에 locationId 를 넣어 locationCheck.unavailable 를 사용자에게 알려 주세요."""
+- 다른 헬스장에서 할 프로그램이면 preview_program 에 locationId 를 넣어 locationCheck.unavailable 를 사용자에게 알려 주세요.
+- 이미 기록된 세션의 장소·기구·세트 정정은 edit_sessions(dryRun 으로 먼저 확인). import_bundle·log_session 은 새 기록용. / Fix location, machine or set values of already-logged sessions with edit_sessions (dryRun first); import_bundle and log_session are for new records."""
 
 /** 슬라이딩 윈도 호출 한도 (메모리) */
 internal class SlidingWindow(private val limit: Int, private val windowMs: Long, private val now: () -> Long = System::currentTimeMillis) {
@@ -105,7 +106,7 @@ private fun rpcResult(id: JsonElement?, result: JsonElement): JsonObject = build
     put("result", result)
 }
 
-private val ALL_TOOLS: List<Tool> = READ_TOOLS + EDIT_READ_TOOLS + WRITE_TOOLS + EDIT_WRITE_TOOLS + WEIGHT_STEP_TOOLS + LOCATION_TOOLS + PLACE_TOOLS + STRENGTH_TOOLS + ANALYSIS_TOOLS + HISTORY_READ_TOOLS + HISTORY_WRITE_TOOLS + MERGE_TOOLS
+private val ALL_TOOLS: List<Tool> = READ_TOOLS + EDIT_READ_TOOLS + WRITE_TOOLS + EDIT_WRITE_TOOLS + WEIGHT_STEP_TOOLS + LOCATION_TOOLS + PLACE_TOOLS + STRENGTH_TOOLS + ANALYSIS_TOOLS + HISTORY_READ_TOOLS + HISTORY_WRITE_TOOLS + MERGE_TOOLS + SESSION_EDIT_TOOLS
 private val TOOLS_BY_NAME = ALL_TOOLS.associateBy { it.name }
 
 private fun toolJson(t: Tool): JsonObject = buildJsonObject {
