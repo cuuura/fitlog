@@ -27,6 +27,7 @@ import '../scheduled/scheduled_providers.dart';
 import '../session/plan_logic.dart';
 import '../session/session_controller.dart';
 import '../session/session_format.dart';
+import 'plan_card_detail.dart';
 import 'plan_card_info.dart';
 import 'recovery_card.dart';
 import '../programs/program_add_sheet.dart';
@@ -380,13 +381,16 @@ class _PlanCard extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surface,
           border: Border.all(color: c.line),
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
-        child: Column(
+        child: PlanCardTap(
+          instanceId: id,
+          enabled: next != null,
+          child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -413,6 +417,7 @@ class _PlanCard extends ConsumerWidget {
                     ],
                   ),
                 ),
+                if (next != null) PlanExpandButton(instanceId: id),
               ],
             ),
             if (next != null) ...[
@@ -568,6 +573,7 @@ class _PlanCard extends ConsumerWidget {
                 ],
               ),
             ],
+            if (next != null) PlanCardDetail(instanceId: id, next: next, exerciseNames: exerciseNames),
             const SizedBox(height: 12),
             if (late)
               Row(
@@ -613,6 +619,7 @@ class _PlanCard extends ConsumerWidget {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

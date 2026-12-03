@@ -4977,5 +4977,8 @@
   "reviewOpenMachine": "기구 열기",
   "reviewStatusSaved": "전부로 표시했어요.",
   "locCheckNotRegistered": "이 장소에 등록되지 않음 · 있으면 장비에 추가",
-  "@plateMachPerArm": {"placeholders": {"side": {"type": "String"}}}
+  "@plateMachPerArm": {"placeholders": {"side": {"type": "String"}}},
+  "homePlanExpand": "운동 펼치기",
+  "homePlanCollapse": "운동 접기",
+  "homePlanDetail": "프로그램 자세히"
 }
