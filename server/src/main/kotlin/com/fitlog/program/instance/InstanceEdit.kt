@@ -1,5 +1,6 @@
 package com.fitlog.program.instance
 
+import com.fitlog.program.history.keepInstanceWeekdays
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppJson
 import com.fitlog.core.ErrorCode
@@ -118,9 +119,14 @@ internal fun Transaction.replaceInstanceDefinition(
     actor: com.fitlog.program.history.ChangeActor = com.fitlog.program.history.ChangeActor.USER,
     /** 이력 종류. SWAP·되돌리기처럼 호출자가 따로 남기면 null (program-history.md 3절) */
     recordKind: String? = com.fitlog.program.history.ChangeKind.DEFINITION,
+    /** false 면 요일 다시 얹기를 하지 않는다(되돌리기처럼 저장된 정의를 그대로 복원할 때) */
+    keepWeekdays: Boolean = true,
 ): Instance {
     lockUser(uid)
     val row = ownInstance(uid, id)
+    // 최신 정의 적용이면 이 진행에서 따로 정한 요일은 지킨다(instance-weekdays.md 4절)
+    @Suppress("NAME_SHADOWING")
+    val newDef = if (keepWeekdays) keepInstanceWeekdays(row, InstanceCtx(row).definition, newDef) else newDef
     (tm.entries + working.entries + e1rm.entries).forEach { (k, v) ->
         if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "tm.$k")
     }

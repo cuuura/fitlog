@@ -40,6 +40,7 @@ import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 import org.jetbrains.exposed.sql.update
 import java.util.UUID
+import io.ktor.client.request.patch
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -123,6 +124,42 @@ class InstanceHistoryTest {
         val res = withToday(now) { c.putDefinition(w.uid, id, w.def.copy(name = "원본이 바뀜")) }
         assertEquals(HttpStatusCode.OK, res.status)
         val after = res.objOf()
+        assertEquals(2, after["definitionRevision"]!!.jsonPrimitive.content.toInt())
+        assertEquals(false, after["stale"]!!.jsonPrimitive.content.toBoolean())
+    }
+
+    /** instance-weekdays.md 4절: 요일만 바꾼 진행은 '원본이 바뀜'이 아니고, 최신 정의를 적용해도 이 진행의 요일은 남는다 */
+    @Test
+    fun weekday_change_is_not_stale_and_applying_latest_definition_keeps_instance_weekdays() = fakeTest {
+        startApplication()
+        val c = jsonClient()
+        val w = world()
+        val id = newId()
+        withToday(now) { c.startInstance(w.uid, id, w.programId, skipPolicy = "FIXED_DATE") }
+        val patched = withToday(now) {
+            c.patch("/v1/program-instances/$id") { auth(w.uid); jsonBody(); setBody("""{"weekdays":{"A":"TUE","B":"FRI"}}""") }
+        }
+        assertEquals(HttpStatusCode.OK, patched.status)
+        val p = patched.objOf()
+        assertEquals(1, p["definitionRevision"]!!.jsonPrimitive.content.toInt())
+        assertEquals(false, p["stale"]!!.jsonPrimitive.content.toBoolean())
+
+        // 원본이 바뀐다(요일은 원본 그대로 MON·THU)
+        val changed = w.def.copy(name = "원본이 바뀜")
+        transaction {
+            Programs.update({ Programs.id eq w.programId }) {
+                it[definition] = json(changed)
+                it[revision] = 2
+            }
+        }
+        assertEquals(true, withToday(now) { c.getInstance(w.uid, id).objOf() }["stale"]!!.jsonPrimitive.content.toBoolean())
+        // 최신 정의 적용(원본 정의 그대로 보냄): 요일 고정이 깨지지 않고 이 진행의 요일이 남는다
+        val res = withToday(now) { c.putDefinition(w.uid, id, changed) }
+        assertEquals(HttpStatusCode.OK, res.status)
+        val after = res.objOf()
+        assertEquals("원본이 바뀜", after["name"]!!.jsonPrimitive.content)
+        assertEquals("TUE", after["weekdays"]!!.jsonObject["A"]!!.jsonPrimitive.content)
+        assertEquals("FRI", after["weekdays"]!!.jsonObject["B"]!!.jsonPrimitive.content)
         assertEquals(2, after["definitionRevision"]!!.jsonPrimitive.content.toInt())
         assertEquals(false, after["stale"]!!.jsonPrimitive.content.toBoolean())
     }

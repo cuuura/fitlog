@@ -2,7 +2,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/api/api_client.dart' show ApiException;
 import '../../../core/api/dto.dart' show WeightUnit;
 import '../../../core/api/history_dto.dart';
 import '../../../core/settings/settings_controller.dart';
@@ -161,11 +160,8 @@ class StaleDefinitionBanner extends ConsumerWidget {
       await refresh();
       messenger.showSnackBar(const SnackBar(content: Text('최신 정의를 적용했어요')));
     } catch (e) {
-      // 새 정의에 필요한 시작 무게가 없으면 서버가 400(details). 이 진행만 고치기에서 값을 넣게 안내한다.
-      final msg = e is ApiException && e.details.isNotEmpty
-          ? '새 정의에 필요한 시작 무게가 없어요. 메뉴의 \'이 진행만 고치기\'에서 넣어 주세요'
-          : historyErrorText(l, e);
-      messenger.showSnackBar(SnackBar(content: Text(msg)));
+      // 새 정의에 필요한 시작 무게가 없으면 서버가 400(details) 등: 원인을 그대로 알려 준다.
+      messenger.showSnackBar(SnackBar(content: Text(applyDefinitionErrorText(l, e)), duration: const Duration(seconds: 8)));
     }
   }
 

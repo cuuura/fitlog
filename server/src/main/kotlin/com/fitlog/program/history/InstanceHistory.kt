@@ -5,6 +5,7 @@ import com.fitlog.core.Ids
 import com.fitlog.core.ProgramAdjustments
 import com.fitlog.core.ProgramInstanceChanges
 import com.fitlog.core.ProgramInstances
+import com.fitlog.core.ProgramRevisions
 import com.fitlog.core.Programs
 import com.fitlog.core.Times
 import com.fitlog.core.lockUser
@@ -141,16 +142,48 @@ internal fun Transaction.programRevisionInfo(instanceRow: org.jetbrains.exposed.
     val stale = if (dr != null) dr != rev else {
         val a = runCatching { AppJson.decodeFromString<ProgramDefinition>(p[Programs.definition]) }.getOrNull()
         val b = runCatching { AppJson.decodeFromString<ProgramDefinition>(instanceRow[ProgramInstances.definition]) }.getOrNull()
-        a != b
+        a?.withoutWeekdays() != b?.withoutWeekdays()
     }
     return ProgramRevisionInfo(rev, stale)
 }
 
-/** 1-4: 인스턴스 정의가 프로그램 현재 정의와 같으면 현재 revision, 아니면 null */
+/** 요일(days[].weekday)을 뺀 정의. 요일은 인스턴스마다 따로 정하는 일정이라 '원본과 같은가' 비교에서 뺀다(instance-weekdays.md 4절) */
+internal fun ProgramDefinition.withoutWeekdays(): ProgramDefinition = copy(days = days.map { it.copy(weekday = null) })
+
+/** 1-4: 인스턴스 정의가 프로그램 현재 정의와 같으면(요일 차이는 무시) 현재 revision, 아니면 null */
 internal fun Transaction.definitionRevisionFor(programId: UUID, def: ProgramDefinition): Int? {
     val row = Programs.selectAll().where { Programs.id eq programId }.singleOrNull() ?: return null
     val stored = runCatching { AppJson.decodeFromString<ProgramDefinition>(row[Programs.definition]) }.getOrNull() ?: return null
-    return if (stored == def) row[Programs.revision] else null
+    return if (stored.withoutWeekdays() == def.withoutWeekdays()) row[Programs.revision] else null
+}
+
+/**
+ * '최신 정의 적용'(새 정의가 원본 프로그램의 현재 정의 그대로)일 때 이 인스턴스에서 따로 정한 요일을 새 정의에 다시 얹는다.
+ * 따로 정한 요일 = 인스턴스 요일이 그 인스턴스가 따르던 revision 의 원본 요일과 다른 날(그 revision 을 모르면 인스턴스 요일 전부).
+ * 얹은 결과가 요일 규칙(같은 단계 안 중복)에 어긋나면 새 정의를 그대로 쓴다.
+ */
+internal fun Transaction.keepInstanceWeekdays(instanceRow: org.jetbrains.exposed.sql.ResultRow, oldDef: ProgramDefinition, newDef: ProgramDefinition): ProgramDefinition {
+    val p = Programs.selectAll().where { Programs.id eq instanceRow[ProgramInstances.programId] }.singleOrNull() ?: return newDef
+    val current = runCatching { AppJson.decodeFromString<ProgramDefinition>(p[Programs.definition]) }.getOrNull() ?: return newDef
+    if (current != newDef) return newDef
+    val baseline: Map<String, String?>? = instanceRow[ProgramInstances.definitionRevision]?.let { dr ->
+        ProgramRevisions.selectAll().where { (ProgramRevisions.programId eq p[Programs.id]) and (ProgramRevisions.revision eq dr) }.singleOrNull()
+            ?.let { runCatching { AppJson.decodeFromString<ProgramDefinition>(it[ProgramRevisions.definition]) }.getOrNull() }
+            ?.days?.associate { it.key to it.weekday }
+    }
+    val newKeys = newDef.days.map { it.key }.toSet()
+    val keep = oldDef.days.mapNotNull { d ->
+        val wd = d.weekday ?: return@mapNotNull null
+        if (d.key !in newKeys) return@mapNotNull null
+        if (baseline != null && baseline[d.key] == wd) return@mapNotNull null
+        d.key to wd
+    }.toMap()
+    if (keep.isEmpty()) return newDef
+    return try {
+        com.fitlog.program.instance.applyWeekdays(newDef, keep)
+    } catch (e: com.fitlog.program.instance.WeekdayException) {
+        newDef
+    }
 }
 
 // ---------------------------------------------------------------- 되돌리기
@@ -215,7 +248,7 @@ internal fun Transaction.revertInstanceChange(
             val defEl = before["definition"] ?: validation("this change has no previous definition", "changeId")
             val def = runCatching { AppJson.decodeFromJsonElement(ProgramDefinition.serializer(), defEl) }.getOrNull()
                 ?: validation("the previous definition cannot be read", "changeId")
-            replaceInstanceDefinition(engine, uid, instanceId, def, emptyMap(), emptyMap(), recordKind = null)
+            replaceInstanceDefinition(engine, uid, instanceId, def, emptyMap(), emptyMap(), recordKind = null, keepWeekdays = false)
             message = "이전 정의로 되돌렸어요. 다음 회차부터 적용되고 완료한 기록은 그대로예요. / Restored the previous definition from the next session; completed sessions are unchanged."
         }
         ChangeKind.ADJUST -> {
