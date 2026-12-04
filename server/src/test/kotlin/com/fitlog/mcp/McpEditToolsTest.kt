@@ -161,6 +161,17 @@ class McpEditToolsTest {
         val l2 = call("list_program_instances", "{}").sc()["instances"]!!.jsonArray.map { it.jsonObject }.first { it["id"]!!.jsonPrimitive.content == iid }
         assertEquals("TUE", l2["weekdays"]!!.jsonObject["A"]!!.jsonPrimitive.content)
         assertEquals("FRI", l2["weekdays"]!!.jsonObject["B"]!!.jsonPrimitive.content)
+        // 같은 프로그램(요일 없음)을 요일 없이 다시 시작하면 직전 진행의 요일을 이어받는다
+        assertFalse(call("update_program", """{"programId":"$pid","definition":${stripped(false)}}""").isError())
+        val iid2 = newId()
+        val again = c.post("/v1/program-instances") {
+            auth(uid); jsonBody()
+            setBody("""{"id":"$iid2","programId":"$pid","startDate":"2026-11-02","tz":"Asia/Seoul","working":{"squat":100,"bench":60,"row":50,"ohp":40,"deadlift":120}}""")
+        }
+        assertEquals(HttpStatusCode.Created, again.status, again.bodyAsText())
+        val w2 = Json.parseToJsonElement(again.bodyAsText()).jsonObject["weekdays"]!!.jsonObject
+        assertEquals("TUE", w2["A"]!!.jsonPrimitive.content)
+        assertEquals("FRI", w2["B"]!!.jsonPrimitive.content)
         // 날 키가 통째로 바뀌어도(A·B → A1·B1) 순서대로 옮겨진다
         val renamed = call("edit_program_instance", """{"instanceId":"$iid","definition":${stripped(true)}}""")
         assertFalse(renamed.isError(), renamed.toString())

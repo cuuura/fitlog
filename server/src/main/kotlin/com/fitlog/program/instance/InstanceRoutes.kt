@@ -299,7 +299,7 @@ private fun Transaction.prepareStart(
         applyWeekdays(stored, weekdays)
     } catch (e: WeekdayException) {
         validation(e.message ?: "invalid weekdays", e.field)
-    }
+    }.let { d -> if (weekdays.isEmpty() && d.days.none { it.weekday != null }) inheritWeekdays(uid, programId, d) else d }
     val def = applySlotChoices(uid, applyEnd(uid, withWeekdays, durationWeeks, onEnd), slotChoices)
     val defText = if (def == stored) program[Programs.definition] else AppJson.encodeToString(ProgramDefinition.serializer(), def)
     if (policy == SkipPolicy.FIXED_DATE) requireWeekdays(def)
@@ -340,6 +340,21 @@ private fun parseStartDate(s: String): LocalDate = try {
 }
 
 /** [assignedBy] 가 있으면 트레이너 배정(v2.0)으로 기록한다. uid 는 회원 */
+/**
+ * instance-weekdays.md 6절: 요일 없는 프로그램을 요일 없이 다시 시작하면, 같은 프로그램의 가장 최근 진행에서 정한 요일을 이어받는다
+ * (AI 가 진행을 새로 만들면서 사용자가 정해 둔 요일이 사라지는 것을 막는다). 날 키가 같은 날만, 규칙에 어긋나면 이어받지 않는다.
+ */
+private fun Transaction.inheritWeekdays(uid: UUID, programId: UUID, def: ProgramDefinition): ProgramDefinition {
+    val keys = def.days.map { it.key }.toSet()
+    val prev = ProgramInstances.selectAll().where { (ProgramInstances.userId eq uid) and (ProgramInstances.programId eq programId) }
+        .orderBy(ProgramInstances.createdAt, SortOrder.DESC).limit(5)
+        .firstNotNullOfOrNull { r ->
+            runCatching { AppJson.decodeFromString<ProgramDefinition>(r[ProgramInstances.definition]) }.getOrNull()
+                ?.days?.mapNotNull { d -> d.weekday?.takeIf { d.key in keys }?.let { d.key to it } }?.toMap()?.takeIf { it.isNotEmpty() }
+        } ?: return def
+    return try { applyWeekdays(def, prev) } catch (e: WeekdayException) { def }
+}
+
 internal fun Transaction.startInstance(
     engine: ProgramCalculator, uid: UUID, body: StartInstance, assignedBy: UUID? = null,
     actor: ChangeActor = ChangeActor.USER,
