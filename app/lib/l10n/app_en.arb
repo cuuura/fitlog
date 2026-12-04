@@ -4792,5 +4792,7 @@
   "@plateMachPerArm": {"placeholders": {"side": {"type": "String"}}},
   "homePlanExpand": "Show exercises",
   "homePlanCollapse": "Hide exercises",
-  "homePlanDetail": "Program details"
+  "homePlanDetail": "Program details",
+  "instanceWeekdaysToProgram": "Also save as the program default",
+  "instanceWeekdaysToProgramHint": "Restarting this program keeps these weekdays. Applies to your own programs only."
 }

@@ -7,6 +7,8 @@ import com.fitlog.core.ErrorCode
 import com.fitlog.core.ErrorDetail
 import com.fitlog.core.ProgramAdjustments
 import com.fitlog.core.ProgramInstances
+import com.fitlog.core.Programs
+import com.fitlog.program.history.applyProgramUpdate
 import com.fitlog.core.ProgramPlanDates
 import com.fitlog.core.Times
 import com.fitlog.core.WorkoutSessions
@@ -290,4 +292,31 @@ private fun Transaction.clearPlanDatesAfter(id: UUID, seq: Int) {
 internal fun Transaction.clearUpcomingPlanDates(engine: ProgramCalculator, uid: UUID, id: UUID) {
     val seq = replayInstance(engine, ownInstance(uid, id)).state.seq
     clearPlanDatesAfter(id, seq)
+}
+
+/**
+ * contracts/v1.2/instance-weekdays.md 7절: 이 진행의 요일을 원본 프로그램의 기본 요일로도 저장한다(새 revision).
+ * 내 프로그램이 아니거나(기본 템플릿·지운 것) 원본의 날 키·요일 규칙과 안 맞으면 저장하지 않고 false.
+ * 요일만 바뀐 revision 이라, 이전 revision 을 따르던 진행은 '원본이 바뀜'이 되지 않게 새 revision 으로 옮긴다.
+ */
+internal fun Transaction.saveWeekdaysToProgram(
+    engine: ProgramCalculator, uid: UUID, instanceId: UUID,
+    actor: com.fitlog.program.history.ChangeActor = com.fitlog.program.history.ChangeActor.USER,
+): Boolean {
+    val row = ownInstance(uid, instanceId)
+    val pid = row[ProgramInstances.programId]
+    val p = Programs.selectAll().where { (Programs.id eq pid) and Programs.deletedAt.isNull() }.singleOrNull() ?: return false
+    if (p[Programs.ownerId] != uid) return false
+    val stored = runCatching { AppJson.decodeFromString<ProgramDefinition>(p[Programs.definition]) }.getOrNull() ?: return false
+    val keys = stored.days.map { it.key }.toSet()
+    val wanted = InstanceCtx(row).definition.days.mapNotNull { d -> d.weekday?.takeIf { d.key in keys }?.let { d.key to it } }.toMap()
+    if (wanted.isEmpty()) return false
+    val next = try { applyWeekdays(stored, wanted) } catch (e: WeekdayException) { return false }
+    if (next == stored) return true
+    val oldRev = p[Programs.revision]
+    val res = applyProgramUpdate(engine, uid, pid, p[Programs.name], next, actor, null, null)
+    ProgramInstances.update({ (ProgramInstances.programId eq pid) and (ProgramInstances.definitionRevision eq oldRev) }) {
+        it[definitionRevision] = res.revision
+    }
+    return true
 }

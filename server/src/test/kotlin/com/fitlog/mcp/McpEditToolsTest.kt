@@ -178,6 +178,12 @@ class McpEditToolsTest {
         val newest = call("list_program_instances", "{}").sc()["instances"]!!.jsonArray.map { it.jsonObject }
             .filter { it["id"]!!.jsonPrimitive.content !in setOf(iid, iid2) }
         assertTrue(newest.isNotEmpty() && newest.all { it["weekdays"]!!.jsonObject["A"]?.jsonPrimitive?.content == "TUE" }, newest.toString())
+        // saveToProgram: 원본의 기본 요일로도 저장 → 원본 정의에 요일이 들어가고 진행은 '원본이 바뀜'이 되지 않는다
+        val saved = call("edit_program_instance", """{"instanceId":"$iid2","weekdays":{"A":"WED","B":"SAT"},"saveToProgram":true}""")
+        assertFalse(saved.isError(), saved.toString())
+        assertEquals(false, saved.sc()["instance"]!!.jsonObject["stale"]!!.jsonPrimitive.content.toBoolean())
+        val pd = Json.parseToJsonElement(c.get("/v1/programs/$pid") { auth(uid) }.bodyAsText()).jsonObject["definition"]!!.jsonObject["days"]!!.jsonArray
+        assertEquals(listOf("WED", "SAT"), pd.map { it.jsonObject["weekday"]!!.jsonPrimitive.content })
         // 날 키가 통째로 바뀌어도(A·B → A1·B1) 순서대로 옮겨진다
         val renamed = call("edit_program_instance", """{"instanceId":"$iid","definition":${stripped(true)}}""")
         assertFalse(renamed.isError(), renamed.toString())

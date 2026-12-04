@@ -119,11 +119,14 @@ private fun Transaction.startNext(engine: ProgramCalculator, ctx: InstanceCtx, s
     val stateText = AppJson.encodeToString(ProgramState.serializer(), initial)
     val now = Times.now()
     val newId = Ids.newId()
+    // instance-weekdays.md 6절: 원본에 요일이 없으면 같은 프로그램 직전 진행의 요일을 이어받는다
+    val inherited = inheritWeekdays(ctx.userId, targetId, def)
+    val defText = if (inherited == def) program[Programs.definition] else AppJson.encodeToString(ProgramDefinition.serializer(), inherited)
     ProgramInstances.insert {
         it[id] = newId
         it[userId] = ctx.userId
         it[programId] = targetId
-        it[definition] = program[Programs.definition]
+        it[definition] = defText
         it[status] = "ACTIVE"
         it[skipPolicy] = SkipPolicy.SHIFT.name
         it[startDate] = start

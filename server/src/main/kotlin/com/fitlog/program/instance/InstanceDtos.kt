@@ -220,6 +220,8 @@ data class PatchInstance(
     val adjust: AdjustInput? = null,
     /** contracts/v1.2/instance-weekdays.md: 날 키 → MON~SUN. 인스턴스 정의 사본의 days[].weekday 만 바꾼다 */
     val weekdays: Map<String, String> = emptyMap(),
+    /** instance-weekdays.md 7절: true 면 이 진행의 요일(바꾼 뒤)을 원본 프로그램의 기본 요일로도 저장한다(내 프로그램일 때만) */
+    val saveWeekdaysToProgram: Boolean = false,
 )
 
 @Serializable

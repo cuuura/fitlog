@@ -56,7 +56,7 @@ private fun Transaction.scheduleOf(ctx: ToolCtx, inst: Instance): Pair<JsonObjec
     val days = if (inst.weekdays.isEmpty()) "정해지지 않음" else inst.weekdays.entries.joinToString(" · ") { "${it.key} ${WEEKDAY_KO[it.value] ?: it.value}" }
     val text = "요일: $days / " + (if (fixed) "요일 고정" else "밀기(SHIFT)") + " / 다음 예정: " +
         upcoming.joinToString(", ") { w -> (if (fixed) w.scheduledDate?.let { md(it) + " " } else null).orEmpty() + w.dayKey }.ifEmpty { "없음" } +
-        " / 요일은 이 진행에만 저장됩니다(원본 프로그램 정의는 그대로). 진행을 새로 시작할 때는 start_program 의 weekdays·skipPolicy 로 다시 지정하세요."
+        " / 요일은 이 진행에만 저장됩니다(원본 프로그램 정의는 그대로). 앞으로도 같은 요일이면 saveToProgram: true 로 원본에도 저장하세요."
     return json to text
 }
 
@@ -191,6 +191,7 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             "e1rm" to S.map(S.num(min = 0.0), "종목 키 → RPE 하중의 기준 1RM(kg)"),
             "weekdays" to S.map(S.str(enum = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")), "날 키(A·B…) → 요일. 안 준 날은 그대로. 같은 요일을 두 날이 쓸 수 없음 / day key to weekday; omitted days unchanged"),
             "skipPolicy" to S.str("SHIFT(밀기, 기본) | FIXED_DATE(요일 고정, 모든 날에 요일 필요)", enum = listOf("SHIFT", "FIXED_DATE")),
+            "saveToProgram" to S.bool("true 면 이 진행의 요일(바꾼 뒤)을 원본 프로그램의 기본 요일로도 저장합니다(내 프로그램일 때만). 사용자가 '앞으로도 이 요일'이라고 했으면 true. 다음에 이 프로그램을 다시 시작해도 요일이 따라옵니다"),
             "override" to overrideS,
             required = listOf("instanceId"),
         ),
@@ -212,7 +213,8 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
                 (v as? JsonPrimitive)?.takeIf { it.isString }?.content ?: validation("weekdays.$k must be a string", "weekdays.$k")
             }.orEmpty()
             val policy = a.enum("skipPolicy", listOf("SHIFT", "FIXED_DATE"))
-            val scheduleGiven = weekdays.isNotEmpty() || policy != null
+            val saveToProgram = a.bool("saveToProgram") == true
+            val scheduleGiven = weekdays.isNotEmpty() || policy != null || saveToProgram
             if (defEl != null && swapEl != null) validation("exactly one of definition, swap or weekdays/skipPolicy is required", "definition")
             if (swapEl != null && scheduleGiven) validation("swap cannot be combined with weekdays or skipPolicy", "swap")
             if (defEl == null && swapEl == null && !scheduleGiven) validation("one of definition, swap, weekdays or skipPolicy is required", "definition")
@@ -225,11 +227,12 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
             if (defEl == null && swapEl == null) {
                 // 일정만: 무게가 안 바뀌므로 처방 검사 없음
                 val (inst, sched) = dbQuery {
-                    val inst = patchInstance(ctx.config.engine, ctx.userId, id, PatchInstance(skipPolicy = policy, weekdays = weekdays), actor)
+                    val inst = patchInstance(ctx.config.engine, ctx.userId, id, PatchInstance(skipPolicy = policy, weekdays = weekdays, saveWeekdaysToProgram = saveToProgram), actor)
                     inst to scheduleOf(ctx, inst)
                 }
                 return@Tool ToolOutput(
-                    "프로그램 '${inst.name}' 의 일정을 바꿨습니다. ${sched.second}",
+                    "프로그램 '${inst.name}' 의 일정을 바꿨습니다. ${sched.second}" +
+                        if (saveToProgram) " (saveToProgram: 내 프로그램이면 원본의 기본 요일로도 저장했습니다)" else "",
                     buildJsonObject {
                         put("instance", AppJson.encodeToJsonElement(inst) as JsonObject)
                         put("message", "일정만 바꿨습니다. 세트·무게는 그대로이고 예정일만 달라집니다. 지난 기록은 다시 판정되지 않습니다.")
@@ -253,7 +256,8 @@ internal val EDIT_WRITE_TOOLS: List<Tool> = listOf(
                 applied {
                     if (weekdays.isNotEmpty()) clearUpcomingPlanDates(ctx.config.engine, ctx.userId, id)
                     val replaced = replaceInstanceDefinition(ctx.config.engine, ctx.userId, id, def, tm, working, e1rm, actor = actor)
-                    if (policy == null) replaced else patchInstance(ctx.config.engine, ctx.userId, id, PatchInstance(skipPolicy = policy), actor)
+                    if (policy == null && !saveToProgram) replaced
+                    else patchInstance(ctx.config.engine, ctx.userId, id, PatchInstance(skipPolicy = policy, saveWeekdaysToProgram = saveToProgram), actor)
                 }
             } else {
                 val liftKey = swapEl!!["liftKey"]?.let { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }

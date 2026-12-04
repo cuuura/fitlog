@@ -54,11 +54,11 @@ class InstanceWeekdaysRow extends StatelessWidget {
 }
 
 /// 요일 시트를 연다. 저장하면 true. [requireAll]이면 모든 날에 요일을 골라야 저장된다('요일 고정'용).
-/// [save]에는 바뀐 날만 넘긴다. 실패하면 예외를 던져 시트 안에 오류가 보이게 한다.
+/// [save]에는 바뀐 날과 '프로그램 기본 요일로도 저장'(instance-weekdays.md 7절) 여부를 넘긴다. 실패하면 예외를 던져 시트 안에 오류가 보이게 한다.
 Future<bool?> showInstanceWeekdaysSheet(
   BuildContext context, {
   required Map<String, Object?> definition,
-  required Future<void> Function(Map<String, String> changed) save,
+  required Future<void> Function(Map<String, String> changed, bool toProgram) save,
   bool requireAll = false,
 }) => showFormSheet<bool>(
   context,
@@ -68,7 +68,7 @@ Future<bool?> showInstanceWeekdaysSheet(
 class _WeekdaysSheet extends StatefulWidget {
   const _WeekdaysSheet({required this.definition, required this.save, required this.requireAll});
   final Map<String, Object?> definition;
-  final Future<void> Function(Map<String, String> changed) save;
+  final Future<void> Function(Map<String, String> changed, bool toProgram) save;
   final bool requireAll;
 
   @override
@@ -78,6 +78,7 @@ class _WeekdaysSheet extends StatefulWidget {
 class _WeekdaysSheetState extends State<_WeekdaysSheet> {
   late final Map<String, String> _initial = programDayWeekdays(widget.definition);
   late Map<String, String> _now = {..._initial};
+  bool _toProgram = true;
 
   List<Map<String, Object?>> get _days => programDays(widget.definition);
 
@@ -95,14 +96,15 @@ class _WeekdaysSheetState extends State<_WeekdaysSheet> {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final c = AppColors.of(context);
-    final canSave = !_duplicate && _changed.isNotEmpty && (!widget.requireAll || _complete);
+    final canSave =
+        !_duplicate && (_changed.isNotEmpty || (_toProgram && _now.isNotEmpty)) && (!widget.requireAll || _complete);
     return FormSheet<bool>(
       title: l.instanceWeekdaysSheetTitle,
       submitLabel: l.commonSave,
       enabled: canSave,
       failureMessage: (e) => errorMessage(l, e),
       onSubmit: () async {
-        await widget.save(_changed);
+        await widget.save(_changed, _toProgram);
         return true;
       },
       children: [
@@ -129,6 +131,16 @@ class _WeekdaysSheetState extends State<_WeekdaysSheet> {
               ),
             ],
           ),
+        CheckboxListTile(
+          key: const Key('instance-weekdays-to-program'),
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _toProgram,
+          onChanged: (v) => setState(() => _toProgram = v ?? false),
+          title: Text(l.instanceWeekdaysToProgram),
+          subtitle: Text(l.instanceWeekdaysToProgramHint),
+        ),
         if (_duplicate)
           Row(
             key: const Key('instance-weekdays-duplicate'),

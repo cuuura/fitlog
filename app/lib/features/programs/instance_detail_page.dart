@@ -288,10 +288,14 @@ class _Body extends ConsumerWidget {
       context,
       definition: def,
       requireAll: fixed,
-      save: (changed) async {
+      save: (changed, toProgram) async {
         await repo.patchInstance(
           inst.id,
-          InstancePatch(weekdays: changed, skipPolicy: fixed ? SkipPolicy.FIXED_DATE : null),
+          InstancePatch(
+            weekdays: changed,
+            skipPolicy: fixed ? SkipPolicy.FIXED_DATE : null,
+            saveWeekdaysToProgram: toProgram,
+          ),
         );
         await refresh();
       },

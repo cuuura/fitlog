@@ -180,7 +180,11 @@ void main() {
     expect(_chipSelected(tester, 'C', 'FRI'), isTrue);
     expect(_chipSelected(tester, 'D', 'SUN'), isTrue);
     expect(_chipSelected(tester, 'B', 'TUE'), isFalse);
-    // 바뀐 게 없으면 저장 비활성.
+    // '프로그램 기본 요일로도 저장'이 기본으로 켜져 있어 바뀐 게 없어도 저장할 수 있고, 끄면 비활성.
+    expect(_submit(tester).onPressed, isNotNull);
+    await tester.ensureVisible(find.byKey(const Key('instance-weekdays-to-program')));
+    await tester.tap(find.byKey(const Key('instance-weekdays-to-program')));
+    await tester.pumpAndSettle();
     expect(_submit(tester).onPressed, isNull);
   });
 
@@ -209,6 +213,7 @@ void main() {
     expect(p.weekdays, {'B': 'TUE', 'C': 'THU', 'D': 'FRI'});
     expect(p.skipPolicy, isNull);
     expect(p.toJson(), {
+      'saveWeekdaysToProgram': true,
       'weekdays': {'B': 'TUE', 'C': 'THU', 'D': 'FRI'},
     });
     expect(find.byKey(const Key('instance-weekday-A-MON')), findsNothing);

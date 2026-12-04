@@ -4980,5 +4980,7 @@
   "@plateMachPerArm": {"placeholders": {"side": {"type": "String"}}},
   "homePlanExpand": "운동 펼치기",
   "homePlanCollapse": "운동 접기",
-  "homePlanDetail": "프로그램 자세히"
+  "homePlanDetail": "프로그램 자세히",
+  "instanceWeekdaysToProgram": "프로그램 기본 요일로도 저장",
+  "instanceWeekdaysToProgramHint": "이 프로그램을 다시 시작해도 같은 요일로 시작해요. 내가 만든 프로그램에만 적용돼요."
 }

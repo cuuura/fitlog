@@ -483,6 +483,11 @@ internal fun Transaction.patchInstance(
         row = loadInstanceRow(uid, id)!!
         needsReplay = true
     }
+    if (body.saveWeekdaysToProgram) {
+        saveWeekdaysToProgram(engine, uid, id, actor)
+        row = loadInstanceRow(uid, id)!!
+        needsReplay = true
+    }
     if (status != null || policy != null) {
         row = loadInstanceRow(uid, id)!!
         val nextStatus = status ?: row[ProgramInstances.status]

@@ -782,10 +782,15 @@ class InstancePatch {
     this.adjustWorking,
     this.adjustE1rm,
     this.weekdays = const {},
+    this.saveWeekdaysToProgram = false,
   });
+
+  /// instance-weekdays.md 7절: 이 진행의 요일을 원본 프로그램의 기본 요일로도 저장(내 프로그램일 때만).
+  final bool saveWeekdaysToProgram;
 
   Map<String, Object?> toJson() => {
     if (status != null) 'status': status!.name,
+    if (saveWeekdaysToProgram) 'saveWeekdaysToProgram': true,
     if (skipPolicy != null) 'skipPolicy': skipPolicy!.name,
     if (weekdays.isNotEmpty) 'weekdays': weekdays,
     if (adjustTm != null || adjustWorking != null || adjustE1rm != null)

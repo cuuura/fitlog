@@ -59,3 +59,14 @@ DB 변경 없음. 엔진(`engine/`) 변경 없음. 모든 새 필드는 선택�
 
 - 시작(REST `prepareStart`와 MCP `start_program`·가져오기 `startPrograms`의 `ImportAnalyzer`, 둘 다 `inheritWeekdays`)에서 `weekdays` 입력이 없고 프로그램 정의에도 요일이 하나도 없으면, 같은 사용자·같은 프로그램의 가장 최근 진행(끝났거나 지운 것 포함, 최근 5개 중 요일이 있는 첫 진행)의 요일을 날 키가 같은 날에 이어받는다.
 - 요일 규칙에 어긋나면 이어받지 않는다. `skipPolicy`는 이어받지 않는다(입력대로, 기본 SHIFT).
+- 다음 프로그램 자동 시작(`InstanceEnd.startNext`, NEXT_PROGRAM)도 같은 이어받기를 쓴다.
+
+## 7. 프로그램 기본 요일로도 저장 (2026-12-04, 사용자 결정 "원본에도 저장 선택지")
+
+진행별 요일 변경은 그대로 두고, 고르면 원본 프로그램 정의에도 반영해 다시 시작해도 요일이 따라오게 한다.
+
+- REST `PATCH /v1/program-instances/{id}`: 선택 필드 `saveWeekdaysToProgram`(기본 false). true면 `weekdays` 적용 뒤 이 진행의 요일을 원본 프로그램 `days[].weekday`(날 키가 같은 날)에 저장한다(프로그램 새 revision, 변경 이력 한 건). `weekdays` 없이 이 필드만 보내도 된다(지금 요일을 원본에 저장).
+- 내 프로그램이 아니거나(기본 템플릿), 원본의 요일 규칙에 어긋나면 원본은 그대로 두고 오류 없이 넘어간다.
+- 요일만 다른 revision이라, 이전 revision을 따르던 그 프로그램의 진행들은 `definitionRevision`을 새 revision으로 옮겨 '원본이 바뀜'이 뜨지 않게 한다. 다른 진행의 요일은 바꾸지 않는다.
+- MCP `edit_program_instance`: 선택 입력 `saveToProgram`(boolean). 일정만 호출·definition 호출 모두에서 쓸 수 있고 단독으로도 된다.
+- 앱 요일 시트: 체크박스 '프로그램 기본 요일로도 저장'(키 `instance-weekdays-to-program`, 기본 켜짐). 켜져 있으면 바뀐 날이 없어도 저장할 수 있다. 웹 편집기는 웹 스레드 담당.
