@@ -313,7 +313,7 @@ class DayPlanTile extends StatelessWidget {
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                     ),
                     Text(
-                      '${w.dayName} · ${l.schedCounts(w.exercises.length, sets)}',
+                      '${item.estimated ? '${l.homePlanEstimated} · ' : ''}${w.dayName} · ${l.schedCounts(w.exercises.length, sets)}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 13, color: c.fg2),

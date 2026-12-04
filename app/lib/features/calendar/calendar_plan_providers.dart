@@ -1,4 +1,4 @@
-// 기록 탭 달력에 올릴 프로그램 예정 회차(날짜가 있는 것만). 진행 중 프로그램마다 계획을 한 번 받아 범위로 자른다.
+// 기록 탭 달력에 올릴 프로그램 예정 회차(서버가 준 날짜 + 밀기 회차의 예상 날짜). 진행 중 프로그램마다 계획을 한 번 받아 범위로 자른다.
 // 실패·로딩 중에는 빈 결과라서 달력은 기존 표시만으로 그대로 동작한다.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,8 +7,8 @@ import '../../core/clock.dart';
 import '../../data/providers.dart';
 import '../../domain/repositories.dart' show InstancePlan;
 import '../session/session_controller.dart' show planItemsProvider;
-import '../web/plan/web_plan_data.dart' show shiftGapDays;
 import 'calendar_logic.dart';
+import 'plan_dates.dart';
 
 /// 서버가 한 번에 주는 계획 회차 수의 상한(GET plan count 1~84).
 const kCalendarPlanMaxCount = 84;
@@ -18,15 +18,18 @@ const kCalendarPlanBuckets = [42, 84];
 
 /// 날짜가 있는 프로그램 예정 회차 하나.
 class DatedPlan {
-  const DatedPlan(this.instance, this.plan);
+  const DatedPlan(this.instance, this.plan, {this.estimated = false});
   final Instance instance;
   final PlannedWorkout plan;
+
+  /// 서버가 준 날짜가 아니라 요일·간격으로 어림한 날짜인가(밀기 방식).
+  final bool estimated;
 }
 
 /// 오늘부터 [daysAhead]일 뒤까지 덮는 데 필요한 회차 수를 버킷으로 올림한 값.
 int calendarPlanCount(Instance i, int daysAhead) {
   final d = daysAhead < 0 ? 0 : daysAhead;
-  final need = i.skipPolicy == SkipPolicy.FIXED_DATE ? d + 1 : (d / shiftGapDays(i)).ceil() + 1;
+  final need = i.skipPolicy == SkipPolicy.FIXED_DATE ? d + 1 : (d / planGapDays(i, const [])).ceil() + 1;
   for (final b in kCalendarPlanBuckets) {
     if (need <= b) return b;
   }
@@ -60,12 +63,10 @@ final plannedProgramSessionsProvider = Provider.autoDispose
             .watch(instanceDatedPlanProvider((id: p.instance.id, count: calendarPlanCount(p.instance, days))))
             .value ??
         const <PlannedWorkout>[];
-    for (final w in plan) {
-      final sd = w.scheduledDate;
-      if (sd == null) continue;
-      final d = dateOnly(sd);
+    for (final e in datedPlan(p.instance, plan, today)) {
+      final d = e.date;
       if (d.isBefore(today) || d.isBefore(r.first) || d.isAfter(r.last)) continue;
-      out.putIfAbsent(d, () => []).add(DatedPlan(p.instance, w));
+      out.putIfAbsent(d, () => []).add(DatedPlan(p.instance, e.plan, estimated: e.estimated));
     }
   }
   for (final l in out.values) {

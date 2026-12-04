@@ -7,6 +7,7 @@ import 'package:fitlog/features/history/history_page.dart';
 import 'package:fitlog/features/programs/planned_session_lookup.dart';
 import 'package:fitlog/l10n/gen/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:fitlog/features/calendar/plan_dates.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,10 +23,11 @@ class _FailingPrograms extends MemoryProgramRepository {
   }
 }
 
-PlannedWorkout pw(String inst, int seq, DateTime? date, {String name = 'B-1 하체 무릎 우세'}) => PlannedWorkout(
+PlannedWorkout pw(String inst, int seq, DateTime? date, {String name = 'B-1 하체 무릎 우세', String? weekday, int dayIndex = 0}) => PlannedWorkout(
   instanceId: inst,
   planSeq: seq,
-  dayIndex: 0,
+  dayIndex: dayIndex,
+  weekday: weekday,
   dayKey: 'd',
   dayName: name,
   week: 1,
@@ -209,20 +211,45 @@ void main() {
     expect(find.text('plan-page a 2'), findsOneWidget);
   });
 
-  testWidgets('SHIFT instance without dates adds no marks and no tiles', (tester) async {
+  testWidgets('SHIFT instance with weekdays shows estimated sessions on those weekdays', (tester) async {
+    const wds = ['MON', 'TUE', 'THU', 'FRI'];
     await open(
       tester,
       instances: {'s': inst('s', SkipPolicy.SHIFT)},
       plans: {
-        's': [for (var i = 1; i <= 6; i++) pw('s', i, null)],
+        // 오늘은 2026-11-26(목). 다음 회차가 목요일 날(dayIndex 2)부터: 목·금·월·화·목·금
+        's': [for (var i = 1; i <= 6; i++) pw('s', i, null, weekday: wds[(i + 1) % 4], dayIndex: (i + 1) % 4)],
       },
       expand: true,
     );
-    expect(find.byKey(const Key('month-calendar')), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w.key.toString().contains('cal-sched-')), findsNothing);
-    await tester.tap(find.byKey(const Key('cal-day-2026-11-28')));
+    for (final d in ['2026-11-26', '2026-11-27', '2026-11-30', '2026-12-01', '2026-12-03', '2026-12-04']) {
+      expect(find.byKey(Key('cal-sched-$d')), findsOneWidget, reason: d);
+    }
+    for (final d in ['2026-11-28', '2026-11-29', '2026-12-02']) {
+      expect(find.byKey(Key('cal-sched-$d')), findsNothing, reason: d);
+    }
+    await tester.tap(find.byKey(const Key('cal-day-2026-11-27')));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byWidgetPredicate((w) => w.key.toString().contains('day-plan-')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 300));
+    final tile = find.byKey(const Key('day-plan-s-2'));
+    expect(tile, findsOneWidget);
+    expect(find.descendant(of: tile, matching: find.textContaining('예상')), findsOneWidget);
+  });
+
+  test('datedPlan: 서버 날짜는 그대로, 밀기는 요일을 따르고, 요일이 없으면 간격으로 어림한다', () {
+    final t = DateTime(2026, 11, 26); // 목
+    final i = inst('s', SkipPolicy.SHIFT);
+    // 요일 있음: 금 → 월 → 금(다음 주)
+    final a = datedPlan(i, [pw('s', 1, null, weekday: 'FRI'), pw('s', 2, null, weekday: 'MON', dayIndex: 1), pw('s', 3, null, weekday: 'FRI')], t);
+    expect([for (final e in a) e.date], [DateTime(2026, 11, 27), DateTime(2026, 11, 30), DateTime(2026, 12, 4)]);
+    expect(a.every((e) => e.estimated), isTrue);
+    // 서버 날짜(옮긴 날짜 등)는 추정이 아니고, 그 뒤 회차는 그 날짜 다음부터 찾는다
+    final b = datedPlan(i, [pw('s', 1, DateTime(2026, 12, 2)), pw('s', 2, null, weekday: 'MON', dayIndex: 1)], t);
+    expect(b[0].estimated, isFalse);
+    expect(b[1].date, DateTime(2026, 12, 7));
+    // 요일 없음: 날 2개짜리 프로그램이면 3일 간격, 오늘부터
+    final c = datedPlan(i, [pw('s', 1, null), pw('s', 2, null, dayIndex: 1), pw('s', 3, null)], t);
+    expect([for (final e in c) e.date], [DateTime(2026, 11, 26), DateTime(2026, 11, 29), DateTime(2026, 12, 2)]);
   });
 
   testWidgets('plan load failure leaves the calendar working', (tester) async {

@@ -1143,6 +1143,9 @@ class PlannedWorkout {
   /// v1.5: 옮겼고 FIXED_DATE일 때만, 옮기기 전 예정일.
   final DateTime? originalDate;
 
+  /// 이 회차 날의 요일(MON~SUN, 진행에서 바꾼 요일 포함). 요일이 없는 날이면 null. instance-weekdays.md.
+  final String? weekday;
+
   /// true = 첫 회차(확정). false = 모두 성공 가정 예상치(오프라인 캐시용).
   final bool confirmed;
 
@@ -1164,6 +1167,7 @@ class PlannedWorkout {
     this.scheduledDate,
     this.moved = false,
     this.originalDate,
+    this.weekday,
     this.confirmed = false,
     this.estimatedMinutes,
     required this.exercises,
@@ -1182,6 +1186,7 @@ class PlannedWorkout {
     scheduledDate: _date(j['scheduledDate']),
     moved: j['moved'] as bool? ?? false,
     originalDate: _date(j['originalDate']),
+    weekday: j['weekday'] as String?,
     confirmed: j['confirmed'] as bool? ?? false,
     estimatedMinutes: j['estimatedMinutes'] is num ? (j['estimatedMinutes'] as num).toInt() : null,
     exercises: [for (final e in (j['exercises'] as List? ?? const [])) PlannedExercise.fromJson((e as Map).cast())],
@@ -1199,6 +1204,7 @@ class PlannedWorkout {
     if (scheduledDate != null) 'scheduledDate': formatDate(scheduledDate!),
     if (moved) 'moved': true,
     if (originalDate != null) 'originalDate': formatDate(originalDate!),
+    'weekday': ?weekday,
     'confirmed': confirmed,
     'estimatedMinutes': ?estimatedMinutes,
     'exercises': [for (final e in exercises) e.toJson()],
@@ -1218,6 +1224,7 @@ class PlannedWorkout {
     scheduledDate: scheduledDate,
     moved: moved,
     originalDate: originalDate,
+    weekday: weekday,
     confirmed: false,
     estimatedMinutes: estimatedMinutes,
     exercises: exercises,

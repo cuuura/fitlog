@@ -1,6 +1,7 @@
 // 웹 계획 화면(이번 주·계획 달력)이 같이 쓰는 데이터 층.
 // 진행 중 인스턴스와 계획(GET plan, 최대 84회차=12주), 예정 운동(로컬 DB), 끝난 세션(로컬 DB)을 합친다.
 // 프로그램 회차 날짜 옮기기는 contracts/v1.5/plan-move.md(PUT·DELETE plan/{planSeq}/date).
+import '../../calendar/plan_dates.dart' show weekdayNumber;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/dto.dart';
@@ -235,7 +236,7 @@ List<WebPlanEntry> programEntries(List<WebInstancePlan> plans, DateTime today) {
         estimated = false;
       } else {
         // 날마다 요일이 정해져 있으면(정의 days[].weekday, 진행에서 바꾼 요일 포함) 직전 항목 다음 날부터 그 요일을 찾는다.
-        final wd = dayWeekday(ip.instance, w.dayIndex);
+        final wd = weekdayNumber(w.weekday) ?? dayWeekday(ip.instance, w.dayIndex);
         if (wd != null) {
           var d = prev == null ? t : DateTime(prev.year, prev.month, prev.day + 1);
           if (d.isBefore(t)) d = t;
