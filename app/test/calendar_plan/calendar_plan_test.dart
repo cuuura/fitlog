@@ -23,7 +23,7 @@ class _FailingPrograms extends MemoryProgramRepository {
   }
 }
 
-PlannedWorkout pw(String inst, int seq, DateTime? date, {String name = 'B-1 하체 무릎 우세', String? weekday, int dayIndex = 0, int week = 1}) => PlannedWorkout(
+PlannedWorkout pw(String inst, int seq, DateTime? date, {String name = 'B-1 하체 무릎 우세', String? weekday, int dayIndex = 0, int week = 1, DateTime? expected}) => PlannedWorkout(
   instanceId: inst,
   planSeq: seq,
   dayIndex: dayIndex,
@@ -33,6 +33,7 @@ PlannedWorkout pw(String inst, int seq, DateTime? date, {String name = 'B-1 하�
   week: week,
   cycle: 1,
   scheduledDate: date,
+  expectedDate: expected,
   exercises: [
     PlannedExercise(
       key: 'a',
@@ -254,6 +255,21 @@ void main() {
     final d = datedPlan(i, [for (var n = 0; n < 8; n++) pw('s', n + 1, null, dayIndex: n, week: n ~/ 4 + 1)], t);
     expect(sessionsPerWeek(i, [for (final e in d) e.plan]), 4);
     expect([for (final e in d) e.date.difference(t).inDays], [0, 1, 3, 5, 7, 8, 10, 12]);
+  });
+
+  test('datedPlan: 서버 expectedDate를 쓰고(지난 날은 오늘로), 없으면 기존 어림으로 돌아간다', () {
+    final t = DateTime(2026, 11, 26);
+    final i = inst('s', SkipPolicy.SHIFT);
+    final a = datedPlan(i, [
+      pw('s', 1, DateTime(2026, 11, 26), expected: DateTime(2026, 11, 26)),
+      pw('s', 2, null, dayIndex: 1, expected: DateTime(2026, 11, 29)),
+      pw('s', 3, null, dayIndex: 2, expected: DateTime(2026, 11, 20)), // 지난 날 → 오늘
+    ], t);
+    expect([for (final e in a) e.date], [DateTime(2026, 11, 26), DateTime(2026, 11, 29), DateTime(2026, 11, 26)]);
+    expect([for (final e in a) e.estimated], [false, true, true]);
+    // expectedDate가 없는 구버전 서버 응답은 기존 어림(주 3회 2일 간격)
+    final b = datedPlan(i, [pw('s', 1, null), pw('s', 2, null, dayIndex: 1), pw('s', 3, null)], t);
+    expect([for (final e in b) e.date], [DateTime(2026, 11, 26), DateTime(2026, 11, 28), DateTime(2026, 11, 30)]);
   });
 
   testWidgets('plan load failure leaves the calendar working', (tester) async {

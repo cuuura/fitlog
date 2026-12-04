@@ -4984,5 +4984,37 @@
   "instanceWeekdaysToProgram": "프로그램 기본 요일로도 저장",
   "instanceWeekdaysToProgramHint": "이 프로그램을 다시 시작해도 같은 요일로 시작해요. 내가 만든 프로그램에만 적용돼요.",
   "edSaveWeekdaysToProgram": "바꾼 요일을 원래 프로그램에도 저장",
-  "edSaveWeekdaysToProgramFailed": "요일을 원래 프로그램에 저장하지 못했어요. 이 진행에는 저장됐어요."
+  "edSaveWeekdaysToProgramFailed": "요일을 원래 프로그램에 저장하지 못했어요. 이 진행에는 저장됐어요.",
+  "dupStartTitle": "이미 진행 중인 프로그램이에요",
+  "dupStartBody": "{name}을(를) {date}에 시작해 지금 진행 중이에요. 새로 시작하기 전에 어떻게 할까요?",
+  "@dupStartBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "dupStartEndOld": "기존 진행 끝내고 시작",
+  "dupStartTogether": "같이 진행",
+  "dupStartEndFailed": "시작은 됐지만 기존 진행({name})을 끝내지 못했어요. 프로그램 화면에서 직접 끝내 주세요.",
+  "@dupStartEndFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sameProgramBanner": "같은 프로그램이 {count}개 더 진행 중이에요",
+  "@sameProgramBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "diagCopy": "진단 정보 복사",
+  "diagCopied": "진단 정보를 복사했어요"
 }

@@ -99,6 +99,41 @@ void main() {
     expect(PlannedWorkout.fromJson(i.next!.toJson()).dayKey, 'B');
   });
 
+  test('expectedDate·sameProgramActive: 없으면 null·빈 목록, 있으면 파싱', () {
+    Map<String, Object?> inst0() => {
+      'id': 'i',
+      'programId': 'p',
+      'name': 'N',
+      'status': 'ACTIVE',
+      'skipPolicy': 'SHIFT',
+      'startDate': '2026-11-26',
+      'state': {'tm': {}, 'working': {}},
+    };
+    Map<String, Object?> plan0() => {
+      'planSeq': 1,
+      'dayIndex': 0,
+      'dayKey': 'A',
+      'dayName': 'A',
+      'week': 1,
+      'cycle': 1,
+      'exercises': [],
+    };
+    final old = Instance.fromJson({...inst0(), 'next': plan0()});
+    expect(old.sameProgramActive, isEmpty);
+    expect(old.next!.expectedDate, isNull);
+    final nul = Instance.fromJson({...inst0(), 'sameProgramActive': null, 'next': {...plan0(), 'expectedDate': null}});
+    expect(nul.sameProgramActive, isEmpty);
+    expect(nul.next!.expectedDate, isNull);
+    final neu = Instance.fromJson({
+      ...inst0(),
+      'sameProgramActive': ['a', 'b'],
+      'next': {...plan0(), 'expectedDate': '2026-11-28'},
+    });
+    expect(neu.sameProgramActive, ['a', 'b']);
+    expect(formatDate(neu.next!.expectedDate!), '2026-11-28');
+    expect(Instance.fromJson(neu.toJson()).sameProgramActive, ['a', 'b']);
+  });
+
   group('Program display fields', () {
     Map<String, Object?> base() => {'id': 'p1', 'name': 'N', 'builtIn': true, 'dayCount': 4};
 

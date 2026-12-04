@@ -55,7 +55,8 @@ int sessionsPerWeek(Instance i, List<PlannedWorkout> plan) {
 int planGapDays(Instance i, List<PlannedWorkout> plan) => (7 / sessionsPerWeek(i, plan)).floor().clamp(1, 7);
 
 /// 계획 회차마다 날짜를 정한다. 서버가 준 예정일(날짜 고정·옮긴 날짜·미래 시작일)은 그대로 쓰고,
-/// 날짜가 없으면(밀기) 직전 회차 다음 날부터 그 날의 요일을 찾는다. 요일이 없으면 한 주에 [sessionsPerWeek]번이 되도록
+/// 날짜가 없으면(밀기) 서버가 준 예상일(expectedDate)을 쓴다(오늘보다 앞이면 오늘, 추정 표시).
+/// 예상일도 없으면(구버전 서버) 직전 회차 다음 날부터 그 날의 요일을 찾는다. 요일이 없으면 한 주에 [sessionsPerWeek]번이 되도록
 /// 고르게 띄운다(주 4회면 1·2·2·2일 간격). 매일 하는 것처럼 보이면 안 된다.
 /// 추정 날짜는 [today]보다 앞서지 않는다.
 List<PlanDate> datedPlan(Instance i, List<PlannedWorkout> plan, DateTime today) {
@@ -70,6 +71,10 @@ List<PlanDate> datedPlan(Instance i, List<PlannedWorkout> plan, DateTime today) 
     if (fixed != null) {
       date = dateOnly(fixed);
       out.add(PlanDate(w, date, false));
+    } else if (w.expectedDate != null) {
+      final e = dateOnly(w.expectedDate!);
+      date = e.isBefore(t) ? t : e;
+      out.add(PlanDate(w, date, true));
     } else {
       final wd = planWeekday(i, w);
       if (wd != null) {

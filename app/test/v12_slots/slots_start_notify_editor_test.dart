@@ -193,6 +193,7 @@ void main() {
       await _tap(tester, find.byKey(const Key('start-slot-pick-pull1')));
       await _tap(tester, find.text('pick-row'));
       await _tap(tester, find.byKey(const Key('start-submit')));
+      await _tap(tester, find.byKey(const Key('dup-start-together'))); // 같은 프로그램이 이미 진행 중이라 묻는다
       expect(repo.starts.single.slotChoices, {'pull1': 'ex-row'});
       expect(repo.starts.single.toJson()['slotChoices'], {'pull1': 'ex-row'});
     });
@@ -200,6 +201,7 @@ void main() {
     testWidgets('슬롯을 안 골라도 시작할 수 있고 요청에 slotChoices 가 없다', (tester) async {
       final repo = await _pump(tester, '/programs/slotprog/start');
       await _tap(tester, find.byKey(const Key('start-submit')));
+      await _tap(tester, find.byKey(const Key('dup-start-together'))); // 같은 프로그램이 이미 진행 중이라 묻는다
       expect(repo.starts.single.slotChoices, isEmpty);
       expect(repo.starts.single.toJson().containsKey('slotChoices'), isFalse);
     });

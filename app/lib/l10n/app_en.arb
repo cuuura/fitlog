@@ -4796,5 +4796,37 @@
   "instanceWeekdaysToProgram": "Also save as the program default",
   "instanceWeekdaysToProgramHint": "Restarting this program keeps these weekdays. Applies to your own programs only.",
   "edSaveWeekdaysToProgram": "Also save the new weekdays to the original program",
-  "edSaveWeekdaysToProgramFailed": "Couldn't save the weekdays to the original program. This run was saved."
+  "edSaveWeekdaysToProgramFailed": "Couldn't save the weekdays to the original program. This run was saved.",
+  "dupStartTitle": "This program is already in progress",
+  "dupStartBody": "{name} has been running since {date}. What would you like to do before starting it again?",
+  "@dupStartBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "dupStartEndOld": "End the old one and start",
+  "dupStartTogether": "Run both",
+  "dupStartEndFailed": "Started, but could not end the old one ({name}). Please end it from the program screen.",
+  "@dupStartEndFailed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sameProgramBanner": "{count} more of the same program in progress",
+  "@sameProgramBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "diagCopy": "Copy diagnostics",
+  "diagCopied": "Diagnostics copied"
 }

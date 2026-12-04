@@ -20,6 +20,7 @@ import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../session/session_controller.dart' show deviceTimezoneProvider;
+import 'duplicate_start_dialog.dart';
 import 'instance_detail_page.dart' show AccessorySheet;
 import 'location_check_card.dart';
 import 'program_common.dart';
@@ -389,6 +390,14 @@ class _StartFormState extends ConsumerState<_StartForm> {
       _periodOpen.value = true;
       return;
     }
+    // 같은 프로그램이 이미 진행 중이면 먼저 묻는다(모르고 두 번 시작하는 일을 막는다).
+    final dups = duplicateRunning(view.running, view.program.id);
+    var endOld = false;
+    if (dups.isNotEmpty) {
+      final choice = await showDuplicateStartDialog(context, programName: view.program.name, startDate: dups.first.startDate);
+      if (!mounted || choice == DuplicateStartChoice.cancel) return;
+      endOld = choice == DuplicateStartChoice.endOldAndStart;
+    }
     final v = _inputValues();
     _busy.value = true;
     final member = widget.memberId;
@@ -449,7 +458,23 @@ class _StartFormState extends ConsumerState<_StartForm> {
           }
         }
       }
+      // 새 진행이 만들어진 뒤에만 기존 같은 프로그램 진행을 끝낸다(앱이 인스턴스를 끝내는 기존 방식: status FINISHED 패치).
+      final endFailed = <String>[];
+      if (endOld) {
+        for (final o in dups) {
+          try {
+            await repo.patchInstance(o.id, const InstancePatch(status: InstanceStatus.FINISHED));
+          } catch (_) {
+            endFailed.add(o.name);
+          }
+        }
+        ref.invalidate(instanceListProvider);
+        ref.invalidate(finishedInstanceListProvider);
+      }
       if (!mounted) return;
+      if (endFailed.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.dupStartEndFailed(endFailed.join(', ')))));
+      }
       if (failed.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.programStartPauseFailed(failed.join(', ')))));
       }
