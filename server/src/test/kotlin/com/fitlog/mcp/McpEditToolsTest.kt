@@ -172,6 +172,12 @@ class McpEditToolsTest {
         val w2 = Json.parseToJsonElement(again.bodyAsText()).jsonObject["weekdays"]!!.jsonObject
         assertEquals("TUE", w2["A"]!!.jsonPrimitive.content)
         assertEquals("FRI", w2["B"]!!.jsonPrimitive.content)
+        // MCP start_program 도 같은 규칙(가져오기 경로)
+        val st = call("start_program", """{"program":{"id":"$pid"},"startDate":"2026-11-02","working":{"squat":100,"bench":60,"row":50,"ohp":40,"deadlift":120}}""")
+        assertFalse(st.isError(), st.toString())
+        val newest = call("list_program_instances", "{}").sc()["instances"]!!.jsonArray.map { it.jsonObject }
+            .filter { it["id"]!!.jsonPrimitive.content !in setOf(iid, iid2) }
+        assertTrue(newest.isNotEmpty() && newest.all { it["weekdays"]!!.jsonObject["A"]?.jsonPrimitive?.content == "TUE" }, newest.toString())
         // 날 키가 통째로 바뀌어도(A·B → A1·B1) 순서대로 옮겨진다
         val renamed = call("edit_program_instance", """{"instanceId":"$iid","definition":${stripped(true)}}""")
         assertFalse(renamed.isError(), renamed.toString())

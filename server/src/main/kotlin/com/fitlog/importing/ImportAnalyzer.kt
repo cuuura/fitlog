@@ -1,5 +1,6 @@
 package com.fitlog.importing
 
+import com.fitlog.program.instance.inheritWeekdays
 import com.fitlog.body.BodyExt
 import com.fitlog.body.BodyRanges
 import com.fitlog.body.BODY_EXT_KEYS
@@ -984,6 +985,9 @@ internal class Analyzer(private val ctx: ImportContext, private val req: ImportR
                         com.fitlog.program.instance.applyWeekdays(prog.def, sp.weekdays)
                     } catch (e: com.fitlog.program.instance.WeekdayException) {
                         err("${sp.ptr}/${e.field.replace('.', '/')}", e.message ?: "invalid weekdays"); continue
+                    }.let { d ->
+                        // instance-weekdays.md 6절: 요일 입력도 정의의 요일도 없으면 같은 프로그램 직전 진행의 요일을 이어받는다
+                        if (sp.weekdays.isEmpty()) with(tx()) { inheritWeekdays(uid, prog.id, d) } else d
                     }
                     val def = try {
                         with(tx()) {
