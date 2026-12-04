@@ -80,3 +80,11 @@ DB 변경 없음. 엔진(`engine/`) 변경 없음. 모든 새 필드는 선택�
 - 계산은 항상 다음 회차(첫 예정 회차)부터 이어서 하므로 count가 달라도 같은 회차는 같은 날짜다.
 - 규칙(5절과 같음): 회차는 계획 순서로 직전 회차 날짜(`prev`)를 따라간다. 날짜가 있는 회차는 그대로 쓰고 `prev`로 삼는다. 그 날에 요일이 있으면 `prev`+1일(첫 회차는 `from`)부터 그 요일의 첫 날. 요일이 없으면 주당 회차 수(단계가 있는 정의는 그 회차 단계의 `days` 개수, 없으면 정의의 `days` 개수, 1~7)로 고르게 띄운다: 요일 없이 어림한 k번째(0부터) 회차는 `prev` 뒤 floor(k×7/주당) − floor((k−1)×7/주당)일(최소 1일), 첫 회차는 `prev` 다음 날 또는 `from`. 날짜가 이미 있는 회차(옮긴 날짜·미래 시작일)는 간격 계산의 첫 회차 자리로 보고 k를 1부터 다시 센다. 주 4회면 0·1·3·5일째이며 매일이 아니다.
 - 클라이언트는 `expectedDate`가 있으면 그 값을 그대로 보여 주고('예상' 표시), 필드가 없을 때(옛 서버)만 자체 어림을 쓴다.
+
+## 9. 같은 프로그램 중복 진행 표시 (2026-12-04, 막지 않고 보이게만)
+
+사용자 사례: AI가 같은 프로그램의 새 진행을 시작하면서 이전 진행을 끝내지 않아, 같은 프로그램이 둘 다 ACTIVE로 돌고 있었는데 아무도 몰랐다. 같은 프로그램을 일부러 두 번 돌릴 수도 있으므로 시작을 막지 않는다.
+
+- `Instance.sameProgramActive: string[]`(항상 존재, 기본 `[]`): 같은 사용자의 **다른** 진행 중 `programId`가 같고 상태가 ACTIVE 또는 PAUSED이며 지워지지 않은 인스턴스 id(오래된 순). FINISHED·삭제는 넣지 않고, 이 진행 자신이 FINISHED면 빈 배열이다. 단건·목록·`POST /v1/program-instances` 응답·MCP `list_program_instances` 모두 같은 값이고 서로를 가리킨다(A에 B가 있으면 B에도 A가 있다). 트레이너 조회에도 그대로 나온다. DB 변경 없음.
+- MCP `start_program`: 저장에 성공했고 새(또는 같은 id로 다시 보낸) 진행의 `sameProgramActive`가 비어 있지 않으면 `warnings`에 `{code:"DUPLICATE_ACTIVE", instanceIds:[...], message}`를 더한다(`liftKey`·`exercise`는 빈 문자열). message는 한국어+영어로 AI에게 "같은 프로그램이 이미 진행 중이니 사용자가 일부러 둘을 돌리는 게 아니면 물어보라"고 안내한다. MCP `edit_program_instance`의 status는 ACTIVE·PAUSED만 되어 끝낼(FINISHED) 수 없으므로, 끝내려면 사용자에게 앱에서 이전 진행을 끝내 달라고 안내하게 한다(일시정지는 가능하지만 PAUSED도 목록에 남는다).
+- `import_bundle`의 `startPrograms`에는 아직 이 경고를 넣지 않는다(출력에 경고 자리가 없음). 가져온 진행도 `list_program_instances`·REST의 `sameProgramActive`로는 보인다.

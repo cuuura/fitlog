@@ -1131,6 +1131,69 @@ def c_oauth(R):
     R.run("oauth.refresh_rotation_and_reuse_detection", refresh)
 
 
+def c_weekday_incident(R):
+    """요일 사고 회귀: 같은 프로그램을 요일 없이 다시 시작해도 요일을 이어받고, 중복 진행은 DUPLICATE_ACTIVE 로 보인다.
+    (contracts/v1.2/instance-weekdays.md 6·8절). 데이터는 이 점검 계정(끝에서 정리) 안에서만 만든다."""
+    st = {}
+
+    def conn():
+        if "sid" not in st:
+            wc = oauth_connect(R, {"client_name": "WeekdayIncident", "redirect_uris": [CLAUDE_REDIRECT], "token_endpoint_auth_method": "none"},
+                               "none", R.need("username"), R.need("password"), CLAUDE_REDIRECT)
+            st["conn"] = wc
+            st["sid"], _ = mcp_init(R, wc["access"])
+        return st["conn"]["access"], st["sid"]
+
+    def call(name, args):
+        t, sid = conn()
+        return tool_ok(R, t, sid, name, args)
+
+    def run():
+        defn = call("get_program", {"templateKey": "upper-lower-4day"})["program"]["definition"]
+        nd = json.loads(json.dumps(defn))
+        nd["name"] = f"E2E 요일사고 {secrets.token_hex(3)}"
+        for k in ("id", "templateKey"):
+            nd.pop(k, None)
+        keys = [d["key"] for d in nd["days"]]
+        expect(len(keys) == 4, f"4일 정의가 아님: {keys}")
+        for d in nd["days"]:
+            d.pop("weekday", None)  # 요일 없음
+        pid = call("create_program", {"definition": nd})["program"]["id"]
+        start_args = {"program": {"id": pid}, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d"),
+                      "tz": "Asia/Seoul", "oneRm": {"bench": 80, "squat": 100, "ohp": 50, "row": 70, "rdl": 110, "leg_press": 200, "hip_thrust": 100}}
+        first = call("start_program", start_args)
+        id1 = first["instanceId"]
+        expect(first.get("status") == "SAVED", f"첫 시작이 저장되지 않음: {first}")
+        expect("DUPLICATE_ACTIVE" not in [w.get("code") for w in first.get("warnings", [])], "첫 시작에 DUPLICATE_ACTIVE 경고가 나옴")
+        want = dict(zip(keys, ["MON", "TUE", "THU", "FRI"]))
+        call("edit_program_instance", {"instanceId": id1, "weekdays": want})
+        # 같은 프로그램을 요일 없이 다시 시작(AI 가 새로 시작한 사고 재현)
+        # 시작일을 달리해 같은 요청의 멱등 재전송이 되지 않게 한다
+        second = call("start_program", {**start_args, "startDate": (datetime.now(timezone.utc) + timedelta(days=8)).strftime("%Y-%m-%d")})
+        id2 = second["instanceId"]
+        expect(id2 != id1, f"두 번째 시작이 새 진행을 만들지 않음: {id1}")
+        dup = [w for w in second.get("warnings", []) if w.get("code") == "DUPLICATE_ACTIVE"]
+        expect(dup, f"두 번째 시작 응답에 DUPLICATE_ACTIVE 경고가 없음: {second.get('warnings')}")
+        expect(id1 in dup[0].get("instanceIds", []), f"DUPLICATE_ACTIVE 가 이전 진행 id 를 담지 않음: {dup[0]}")
+        insts = {i["id"]: i for i in call("list_program_instances", {"status": "ACTIVE"})["instances"]}
+        expect(id2 in insts and id1 in insts, "list_program_instances 에 두 진행이 없음")
+        expect(insts[id2].get("weekdays") == want, f"새 진행이 요일을 이어받지 않음: {insts[id2].get('weekdays')} != {want}")
+        expect(id1 in insts[id2].get("sameProgramActive", []) and id2 in insts[id1].get("sameProgramActive", []),
+               f"sameProgramActive 가 서로를 가리키지 않음: {insts[id2].get('sameProgramActive')} / {insts[id1].get('sameProgramActive')}")
+        plan = call("get_plan", {"instanceId": id2, "count": 8})["plan"]
+        expect(len(plan) >= 4, f"get_plan 행이 모자람: {len(plan)}")
+        missing = [p.get("planSeq") for p in plan if not p.get("expectedDate")]
+        expect(not missing, f"get_plan 행에 expectedDate 가 없음(SHIFT 예상 날짜 미구현?): planSeq {missing}")
+        days = [datetime.strptime(p["expectedDate"], "%Y-%m-%d").date() for p in plan]
+        gaps = [(b - a).days for a, b in zip(days, days[1:])]
+        # 월·화·목·금: 연속한 하루 간격은 월→화(1일)뿐이어야 한다. 모든 행이 연이은 날(전부 1일 간격)이면 요일이 안 쓰인 것
+        expect(any(g != 1 for g in gaps), f"expectedDate 가 모든 행에서 연속한 날짜임(요일 무시): {[p['expectedDate'] for p in plan]}")
+        wd = {d.weekday() for d in days}
+        expect(wd <= {0, 1, 3, 4}, f"expectedDate 요일이 월·화·목·금이 아님: {sorted(wd)} {[p['expectedDate'] for p in plan]}")
+        return f"새 진행 요일 {insts[id2].get('weekdays')}, 간격 {gaps}"
+    R.run("weekday_incident.restart_keeps_weekdays_warns_duplicate_and_plan_dates", run)
+
+
 def c_reuse_after_grace(R):
     """유예 시간(60초)이 지난 뒤 회전된 옛 리프레시 토큰을 쓰면 거절돼야 한다(탈취 대응)."""
     def f():
@@ -2430,6 +2493,7 @@ def main():
         section("[MCP 프로토콜]", mcp_protocol)
         section("[AI 처방 프롬프트]", c_ai_prompt)
         section("[MCP 도구]", mcp_tools)
+        section("[요일 사고 회귀]", c_weekday_incident)
         print("[리프레시 재사용 감지(유예 대기 포함)]")
         c_reuse_after_grace(R)
         if args.phase == "before-restart":

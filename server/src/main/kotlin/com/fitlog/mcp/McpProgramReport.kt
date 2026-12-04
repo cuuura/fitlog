@@ -242,15 +242,39 @@ internal val nextSessionS = S.obj(
 
 internal val warningsS = S.arr(
     S.obj(
-        "code" to S.str(enum = listOf("TOO_HEAVY", "LOOKS_LIKE_ONE_RM", "NOT_AVAILABLE_HERE")),
+        "code" to S.str(enum = listOf("TOO_HEAVY", "LOOKS_LIKE_ONE_RM", "NOT_AVAILABLE_HERE", "DUPLICATE_ACTIVE")),
         "liftKey" to S.str(), "exercise" to S.str(), "message" to S.str(),
+        "instanceIds" to S.arr(S.str(), "DUPLICATE_ACTIVE 일 때 이미 진행 중인 같은 프로그램 인스턴스 id"),
         required = listOf("code", "liftKey", "exercise", "message"),
     ),
-    "경고(저장은 막지 않음): TOO_HEAVY 현재 1RM 기준 너무 무거운 세트, LOOKS_LIKE_ONE_RM working/tm 값이 현재 1RM 의 97% 이상, NOT_AVAILABLE_HERE 지금 장소에 없을 수 있는 종목(start_program 에 locationId 를 주면 그 장소 기준)",
+    "경고(저장은 막지 않음): TOO_HEAVY 현재 1RM 기준 너무 무거운 세트, LOOKS_LIKE_ONE_RM working/tm 값이 현재 1RM 의 97% 이상, NOT_AVAILABLE_HERE 지금 장소에 없을 수 있는 종목(start_program 에 locationId 를 주면 그 장소 기준), DUPLICATE_ACTIVE 같은 프로그램이 이미 진행 중(instanceIds)",
 )
 
 /** 스키마 [base] 의 properties 에 [extra] 를 더한 사본 */
 internal fun withProps(base: JsonObject, vararg extra: Pair<String, JsonElement>): JsonObject {
     val props = base["properties"] as? JsonObject ?: JsonObject(emptyMap())
     return JsonObject(base + ("properties" to JsonObject(props + extra)))
+}
+
+/** start_program: 같은 프로그램의 다른 ACTIVE·PAUSED 인스턴스가 있으면 막지 않고 경고만 더한다(contracts/v1.2/instance-weekdays.md) */
+internal fun duplicateActiveWarnings(others: List<String>): List<JsonObject> {
+    if (others.isEmpty()) return emptyList()
+    val ids = others.joinToString(", ")
+    return listOf(
+        buildJsonObject {
+            put("code", kotlinx.serialization.json.JsonPrimitive("DUPLICATE_ACTIVE"))
+            put("liftKey", kotlinx.serialization.json.JsonPrimitive(""))
+            put("exercise", kotlinx.serialization.json.JsonPrimitive(""))
+            put("instanceIds", JsonArray(others.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            put(
+                "message",
+                kotlinx.serialization.json.JsonPrimitive(
+                    "같은 프로그램이 이미 진행 중입니다(인스턴스: $ids). 사용자가 일부러 두 개를 돌리려는 게 아니면 사용자에게 물어보세요. " +
+                        "MCP 의 edit_program_instance 는 status 를 ACTIVE·PAUSED 로만 바꿀 수 있어 끝낼(FINISHED) 수 없습니다: 일시정지(PAUSED)는 가능하지만 중복 표시는 남으니, 끝내려면 사용자에게 앱에서 이전 진행을 끝내 달라고 안내하세요. " +
+                        "The same program is already running (instances: $ids). If the user did not mean to run it twice, ask them. " +
+                        "edit_program_instance can only set status to ACTIVE or PAUSED (not FINISHED); pausing works but the duplicate flag remains, so ask the user to end the old instance in the app.",
+                ),
+            )
+        },
+    )
 }
