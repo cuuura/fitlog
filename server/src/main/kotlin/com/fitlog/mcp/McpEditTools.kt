@@ -55,7 +55,8 @@ private fun Transaction.scheduleOf(ctx: ToolCtx, inst: Instance): Pair<JsonObjec
     }
     val days = if (inst.weekdays.isEmpty()) "정해지지 않음" else inst.weekdays.entries.joinToString(" · ") { "${it.key} ${WEEKDAY_KO[it.value] ?: it.value}" }
     val text = "요일: $days / " + (if (fixed) "요일 고정" else "밀기(SHIFT)") + " / 다음 예정: " +
-        upcoming.joinToString(", ") { w -> (if (fixed) w.scheduledDate?.let { md(it) + " " } else null).orEmpty() + w.dayKey }.ifEmpty { "없음" }
+        upcoming.joinToString(", ") { w -> (if (fixed) w.scheduledDate?.let { md(it) + " " } else null).orEmpty() + w.dayKey }.ifEmpty { "없음" } +
+        " / 요일은 이 진행에만 저장됩니다(원본 프로그램 정의는 그대로). 진행을 새로 시작할 때는 start_program 의 weekdays·skipPolicy 로 다시 지정하세요."
     return json to text
 }
 
