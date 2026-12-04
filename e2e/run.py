@@ -1158,9 +1158,18 @@ def c_weekday_incident(R):
         expect(len(keys) == 4, f"4일 정의가 아님: {keys}")
         for d in nd["days"]:
             d.pop("weekday", None)  # 요일 없음
-        pid = call("create_program", {"definition": nd})["program"]["id"]
-        start_args = {"program": {"id": pid}, "startDate": (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d"),
-                      "tz": "Asia/Seoul", "oneRm": {"bench": 80, "squat": 100, "ohp": 50, "row": 70, "rdl": 110, "leg_press": 200, "hip_thrust": 100}}
+        made = call("create_program", {"definition": nd})
+        expect(made.get("status") == "SAVED", f"create_program 이 저장되지 않음: {made}")
+        mine = api(R, "GET", "/v1/programs?source=MINE", R.need("app_access")).json()
+        pid = next(p["id"] for p in mine if p["name"] == nd["name"])
+        # 밀기(SHIFT)는 미래 시작일을 첫 회차 날짜로 그대로 쓴다(요일과 무관). 첫 회차 요일(UPPER_A=월)과 맞도록 월요일에 시작한다
+        today = datetime.now(timezone.utc).date()
+        mon1 = today + timedelta(days=7 - today.weekday() + 7)
+        mon2 = mon1 + timedelta(days=7)
+        start_args = {"program": {"id": pid}, "startDate": mon1.strftime("%Y-%m-%d"),
+                      "tz": "Asia/Seoul", "oneRm": {"bench": 80, "squat": 100, "ohp": 50, "row": 70, "rdl": 110, "leg_press": 200, "hip_thrust": 100},
+                      # 앞 케이스들이 남긴 1RM 기록 때문에 처방 검사에 걸릴 수 있다. 이 케이스는 요일·중복·날짜만 본다
+                      "override": {"reason": "e2e 요일 사고 회귀"}}
         first = call("start_program", start_args)
         id1 = first["instanceId"]
         expect(first.get("status") == "SAVED", f"첫 시작이 저장되지 않음: {first}")
@@ -1169,7 +1178,7 @@ def c_weekday_incident(R):
         call("edit_program_instance", {"instanceId": id1, "weekdays": want})
         # 같은 프로그램을 요일 없이 다시 시작(AI 가 새로 시작한 사고 재현)
         # 시작일을 달리해 같은 요청의 멱등 재전송이 되지 않게 한다
-        second = call("start_program", {**start_args, "startDate": (datetime.now(timezone.utc) + timedelta(days=8)).strftime("%Y-%m-%d")})
+        second = call("start_program", {**start_args, "startDate": mon2.strftime("%Y-%m-%d")})
         id2 = second["instanceId"]
         expect(id2 != id1, f"두 번째 시작이 새 진행을 만들지 않음: {id1}")
         dup = [w for w in second.get("warnings", []) if w.get("code") == "DUPLICATE_ACTIVE"]
