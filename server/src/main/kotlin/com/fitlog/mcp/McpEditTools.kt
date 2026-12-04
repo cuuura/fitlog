@@ -44,6 +44,7 @@ private fun Transaction.scheduleOf(ctx: ToolCtx, inst: Instance): Pair<JsonObjec
         put("upcoming", JsonArray(upcoming.map { w ->
             buildJsonObject {
                 if (fixed) w.scheduledDate?.let { put("date", it) }
+                else w.expectedDate?.let { put("expectedDate", it) }
                 put("dayKey", w.dayKey)
                 put("dayName", w.dayName)
             }
@@ -55,7 +56,7 @@ private fun Transaction.scheduleOf(ctx: ToolCtx, inst: Instance): Pair<JsonObjec
     }
     val days = if (inst.weekdays.isEmpty()) "정해지지 않음" else inst.weekdays.entries.joinToString(" · ") { "${it.key} ${WEEKDAY_KO[it.value] ?: it.value}" }
     val text = "요일: $days / " + (if (fixed) "요일 고정" else "밀기(SHIFT)") + " / 다음 예정: " +
-        upcoming.joinToString(", ") { w -> (if (fixed) w.scheduledDate?.let { md(it) + " " } else null).orEmpty() + w.dayKey }.ifEmpty { "없음" } +
+        upcoming.joinToString(", ") { w -> (if (fixed) w.scheduledDate?.let { md(it) + " " } else w.expectedDate?.let { md(it) + "(예상) " }).orEmpty() + w.dayKey }.ifEmpty { "없음" } +
         " / 요일은 이 진행에만 저장됩니다(원본 프로그램 정의는 그대로). 앞으로도 같은 요일이면 saveToProgram: true 로 원본에도 저장하세요."
     return json to text
 }

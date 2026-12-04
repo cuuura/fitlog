@@ -70,3 +70,13 @@ DB 변경 없음. 엔진(`engine/`) 변경 없음. 모든 새 필드는 선택�
 - 요일만 다른 revision이라, 이전 revision을 따르던 그 프로그램의 진행들은 `definitionRevision`을 새 revision으로 옮겨 '원본이 바뀜'이 뜨지 않게 한다. 다른 진행의 요일은 바꾸지 않는다.
 - MCP `edit_program_instance`: 선택 입력 `saveToProgram`(boolean). 일정만 호출·definition 호출 모두에서 쓸 수 있고 단독으로도 된다.
 - 앱 요일 시트: 체크박스 '프로그램 기본 요일로도 저장'(키 `instance-weekdays-to-program`, 기본 켜짐). 켜져 있으면 바뀐 날이 없어도 저장할 수 있다. 웹 편집기는 웹 스레드 담당.
+
+## 8. SHIFT 회차의 서버 계산 예상 날짜 `expectedDate` (2026-12-04)
+
+사용자 사례: 클라이언트마다 SHIFT 예상 날짜를 따로 어림해(웹 2일 간격, 앱 7÷날 키 수 = 8키면 매일) 서로 다른 날짜가 보임. 이제 서버가 한 함수(`estimateShiftDates`)로 계산해 계획 응답에 싣는다.
+
+- `PlannedWorkout.expectedDate`(선택, yyyy-MM-dd): SHIFT 진행의 계획 회차마다 채운다. 날짜가 이미 있는 회차(옮긴 날짜·미래 시작일)는 `scheduledDate`와 같다. FIXED_DATE는 null(생략). REST `GET /v1/program-instances/{id}/plan`, 트레이너 조회, `next`, MCP `get_plan`·`edit_program_instance`(일정 요약, "예상" 표시)가 같은 값을 쓴다. MCP `preview_program`의 SHIFT `estimatedDate`도 같은 함수다(기록이 없으니 기준일 = 시작일).
+- 기준일 `from` = max(진행 시간대의 오늘, 마지막 운동일 + 1일, 시작일). 마지막 운동일은 이 진행에 연결된 지우지 않은 세션 중 가장 최근 날짜(진행 시간대). 어떤 예상 날짜도 `from`보다 앞서지 않는다.
+- 계산은 항상 다음 회차(첫 예정 회차)부터 이어서 하므로 count가 달라도 같은 회차는 같은 날짜다.
+- 규칙(5절과 같음): 회차는 계획 순서로 직전 회차 날짜(`prev`)를 따라간다. 날짜가 있는 회차는 그대로 쓰고 `prev`로 삼는다. 그 날에 요일이 있으면 `prev`+1일(첫 회차는 `from`)부터 그 요일의 첫 날. 요일이 없으면 주당 회차 수(단계가 있는 정의는 그 회차 단계의 `days` 개수, 없으면 정의의 `days` 개수, 1~7)로 고르게 띄운다: 요일 없이 어림한 k번째(0부터) 회차는 `prev` 뒤 floor(k×7/주당) − floor((k−1)×7/주당)일(최소 1일), 첫 회차는 `prev` 다음 날 또는 `from`. 날짜가 이미 있는 회차(옮긴 날짜·미래 시작일)는 간격 계산의 첫 회차 자리로 보고 k를 1부터 다시 센다. 주 4회면 0·1·3·5일째이며 매일이 아니다.
+- 클라이언트는 `expectedDate`가 있으면 그 값을 그대로 보여 주고('예상' 표시), 필드가 없을 때(옛 서버)만 자체 어림을 쓴다.

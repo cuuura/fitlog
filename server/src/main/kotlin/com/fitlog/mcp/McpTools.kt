@@ -502,7 +502,7 @@ internal val READ_TOOLS: List<Tool> = listOf(
             "locationId" to S.str("이 장소 기준으로 기구·단계를 계산(설정은 안 바꿈). 생략=현재 장소", format = "uuid"),
             required = listOf("instanceId"),
         ),
-        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, exercises[machine?{id,name,source,ratio?{value,source,basisSessions?,baseMachine?{id,name}}}, machineNote?(FIRST_USE=처음 쓰는 기구), machineOptions?[{id,name,emptyWeightKg?,loadBasis?,ratio?}], sets[plannedSetKey,targetReps,baseWeightKg?(기준 기구 무게. 비율이 적용된 세트만),targetWeightKg(이 기구에서 들 무게. kg. machine.loadBasis 가 PER_SIDE 면 양쪽 원판 합계·빈 무게 제외, TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자, PER_ARM 은 한쪽 팔 무게),displayWeight,displayUnit]]")),
+        output = listOut("plan", S.anyObj("PlannedWorkout: planSeq, dayName, week, scheduledDate?(FIXED_DATE 예정일·옮긴 날짜), expectedDate?(SHIFT 예상 날짜 yyyy-MM-dd, 서버 계산. 실제 날짜는 운동한 날에 따라 바뀜), exercises[machine?{id,name,source,ratio?{value,source,basisSessions?,baseMachine?{id,name}}}, machineNote?(FIRST_USE=처음 쓰는 기구), machineOptions?[{id,name,emptyWeightKg?,loadBasis?,ratio?}], sets[plannedSetKey,targetReps,baseWeightKg?(기준 기구 무게. 비율이 적용된 세트만),targetWeightKg(이 기구에서 들 무게. kg. machine.loadBasis 가 PER_SIDE 면 양쪽 원판 합계·빈 무게 제외, TOTAL 은 빈 무게 포함 합계, STACK 은 핀 숫자, PER_ARM 은 한쪽 팔 무게),displayWeight,displayUnit]]")),
         run = { ctx, a ->
             val id = a.uuid("instanceId")
             val count = a.int("count", 1, 8, 3)!!

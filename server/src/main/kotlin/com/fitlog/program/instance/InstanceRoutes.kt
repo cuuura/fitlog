@@ -64,6 +64,7 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.notInList
@@ -161,7 +162,15 @@ internal fun Transaction.plannedWorkouts(
         .where { (ProgramAccessories.instanceId eq ctx.id) and ProgramAccessories.deletedAt.isNull() }
         .orderBy(ProgramAccessories.position to SortOrder.ASC, ProgramAccessories.id to SortOrder.ASC)
         .toList().groupBy { it[ProgramAccessories.dayKey] }
-    val built = rows.map { (p, scheduled, moved, original) ->
+    val expected: List<LocalDate>? = if (ctx.policy == SkipPolicy.SHIFT) {
+        val lastWorkout = WorkoutSessions.selectAll()
+            .where { (WorkoutSessions.programInstanceId eq ctx.id) and WorkoutSessions.deletedAt.isNull() and WorkoutSessions.planSeq.isNotNull() }
+            .orderBy(WorkoutSessions.startedAt to SortOrder.DESC).limit(1).firstOrNull()
+            ?.get(WorkoutSessions.startedAt)?.atZone(java.time.ZoneId.of(ctx.tz))?.toLocalDate()
+        val from = listOfNotNull(InstanceClock.today(ctx.tz), lastWorkout?.plusDays(1), ctx.startDate).max()
+        estimateShiftDates(ctx.definition, rows.map { ShiftRowInput(it.day.dayIndex, it.day.phaseKey, it.scheduled) }, from)
+    } else null
+    val built = rows.mapIndexed { idx, (p, scheduled, moved, original) ->
         val acc = accessories[p.dayKey].orEmpty().map { a ->
             val aid = a[ProgramAccessories.id]
             val w = a[ProgramAccessories.weightKg]?.toDouble()
@@ -178,7 +187,7 @@ internal fun Transaction.plannedWorkouts(
         PlannedWorkout(
             instanceId = ctx.id, planSeq = p.planSeq, dayIndex = p.dayIndex, dayKey = p.dayKey, dayName = p.dayName,
             week = p.week, cycle = p.cycle, scheduledDate = scheduled?.toString(), confirmed = p.confirmed,
-            moved = moved, originalDate = original?.toString(),
+            moved = moved, originalDate = original?.toString(), expectedDate = expected?.get(idx)?.toString(),
             weekday = ctx.definition.days.getOrNull(p.dayIndex)?.weekday,
             exercises = exercises, estimatedMinutes = Durations.estimateMinutes(exercises),
             phaseKey = p.phaseKey, phaseName = p.phaseName,

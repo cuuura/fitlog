@@ -126,6 +126,8 @@ data class PlannedWorkout(
     val weekday: String? = null,
     /** 옮겼고 FIXED_DATE 일 때만: 옮기기 전 계산된 예정일(yyyy-MM-dd) */
     val originalDate: String? = null,
+    /** SHIFT 일 때 서버가 계산한 예상 날짜(yyyy-MM-dd, instance-weekdays.md 8절). 날짜가 있는 회차는 scheduledDate 와 같다. FIXED_DATE 는 null */
+    val expectedDate: String? = null,
     val exercises: List<PlannedExercise>,
     /** 회당 어림 시간(분), 보조 종목 포함 */
     val estimatedMinutes: Int? = null,

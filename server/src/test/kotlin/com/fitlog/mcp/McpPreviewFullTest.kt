@@ -96,6 +96,21 @@ class McpPreviewFullTest {
         assertTrue(ctx.call("preview_program", """{"definition":$def,"working":{"lat":40},$dup}""").isError())
     }
 
+    /** 단계 2개 x 날 키 4개(키 8개)인 SHIFT 프로그램: 한 주 4회 간격(0·1·3·5일째)이지 매일이 아니다 */
+    @Test
+    fun shift_preview_for_eight_key_phased_program_is_not_daily() = a2Test {
+        val ctx = plainClient().ctx()
+        val keys = listOf("A1", "B1", "A2", "B2", "A1D", "B1D", "A2D", "B2D")
+        val days = keys.joinToString(",", "[", "]") { """{"key":"$it","name":"$it","exercises":[{"lift":"lat","sets":[{"count":1,"reps":8,"load":{"type":"WORKING"}}]}]}""" }
+        val def = """{"schemaVersion":1,"name":"Build3 Recover1","roundingKg":2.5,"barKg":0,"lifts":{"lat":{"exercise":{"id":"$latEx"}}},
+            "phases":[{"key":"build","name":"Build","weeks":3,"days":["A1","B1","A2","B2"]},{"key":"recover","name":"Recover","weeks":1,"days":["A1D","B1D","A2D","B2D"]}],
+            "days":$days}"""
+        val r = ctx.call("preview_program", """{"definition":$def,"working":{"lat":40},"startDate":"2026-12-07","count":8}""")
+        assertFalse(r.isError(), r.toString())
+        val dates = r.sc().arr("sessions").map { it.str("estimatedDate") }
+        assertEquals(listOf("2026-12-07", "2026-12-08", "2026-12-10", "2026-12-12", "2026-12-14", "2026-12-15", "2026-12-17", "2026-12-19"), dates)
+    }
+
     @Test
     fun fixed_date_requires_weekday_on_every_day_and_shift_estimates_dates() = a2Test {
         val ctx = plainClient().ctx()
@@ -113,8 +128,8 @@ class McpPreviewFullTest {
 
         // SHIFT + 요일 없음 → start + i * round(7/2)=4일
         val n = ctx.call("preview_program", """{$sl,"startDate":"2027-01-04","count":4}""").sc()
-        assertEquals(listOf("2027-01-04", "2027-01-08", "2027-01-12", "2027-01-16"), n.arr("sessions").map { it.str("estimatedDate") })
-        assertEquals("2027-01-16", n["schedule"]!!.jsonObject.str("lastDate"))
+        assertEquals(listOf("2027-01-04", "2027-01-07", "2027-01-11", "2027-01-14"), n.arr("sessions").map { it.str("estimatedDate") })
+        assertEquals("2027-01-14", n["schedule"]!!.jsonObject.str("lastDate"))
     }
 
     @Test

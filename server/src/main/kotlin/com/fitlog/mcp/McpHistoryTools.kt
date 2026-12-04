@@ -33,6 +33,8 @@ import com.fitlog.program.instance.WeekdayException
 import com.fitlog.program.instance.annotateMachines
 import com.fitlog.program.instance.annotatePlates
 import com.fitlog.program.instance.applyWeekdays
+import com.fitlog.program.instance.ShiftRowInput
+import com.fitlog.program.instance.estimateShiftDates
 import com.fitlog.program.instance.nextOnOrAfter
 import com.fitlog.program.instance.requireWeekdays
 import com.fitlog.program.instance.weekdayOf
@@ -193,7 +195,7 @@ internal val HISTORY_READ_TOOLS: List<Tool> = listOf(
                             "type" to JsonPrimitive("object"),
                             "properties" to JsonObject(props + mapOf(
                                 "session" to S.int("회차 번호(1부터, 절대값)"), "scheduledDate" to S.str(format = "date"),
-                                "estimatedDate" to S.str("SHIFT 전용 추정 날짜. SHIFT 는 밀림 정책이라 실제 날짜는 운동한 날에 따라 바뀜(모든 날에 요일이 있으면 다음 해당 요일, 없으면 시작일 + 회차 × round(7/주당 일수)일)", format = "date"),
+                                "estimatedDate" to S.str("SHIFT 전용 추정 날짜. SHIFT 는 밀림 정책이라 실제 날짜는 운동한 날에 따라 바뀜(요일이 있는 날은 다음 해당 요일, 없으면 단계의 주당 회차 수에 맞춰 고르게 띄움: 주 4회면 0·1·3·5일째. 실제 계획의 expectedDate 와 같은 규칙)", format = "date"),
                                 "wouldBlock" to S.bool("이 회차에 저장을 막을 세트가 있으면 true"),
                                 "projected" to S.bool("시나리오로 가정한 결과에 따라 달라지는 회차(첫 회차 제외)면 true"),
                                 "events" to S.arr(S.anyObj("kind(INCREASE|HOLD|DELOAD|STAGE_CHANGE), key, field, before, after"), "그 회차 뒤 엔진이 한 일(시나리오 지정 시)"),
@@ -411,17 +413,8 @@ private suspend fun previewProgram(ctx: ToolCtx, a: Args): ToolOutput {
         val start = startDate ?: today
         // 시뮬레이션은 항상 1회차부터(시나리오 상태가 이어져야 하므로). fromSession 앞은 버린다
         val allRows = planRows(ctx.config.engine, def, skipPolicy, start, initial, fromSession + count - 1, null, settings, today = today, scenario = scenario, failEvery = failEvery)
-        // SHIFT 의 추정 날짜: 모든 날에 요일이 있으면 다음 해당 요일, 아니면 start + i * round(7 / 주당 일수)
-        val dayWd = def.days.map { weekdayOf(it.weekday) }
-        val allWd = dayWd.isNotEmpty() && dayWd.all { it != null }
-        val daysPerWeek = def.days.size.coerceIn(1, 7)
-        val gap = Math.round(7.0 / daysPerWeek).toLong().coerceAtLeast(1)
-        var prevEst: LocalDate? = null
-        val estimates: List<LocalDate> = allRows.mapIndexed { i, r ->
-            if (allWd) {
-                nextOnOrAfter(prevEst?.plusDays(1) ?: start, dayWd[r.day.dayIndex]!!).also { prevEst = it }
-            } else start.plusDays(i * gap)
-        }
+        // SHIFT 의 추정 날짜: 실제 계획 응답(expectedDate)과 같은 서버 단일 함수. 미리보기는 기록이 없으니 from = 시작일
+        val estimates: List<LocalDate> = estimateShiftDates(def, allRows.map { ShiftRowInput(it.day.dayIndex, it.day.phaseKey, it.scheduled) }, start)
         val rows = allRows.drop(fromSession - 1)
         val oneRms = oneRmsFor(uid, settings, rows.flatMap { it.day.exercises })
         // 불가능 처방 검사는 기준 기구 무게로 먼저, 그 뒤에 기구 비율(실제 계획 plannedWorkouts 와 같은 순서)
