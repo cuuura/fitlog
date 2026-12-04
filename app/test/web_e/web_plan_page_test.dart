@@ -10,7 +10,7 @@ import 'web_e_support.dart';
 Finder _cell(String key) => find.byKey(Key('web-plan-cell-$key'));
 
 void main() {
-  test('programEntries: SHIFT 시작일이 미래면 뒤 회차는 그 날짜부터 간격으로 추정', () {
+  test('programEntries: SHIFT 시작일이 미래면 뒤 회차는 그 날짜부터 주당 횟수에 맞춰 추정', () {
     final inst = webInstance('s', '5/3/1', policy: SkipPolicy.SHIFT); // 주 3일 -> 간격 2일
     final plan = [
       pw('s', 1, 'A', 'A', dayIndex: 0, date: DateTime(2026, 12, 7)),
@@ -18,7 +18,7 @@ void main() {
       pw('s', 3, 'C', 'C', dayIndex: 2),
     ];
     final e = programEntries([WebInstancePlan(inst, plan)], webToday);
-    expect(e.map((x) => x.date), [DateTime(2026, 12, 7), DateTime(2026, 12, 9), DateTime(2026, 12, 11)]);
+    expect(e.map((x) => x.date), [DateTime(2026, 12, 7), DateTime(2026, 12, 8), DateTime(2026, 12, 10)]);
     expect(e.map((x) => x.estimated), [false, true, true]);
   });
 
