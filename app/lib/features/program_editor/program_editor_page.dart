@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart' show WeightUnit;
+import '../../core/api/program_dto.dart' show InstancePatch;
 
 import '../../core/api/api_client.dart';
 import '../../core/ids.dart';
@@ -67,6 +68,12 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   EditorErrors _errors = EditorErrors.none;
   String? _saveError;
   bool _saving = false;
+
+  /// instance-weekdays.md 7절: 요일을 바꿨을 때 원본 프로그램에도 저장할지(기본 켬, 내 진행일 때만).
+  bool _saveWeekdaysToProgram = true;
+
+  /// 이 진행의 원본이 내 프로그램인가(기본 템플릿이면 원본에 저장할 수 없어 체크박스를 숨긴다).
+  bool _programIsMine = false;
   bool _saved = false;
   late final LiftNames _names = LiftNames(ref.read(exerciseRepositoryProvider));
 
@@ -117,6 +124,13 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
           def = ProgramDef(raw.cast<String, dynamic>());
           _tm = inst.state.tm;
           _working = inst.state.working;
+          if (widget.memberId == null) {
+            try {
+              _programIsMine = !(await repo.getProgram(inst.programId)).builtIn;
+            } catch (_) {
+              _programIsMine = false;
+            }
+          }
       }
       await _names.loadFor(def);
       if (!mounted) return;
@@ -135,6 +149,40 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
   void _changed() => setState(() {});
 
   // ---------------------------------------------------------------- 저장
+
+  Map<String, String?> _weekdaysOf(Map json) => {
+    for (final d in (json['days'] as List? ?? const []))
+      if (d is Map) '${d['key']}': d['weekday'] as String?,
+  };
+
+  /// 이 진행을 고치는 중이고(트레이너 경로 제외) 날 요일이 처음과 달라졌는가.
+  bool get _weekdaysChanged {
+    final def = _def;
+    if (_mode != EditorMode.instance || widget.memberId != null || !_programIsMine || def == null) return false;
+    final now = _weekdaysOf(def.json);
+    final before = _weekdaysOf(_baselineJson);
+    return now.entries.any((e) => e.value != null && before[e.key] != e.value);
+  }
+
+  Widget _instanceNote(AppLocalizations l, AppColors c) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.edInstanceNote, key: const Key('editor-instance-note'), style: TextStyle(color: c.fg2)),
+        if (_weekdaysChanged)
+          CheckboxListTile(
+            key: const Key('editor-save-weekdays-to-program'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _saveWeekdaysToProgram,
+            onChanged: (v) => setState(() => _saveWeekdaysToProgram = v ?? false),
+            title: Text(l.edSaveWeekdaysToProgram),
+          ),
+      ],
+    ),
+  );
 
   Future<void> _save() async {
     final def = _def!;
@@ -171,6 +219,16 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
               _saveError = r;
             });
             return;
+          }
+          if (_weekdaysChanged && _saveWeekdaysToProgram) {
+            // 요일을 원본에도(실패해도 이 진행 저장은 끝났으니 알리기만 한다)
+            try {
+              await repo.patchInstance(widget.instanceId!, const InstancePatch(saveWeekdaysToProgram: true));
+              ref.invalidate(programListProvider);
+              ref.invalidate(programViewProvider);
+            } catch (_) {
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.edSaveWeekdaysToProgramFailed)));
+            }
           }
           ref.invalidate(instanceViewProvider);
           ref.invalidate(instanceListProvider);
@@ -386,11 +444,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (_mode == EditorMode.instance)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(l.edInstanceNote, key: const Key('editor-instance-note'), style: TextStyle(color: c.fg2)),
-          ),
+        if (_mode == EditorMode.instance) _instanceNote(l, c),
         if (topErrors.isNotEmpty)
           Card(
             key: const Key('editor-errors'),
@@ -548,11 +602,7 @@ class _ProgramEditorPageState extends ConsumerState<ProgramEditorPage> {
         top: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_mode == EditorMode.instance)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(l.edInstanceNote, key: const Key('editor-instance-note'), style: TextStyle(color: c.fg2)),
-              ),
+            if (_mode == EditorMode.instance) _instanceNote(l, c),
             if (topErrors.isNotEmpty)
               Card(
                 key: const Key('editor-errors'),

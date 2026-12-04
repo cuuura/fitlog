@@ -299,7 +299,11 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
             if (_view == _EditorView.three)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(l.webEdShortcuts, key: const Key('wide-editor-hint'), style: TextStyle(fontSize: 12, color: c.fg2)),
+                child: Text(
+                  l.webEdShortcuts,
+                  key: const Key('wide-editor-hint'),
+                  style: TextStyle(fontSize: 12, color: c.fg2),
+                ),
               ),
           ],
         ),
@@ -333,8 +337,14 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
                 key: const Key('editor-view-switch'),
                 showSelectedIcon: false,
                 segments: [
-                  ButtonSegment(value: _EditorView.three, label: Text(l.webGridViewThree, key: const Key('view-three'))),
-                  ButtonSegment(value: _EditorView.table, label: Text(l.webGridViewTable, key: const Key('view-table'))),
+                  ButtonSegment(
+                    value: _EditorView.three,
+                    label: Text(l.webGridViewThree, key: const Key('view-three')),
+                  ),
+                  ButtonSegment(
+                    value: _EditorView.table,
+                    label: Text(l.webGridViewTable, key: const Key('view-table')),
+                  ),
                 ],
                 selected: {_view},
                 onSelectionChanged: (s) => setState(() => _view = s.first),
@@ -351,19 +361,23 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
                     decoration: BoxDecoration(color: c.prSoft, borderRadius: BorderRadius.circular(999)),
                     child: Text(l.webGridChanged(changed), style: TextStyle(fontSize: 12, color: c.pr)),
                   ),
-                FilledButton(
-                  key: const Key('grid-save'),
-                  onPressed: widget.onSave,
-                  child: Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(text: l.commonSave),
-                        const TextSpan(text: '  Ctrl+S', style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12)),
-                      ],
-                    ),
+              ],
+              // 저장은 두 보기 모두(3단 보기에서도 버튼이 보여야 한다. 아래 저장 줄은 넓은 웹에서 숨긴다)
+              FilledButton(
+                key: const Key('grid-save'),
+                onPressed: widget.onSave,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: l.commonSave),
+                      const TextSpan(
+                        text: '  Ctrl+S',
+                        style: TextStyle(fontWeight: FontWeight.w400, fontSize: 12),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ],
           );
         },
@@ -435,7 +449,8 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
     showUndoSnack(
       messenger,
       l,
-      message: '${r.mode == PasteMode.replace ? l.webGridPasteReplaced : l.webGridPasteAdded}${warnings.isEmpty ? '' : ' · ${l.webGridPasteWarnCount(warnings.length)}'}',
+      message:
+          '${r.mode == PasteMode.replace ? l.webGridPasteReplaced : l.webGridPasteAdded}${warnings.isEmpty ? '' : ' · ${l.webGridPasteWarnCount(warnings.length)}'}',
       onUndo: () async => restore(),
     );
   }
@@ -502,13 +517,7 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
               RowMenu<String>(
                 key: Key('day-menu-$i'),
                 items: [
-                  RowMenuItem(
-                    value: 'delete',
-                    label: l.edDayDelete,
-                    destructive: true,
-                    enabled: def.days.length > 1,
-                    key: Key('day-delete-$i'),
-                  ),
+                  RowMenuItem(value: 'delete', label: l.edDayDelete, destructive: true, enabled: def.days.length > 1, key: Key('day-delete-$i')),
                 ],
                 onSelected: (_) => _removeDay(i),
               ),
@@ -560,7 +569,10 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
           ],
         ),
         if (dayErrs.isNotEmpty && exs.isEmpty)
-          Padding(padding: const EdgeInsets.only(top: 4), child: Text(dayErrs.join('\n'), style: TextStyle(color: c.fail))),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(dayErrs.join('\n'), style: TextStyle(color: c.fail)),
+          ),
         const SizedBox(height: 8),
         Text(l.webEdExercises, style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
@@ -569,7 +581,9 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
         if (exs.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: Text(l.edNoExercises, style: TextStyle(color: c.fg2))),
+            child: Center(
+              child: Text(l.edNoExercises, style: TextStyle(color: c.fg2)),
+            ),
           ),
         for (var j = 0; j < exs.length; j++) ..._exerciseRows(context, l, c, j),
         const SizedBox(height: 8),
@@ -594,10 +608,19 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          SizedBox(width: _wName, child: Text(l.webEdColExercise, style: st())),
-          SizedBox(width: _wNum, child: Text(l.webEdColSets, style: st())),
+          SizedBox(
+            width: _wName,
+            child: Text(l.webEdColExercise, style: st()),
+          ),
+          SizedBox(
+            width: _wNum,
+            child: Text(l.webEdColSets, style: st()),
+          ),
           const SizedBox(width: 8),
-          SizedBox(width: _wNum, child: Text(l.webEdColReps, style: st())),
+          SizedBox(
+            width: _wNum,
+            child: Text(l.webEdColReps, style: st()),
+          ),
           const SizedBox(width: 12),
           Expanded(child: Text(l.webEdColLoad, style: st())),
           const SizedBox(width: _wMenu),
@@ -619,10 +642,7 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
       ...widget.errors.at('$prefix/superset'),
       ...widget.errors.at('$prefix/restSec'),
     ];
-    final tags = [
-      if (ex['accessory'] == true) l.edAccessory,
-      if (ex['superset'] is String) '슈퍼세트 ${ex['superset']}',
-    ];
+    final tags = [if (ex['accessory'] == true) l.edAccessory, if (ex['superset'] is String) '슈퍼세트 ${ex['superset']}'];
     final unit = liftUnitOf(context, def, key);
     return [
       for (var k = 0; k < sets.length; k++)
@@ -635,7 +655,9 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
           },
           child: Container(
             key: Key('wide-row-$j-$k'),
-            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: c.line)),
+            ),
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -732,9 +754,7 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
                   ],
                 ),
                 if (k == 0 && own.isNotEmpty) Text(own.join('\n'), style: TextStyle(color: c.fail, fontSize: 12)),
-                ...[
-                  for (final e in widget.errors.under('$prefix/sets/$k')) Text(e, style: TextStyle(color: c.fail, fontSize: 12)),
-                ],
+                ...[for (final e in widget.errors.under('$prefix/sets/$k')) Text(e, style: TextStyle(color: c.fail, fontSize: 12))],
               ],
             ),
           ),

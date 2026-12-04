@@ -4982,5 +4982,7 @@
   "homePlanCollapse": "운동 접기",
   "homePlanDetail": "프로그램 자세히",
   "instanceWeekdaysToProgram": "프로그램 기본 요일로도 저장",
-  "instanceWeekdaysToProgramHint": "이 프로그램을 다시 시작해도 같은 요일로 시작해요. 내가 만든 프로그램에만 적용돼요."
+  "instanceWeekdaysToProgramHint": "이 프로그램을 다시 시작해도 같은 요일로 시작해요. 내가 만든 프로그램에만 적용돼요.",
+  "edSaveWeekdaysToProgram": "바꾼 요일을 원래 프로그램에도 저장",
+  "edSaveWeekdaysToProgramFailed": "요일을 원래 프로그램에 저장하지 못했어요. 이 진행에는 저장됐어요."
 }

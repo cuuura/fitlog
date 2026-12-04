@@ -4794,5 +4794,7 @@
   "homePlanCollapse": "Hide exercises",
   "homePlanDetail": "Program details",
   "instanceWeekdaysToProgram": "Also save as the program default",
-  "instanceWeekdaysToProgramHint": "Restarting this program keeps these weekdays. Applies to your own programs only."
+  "instanceWeekdaysToProgramHint": "Restarting this program keeps these weekdays. Applies to your own programs only.",
+  "edSaveWeekdaysToProgram": "Also save the new weekdays to the original program",
+  "edSaveWeekdaysToProgramFailed": "Couldn't save the weekdays to the original program. This run was saved."
 }
