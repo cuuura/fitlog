@@ -126,7 +126,7 @@ internal fun Transaction.replaceInstanceDefinition(
     val row = ownInstance(uid, id)
     // 최신 정의 적용이면 이 진행에서 따로 정한 요일은 지킨다(instance-weekdays.md 4절)
     @Suppress("NAME_SHADOWING")
-    val newDef = if (keepWeekdays) keepInstanceWeekdays(row, InstanceCtx(row).definition, newDef) else newDef
+    val newDef = if (keepWeekdays) keepInstanceWeekdays(row, InstanceCtx(row).definition, newDef, keepMissing = actor.kind == com.fitlog.program.history.ChangeActor.Kind.AI) else newDef
     (tm.entries + working.entries + e1rm.entries).forEach { (k, v) ->
         if (!v.isFinite() || v < 0 || v > 9999.99) validation("weight must be between 0 and 9999.99", "tm.$k")
     }

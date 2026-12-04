@@ -162,28 +162,57 @@ internal fun Transaction.definitionRevisionFor(programId: UUID, def: ProgramDefi
  * 따로 정한 요일 = 인스턴스 요일이 그 인스턴스가 따르던 revision 의 원본 요일과 다른 날(그 revision 을 모르면 인스턴스 요일 전부).
  * 얹은 결과가 요일 규칙(같은 단계 안 중복)에 어긋나면 새 정의를 그대로 쓴다.
  */
-internal fun Transaction.keepInstanceWeekdays(instanceRow: org.jetbrains.exposed.sql.ResultRow, oldDef: ProgramDefinition, newDef: ProgramDefinition): ProgramDefinition {
-    val p = Programs.selectAll().where { Programs.id eq instanceRow[ProgramInstances.programId] }.singleOrNull() ?: return newDef
-    val current = runCatching { AppJson.decodeFromString<ProgramDefinition>(p[Programs.definition]) }.getOrNull() ?: return newDef
-    if (current != newDef) return newDef
-    val baseline: Map<String, String?>? = instanceRow[ProgramInstances.definitionRevision]?.let { dr ->
-        ProgramRevisions.selectAll().where { (ProgramRevisions.programId eq p[Programs.id]) and (ProgramRevisions.revision eq dr) }.singleOrNull()
+internal fun Transaction.keepInstanceWeekdays(
+    instanceRow: org.jetbrains.exposed.sql.ResultRow, oldDef: ProgramDefinition, newDef: ProgramDefinition,
+    /** true(AI 가 보낸 정의): 요일을 안 적은 날은 '지움'이 아니라 '그대로'로 본다(instance-weekdays.md 4절) */
+    keepMissing: Boolean = false,
+): ProgramDefinition {
+    val p = Programs.selectAll().where { Programs.id eq instanceRow[ProgramInstances.programId] }.singleOrNull()
+    val current = p?.let { runCatching { AppJson.decodeFromString<ProgramDefinition>(it[Programs.definition]) }.getOrNull() }
+    val latest = current != null && current == newDef
+    if (!latest && !keepMissing) return newDef
+    val baseline: Map<String, String?>? = if (!latest) null else instanceRow[ProgramInstances.definitionRevision]?.let { dr ->
+        ProgramRevisions.selectAll().where { (ProgramRevisions.programId eq p!![Programs.id]) and (ProgramRevisions.revision eq dr) }.singleOrNull()
             ?.let { runCatching { AppJson.decodeFromString<ProgramDefinition>(it[ProgramRevisions.definition]) }.getOrNull() }
             ?.days?.associate { it.key to it.weekday }
     }
-    val newKeys = newDef.days.map { it.key }.toSet()
+    val newByKey = newDef.days.associateBy { it.key }
     val keep = oldDef.days.mapNotNull { d ->
         val wd = d.weekday ?: return@mapNotNull null
-        if (d.key !in newKeys) return@mapNotNull null
+        val nd = newByKey[d.key] ?: return@mapNotNull null
+        if (nd.weekday == null) return@mapNotNull d.key to wd // 새 정의가 요일을 안 적은 날: 진행의 요일 유지
+        if (!latest) return@mapNotNull null // 직접 보낸 정의가 요일을 적었으면 그 값
         if (baseline != null && baseline[d.key] == wd) return@mapNotNull null
         d.key to wd
     }.toMap()
-    if (keep.isEmpty()) return newDef
-    return try {
-        com.fitlog.program.instance.applyWeekdays(newDef, keep)
+    val apply = fun(m: Map<String, String>): ProgramDefinition? = try {
+        com.fitlog.program.instance.applyWeekdays(newDef, m)
     } catch (e: com.fitlog.program.instance.WeekdayException) {
-        newDef
+        null
     }
+    if (keep.isNotEmpty()) return apply(keep) ?: newDef
+    // 날 키가 통째로 바뀐 경우(예: A·B·C·D → A1·B1·A2·B2 + 단계): 새 정의에 요일이 하나도 없고
+    // 진행의 요일이 한 묶음(단계) 날 수와 같으면 묶음 안 순서대로 옮긴다
+    if (newDef.days.any { it.weekday != null }) return newDef
+    val oldGroup = weekdayGroupKeys(oldDef).firstOrNull().orEmpty()
+    val oldByKey = oldDef.days.associateBy { it.key }
+    val oldWds = oldGroup.map { oldByKey[it]?.weekday ?: return newDef }
+    if (oldWds.isEmpty()) return newDef
+    val byPos = HashMap<String, String>()
+    for (g in weekdayGroupKeys(newDef)) {
+        if (g.size != oldWds.size) return newDef
+        g.forEachIndexed { i, k -> byPos[k] = oldWds[i] }
+    }
+    return apply(byPos) ?: newDef
+}
+
+/** 요일이 서로 겹치면 안 되는 날 묶음(단계별, 단계가 없으면 전체). 빈 묶음은 뺀다 */
+private fun weekdayGroupKeys(def: ProgramDefinition): List<List<String>> {
+    val keys = def.days.map { it.key }
+    val phases = def.phases.orEmpty()
+    if (phases.isEmpty()) return listOf(keys).filter { it.isNotEmpty() }
+    val inPhase = phases.flatMap { it.days }.toSet()
+    return (phases.map { ph -> ph.days.distinct().filter { it in keys } } + listOf(keys.filter { it !in inPhase })).filter { it.isNotEmpty() }
 }
 
 // ---------------------------------------------------------------- 되돌리기

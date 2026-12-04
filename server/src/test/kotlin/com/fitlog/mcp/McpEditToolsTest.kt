@@ -150,5 +150,22 @@ class McpEditToolsTest {
         assertEquals("TUE", bs["weekdays"]!!.jsonObject["A"]!!.jsonPrimitive.content)
         assertEquals("FRI", bs["weekdays"]!!.jsonObject["B"]!!.jsonPrimitive.content)
         assertTrue(both.sc()["nextSession"]!!.jsonObject["exercises"]!!.jsonArray.isNotEmpty())
+        // AI 가 요일을 안 적은 정의를 보내도 진행의 요일은 지워지지 않는다(instance-weekdays.md 4절)
+        fun stripped(rename: Boolean) = JsonObject(def + ("days" to kotlinx.serialization.json.JsonArray(def["days"]!!.jsonArray.map { d ->
+            JsonObject(d.jsonObject.filterKeys { it != "weekday" }.mapValues { (k, v) ->
+                if (rename && k == "key") kotlinx.serialization.json.JsonPrimitive(v.jsonPrimitive.content + "1") else v
+            })
+        })))
+        val kept = call("edit_program_instance", """{"instanceId":"$iid","definition":${stripped(false)}}""")
+        assertFalse(kept.isError(), kept.toString())
+        val l2 = call("list_program_instances", "{}").sc()["instances"]!!.jsonArray.map { it.jsonObject }.first { it["id"]!!.jsonPrimitive.content == iid }
+        assertEquals("TUE", l2["weekdays"]!!.jsonObject["A"]!!.jsonPrimitive.content)
+        assertEquals("FRI", l2["weekdays"]!!.jsonObject["B"]!!.jsonPrimitive.content)
+        // 날 키가 통째로 바뀌어도(A·B → A1·B1) 순서대로 옮겨진다
+        val renamed = call("edit_program_instance", """{"instanceId":"$iid","definition":${stripped(true)}}""")
+        assertFalse(renamed.isError(), renamed.toString())
+        val l3 = call("list_program_instances", "{}").sc()["instances"]!!.jsonArray.map { it.jsonObject }.first { it["id"]!!.jsonPrimitive.content == iid }
+        assertEquals("TUE", l3["weekdays"]!!.jsonObject["A1"]!!.jsonPrimitive.content)
+        assertEquals("FRI", l3["weekdays"]!!.jsonObject["B1"]!!.jsonPrimitive.content)
     }
 }
