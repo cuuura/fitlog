@@ -23,14 +23,14 @@ class _FailingPrograms extends MemoryProgramRepository {
   }
 }
 
-PlannedWorkout pw(String inst, int seq, DateTime? date, {String name = 'B-1 하체 무릎 우세', String? weekday, int dayIndex = 0}) => PlannedWorkout(
+PlannedWorkout pw(String inst, int seq, DateTime? date, {String name = 'B-1 하체 무릎 우세', String? weekday, int dayIndex = 0, int week = 1}) => PlannedWorkout(
   instanceId: inst,
   planSeq: seq,
   dayIndex: dayIndex,
   weekday: weekday,
   dayKey: 'd',
   dayName: name,
-  week: 1,
+  week: week,
   cycle: 1,
   scheduledDate: date,
   exercises: [
@@ -247,9 +247,13 @@ void main() {
     final b = datedPlan(i, [pw('s', 1, DateTime(2026, 12, 2)), pw('s', 2, null, weekday: 'MON', dayIndex: 1)], t);
     expect(b[0].estimated, isFalse);
     expect(b[1].date, DateTime(2026, 12, 7));
-    // 요일 없음: 날 2개짜리 프로그램이면 3일 간격, 오늘부터
+    // 요일 없음, 주당 횟수를 모름: 주 3회로 보고 2일 간격, 오늘부터
     final c = datedPlan(i, [pw('s', 1, null), pw('s', 2, null, dayIndex: 1), pw('s', 3, null)], t);
-    expect([for (final e in c) e.date], [DateTime(2026, 11, 26), DateTime(2026, 11, 29), DateTime(2026, 12, 2)]);
+    expect([for (final e in c) e.date], [DateTime(2026, 11, 26), DateTime(2026, 11, 28), DateTime(2026, 11, 30)]);
+    // 요일 없음, 주 4회(단계마다 날 키가 달라 날이 8개여도): 매일이 아니라 7일에 4번
+    final d = datedPlan(i, [for (var n = 0; n < 8; n++) pw('s', n + 1, null, dayIndex: n, week: n ~/ 4 + 1)], t);
+    expect(sessionsPerWeek(i, [for (final e in d) e.plan]), 4);
+    expect([for (final e in d) e.date.difference(t).inDays], [0, 1, 3, 5, 7, 8, 10, 12]);
   });
 
   testWidgets('plan load failure leaves the calendar working', (tester) async {
