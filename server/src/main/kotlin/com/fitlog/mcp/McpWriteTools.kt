@@ -310,7 +310,7 @@ private suspend fun withStartReport(
         val inst = mcpInstanceView(ctx.config.engine, row)
         // 장소 확장 묶음 2 1-4: 이 장소에 없을 수 있는 종목은 막지 않고 경고로만 더한다
         val check = locationCheck(ctx.userId, com.fitlog.program.instance.InstanceCtx(row).definition, locationId)
-        Triple(programReport(ctx.userId, inst, mapOf("tm" to given.tm, "working" to given.working)).plusWarnings(notAvailableHereWarnings(check)), inst.id, basisFor(ctx.userId, inst.id, given)) to check
+        Triple(programReport(ctx.userId, inst, mapOf("tm" to given.tm, "working" to given.working)).plusWarnings(notAvailableHereWarnings(check)).plusWarnings(duplicateActiveWarnings(inst.sameProgramActive)), inst.id, basisFor(ctx.userId, inst.id, given)) to check
     } ?: return out
     val (triple, check) = report
     val (r, instanceId, basis) = triple

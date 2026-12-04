@@ -229,6 +229,14 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
         definitionRevision = if (rev != null) r[ProgramInstances.definitionRevision] else null,
         programRevision = rev?.revision,
         stale = rev?.stale ?: false,
+        sameProgramActive = if (ctx.status == "FINISHED") emptyList() else ProgramInstances.select(ProgramInstances.id)
+            .where {
+                (ProgramInstances.userId eq r[ProgramInstances.userId]) and (ProgramInstances.programId eq r[ProgramInstances.programId]) and
+                    (ProgramInstances.id neq ctx.id) and ProgramInstances.deletedAt.isNull() and
+                    (ProgramInstances.status inList listOf("ACTIVE", "PAUSED"))
+            }
+            .orderBy(ProgramInstances.createdAt to SortOrder.ASC, ProgramInstances.id to SortOrder.ASC)
+            .map { it[ProgramInstances.id].toString() },
     )
 }
 

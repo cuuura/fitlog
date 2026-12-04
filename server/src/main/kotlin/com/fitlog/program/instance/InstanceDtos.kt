@@ -170,6 +170,8 @@ data class Instance(
     val programRevision: Int? = null,
     /** 원본이 바뀌어 인스턴스 정의가 옛 것이면 true. 원본이 삭제됐거나 템플릿이면 false */
     val stale: Boolean = false,
+    /** 같은 사용자의 같은 프로그램(programId)으로 만든 다른 ACTIVE/PAUSED 인스턴스 id. 막지 않고 보이게만 한다 */
+    val sameProgramActive: List<String> = emptyList(),
 )
 
 /** contracts/v1.2/sync-targets.md 3절 */

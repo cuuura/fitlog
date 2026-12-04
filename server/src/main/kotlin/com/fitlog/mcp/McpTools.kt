@@ -251,6 +251,7 @@ private val instanceOut = S.obj(
     "definitionRevision" to S.int("마지막으로 맞춘 원본 프로그램 revision. 템플릿 인스턴스는 생략"),
     "programRevision" to S.int("원본 프로그램의 현재 revision. 템플릿이면 생략"),
     "stale" to S.bool("원본 프로그램이 바뀌어 이 인스턴스 정의가 옛 것이면 true"),
+    "sameProgramActive" to S.arr(idS, "같은 프로그램으로 만든 다른 ACTIVE·PAUSED 인스턴스 id(없으면 빈 배열). 사용자가 일부러 둘을 돌리는 게 아니면 확인 필요 / other ACTIVE or PAUSED instances of the same program"),
     required = listOf("id", "programId", "name", "status", "startDate", "state"),
 )
 private val sessionSummaryOut = S.obj(

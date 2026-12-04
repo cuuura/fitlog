@@ -70,3 +70,11 @@ DB 변경 없음. 엔진(`engine/`) 변경 없음. 모든 새 필드는 선택�
 - 요일만 다른 revision이라, 이전 revision을 따르던 그 프로그램의 진행들은 `definitionRevision`을 새 revision으로 옮겨 '원본이 바뀜'이 뜨지 않게 한다. 다른 진행의 요일은 바꾸지 않는다.
 - MCP `edit_program_instance`: 선택 입력 `saveToProgram`(boolean). 일정만 호출·definition 호출 모두에서 쓸 수 있고 단독으로도 된다.
 - 앱 요일 시트: 체크박스 '프로그램 기본 요일로도 저장'(키 `instance-weekdays-to-program`, 기본 켜짐). 켜져 있으면 바뀐 날이 없어도 저장할 수 있다. 웹 편집기는 웹 스레드 담당.
+
+## 8. 같은 프로그램 중복 진행 표시 (2026-12-04, 막지 않고 보이게만)
+
+사용자 사례: AI가 같은 프로그램의 새 진행을 시작하면서 이전 진행을 끝내지 않아, 같은 프로그램이 둘 다 ACTIVE로 돌고 있었는데 아무도 몰랐다. 같은 프로그램을 일부러 두 번 돌릴 수도 있으므로 시작을 막지 않는다.
+
+- `Instance.sameProgramActive: string[]`(항상 존재, 기본 `[]`): 같은 사용자의 **다른** 진행 중 `programId`가 같고 상태가 ACTIVE 또는 PAUSED이며 지워지지 않은 인스턴스 id(오래된 순). FINISHED·삭제는 넣지 않고, 이 진행 자신이 FINISHED면 빈 배열이다. 단건·목록·`POST /v1/program-instances` 응답·MCP `list_program_instances` 모두 같은 값이고 서로를 가리킨다(A에 B가 있으면 B에도 A가 있다). 트레이너 조회에도 그대로 나온다. DB 변경 없음.
+- MCP `start_program`: 저장에 성공했고 새(또는 같은 id로 다시 보낸) 진행의 `sameProgramActive`가 비어 있지 않으면 `warnings`에 `{code:"DUPLICATE_ACTIVE", instanceIds:[...], message}`를 더한다(`liftKey`·`exercise`는 빈 문자열). message는 한국어+영어로 AI에게 "같은 프로그램이 이미 진행 중이니 사용자가 일부러 둘을 돌리는 게 아니면 물어보라"고 안내한다. MCP `edit_program_instance`의 status는 ACTIVE·PAUSED만 되어 끝낼(FINISHED) 수 없으므로, 끝내려면 사용자에게 앱에서 이전 진행을 끝내 달라고 안내하게 한다(일시정지는 가능하지만 PAUSED도 목록에 남는다).
+- `import_bundle`의 `startPrograms`에는 아직 이 경고를 넣지 않는다(출력에 경고 자리가 없음). 가져온 진행도 `list_program_instances`·REST의 `sameProgramActive`로는 보인다.
