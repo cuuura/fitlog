@@ -1,7 +1,7 @@
 // 웹 계획 화면(이번 주·계획 달력)이 같이 쓰는 데이터 층.
 // 진행 중 인스턴스와 계획(GET plan, 최대 84회차=12주), 예정 운동(로컬 DB), 끝난 세션(로컬 DB)을 합친다.
 // 프로그램 회차 날짜 옮기기는 contracts/v1.5/plan-move.md(PUT·DELETE plan/{planSeq}/date).
-import '../../calendar/plan_dates.dart' show weekdayNumber;
+import '../../calendar/plan_dates.dart' show datedPlan;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/dto.dart';
@@ -206,60 +206,23 @@ int shiftGapDays(Instance i) {
   return (7 / perWeek).floor().clamp(1, 7);
 }
 
-/// 인스턴스 정의 사본의 days[dayIndex].weekday(MON~SUN, 앞 세 글자로 비교)를 DateTime.weekday(1=월)로. 없으면 null.
-int? dayWeekday(Instance i, int dayIndex) {
-  final days = i.definition?['days'] as List?;
-  if (days == null || dayIndex < 0 || dayIndex >= days.length) return null;
-  final day = days[dayIndex];
-  final w = day is Map ? day['weekday'] : null;
-  if (w is! String || w.length < 3) return null;
-  const names = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
-  final k = names.indexOf(w.substring(0, 3).toUpperCase());
-  return k < 0 ? null : k + 1;
-}
-
-/// 진행 중 프로그램의 계획을 날짜가 있는 항목으로 푼다.
-/// FIXED_DATE는 서버가 준 예정일, 날짜가 없으면(SHIFT) 직전 항목 날짜(없으면 오늘)에서 [shiftGapDays]만큼 뒤로 추정하되 오늘보다 앞서지 않게 한다(estimated).
+/// 진행 중 프로그램의 계획을 날짜가 있는 항목으로 푼다. 날짜 규칙은 기록 달력과 같은 [datedPlan]
+/// (서버 예정일 그대로, 밀기는 회차 요일 → 없으면 주당 횟수만큼 고르게, 오늘보다 앞서지 않음).
 /// 사용자가 옮긴 회차는 SHIFT여도 서버가 날짜를 주므로 추정이 아니다(moved).
 List<WebPlanEntry> programEntries(List<WebInstancePlan> plans, DateTime today) {
-  final t = dateOnly(today);
   final out = <WebPlanEntry>[];
   for (final ip in plans) {
-    final gap = shiftGapDays(ip.instance);
-    DateTime? prev;
-    for (final w in ip.plan) {
-      final fixed = w.scheduledDate;
-      final DateTime date;
-      final bool estimated;
-      if (fixed != null) {
-        date = dateOnly(fixed);
-        estimated = false;
-      } else {
-        // 날마다 요일이 정해져 있으면(정의 days[].weekday, 진행에서 바꾼 요일 포함) 직전 항목 다음 날부터 그 요일을 찾는다.
-        final wd = weekdayNumber(w.weekday) ?? dayWeekday(ip.instance, w.dayIndex);
-        if (wd != null) {
-          var d = prev == null ? t : DateTime(prev.year, prev.month, prev.day + 1);
-          if (d.isBefore(t)) d = t;
-          while (d.weekday != wd) {
-            d = DateTime(d.year, d.month, d.day + 1);
-          }
-          date = d;
-        } else {
-          final base = prev == null ? t : DateTime(prev.year, prev.month, prev.day + gap);
-          date = base.isBefore(t) ? t : base;
-        }
-        estimated = true;
-      }
-      prev = date;
+    for (final d in datedPlan(ip.instance, ip.plan, today)) {
+      final w = d.plan;
       out.add(
         WebPlanEntry(
-          date: date,
+          date: d.date,
           kind: WebPlanKind.program,
           id: '${ip.instance.id}:${w.planSeq}',
           title: ip.instance.name,
           dayName: w.dayName,
           lines: linesOfPlanned(w),
-          estimated: estimated,
+          estimated: d.estimated,
           planned: w,
           instance: ip.instance,
         ),

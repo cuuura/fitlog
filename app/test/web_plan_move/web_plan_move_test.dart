@@ -134,10 +134,14 @@ void main() {
   testWidgets('SHIFT 프로그램의 예상 날짜 회차를 옮기면 예상이 아닌 확정 날짜가 된다', (tester) async {
     final env = await seedWeek(scheduled: false);
     _repo = env.programs;
+    env.programs.plans['inst-b'] = [
+      pw('inst-b', 2, 'S', '스쿼트', dayIndex: 0, week: 2, exerciseId: 'ex-squat', weight: 130, reps: 3),
+      pw('inst-b', 3, 'S2', '디로드 날', dayIndex: 1, week: 2, exerciseId: 'ex-squat', weight: 110),
+    ];
     final h = WebHarness(env);
     await h.pump(tester, const WebPlanPage());
 
-    // inst-b: 오늘(11/30)부터 2일 간격 예상 -> planSeq 3 은 12/2.
+    // inst-b: 요일 없는 밀기 회차. 같은 주(정의 3일 -> 주 3회)로 두면 오늘(11/30)부터 1·2일 간격 예상 -> planSeq 3 은 12/2.
     await tester.tap(_cell('2026-12-02'));
     await tester.pump();
     expect(find.text('예상'), findsWidgets);
