@@ -33,6 +33,17 @@ void main() {
     expect(e.map((x) => x.date), [DateTime(2026, 11, 20), DateTime(2026, 11, 30), DateTime(2026, 12, 2)]);
   });
 
+  test('programEntries: 날짜 없는 SHIFT 회차도 날마다 정한 요일(월·화·목·금)을 따른다', () {
+    final inst = webInstance('s', 'Balanced', policy: SkipPolicy.SHIFT, weekdays: ['MON', 'TUE', 'THU', 'FRI']);
+    final plan = [for (var i = 0; i < 6; i++) pw('s', i + 1, 'D${i % 4}', 'D${i % 4}', dayIndex: i % 4)];
+    final e = programEntries([WebInstancePlan(inst, plan)], webToday); // 오늘 2026-11-30(월)
+    expect(e.map((x) => x.date), [
+      DateTime(2026, 11, 30), DateTime(2026, 12, 1), DateTime(2026, 12, 3),
+      DateTime(2026, 12, 4), DateTime(2026, 12, 7), DateTime(2026, 12, 8),
+    ]);
+    expect(e.every((x) => x.estimated), isTrue);
+  });
+
   testWidgets('월 달력: 프로그램·예정 칩, 오늘 선택, 진행 카드', (tester) async {
     final env = await seedWeek();
     final h = WebHarness(env);

@@ -70,6 +70,7 @@ Instance webInstance(
   int weeksDone = 2,
   int? totalWeeks = 12,
   int seq = 3,
+  List<String>? weekdays,
 }) => Instance(
   id: id,
   programId: 'p-$id',
@@ -81,9 +82,13 @@ Instance webInstance(
   weeksDone: weeksDone,
   totalWeeks: totalWeeks,
   definition: {
-    'days': [
-      for (var i = 0; i < 3; i++) {'key': 'D$i'},
-    ],
+    'days': weekdays == null
+        ? [
+            for (var i = 0; i < 3; i++) {'key': 'D$i'},
+          ]
+        : [
+            for (var i = 0; i < weekdays.length; i++) {'key': 'D$i', 'weekday': weekdays[i]},
+          ],
   },
 );
 

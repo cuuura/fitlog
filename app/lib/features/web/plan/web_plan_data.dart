@@ -205,6 +205,18 @@ int shiftGapDays(Instance i) {
   return (7 / perWeek).floor().clamp(1, 7);
 }
 
+/// 인스턴스 정의 사본의 days[dayIndex].weekday(MON~SUN, 앞 세 글자로 비교)를 DateTime.weekday(1=월)로. 없으면 null.
+int? dayWeekday(Instance i, int dayIndex) {
+  final days = i.definition?['days'] as List?;
+  if (days == null || dayIndex < 0 || dayIndex >= days.length) return null;
+  final day = days[dayIndex];
+  final w = day is Map ? day['weekday'] : null;
+  if (w is! String || w.length < 3) return null;
+  const names = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  final k = names.indexOf(w.substring(0, 3).toUpperCase());
+  return k < 0 ? null : k + 1;
+}
+
 /// 진행 중 프로그램의 계획을 날짜가 있는 항목으로 푼다.
 /// FIXED_DATE는 서버가 준 예정일, 날짜가 없으면(SHIFT) 직전 항목 날짜(없으면 오늘)에서 [shiftGapDays]만큼 뒤로 추정하되 오늘보다 앞서지 않게 한다(estimated).
 /// 사용자가 옮긴 회차는 SHIFT여도 서버가 날짜를 주므로 추정이 아니다(moved).
@@ -222,8 +234,19 @@ List<WebPlanEntry> programEntries(List<WebInstancePlan> plans, DateTime today) {
         date = dateOnly(fixed);
         estimated = false;
       } else {
-        final base = prev == null ? t : DateTime(prev.year, prev.month, prev.day + gap);
-        date = base.isBefore(t) ? t : base;
+        // 날마다 요일이 정해져 있으면(정의 days[].weekday, 진행에서 바꾼 요일 포함) 직전 항목 다음 날부터 그 요일을 찾는다.
+        final wd = dayWeekday(ip.instance, w.dayIndex);
+        if (wd != null) {
+          var d = prev == null ? t : DateTime(prev.year, prev.month, prev.day + 1);
+          if (d.isBefore(t)) d = t;
+          while (d.weekday != wd) {
+            d = DateTime(d.year, d.month, d.day + 1);
+          }
+          date = d;
+        } else {
+          final base = prev == null ? t : DateTime(prev.year, prev.month, prev.day + gap);
+          date = base.isBefore(t) ? t : base;
+        }
         estimated = true;
       }
       prev = date;
