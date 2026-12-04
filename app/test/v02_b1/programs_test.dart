@@ -525,6 +525,34 @@ void main() {
       return env;
     }
 
+    testWidgets('같은 프로그램이 더 진행 중이면 줄이 보이고 누르면 그 진행으로 간다', (tester) async {
+      final env = withInstance();
+      final base = env.programs.instances['i1']!;
+      env.programs.instances['i1'] = Instance(
+        id: base.id,
+        programId: base.programId,
+        name: base.name,
+        status: base.status,
+        skipPolicy: base.skipPolicy,
+        startDate: base.startDate,
+        state: base.state,
+        sameProgramActive: const ['i2', 'i3'],
+      );
+      env.programs.instances['i2'] = _inst('i2');
+      env.programs.plans['i2'] = [_pw('i2', 1, 'A')];
+      await env.pump(tester, Routes.instanceDetail('i1'));
+      expect(find.text('같은 프로그램이 2개 더 진행 중이에요'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('instance-same-program-banner')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('instance-same-program-banner')), findsNothing);
+    });
+
+    testWidgets('같은 프로그램 줄은 없으면 안 보인다', (tester) async {
+      final env = withInstance();
+      await env.pump(tester, Routes.instanceDetail('i1'));
+      expect(find.byKey(const Key('instance-same-program-banner')), findsNothing);
+    });
+
     testWidgets('상태·무게·다음 회차 미리보기', (tester) async {
       final env = withInstance();
       await env.pump(tester, Routes.instanceDetail('i1'));

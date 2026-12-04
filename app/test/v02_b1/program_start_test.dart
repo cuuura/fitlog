@@ -558,6 +558,44 @@ void main() {
       expect(find.text('"진행 i-s" 프로그램이 이미 진행 중이에요'), findsOneWidget);
     });
 
+    group('같은 프로그램 중복 시작 확인창', () {
+      Future<_Env> setup(WidgetTester tester) async {
+        final env = _Env();
+        env.programs.instances['i-s'] = _inst('i-s', 'p-tpl');
+        await env.pump(tester, Routes.programStart('p-tpl'));
+        await tester.enterText(_field('WORKING:bench'), '60');
+        await _submit(tester);
+        expect(find.byKey(const Key('dup-start-dialog')), findsOneWidget);
+        expect(find.text('이미 진행 중인 프로그램이에요'), findsOneWidget);
+        expect(find.textContaining('2026-11-01'), findsOneWidget);
+        return env;
+      }
+
+      testWidgets('취소하면 시작하지 않는다', (tester) async {
+        final env = await setup(tester);
+        await tester.tap(find.byKey(const Key('dup-start-cancel')));
+        await tester.pumpAndSettle();
+        expect(env.programs.instances.length, 1);
+        expect(env.programs.instances['i-s']!.status, InstanceStatus.ACTIVE);
+      });
+
+      testWidgets('같이 진행: 새로 시작하고 기존 것은 그대로', (tester) async {
+        final env = await setup(tester);
+        await tester.tap(find.byKey(const Key('dup-start-together')));
+        await tester.pumpAndSettle();
+        expect(env.programs.instances.length, 2);
+        expect(env.programs.instances['i-s']!.status, InstanceStatus.ACTIVE);
+      });
+
+      testWidgets('기존 진행 끝내고 시작: 새로 시작하고 기존 것은 FINISHED', (tester) async {
+        final env = await setup(tester);
+        await tester.tap(find.byKey(const Key('dup-start-end-old')));
+        await tester.pumpAndSettle();
+        expect(env.programs.instances.length, 2);
+        expect(env.programs.instances['i-s']!.status, InstanceStatus.FINISHED);
+      });
+    });
+
     testWidgets('기존 것 일시정지: 시작 성공 뒤에 겹치는 기존 인스턴스만 일시정지', (tester) async {
       final env = _Env();
       env.programs.instances['i-o'] = _inst('i-o', 'p-other');

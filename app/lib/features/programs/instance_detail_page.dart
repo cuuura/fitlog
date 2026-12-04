@@ -1,12 +1,15 @@
 // B1 소유. PRG-6·8: 진행 중 프로그램 관리(상태·무게·다음 회차·건너뛰기·보조운동·삭제).
 import '../../core/api/analysis_dto.dart' show AccessoryRecommendation;
 import 'recommended_accessories.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
+import '../../core/api/history_dto.dart' show InstanceChange;
 import '../../core/api/program_dto.dart';
+import '../../core/config.dart';
 import '../../core/ids.dart';
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
@@ -28,6 +31,7 @@ import 'planned_session_view.dart';
 import '../program_editor/program_editor.dart';
 import 'finished_section.dart' show finishedPeriodText, finishedResultText;
 import 'history/instance_history_page.dart';
+import 'instance_diagnostics.dart';
 import 'instance_weekdays_sheet.dart';
 import 'program_common.dart';
 import 'slot_ui.dart';
@@ -157,7 +161,7 @@ class InstanceDetailPage extends ConsumerWidget {
   }
 }
 
-enum _InstanceAction { pause, resume, finish, delete, editDef, history }
+enum _InstanceAction { pause, resume, finish, delete, editDef, history, diagnostics }
 
 /// 진행 중 프로그램 상세 AppBar의 ⋮ 메뉴: 일시정지/다시 시작, 끝내기, 삭제.
 class _InstanceMenu extends ConsumerWidget {
@@ -183,6 +187,27 @@ class _InstanceMenu extends ConsumerWidget {
     );
     if (!ok) return;
     await _setStatus(ref, InstanceStatus.FINISHED);
+  }
+
+  /// 문제 신고용 진단 정보를 JSON으로 클립보드에 복사한다. 새 요청 없이 이미 읽은 값과 변경 이력(읽을 수 있을 때)만 쓴다.
+  Future<void> _copyDiagnostics(BuildContext context, WidgetRef ref) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    var history = const <InstanceChange>[];
+    try {
+      history = await ref.read(instanceChangesProvider(inst.id).future);
+    } catch (_) {} // 이력을 못 읽어도 나머지는 복사한다
+    final json = instanceDiagnosticsJson(
+      buildInstanceDiagnostics(
+        instance: inst,
+        plan: view.plan,
+        history: history,
+        now: ref.read(clockProvider)(),
+        apiBaseUrl: AppConfig.apiBaseUrl,
+      ),
+    );
+    await Clipboard.setData(ClipboardData(text: json));
+    messenger.showSnackBar(SnackBar(content: Text(l.diagCopied)));
   }
 
   Future<void> _editDef(BuildContext context, WidgetRef ref) async {
@@ -244,6 +269,11 @@ class _InstanceMenu extends ConsumerWidget {
           key: Key('instance-history'),
         ),
         RowMenuItem(
+          value: _InstanceAction.diagnostics,
+          label: l.diagCopy,
+          key: const Key('instance-diagnostics'),
+        ),
+        RowMenuItem(
           value: _InstanceAction.delete,
           label: l.instanceDelete,
           destructive: true,
@@ -257,6 +287,7 @@ class _InstanceMenu extends ConsumerWidget {
         _InstanceAction.delete => _delete(context, ref),
         _InstanceAction.editDef => _editDef(context, ref),
         _InstanceAction.history => openInstanceHistory(context, inst.id),
+        _InstanceAction.diagnostics => _copyDiagnostics(context, ref),
       },
     );
   }
@@ -558,6 +589,9 @@ class _Body extends ConsumerWidget {
         // 원본 프로그램이 바뀌었으면 최신 정의를 적용할 수 있게 알린다.
         if (inst.stale && inst.status != InstanceStatus.FINISHED)
           StaleDefinitionBanner(instanceId: inst.id, programId: inst.programId, refresh: refresh),
+        // 같은 프로그램이 따로 더 진행 중이면(실수로 두 번 시작한 경우 등) 알리고 그쪽으로 이동할 수 있게 한다.
+        if (inst.sameProgramActive.isNotEmpty)
+          _SameProgramBanner(count: inst.sameProgramActive.length, otherId: inst.sameProgramActive.first),
         Wrap(
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -1493,6 +1527,42 @@ class _SelectedPlan extends ConsumerWidget {
               label: Text(l.planSkipThis),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// '같은 프로그램이 N개 더 진행 중이에요' 줄. 누르면 첫 다른 진행의 상세로 간다.
+class _SameProgramBanner extends StatelessWidget {
+  const _SameProgramBanner({required this.count, required this.otherId});
+  final int count;
+  final String otherId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final c = AppColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: c.surface2,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md), side: BorderSide(color: c.line)),
+        child: InkWell(
+          key: const Key('instance-same-program-banner'),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () => context.push(Routes.instanceDetail(otherId)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded, size: 20),
+                const SizedBox(width: 10),
+                Expanded(child: Text(l.sameProgramBanner(count))),
+                const Icon(Icons.chevron_right, size: 20),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

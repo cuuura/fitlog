@@ -642,6 +642,9 @@ class Instance {
   final int? definitionRevision;
   final int? programRevision;
   final bool stale;
+
+  /// 같은 프로그램의 다른 ACTIVE·PAUSED 진행 id. 구버전 서버는 보내지 않으므로 빈 목록.
+  final List<String> sameProgramActive;
   const Instance({
     required this.id,
     required this.programId,
@@ -665,6 +668,7 @@ class Instance {
     this.definitionRevision,
     this.programRevision,
     this.stale = false,
+    this.sameProgramActive = const [],
   });
 
   factory Instance.fromJson(Map<String, Object?> j) => Instance(
@@ -693,6 +697,7 @@ class Instance {
     definitionRevision: j['definitionRevision'] is num ? (j['definitionRevision'] as num).toInt() : null,
     programRevision: j['programRevision'] is num ? (j['programRevision'] as num).toInt() : null,
     stale: j['stale'] == true,
+    sameProgramActive: [for (final e in (j['sameProgramActive'] as List? ?? const [])) if (e is String) e],
   );
   Map<String, Object?> toJson() => {
     'id': id,
@@ -723,6 +728,7 @@ class Instance {
     'definitionRevision': ?definitionRevision,
     'programRevision': ?programRevision,
     if (stale) 'stale': true,
+    if (sameProgramActive.isNotEmpty) 'sameProgramActive': sameProgramActive,
   };
 }
 
@@ -1142,6 +1148,9 @@ class PlannedWorkout {
   final int cycle;
   final DateTime? scheduledDate;
 
+  /// 서버가 계산한 밀기(SHIFT) 회차의 예상 날짜. scheduledDate가 있으면 같은 값. 구버전 서버·날짜 고정 진행은 null.
+  final DateTime? expectedDate;
+
   /// v1.5: 사용자가 이 회차의 날짜를 옮겼으면 true(scheduledDate가 옮긴 날짜). plan-move.md.
   final bool moved;
 
@@ -1170,6 +1179,7 @@ class PlannedWorkout {
     required this.week,
     required this.cycle,
     this.scheduledDate,
+    this.expectedDate,
     this.moved = false,
     this.originalDate,
     this.weekday,
@@ -1189,6 +1199,7 @@ class PlannedWorkout {
     week: j['week'] as int,
     cycle: j['cycle'] as int,
     scheduledDate: _date(j['scheduledDate']),
+    expectedDate: _date(j['expectedDate']),
     moved: j['moved'] as bool? ?? false,
     originalDate: _date(j['originalDate']),
     weekday: j['weekday'] as String?,
@@ -1207,6 +1218,7 @@ class PlannedWorkout {
     'week': week,
     'cycle': cycle,
     if (scheduledDate != null) 'scheduledDate': formatDate(scheduledDate!),
+    if (expectedDate != null) 'expectedDate': formatDate(expectedDate!),
     if (moved) 'moved': true,
     if (originalDate != null) 'originalDate': formatDate(originalDate!),
     'weekday': ?weekday,
