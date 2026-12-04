@@ -443,6 +443,7 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
   Widget _dayColumn(BuildContext context, AppLocalizations l, AppColors c) {
     final theme = Theme.of(context);
     return ListView(
+      padding: const EdgeInsets.only(top: 10),
       children: [
         widget.leftTop,
         const SizedBox(height: 16),
@@ -526,6 +527,7 @@ class _WideProgramEditorState extends ConsumerState<WideProgramEditor> {
     final prefix = '/days/$d';
     final dayErrs = [...widget.errors.at('$prefix/name'), ...widget.errors.at('$prefix/weekday'), ...widget.errors.at('$prefix/exercises')];
     return ListView(
+      padding: const EdgeInsets.only(top: 10),
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
