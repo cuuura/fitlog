@@ -117,11 +117,11 @@ String summarizePlannedSets(List<PlannedSet> sets, WeightUnit unit, [AppLocaliza
   return parts.join(' + ');
 }
 
-/// 첫 운동 날짜. 서버와 같은 규칙: SHIFT는 시작일 그대로, FIXED_DATE는 첫째 날의 요일이 처음 오는 날(시작일 포함).
+/// 첫 운동 날짜. 서버와 같은 규칙: 첫째 날에 요일이 있으면 그 요일이 처음 오는 날(시작일 포함), 없으면 시작일(SHIFT·FIXED_DATE 같음).
 /// 세트·무게는 계산하지 않는다.
 DateTime firstWorkoutDate(Map<String, Object?> def, DateTime start, SkipPolicy policy) {
   final day = DateTime(start.year, start.month, start.day);
-  if (policy != SkipPolicy.FIXED_DATE) return day;
+  // 밀기(SHIFT)도 첫 날에 요일이 있으면 그 요일에 맞춘다(서버 planRows 와 같은 규칙, 2026-12-05). policy 는 호환용
   final days = programDays(def);
   final wd = days.isEmpty ? null : programWeekdayCodes.indexOf('${days.first['weekday']}');
   if (wd == null || wd < 0) return day;

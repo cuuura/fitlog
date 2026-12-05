@@ -204,10 +204,11 @@ Future<void> _openSchedule(WidgetTester tester) async {
 
 void main() {
   group('첫 운동', () {
-    testWidgets('날짜와 그날 종목만 보이고, 건너뛰기 방식에 따라 날짜가 바뀐다', (tester) async {
+    testWidgets('날짜와 그날 종목만 보이고, 밀기·날짜 고정 모두 첫째 날 요일에 맞춘다', (tester) async {
       final env = _Env();
       await env.pump(tester, Routes.programStart('p-tpl'));
-      expect(find.text('첫 운동 · 11월 26일(목)'), findsOneWidget);
+      // 첫째 날이 월요일이라 밀기도 다음 월요일(30일)부터(instance-weekdays.md 10절)
+      expect(find.text('첫 운동 · 11월 30일(월)'), findsOneWidget);
       expect(find.text('Workout A · 스쿼트 · 벤치프레스'), findsOneWidget);
       // 세트·무게 미리보기는 없다
       expect(find.textContaining('5×5'), findsNothing);

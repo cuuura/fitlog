@@ -38,6 +38,23 @@ class ShiftFutureStartTest {
     }
 
     @Test
+    fun shift_future_start_moves_first_row_to_first_day_weekday() {
+        // 첫 날이 월요일인 정의를 토요일(12-05, 오늘 12-01)에 시작하면 첫 회차는 12-07(월) (instance-weekdays.md 10절)
+        assertEquals(listOf(LocalDate.parse("2026-12-07"), null, null), rows(LocalDate.parse("2026-12-05")).map { it.scheduled })
+    }
+
+    @Test
+    fun shift_future_start_without_weekday_keeps_start_date() {
+        val noWd = def.copy(days = def.days.map { it.copy(weekday = null) })
+        val sat = LocalDate.parse("2026-12-05")
+        val r = planRows(
+            engine, noWd, SkipPolicy.SHIFT, sat, ProgramState(working = mapOf("squat" to 100.0), tm = mapOf("bench" to 80.0)),
+            3, null, EngineSettings(), today = today,
+        )
+        assertEquals(listOf(sat, null, null), r.map { it.scheduled })
+    }
+
+    @Test
     fun shift_start_today_or_past_or_unknown_today_stays_null() {
         assertEquals(listOf(null, null, null), rows(today).map { it.scheduled })
         assertEquals(listOf(null, null, null), rows(today.minusDays(3)).map { it.scheduled })

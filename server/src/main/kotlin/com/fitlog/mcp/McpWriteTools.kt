@@ -364,7 +364,7 @@ internal val WRITE_TOOLS: List<Tool> = listOf(
         write = true,
         input = S.obj(
             "program" to S.obj("id" to idS, "templateKey" to S.str("예: stronglifts-5x5"), desc = "id 또는 templateKey 중 하나"),
-            "startDate" to S.str("YYYY-MM-DD. 미래면 첫 회차가 그날로 잡힙니다 (SHIFT 도). 요일 고정은 skipPolicy FIXED_DATE + weekdays", format = "date"),
+            "startDate" to S.str("YYYY-MM-DD. 미래면 첫 회차가 그날로 잡힙니다(SHIFT 도. 첫 날에 요일이 있으면 그날부터 그 요일의 첫 날). 요일 고정은 skipPolicy FIXED_DATE + weekdays", format = "date"),
             "tm" to S.map(S.num(min = 0.0), "리프트 키 → TM(트레이닝 맥스, kg). 1RM 이 아님(보통 1RM 의 90%). 1RM 을 알면 oneRm 으로 / Training max per lift key, NOT the 1RM; pass oneRm instead if you know the 1RM"),
             "working" to S.map(S.num(min = 0.0), "리프트 키 → 작업 무게(kg) = 첫 본세트에 실제로 드는 무게. 1RM 이 아님(104kg 1RM 을 넣으면 104kg 으로 처방됨). 1RM 을 알면 oneRm 으로 / Weight actually lifted for the first working set, NOT the 1RM; pass oneRm if you know the 1RM"),
             "oneRm" to S.map(S.num(min = 0.0), "리프트 키 → 그 종목의 1RM(kg). 서버가 키에 맞춰 round(1RM × 시작 비율)로 tm/working(RPE 하중은 e1rm)을 채웁니다. 같은 키를 tm/working 에 직접 주면 그 값이 우선. 프로그램에 없는 키는 오류(유효 키를 알려줌) / 1RM per lift key; server converts it to tm/working/e1rm per the program's intent. Explicit tm/working for the same key wins"),

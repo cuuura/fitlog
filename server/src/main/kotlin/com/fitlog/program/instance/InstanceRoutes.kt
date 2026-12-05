@@ -115,7 +115,7 @@ internal data class PlanRow(
  * 인스턴스·DB 없이 계산하는 계획. FIXED_DATE 예정일은 첫 회차가 anchor 다음 날(없으면 startDate 당일)부터
  * 그 날 weekday 를 찾고, 다음 회차는 앞 예정일 다음 날부터 찾는다.
  * SHIFT 는 예정일이 없지만, 아직 한 회차도 반영 안 됐고(state.seq == 0) startDate 가 [today] 보다 미래면
- * 첫 회차(i == 0)만 startDate 로 잡는다. [today] 가 null 이면 이 규칙을 쓰지 않는다.
+ * 첫 회차(i == 0)만 startDate(그 날에 요일이 있으면 startDate 부터 그 요일의 첫 날)로 잡는다. [today] 가 null 이면 이 규칙을 쓰지 않는다.
  */
 internal fun planRows(
     engine: ProgramCalculator, def: ProgramDefinition, policy: SkipPolicy, startDate: LocalDate,
@@ -136,7 +136,10 @@ internal fun planRows(
                 val from = if (i == 0) (anchor?.plusDays(1) ?: startDate) else prev!!.plusDays(1)
                 nextOnOrAfter(from, wd).also { prev = it }
             }
-        } else if (futureStart && i == 0) startDate else null
+        } else if (futureStart && i == 0) {
+            // 미래 시작일: 첫 회차 날에 요일이 있으면 시작일부터 그 요일의 첫 날(2026-12-05 사용자 결정), 없으면 시작일
+            weekdayOf(def.days.getOrNull(p.dayIndex)?.weekday)?.let { nextOnOrAfter(startDate, it) } ?: startDate
+        } else null
         // 옮긴 날짜(plan-move.md)는 계산값을 대신한다. 뒤 회차의 계산(prev)은 옮기기 전 날짜 기준 그대로
         val moved = overrides[p.planSeq]
         PlanRow(

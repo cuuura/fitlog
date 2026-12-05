@@ -88,3 +88,10 @@ DB 변경 없음. 엔진(`engine/`) 변경 없음. 모든 새 필드는 선택�
 - `Instance.sameProgramActive: string[]`(항상 존재, 기본 `[]`): 같은 사용자의 **다른** 진행 중 `programId`가 같고 상태가 ACTIVE 또는 PAUSED이며 지워지지 않은 인스턴스 id(오래된 순). FINISHED·삭제는 넣지 않고, 이 진행 자신이 FINISHED면 빈 배열이다. 단건·목록·`POST /v1/program-instances` 응답·MCP `list_program_instances` 모두 같은 값이고 서로를 가리킨다(A에 B가 있으면 B에도 A가 있다). 트레이너 조회에도 그대로 나온다. DB 변경 없음.
 - MCP `start_program`: 저장에 성공했고 새(또는 같은 id로 다시 보낸) 진행의 `sameProgramActive`가 비어 있지 않으면 `warnings`에 `{code:"DUPLICATE_ACTIVE", instanceIds:[...], message}`를 더한다(`liftKey`·`exercise`는 빈 문자열). message는 한국어+영어로 AI에게 "같은 프로그램이 이미 진행 중이니 사용자가 일부러 둘을 돌리는 게 아니면 물어보라"고 안내한다. MCP `edit_program_instance`의 status는 ACTIVE·PAUSED만 되어 끝낼(FINISHED) 수 없으므로, 끝내려면 사용자에게 앱에서 이전 진행을 끝내 달라고 안내하게 한다(일시정지는 가능하지만 PAUSED도 목록에 남는다).
 - `import_bundle`의 `startPrograms`에는 아직 이 경고를 넣지 않는다(출력에 경고 자리가 없음). 가져온 진행도 `list_program_instances`·REST의 `sameProgramActive`로는 보인다.
+
+## 10. 미래 시작일의 첫 회차는 첫 운동 요일에 맞춘다 (2026-12-05, 사용자 결정)
+
+- SHIFT 진행을 오늘보다 뒤 날짜로 시작하면 첫 회차 날짜(`scheduledDate`)는 시작일이 아니라 **시작일부터 그 회차 날의 요일이 처음 오는 날**이다(시작일 포함). 그 날에 요일이 없으면 지금처럼 시작일.
+- 예: 첫 날 UPPER_A=월, 시작일 2026-12-12(토) → 첫 회차 2026-12-14(월). 시작일이 월요일이면 그날.
+- `expectedDate`(8절)는 이 날짜를 따라간다. 앱 시작 화면의 '첫 운동' 표시(`firstWorkoutDate`)도 SHIFT·FIXED_DATE 구분 없이 같은 규칙.
+
