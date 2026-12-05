@@ -1835,7 +1835,9 @@ def mcp_tools(R):
                 lst = api(R, "GET", "/v1/program-instances?status=ACTIVE", R.need("app_access")).json()
                 inst = next((i for i in lst if i.get("name") == "맨몸 사다리 전신 3일"), None)
                 expect(inst and inst.get("next"), f"start_program 으로 시작한 맨몸 사다리 인스턴스가 없음: {[i.get('name') for i in lst]}")
-                next_week = (datetime.now(timezone.utc) + timedelta(days=7)).strftime("%Y-%m-%d")
+                # 첫 날 A 를 화요일로 정해 시작했으므로 첫 회차는 시작일부터 처음 오는 화요일(instance-weekdays.md 10절)
+                nw = (datetime.now(timezone.utc) + timedelta(days=7)).date()
+                next_week = (nw + timedelta(days=(1 - nw.weekday()) % 7)).strftime("%Y-%m-%d")
                 expect(inst["next"].get("scheduledDate") == next_week,
                        f"SHIFT 미래 시작일: next.scheduledDate={inst['next'].get('scheduledDate')} (기대 {next_week})")
                 plan = tool_ok(R, b["access"], sid, "get_plan", {"instanceId": inst["id"], "count": 2}).get("plan") or []
