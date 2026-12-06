@@ -1,0 +1,57 @@
+name: db-migrate
+
+# 옛 PostgreSQL(Render 무료 DB 등)의 데이터를 새 PostgreSQL(Supabase 무료, 나중에는 개인 서버)로 그대로 옮긴다.
+# 수동 실행 전용: Actions → db-migrate → Run workflow → confirm 칸에 MIGRATE 입력.
+# 따라 하기: server/docs/free-hosting.md "DB 만료 시 새 DB 연결"
+#
+# 필요한 저장소 시크릿(Settings → Secrets and variables → Actions → Secrets)
+#   SOURCE_DATABASE_URL  옛 DB. Render 대시보드 fitlog-db → Connections 의 External Database URL
+#   TARGET_DATABASE_URL  새 DB. Supabase 는 Connect → Session pooler 주소(포트 5432)
+#
+# 주의
+# - GitHub 러너는 IPv6 를 쓰지 못한다. Supabase 의 Direct connection(db.<ref>.supabase.co)은 IPv6 전용이라
+#   연결되지 않으므로 반드시 Session pooler(aws-0-<region>.pooler.supabase.com:5432, 사용자 이름이 postgres.<ref>)를 쓴다.
+#   Transaction pooler(6543)는 쓰지 않는다(복원에 부적합).
+# - 대상 DB 의 우리 스키마(public)에 테이블이 이미 있으면 덮어쓰지 않고 실패한다.
+# - 이전 중 원본에 쓰기가 생기면 행 수가 달라져 실패한다. 실행 전에 Render fitlog-server 를 Suspend 해 두면 안전하다.
+# - 스크립트: server/deploy/migrate/migrate-db.sh (pg_dump 는 postgres:17 이미지로 실행: 원본 PG16 이상, 대상 PG15~17 지원)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "정확히 MIGRATE 를 입력해야 진행합니다"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != "MIGRATE" ]; then
+            echo "::error::confirm 칸에 정확히 MIGRATE 를 입력해야 진행합니다(대소문자 구분). 아무것도 바뀌지 않았습니다."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: server/deploy/migrate
+
+      - name: Migrate database
+        env:
+          SOURCE_DATABASE_URL: ${{ secrets.SOURCE_DATABASE_URL }}
+          TARGET_DATABASE_URL: ${{ secrets.TARGET_DATABASE_URL }}
+          PG_DOCKER_IMAGE: postgres:17
+        run: bash server/deploy/migrate/migrate-db.sh

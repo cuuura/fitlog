@@ -81,6 +81,21 @@ class AppConfigTest {
     }
 
     @Test
+    fun parseDatabaseUrlHandlesSupabaseSessionPoolerUrl() {
+        val p = parseDatabaseUrl(
+            "postgresql://postgres.abcdefgh:p%40ss@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require",
+        )!!
+        assertEquals("jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require", p.jdbcUrl)
+        assertEquals("postgres.abcdefgh", p.user)
+        assertEquals("p@ss", p.password)
+        val cfg = AppConfig.fromEnv(
+            base + mapOf("DATABASE_URL" to "postgresql://postgres.abcdefgh:p%40ss@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require"),
+        )
+        assertEquals("postgres.abcdefgh", cfg.db.user)
+        assertEquals("p@ss", cfg.db.password)
+    }
+
+    @Test
     fun databaseUrlIsUsedOnlyWithoutDbUrl() {
         val du = "postgres://ru:rp@host1/rdb"
         val a = AppConfig.fromEnv(base + mapOf("DATABASE_URL" to du))
