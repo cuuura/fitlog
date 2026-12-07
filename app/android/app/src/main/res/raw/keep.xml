@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 휴식 종료 알림음은 이름(문자열)으로만 참조하므로 리소스 축소가 지우지 않게 한다. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/rest_beep,@raw/rest_bell,@raw/rest_chime" />

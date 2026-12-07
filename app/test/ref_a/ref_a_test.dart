@@ -3,6 +3,8 @@ import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/api/program_dto.dart';
 import 'package:fitlog/core/routes.dart';
 import 'package:fitlog/core/theme.dart';
+import 'package:fitlog/features/records/exercise_records_page.dart';
+import 'package:fitlog/features/session/active_session_page.dart';
 import 'package:fitlog/features/session/ref_a_header.dart';
 import 'package:fitlog/features/session/ref_a_logic.dart';
 import 'package:fitlog/l10n/gen/app_localizations.dart';
@@ -215,8 +217,8 @@ void main() {
       final s = await startWithPast(e, weights: [100, 100, 100]);
       await e.pump(t, initial: Routes.session, size: const Size(800, 1800));
       final id = s.exercises.single.sets.first.id;
-      expect(find.text('지난번 90 kg × 5'), findsOneWidget);
-      expect(find.text('계획 100 kg × 5'), findsOneWidget);
+      expect(find.text('지난번 90 kg (한쪽 35) × 5'), findsOneWidget);
+      expect(find.text('계획 100 kg (한쪽 40) × 5'), findsOneWidget);
       expect(find.textContaining('지난번:'), findsNothing);
 
       await t.tap(find.byKey(Key('fill-last-$id')));
@@ -282,7 +284,13 @@ void main() {
       await e.pump(t, initial: Routes.session, size: const Size(800, 1800));
       await t.tap(find.byKey(Key('records-link-${s.exercises.single.sets.first.id}')));
       await env.settle(t);
-      expect(e.router.routerDelegate.currentConfiguration.last.matchedLocation, Routes.exerciseRecords(squat.id));
+      // 기록 화면은 세션 위(루트 내비게이터)에 보이고, 뒤로 가면 세션으로 돌아온다.
+      expect(find.byType(ExerciseRecordsPage), findsOneWidget);
+      expect(e.router.routerDelegate.currentConfiguration.last.matchedLocation, Routes.session);
+      await t.tap(find.byType(BackButton));
+      await env.settle(t);
+      expect(find.byType(ExerciseRecordsPage), findsNothing);
+      expect(find.byType(ActiveSessionPage), findsOneWidget);
     });
 
     testWidgets('큰 글씨 2.0·320px에서 칩·버튼·머리 줄이 넘치지 않는다', (t) async {

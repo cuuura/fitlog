@@ -22,6 +22,9 @@ import '../progress/session_comparison_page.dart' show sessionComparisonProvider
 import '../stats/session_calories.dart';
 import '../sync_status/sync_status_indicator.dart';
 import '../programs/slot_ui.dart' show plannedTitle;
+import '../programs/planned_session_view.dart' show planDateText;
+import 'current_set.dart' show repsRangeText;
+import 'next_lift_logic.dart';
 import 'plan_logic.dart';
 import 'session_controller.dart';
 import 'session_format.dart';
@@ -130,7 +133,7 @@ class SessionSummaryPage extends ConsumerWidget {
           if (misses.isNotEmpty) _MissCard(misses: misses),
           if (session.isProgram) ...[
             const SizedBox(height: 8),
-            Text(l.summaryNextHeading, style: text.titleMedium),
+            Text(l.revCNextLiftsTitle, key: const Key('summary-next-heading'), style: text.titleMedium),
             const SizedBox(height: 8),
             _NextPlan(session: session),
           ],
@@ -281,6 +284,9 @@ class _TmRow {
 }
 
 /// 동기화가 끝난 뒤(서버가 replay로 다음 회차를 계산) 계획을 다시 받아 보여준다.
+/// 오늘 한 종목의 다음 무게를 찾으려고 살펴보는 앞으로의 회차 수.
+const kNextLookAhead = 12;
+
 class _NextPlan extends ConsumerStatefulWidget {
   const _NextPlan({required this.session});
   final Session session;
@@ -294,6 +300,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
   PlannedWorkout? _plan;
   List<_TmRow> _tm = const [];
   Map<String, PlannedLadder> _ladderBefore = const {};
+  List<PlannedWorkout> _upcoming = const [];
 
   @override
   void initState() {
@@ -307,6 +314,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
       _ladderBefore = await ref.read(sessionLaddersProvider(widget.session.id).future);
     } catch (_) {}
     PlannedWorkout? plan;
+    var upcoming = <PlannedWorkout>[];
     var tm = <_TmRow>[];
     try {
       // 서버가 이 세션을 반영하기 전의 TM(있으면)을 먼저 읽어 둔다.
@@ -324,6 +332,15 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
       // 서버가 방금 끝낸 회차를 아직 반영하지 못했거나(같은 planSeq) 예상치면 확정 값이 아니다.
       if (p != null && p.confirmed && p.planSeq > (widget.session.planSeq ?? 0)) {
         plan = p;
+        // 같은 종목이 나오는 다음 회차를 찾으려고 앞으로 몇 회차를 더 받는다(실패하면 바로 다음 회차만).
+        try {
+          final list = await repo.plan(id, count: kNextLookAhead);
+          upcoming = [
+            for (final w in list)
+              if (w.planSeq > (widget.session.planSeq ?? 0)) w,
+          ]..sort((a, b) => a.planSeq.compareTo(b.planSeq));
+        } catch (_) {}
+        if (upcoming.isEmpty) upcoming = [p];
         try {
           final inst = await repo.getInstance(id);
           final prog = await repo.getProgram(inst.programId);
@@ -344,6 +361,7 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
     if (!mounted) return;
     setState(() {
       _plan = plan;
+      _upcoming = upcoming;
       _tm = tm;
       _loading = false;
     });
@@ -398,6 +416,13 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
     final names = ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     // 이전 값이 하나라도 달라졌을 때만 "변동 없음"을 표시한다(이전 값이 이미 서버 반영 후일 수 있어서).
     final anyChanged = _tm.any((r) => r.before != null && (r.before! - r.after).abs() > 1e-9);
+    final outcomes = nextLiftOutcomes(widget.session, _upcoming);
+    String nameOf(String? id, PlannedExercise? e) {
+      final ex = id == null ? null : names[id];
+      final shown = ex == null ? null : exerciseDisplayName(context, ex);
+      return e == null ? (shown ?? id ?? '') : plannedTitle(l, e, shown);
+    }
+
     return Card(
       key: const Key('summary-next'),
       child: Padding(
@@ -405,20 +430,13 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l.sessionSummaryNextTitle(plan.dayName, plan.week), style: text.titleSmall),
-            const SizedBox(height: 4),
-            for (final e in plan.exercises.where((e) => !e.accessory))
-              Text(
-                planExerciseLine(
-                  plannedTitle(
-                    l,
-                    e,
-                    names[e.exerciseId] == null ? null : exerciseDisplayName(context, names[e.exerciseId]!),
-                  ),
-                  e,
-                  ref.watch(exerciseUnitProvider(e.exerciseId)),
-                ),
+            Text(l.revCNextLiftsNote, style: text.bodySmall?.copyWith(color: colors.fg2)),
+            if (outcomes.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(l.revCNextLiftsEmpty, key: const Key('summary-next-lifts-empty')),
               ),
+            for (final o in outcomes) _liftRow(context, o, nameOf(o.exerciseId, o.next?.exercise)),
             // 다음 계획의 사다리 단계가 이번 세션 시작 때보다 올랐으면 한 줄로 알린다(비교할 값이 없으면 생략).
             for (final e in plan.exercises)
               if (_ladderUp(e) && e.exerciseId != null)
@@ -446,8 +464,78 @@ class _NextPlanState extends ConsumerState<_NextPlan> {
                   ),
                 ),
             ],
+            const Divider(height: 24),
+            // 보조 정보: 순서상 다음 운동. 오늘 결과로 정해진 것이 아니다.
+            Column(
+              key: const Key('summary-next-order'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.revCNextOrderTitle(plan.dayName), style: text.labelLarge?.copyWith(color: colors.fg2)),
+                Text(l.revCNextOrderNote, style: text.bodySmall?.copyWith(color: colors.fg2)),
+                const SizedBox(height: 4),
+                for (final e in plan.exercises.where((e) => !e.accessory))
+                  Text(
+                    planExerciseLine(nameOf(e.exerciseId, e), e, ref.watch(exerciseUnitProvider(e.exerciseId))),
+                    style: text.bodySmall,
+                  ),
+              ],
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _liftRow(BuildContext context, LiftOutcome o, String name) {
+    final l = AppLocalizations.of(context);
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final unit = ref.watch(exerciseUnitProvider(o.exerciseId));
+    String setText(double? w, String reps) => w == null ? reps : '${Units.format(w, unit, withUnit: false)}\u00d7$reps';
+    final today = setText(o.today.weightKg, '${o.today.reps}');
+    final n = o.next;
+    final names = ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
+    final liftName = names[o.exerciseId] == null ? name : exerciseDisplayName(context, names[o.exerciseId]!);
+    Widget body;
+    if (n == null) {
+      body = Text(l.revCNextNone, key: Key('summary-next-none-${o.id}'), style: text.bodyMedium?.copyWith(color: colors.fg2));
+    } else {
+      final reps = n.reps == null ? '' : '${repsRangeText(n.reps!, n.repsMax)}${n.amrap ? '+' : ''}';
+      final nextText = n.weightKg == null && reps.isEmpty ? '-' : setText(n.weightKg, reps);
+      final trend = weightTrend(o.today.weightKg, n.weightKg);
+      final (label, color) = switch (trend) {
+        1 => ('\u25b2 ${Units.format(n.weightKg! - o.today.weightKg!, unit)}', colors.accent),
+        -1 => ('\u25bc ${Units.format(o.today.weightKg! - n.weightKg!, unit)}', colors.fail),
+        0 => (l.summaryTmNoChange, colors.fg2),
+        _ => ('', colors.fg2),
+      };
+      final date = n.plan.expectedDate ?? n.plan.scheduledDate;
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              Text('$today \u2192 $nextText', key: Key('summary-next-values-${o.id}'), style: AppNum.table(context)),
+              if (label.isNotEmpty)
+                Text(label, key: Key('summary-next-trend-${o.id}'), style: AppNum.table(context, color: color)),
+            ],
+          ),
+          Text(
+            date == null ? l.revCNextWhenNoDate(n.plan.dayName) : l.revCNextWhen(n.plan.dayName, planDateText(l, date.toLocal())),
+            key: Key('summary-next-when-${o.id}'),
+            style: text.bodySmall?.copyWith(color: colors.fg2),
+          ),
+        ],
+      );
+    }
+    return Padding(
+      key: Key('summary-next-lift-${o.id}'),
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [Text(liftName, style: text.titleSmall), body],
       ),
     );
   }

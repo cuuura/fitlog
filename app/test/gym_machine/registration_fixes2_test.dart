@@ -88,7 +88,8 @@ void main() {
       expect(armHint, isNot(contains('별도')));
       // PER_SIDE 는 양쪽 합계(60)라서 같은 원판 조합이 나온다.
       final sideHint = hint(l, side, 60)!;
-      expect(armHint.substring(armHint.indexOf('(')).replaceAll('한쪽 팔', '한쪽'), sideHint.substring(sideHint.indexOf('(')));
+      expect(armHint, contains('한쪽 팔 20+10'));
+      expect(sideHint, contains('한쪽 30kg = 20+10'));
     });
 
     test('맞출 수 없으면 가까운 아래 무게(≈)를 한쪽 기준으로 보여 준다', () {

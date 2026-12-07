@@ -30,7 +30,7 @@ String formatVolume(double kg, WeightUnit unit) {
 }
 
 /// "100kg×5" 같은 한 줄 요약. 덤벨 한쪽 무게는 그대로(기록 값 기준).
-String formatSetBrief(WorkoutSet s, ExerciseType type, WeightUnit unit) {
+String formatSetBrief(WorkoutSet s, ExerciseType type, WeightUnit unit, {String? perSide}) {
   // v1.1 유산소 "12:30 · 2.5km", 시간 세트 "0:45", 밴드 "M×12"
   if (type == ExerciseType.CARDIO || (s.durationSec != null && s.reps == null)) {
     final d = s.durationSec == null ? '-' : formatDuration(s.durationSec!);
@@ -44,7 +44,7 @@ String formatSetBrief(WorkoutSet s, ExerciseType type, WeightUnit unit) {
     return '${add > 0 ? '+' : ''}${Units.format(add, unit)}×$reps';
   }
   final w = s.weightKg;
-  return '${w == null ? '-' : Units.format(w, unit)}×$reps';
+  return '${w == null ? '-' : Units.format(w, unit)}${w == null || perSide == null ? '' : ' ($perSide)'}×$reps';
 }
 
 /// 세트의 볼륨(kg): 워밍업 제외는 호출자가 처리한다.

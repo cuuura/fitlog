@@ -15,23 +15,35 @@ class FakeHealthSource implements HealthSource {
   bool permitted;
   bool grantOnRequest = true;
   bool failRead = false;
-  final reads = <({DateTime from, DateTime to})>[];
 
   @override
   String get sourceName => 'HEALTH_CONNECT';
   @override
   Future<HealthAvailability> availability() async => avail;
+  /// 일부 항목만 허용/읽기 실패시키는 테스트용.
+  final denied = <HealthMetric>{};
+  final failMetrics = <HealthMetric>{};
+  final calls = <({HealthMetric metric, DateTime from, DateTime to})>[];
+
+  /// 체중 읽기 호출만(가져오기 한 번에 하나).
+  List<({DateTime from, DateTime to})> get reads => [
+    for (final c in calls)
+      if (c.metric == HealthMetric.weight) (from: c.from, to: c.to),
+  ];
+
   @override
-  Future<bool> hasPermissions() async => permitted;
+  Future<bool> hasPermissions() async => (await grantedMetrics()).isNotEmpty;
+  @override
+  Future<Set<HealthMetric>> grantedMetrics() async => permitted ? {...HealthMetric.values}.difference(denied) : {};
   @override
   Future<bool> requestPermissions() async => permitted = grantOnRequest;
   @override
-  Future<List<HealthRecord>> read(DateTime from, DateTime to) async {
-    reads.add((from: from, to: to));
-    if (failRead) throw StateError('boom');
+  Future<List<HealthRecord>> readMetric(HealthMetric metric, DateTime from, DateTime to) async {
+    calls.add((metric: metric, from: from, to: to));
+    if (failRead || failMetrics.contains(metric)) throw StateError('boom');
     return [
       for (final r in records)
-        if (!r.time.isBefore(from) && r.time.isBefore(to)) r,
+        if (r.metric == metric && !r.time.isBefore(from) && r.time.isBefore(to)) r,
     ];
   }
 
@@ -181,13 +193,13 @@ void main() {
       expect(p.lastImportedAt, now);
     });
 
-    test('두 번째는 워터마크 하루 전부터 읽고, 같은 id 로 upsert 라 중복이 없다', () async {
+    test('두 번째는 워터마크 7일 전부터 읽고, 같은 id 로 upsert 라 중복이 없다', () async {
       src.records = [rec(HealthMetric.weight, 70, DateTime.utc(2026, 11, 30, 0, 12))];
       await svc.importNow(force: true);
       now = now.add(const Duration(hours: 2));
       src.records = [...src.records, rec(HealthMetric.weight, 69, DateTime.utc(2026, 12, 1, 22, 0))];
       final r = await svc.importNow(force: true);
-      expect(src.reads.last.from, DateTime.utc(2026, 11, 30, 0, 12).subtract(const Duration(days: 1)));
+      expect(src.reads.last.from, DateTime.utc(2026, 11, 30, 0, 12).subtract(const Duration(days: 7)));
       expect(r.count, 1, reason: '이미 있는 기록은 새로 세지 않는다');
       expect(await body.watchMeasurements().first, hasLength(2));
     });
@@ -232,7 +244,131 @@ void main() {
     test('사용자 id 가 아직 없으면 가져오지 않는다', () async {
       final s = HealthImportService(source: src, body: body, userId: () => '', now: () => now);
       expect((await s.importNow(force: true)).status, HealthImportStatus.failed);
-      expect(src.reads, isEmpty);
+      expect(src.calls, isEmpty);
+    });
+
+    test('일부 항목만 허용해도 허용된 항목은 가져온다(권한 없음으로 끝내지 않는다)', () async {
+      src.denied.addAll({HealthMetric.bmr, HealthMetric.bodyWater});
+      src.records = [
+        rec(HealthMetric.weight, 70, DateTime.utc(2026, 11, 30, 0, 12)),
+        rec(HealthMetric.bmr, 1600, DateTime.utc(2026, 11, 30, 0, 12)),
+      ];
+      final r = await svc.importNow(force: true);
+      expect(r.status, HealthImportStatus.done);
+      expect(r.count, 1);
+      expect(r.report!.missingPermission, [HealthMetric.bodyWater, HealthMetric.bmr]);
+      expect((await body.watchMeasurements().first).single.bmrKcal, isNull);
+      // 하나도 허용 안 됐을 때만 noPermission(보고서에는 모두 권한 없음).
+      src.denied.addAll(HealthMetric.values);
+      final r2 = await svc.importNow(force: true);
+      expect(r2.status, HealthImportStatus.noPermission);
+      expect(r2.report!.anyGranted, isFalse);
+    });
+
+    test('한 항목 읽기가 실패해도 나머지는 가져오고, 워터마크는 올리지 않는다', () async {
+      src.failMetrics.add(HealthMetric.bodyFat);
+      src.records = [
+        rec(HealthMetric.weight, 70, DateTime.utc(2026, 11, 30, 0, 12)),
+        rec(HealthMetric.bodyFat, 19, DateTime.utc(2026, 11, 30, 0, 12)),
+      ];
+      final r = await svc.importNow(force: true);
+      expect(r.status, HealthImportStatus.done);
+      expect(r.count, 1);
+      expect(r.report!.failed, [HealthMetric.bodyFat]);
+      expect(r.report!.watermarkKept, isTrue);
+      expect((await HealthPrefs.load()).watermark, isNull);
+    });
+
+    test('과거 기록 권한이 없어 365일 읽기가 실패하면 최근 29일로 다시 읽는다', () async {
+      final recent = DateTime.utc(2026, 11, 30, 0, 12);
+      src.records = [rec(HealthMetric.weight, 70, recent)];
+      var first = true;
+      final guarded = _LimitedHistory(src, onFirst: () => first, markUsed: () => first = false);
+      final s = HealthImportService(source: guarded, body: body, userId: () => user, now: () => now);
+      final r = await s.importNow(force: true);
+      expect(r.status, HealthImportStatus.done);
+      expect(r.count, 1);
+    });
+
+    test('늦게 채워진 값: 워터마크보다 6일 앞선 값도 다시 읽는다', () async {
+      src.records = [rec(HealthMetric.weight, 70, DateTime.utc(2026, 11, 30, 0, 12))];
+      await svc.importNow(force: true);
+      now = now.add(const Duration(hours: 2));
+      src.records = [...src.records, rec(HealthMetric.weight, 69, DateTime.utc(2026, 11, 24, 3, 0))];
+      final r = await svc.importNow(force: true);
+      expect(r.count, 1);
+      expect(await body.watchMeasurements().first, hasLength(2));
+    });
+
+    test('보고서: 항목별 개수·쓴 앱·가장 최근·새로/이미/건너뜀', () async {
+      final tm = DateTime.utc(2026, 11, 30, 0, 12);
+      src.records = [
+        rec(HealthMetric.weight, 70, tm, origin: 'com.sec.android.app.shealth'),
+        rec(HealthMetric.bodyFat, 19, tm.add(const Duration(seconds: 5)), origin: 'com.sec.android.app.shealth'),
+        rec(HealthMetric.weight, 500, DateTime.utc(2026, 11, 29, 1, 0), origin: 'com.inbody.app'), // 범위 밖
+        rec(HealthMetric.weight, 71, DateTime.utc(2026, 11, 28, 1, 0), origin: ownHealthPackage), // 이 앱
+      ];
+      final r1 = await svc.importNow(force: true);
+      final rep = r1.report!;
+      expect(rep.types.firstWhere((t) => t.metric == HealthMetric.weight).raw, 3);
+      expect(rep.types.firstWhere((t) => t.metric == HealthMetric.bodyFat).raw, 1);
+      expect(rep.types.firstWhere((t) => t.metric == HealthMetric.bmr).raw, 0);
+      expect(rep.rawTotal, 4);
+      expect(rep.sources, {'com.sec.android.app.shealth': 2, 'com.inbody.app': 1, ownHealthPackage: 1});
+      expect(rep.newest, tm.add(const Duration(seconds: 5)));
+      expect(rep.created, 1);
+      expect(rep.alreadyImported, 0);
+      expect(rep.skippedOutOfRange, 1);
+      expect(rep.skippedOwn, 1);
+      now = now.add(const Duration(hours: 2));
+      final r2 = await svc.importNow(force: true);
+      expect(r2.report!.created, 0);
+      expect(r2.report!.alreadyImported, 1);
+    });
+
+    test('0건: 보고서에 원시 값 0개, 진단 글에는 개수·패키지·시각만', () async {
+      final r = await svc.importNow(force: true);
+      expect(r.status, HealthImportStatus.done);
+      expect(r.report!.rawTotal, 0);
+      final txt = r.report!.toDiagnosticText();
+      expect(txt, contains('weight: permission=yes raw=0'));
+      expect(txt, contains('sources: -'));
+      expect(txt, contains('created=0'));
+      expect(txt, isNot(contains(user)));
+    });
+
+    test('쓴 앱 패키지 구분', () {
+      expect(healthOriginOf('com.sec.android.app.shealth'), HealthOrigin.samsungHealth);
+      expect(healthOriginOf('com.inbody.inbodyapp'), HealthOrigin.inbody);
+      expect(healthOriginOf('com.google.android.apps.fitness'), HealthOrigin.googleFit);
+      expect(healthOriginOf(ownHealthPackage), HealthOrigin.ownApp);
+      expect(healthOriginOf(null), HealthOrigin.unknown);
+      expect(healthOriginOf('x.y'), HealthOrigin.other);
     });
   });
+}
+
+/// 오래된 구간(30일 넘게 과거)을 읽으면 실패하는 출처(과거 기록 권한 없음).
+class _LimitedHistory implements HealthSource {
+  _LimitedHistory(this.inner, {required this.onFirst, required this.markUsed});
+  final FakeHealthSource inner;
+  final bool Function() onFirst;
+  final void Function() markUsed;
+  @override
+  String get sourceName => inner.sourceName;
+  @override
+  Future<HealthAvailability> availability() => inner.availability();
+  @override
+  Future<bool> hasPermissions() => inner.hasPermissions();
+  @override
+  Future<Set<HealthMetric>> grantedMetrics() => inner.grantedMetrics();
+  @override
+  Future<bool> requestPermissions() => inner.requestPermissions();
+  @override
+  Future<void> openInstall() => inner.openInstall();
+  @override
+  Future<List<HealthRecord>> readMetric(HealthMetric metric, DateTime from, DateTime to) {
+    if (to.difference(from) > const Duration(days: 30)) throw StateError('too old');
+    return inner.readMetric(metric, from, to);
+  }
 }

@@ -86,7 +86,7 @@ String plannedSetTarget(PlannedSet s, [AppLocalizations? l]) {
     final text = t.max != null && t.max! > t.min ? '${t.min}~${t.max}' : '${t.min}';
     return l == null ? text : l.planTotalReps(text);
   }
-  return '${s.targetReps}${s.targetRepsMax != null ? '-${s.targetRepsMax}' : ''}${s.isAmrap ? '+' : ''}';
+  return '${s.targetReps}${s.targetRepsMax != null ? '~${s.targetRepsMax}' : ''}${s.isAmrap ? '+' : ''}';
 }
 
 /// 계획 세트 요약: 같은 횟수·무게 연속 세트는 묶어 "3×5 @ 100 kg". 워밍업은 뺀다.
@@ -311,7 +311,7 @@ List<RuleEntry> programRuleEntries(
           final m = (row as Map).cast<String, Object?>();
           final min = (m['minReps'] as num).toInt();
           final max = (m['maxReps'] as num?)?.toInt();
-          final range = max == null ? '$min+' : (min == max ? '$min' : '$min–$max');
+          final range = max == null ? '$min+' : (min == max ? '$min' : '$min~$max');
           rows.add((l.progRuleReps(range), signed(m['incrementKg'] as num)));
         }
         out.add(RuleEntry(Icons.trending_up, l.progRuleProgression, l.progRuleAmrap, table: rows));

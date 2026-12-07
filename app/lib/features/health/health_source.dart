@@ -32,14 +32,17 @@ abstract interface class HealthSource {
 
   Future<HealthAvailability> availability();
 
-  /// 읽기 권한이 이미 있는가.
+  /// 읽기 권한이 하나라도 이미 있는가(일부만 허용해도 true: 허용된 항목만 가져온다).
   Future<bool> hasPermissions();
+
+  /// 항목별 읽기 권한. 허용된 항목만 담는다. 확인에 실패한 항목은 허용 안 된 것으로 본다.
+  Future<Set<HealthMetric>> grantedMetrics();
 
   /// 권한 요청 화면을 띄운다. 모두 허용되면 true.
   Future<bool> requestPermissions();
 
-  /// [from, to) 사이 기록. 실패하면 예외(워터마크를 올리지 않는다).
-  Future<List<HealthRecord>> read(DateTime from, DateTime to);
+  /// 항목 하나의 [from, to) 사이 기록. 항목마다 따로 읽어 한 항목이 실패해도 나머지는 가져온다. 실패하면 예외.
+  Future<List<HealthRecord>> readMetric(HealthMetric metric, DateTime from, DateTime to);
 
   /// 설치 화면(스토어)을 연다.
   Future<void> openInstall();

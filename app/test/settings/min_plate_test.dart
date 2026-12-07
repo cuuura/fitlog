@@ -57,6 +57,8 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
       await tester.pump();
       await tester.scrollUntilVisible(find.byKey(const Key('minPlateStep')), 200, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(find.byKey(const Key('minPlateStep')));
+      await tester.pump();
       expect(find.text('가장 작은 원판'), findsOneWidget);
       expect(find.text('2.5 kg (lb 종목 5 lb)'), findsOneWidget);
 

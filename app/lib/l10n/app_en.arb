@@ -4828,5 +4828,120 @@
     }
   },
   "diagCopy": "Copy diagnostics",
-  "diagCopied": "Diagnostics copied"
+  "diagCopied": "Diagnostics copied",
+  "revASetElapsed": "Set in progress {time}",
+  "@revASetElapsed": {"placeholders": {"time": {"type": "String"}}},
+  "revARestMinus": "-{seconds}s",
+  "@revARestMinus": {"placeholders": {"seconds": {"type": "int"}}},
+  "revARestSoundTitle": "Rest end sound",
+  "revARestSoundDevice": "Device default",
+  "revARestSoundBeep": "Beep",
+  "revARestSoundBell": "Bell",
+  "revARestSoundChime": "Chime",
+  "revARestSoundSilent": "No sound (vibrate only)",
+  "revARestAlarmStream": "Ring even in silent/vibrate mode",
+  "revARestAlarmStreamDesc": "Plays on the alarm volume so you hear it even when the phone is muted",
+  "revARestPreview": "Preview",
+  "revBTargetRange": "Target {min}-{max} reps × {weight}",
+  "@revBTargetRange": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      },
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "revBTargetRangeReps": "Target {min}-{max} reps",
+  "@revBTargetRangeReps": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "revBPerSide": "{weight} per side",
+  "@revBPerSide": {
+    "placeholders": {
+      "weight": {
+        "type": "String"
+      }
+    }
+  },
+  "revBBonusTitle": "Got energy left?",
+  "revBBonusDismiss": "Dismiss",
+  "revBEndSession": "End session",
+  "revCResumeWorkout": "Resume workout in progress",
+  "revCStartBlockedHint": "You can start after finishing the workout in progress",
+  "revCExpandAll": "Expand all",
+  "revCCollapseAll": "Collapse all",
+  "revCTodayExercises": "Today's exercises",
+  "revCSetsCount": "{count} sets",
+  "@revCSetsCount": {"placeholders": {"count": {"type": "int"}}},
+  "revCRepsSuffix": "{reps} reps",
+  "@revCRepsSuffix": {"placeholders": {"reps": {"type": "String"}}},
+  "revCClose": "Close",
+  "revCFailLegend": "⚠ Fewer reps than last time for the same set number. Tap to see why",
+  "revCFailTitle": "Why this mark?",
+  "revCFailRule": "Shown when today's reps for a set are lower than the same set number last time. It compares with your last record, not with a target, and ignores weight.",
+  "revCFailToday": "Today, set {set}: {value}",
+  "@revCFailToday": {"placeholders": {"set": {"type": "int"}, "value": {"type": "String"}}},
+  "revCFailPrev": "Last time ({date}), same set: {value}",
+  "@revCFailPrev": {"placeholders": {"date": {"type": "String"}, "value": {"type": "String"}}},
+  "revCFailPrevNoDate": "Last time, same set: {value}",
+  "@revCFailPrevNoDate": {"placeholders": {"value": {"type": "String"}}},
+  "revCFailDiff": "{fewer} fewer reps than last time ({today} < {prev})",
+  "@revCFailDiff": {"placeholders": {"fewer": {"type": "int"}, "today": {"type": "int"}, "prev": {"type": "int"}}},
+  "revCFailHeavier": "The weight was {diff} heavier than last time, but only reps are compared.",
+  "@revCFailHeavier": {"placeholders": {"diff": {"type": "String"}}},
+  "revCNextLiftsTitle": "Next weights for today's lifts",
+  "revCNextLiftsNote": "Shows how each lift you did today changes the next time it appears in your plan.",
+  "revCNextLiftsEmpty": "No program lifts were logged today.",
+  "revCNextNone": "Not scheduled",
+  "revCNextWhen": "Next {day} · {date}",
+  "@revCNextWhen": {"placeholders": {"day": {"type": "String"}, "date": {"type": "String"}}},
+  "revCNextWhenNoDate": "Next {day}",
+  "@revCNextWhenNoDate": {"placeholders": {"day": {"type": "String"}}},
+  "revCNextOrderTitle": "Next workout: {day}",
+  "@revCNextOrderTitle": {"placeholders": {"day": {"type": "String"}}},
+  "revCNextOrderNote": "Simply the next workout in order, not a result of today's session.",
+  "revCHealthReportTitle": "Import result",
+  "revCHealthSummary": "{n} new · {already} already imported · {skipped} skipped",
+  "@revCHealthSummary": {"placeholders": {"n": {"type": "int"}, "already": {"type": "int"}, "skipped": {"type": "int"}}},
+  "revCHealthSkippedDetail": "Skipped: {range} out of range, {own} written by this app, {deleted} deleted records",
+  "@revCHealthSkippedDetail": {"placeholders": {"range": {"type": "int"}, "own": {"type": "int"}, "deleted": {"type": "int"}}},
+  "revCHealthRawTitle": "Values returned by the health app",
+  "revCHealthTypeCount": "{n}",
+  "@revCHealthTypeCount": {"placeholders": {"n": {"type": "int"}}},
+  "revCHealthTypeNoPermission": "no permission",
+  "revCHealthTypeError": "read error",
+  "revCHealthSourcesTitle": "Apps that wrote the values",
+  "revCHealthNewest": "Newest measurement: {date}",
+  "@revCHealthNewest": {"placeholders": {"date": {"type": "String"}}},
+  "revCHealthMissingPermission": "No read permission for: {names}. Allow them in Health Connect settings.",
+  "@revCHealthMissingPermission": {"placeholders": {"names": {"type": "String"}}},
+  "revCHealthFailedTypes": "Errors while reading: {names}. We will retry on the next import.",
+  "@revCHealthFailedTypes": {"placeholders": {"names": {"type": "String"}}},
+  "revCHealthZeroGuide": "Health Connect only holds what the measuring app wrote into it. If it returned 0 values, open Samsung Health > Settings > Health Connect and allow writing body composition, and check that the InBody data reached Samsung Health first.",
+  "revCHealthMetricWeight": "Weight",
+  "revCHealthMetricBodyFat": "Body fat",
+  "revCHealthMetricMuscle": "Muscle mass",
+  "revCHealthMetricBone": "Bone mass",
+  "revCHealthMetricWater": "Body water",
+  "revCHealthMetricBmr": "BMR",
+  "revCHealthOriginSamsung": "Samsung Health",
+  "revCHealthOriginInbody": "InBody",
+  "revCHealthOriginGoogleFit": "Google Fit",
+  "revCHealthOriginOwn": "This app",
+  "revCHealthOriginUnknown": "Unknown",
+  "revCHealthDetails": "View last import result",
+  "revDExpandAll": "Expand all",
+  "revDCollapseAll": "Collapse all"
 }

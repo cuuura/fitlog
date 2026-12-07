@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/api/dto.dart' show Session;
 import '../../core/api/program_dto.dart' show PlannedWorkout;
 import '../../core/routes.dart';
 import '../../core/settings/settings_controller.dart';
@@ -15,6 +16,9 @@ import 'fatigue_banner.dart';
 import 'start_preview_sheet.dart';
 import 'session_controller.dart';
 
+/// 아무것도 기록하지 않은 자유 세션(버리고 새로 시작할지 물을 수 있는 세션).
+bool isEmptyFreeSession(Session s) => s.programInstanceId == null && s.scheduledWorkoutId == null && s.exercises.every((e) => e.sets.isEmpty);
+
 /// 새 세션을 시작해도 되는지 확인한다(프로그램 회차·예정 운동 시작이 같이 쓴다).
 /// 진행 중 세션이 비어 있는 자유 세션이면 버리고 시작할지 묻고, 그 밖의 진행 중 세션이 있으면
 /// 안내만 하고 false를 돌려준다. (startSession이 기존 활성 세션을 그대로 돌려주는 것을 막는다.)
@@ -25,7 +29,7 @@ Future<bool> prepareToStartSession(BuildContext context, WidgetRef ref) async {
   final controller = ref.read(sessionControllerProvider);
   final active = await ref.read(sessionRepositoryProvider).watchActiveSession().first;
   if (active == null) return true;
-  final emptyFree = active.programInstanceId == null && active.exercises.every((e) => e.sets.isEmpty);
+  final emptyFree = isEmptyFreeSession(active);
   if (!emptyFree) {
     messenger.showSnackBar(SnackBar(content: Text(l.homeStartFinishFirst)));
     return false;

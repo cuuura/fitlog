@@ -2,12 +2,10 @@
 // B2 소유. 세트 한 줄 입력(LOG-2, LOG-5).
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
 import '../../core/settings/settings_controller.dart';
-import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../core/ui/undo.dart';
@@ -17,6 +15,8 @@ import '../../core/ui/weight_step.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../records/open_records.dart';
+import 'per_side.dart';
 import 'current_set.dart';
 import 'plan_logic.dart';
 import 'plate_hint.dart';
@@ -551,7 +551,7 @@ class _SetRowState extends ConsumerState<SetRow> {
               : s.isTotalReps
               ? l.planTotalReps(planCellText(s, exUnit, l))
               : s.targetReps != null
-              ? _targetText(l, s, exUnit)
+              ? _targetText(l, s, exUnit, perSide: _perSideText(s.targetWeightKg, exUnit))
               : null);
     final weightLabel = type == ExerciseType.DUMBBELL
         ? l.sessionWeightPerSide(unitName)
@@ -610,6 +610,7 @@ class _SetRowState extends ConsumerState<SetRow> {
         const SizedBox(height: 4),
         RepsStepButtons(
           controller: _reps,
+          emptyBase: s.targetReps,
           big: true,
           stepKey: (c) => Key('reps-$c-${s.id}'),
           onChanged: (_) => _commit(),
@@ -659,7 +660,7 @@ class _SetRowState extends ConsumerState<SetRow> {
                       ),
                     ),
                   const Spacer(),
-                  RowMenu<SetType>(
+                  RowMenu<Object>(
                     key: Key('set-menu-${s.id}'),
                     items: [
                       if (s.setType != SetType.DROP)
@@ -680,8 +681,16 @@ class _SetRowState extends ConsumerState<SetRow> {
                           label: l.sessionSetTypeNormal,
                           key: Key('set-normal-${s.id}'),
                         ),
+                      RowMenuItem(
+                        value: 'delete',
+                        label: l.sessionSetDelete,
+                        destructive: true,
+                        key: Key('set-menu-delete-${s.id}'),
+                      ),
                     ],
-                    onSelected: (t) => ref.read(sessionControllerProvider).setSetType(s, t),
+                    onSelected: (t) => t is SetType
+                        ? ref.read(sessionControllerProvider).setSetType(s, t)
+                        : _deleteWithUndo(l),
                   ),
                   _doneButton(l, scheme, failed),
                 ],
@@ -871,10 +880,25 @@ class _SetRowState extends ConsumerState<SetRow> {
 
   // ---- 참고 앱 방식 A: 채우기 칩 ----
 
+  /// "한쪽 30": 한쪽씩 거는 종목일 때만(아니면 null).
+  String? _perSideText(double? weightKg, WeightUnit unit, {bool watch = true}) {
+    if (_isBodyweight) return null;
+    final p = perSideKgFor(
+      ref,
+      type: widget.type,
+      weightKg: weightKg,
+      unit: unit,
+      machineId: widget.sessionExercise.machineId,
+      watch: watch,
+    );
+    return p == null ? null : AppLocalizations.of(context).revBPerSide(perSideValueText(p, unit));
+  }
+
   String _fillText(FillValue v, WeightUnit unit) {
     final w = v.weightKg;
     if (w == null) return '× ${v.reps}';
-    final ws = (_isBodyweight && w > 0 ? '+' : '') + Units.format(w, unit);
+    final ps = _perSideText(w, unit);
+    final ws = (_isBodyweight && w > 0 ? '+' : '') + Units.format(w, unit) + (ps == null ? '' : ' ($ps)');
     return '$ws × ${v.reps}';
   }
 
@@ -955,7 +979,7 @@ class _SetRowState extends ConsumerState<SetRow> {
             ),
           TextButton(
             key: Key('records-link-${s.id}'),
-            onPressed: () => context.push(Routes.exerciseRecords(widget.sessionExercise.exerciseId)),
+            onPressed: () => openExerciseRecordsOnRoot(context, widget.sessionExercise.exerciseId),
             child: Text(l.refARecordsLink),
           ),
         ],
@@ -1010,36 +1034,28 @@ class _SetRowState extends ConsumerState<SetRow> {
         ? _panel(l, scheme, settings, failed)
         : _compactRow(l, scheme, settings, failed);
 
-    return Dismissible(
-      key: ValueKey('dismiss-${s.id}'),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        color: Theme.of(context).colorScheme.errorContainer,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 16),
-        child: const Icon(Icons.delete_outline),
-      ),
-      onDismissed: (_) => _deleteWithUndo(l),
-      child: failed && !widget.expanded
-          ? ColoredBox(
-              color: scheme.errorContainer.withValues(alpha: 0.4),
-              child: row,
-            )
-          : row,
-    );
+    // 진행 중 화면에서는 실수로 지우지 않게 스와이프 삭제를 두지 않는다(⋮ 메뉴·세부 입력의 삭제만).
+    return failed && !widget.expanded
+        ? ColoredBox(
+            color: scheme.errorContainer.withValues(alpha: 0.4),
+            child: row,
+          )
+        : row;
   }
 
-  static String _targetText(AppLocalizations l, WorkoutSet s, WeightUnit unit) {
+  /// "목표 8회 × 60 kg (한쪽 30)", 범위면 "목표 8~10회 × 60 kg". [perSide]는 한쪽 무게 문구(한쪽 종목만).
+  static String _targetText(AppLocalizations l, WorkoutSet s, WeightUnit unit, {String? perSide}) {
     final w = s.targetWeightKg;
     final reps = s.targetReps!;
-    if (w == null)
-      return s.isAmrap
-          ? l.sessionTargetAmrapReps(reps)
-          : l.sessionTargetReps(reps);
-    final ws = Units.format(w, unit);
-    return s.isAmrap
-        ? l.sessionTargetAmrap(reps, ws)
-        : l.sessionTarget(reps, ws);
+    final max = s.targetRepsMax;
+    final range = !s.isAmrap && max != null && max > reps;
+    if (w == null) {
+      if (s.isAmrap) return l.sessionTargetAmrapReps(reps);
+      return range ? l.revBTargetRangeReps(reps, max) : l.sessionTargetReps(reps);
+    }
+    final ws = Units.format(w, unit) + (perSide == null ? '' : ' ($perSide)');
+    if (s.isAmrap) return l.sessionTargetAmrap(reps, ws);
+    return range ? l.revBTargetRange(reps, max, ws) : l.sessionTarget(reps, ws);
   }
 }
 
@@ -1066,6 +1082,12 @@ Future<bool> completeSetChecked(
     await ctrl.setCompleted(session, set, false, timerLabel: '');
     return false;
   }
+  // 목표 횟수(범위면 아래 끝)가 있는데 횟수를 안 건드렸으면 그 값으로 저장한다.
+  if (set.reps == null && set.targetReps != null && !set.isTotalReps && !set.isTimedTarget && set.durationSec == null) {
+    set = set.copyWith(reps: () => set.targetReps);
+    await ctrl.updateSet(set);
+    if (!context.mounted) return false;
+  }
   switch (checkComplete(type, set)) {
     case SetCheck.needsReps:
       messenger.showSnackBar(SnackBar(content: Text(l.sessionNeedsReps)));
@@ -1090,7 +1112,12 @@ Future<bool> completeSetChecked(
     if (nextName != null) {
       nextText = l.sessionCurNextNotif(
         nextName,
-        formatSetBrief(next.set, ex?.type ?? type, ref.read(exerciseUnitProvider(next.se.exerciseId))),
+        formatSetBrief(
+          next.set,
+          ex?.type ?? type,
+          ref.read(exerciseUnitProvider(next.se.exerciseId)),
+          perSide: nextPerSideText(ref, l, next, ex?.type ?? type),
+        ),
       );
     }
   }
@@ -1102,4 +1129,19 @@ Future<bool> completeSetChecked(
     nextText: nextText,
   );
   return true;
+}
+
+/// 다음 세트의 "한쪽 30" 문구(한쪽 종목일 때만).
+String? nextPerSideText(WidgetRef ref, AppLocalizations l, CurrentSet next, ExerciseType type) {
+  if (type == ExerciseType.BODYWEIGHT) return null;
+  final unit = ref.read(exerciseUnitProvider(next.se.exerciseId));
+  final p = perSideKgFor(
+    ref,
+    type: type,
+    weightKg: next.set.weightKg,
+    unit: unit,
+    machineId: next.se.machineId,
+    watch: false,
+  );
+  return p == null ? null : l.revBPerSide(perSideValueText(p, unit));
 }

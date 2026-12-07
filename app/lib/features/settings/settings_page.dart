@@ -18,6 +18,7 @@ import '../../core/ui/form_sheet.dart';
 import '../../core/units.dart';
 import '../health/health_settings_tile.dart';
 import '../programs/programs_providers.dart' show instanceListProvider, instanceViewProvider;
+import '../rest_timer/rest_sound.dart';
 import '../rest_timer/rest_timer_notifier.dart';
 import '../sync_status/sync_status_indicator.dart';
 import '../trainer/trainer_settings.dart';
@@ -203,6 +204,14 @@ class SettingsPage extends ConsumerWidget {
     ];
   }
 
+  static String _restSoundName(AppLocalizations l, RestSound s) => switch (s) {
+    RestSound.device => l.revARestSoundDevice,
+    RestSound.beep => l.revARestSoundBeep,
+    RestSound.bell => l.revARestSoundBell,
+    RestSound.chime => l.revARestSoundChime,
+    RestSound.silent => l.revARestSoundSilent,
+  };
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
@@ -231,6 +240,35 @@ class SettingsPage extends ConsumerWidget {
               items: [for (final o in options) DropdownMenuItem(value: o, child: Text(l.settingsRestSeconds(o)))],
               onChanged: (v) => v == null ? null : _update(context, ref, s.copyWith(defaultRestSec: v)),
             ),
+          ),
+          ListTile(
+            title: Text(l.revARestSoundTitle),
+            subtitle: Row(
+              children: [
+                Expanded(
+                  child: DropdownButton<RestSound>(
+                    key: const Key('restSoundDropdown'),
+                    isExpanded: true,
+                    value: ref.watch(restSoundProvider).sound,
+                    items: [for (final o in RestSound.values) DropdownMenuItem(value: o, child: Text(_restSoundName(l, o)))],
+                    onChanged: (v) => v == null ? null : ref.read(restSoundProvider.notifier).setSound(v),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  key: const Key('restSoundPreview'),
+                  onPressed: () => ref.read(restSoundProvider.notifier).preview(),
+                  child: Text(l.revARestPreview),
+                ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            key: const Key('restSoundAlarm'),
+            title: Text(l.revARestAlarmStream),
+            subtitle: Text(l.revARestAlarmStreamDesc),
+            value: ref.watch(restSoundProvider).alarmStream,
+            onChanged: (v) => ref.read(restSoundProvider.notifier).setAlarmStream(v),
           ),
           SwitchListTile(
             key: const Key('keepScreenOn'),

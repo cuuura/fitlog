@@ -173,3 +173,15 @@ class Harness {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
+
+/// 오늘 종목 아코디언에서 [seId] 종목이 접혀 있으면 눌러 펼친다(이미 펼쳐져 있으면 그대로).
+Future<void> expandExercise(WidgetTester t, String seId) async {
+  final chevron = find.byKey(Key('playlist-chevron-$seId'));
+  if (chevron.evaluate().isEmpty) return;
+  final icon = t.widget<Icon>(chevron).icon;
+  if (icon == Icons.expand_more) {
+    await t.tap(find.byKey(Key('playlist-row-$seId')));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 300));
+  }
+}

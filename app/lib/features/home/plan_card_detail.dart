@@ -77,6 +77,8 @@ class PlanCardDetail extends ConsumerWidget {
       children: [
         PlannedSessionView(
           plan: next,
+          collapsible: true,
+          title: l.revCTodayExercises,
           nameOf: (id) {
             final ex = id == null ? null : exerciseNames[id];
             return ex == null ? null : exerciseDisplayName(context, ex);

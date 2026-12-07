@@ -112,11 +112,16 @@ void main() {
     await t.tap(find.text('GZCLP'));
     await t.pump(const Duration(milliseconds: 100));
     expect(row, findsOneWidget);
+    // 종목은 한 줄로 접혀 있고(요약만), 눌러야 세트 표(W1, 1, 2-3 …)가 열린다.
+    expect(find.text('W1'), findsNothing);
+    expect(find.byKey(const Key('plan-summary-2-squat')), findsOneWidget);
+    await t.tap(find.byKey(const Key('plan-toggle-2-squat')));
+    await t.pump(const Duration(milliseconds: 100));
     expect(find.text('W1'), findsOneWidget);
     expect(find.byKey(const Key('plan-heavy-2-squat-2')), findsOneWidget);
     expect(find.byKey(const Key('plan-tooheavy-2-squat')), findsOneWidget);
     expect(find.text('RIR'), findsWidgets);
-    expect(find.byIcon(Icons.expand_less), findsOneWidget);
+    expect(find.byIcon(Icons.expand_less), findsWidgets); // 카드 화살표 + 펼친 종목 줄
 
     await t.tap(find.text('GZCLP'));
     await t.pump(const Duration(milliseconds: 100));
@@ -198,4 +203,63 @@ void main() {
       });
     }
   }
+
+  testWidgets('여러 종목: 한 줄로 접힘·요약·모두 펼치기/접기 (360dp, 글자 1.3배)', (t) async {
+    final h = Harness();
+    await setup(h);
+    h.programs.plans['i1'] = [
+      PlannedWorkout(
+        instanceId: 'i1',
+        planSeq: 2,
+        dayIndex: 0,
+        dayKey: 'A',
+        dayName: '데이 A',
+        week: 2,
+        cycle: 1,
+        confirmed: true,
+        exercises: [
+          PlannedExercise(
+            key: 'squat',
+            exerciseId: squat.id,
+            accessory: false,
+            sets: [ps(0, 60, warmup: true), ps(1, 100), ps(2, 100), ps(3, 100)],
+          ),
+          PlannedExercise(key: 'acc', exerciseId: squat.id, accessory: true, sets: [ps(0, 20), ps(1, 20)]),
+        ],
+      ),
+    ];
+    await h.planCache.refresh();
+    await pumpHome(t, h, scale: 1.3);
+    await t.tap(find.text('GZCLP'));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('오늘 종목'), findsOneWidget);
+    expect(find.byKey(const Key('plan-expand-all-2')), findsOneWidget);
+    expect(find.text('모두 펼치기'), findsOneWidget);
+    // 접힌 줄: 작업 세트 수 · 최고 무게 · 횟수
+    expect(t.widget<Text>(find.byKey(const Key('plan-summary-2-squat'))).data, '3세트 · 100 kg · 5회');
+    expect(find.text('W1'), findsNothing);
+    await t.tap(find.byKey(const Key('plan-expand-all-2')));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('plan-summary-2-squat')), findsNothing);
+    expect(find.text('W1'), findsOneWidget);
+    expect(find.text('모두 접기'), findsOneWidget);
+    await t.tap(find.byKey(const Key('plan-expand-all-2')));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const Key('plan-summary-2-squat')), findsOneWidget);
+    expect(find.text('W1'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('진행 중인 세션이 이 카드의 것이면 "진행 중인 운동 이어하기"로 세션을 연다', (t) async {
+    final h = Harness();
+    await setup(h);
+    await h.sessions.startSession(tz: 'Asia/Seoul', plan: planOf());
+    await pumpHome(t, h, scale: 1.3);
+    final btn = find.byKey(const Key('plan-start-i1'));
+    expect(find.descendant(of: btn, matching: find.text('진행 중인 운동 이어하기')), findsOneWidget);
+    expect(find.byKey(const Key('plan-start-hint-i1')), findsNothing);
+    await t.tap(btn);
+    await settle(t);
+    expect(find.text('session-page'), findsOneWidget);
+  });
 }

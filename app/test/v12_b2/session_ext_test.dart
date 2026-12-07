@@ -231,6 +231,9 @@ void main() {
     final h = Harness();
     final s = await startPlan(t, h);
     expect(find.byKey(Key('superset-band-${s.exercises[0].id}')), findsOneWidget);
+    expect(find.byKey(Key('playlist-superset-${s.exercises[1].id}')), findsOneWidget); // 접힌 행에도 묶음 글자
+    await expandExercise(t, s.exercises[1].id);
+    await expandExercise(t, s.exercises[2].id);
     expect(find.byKey(Key('superset-${s.exercises[1].id}')), findsOneWidget);
     expect(find.byKey(Key('superset-band-${s.exercises[2].id}')), findsNothing);
     // 계획의 드롭 세트는 D 배지

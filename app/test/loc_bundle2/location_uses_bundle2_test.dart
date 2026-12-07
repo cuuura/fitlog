@@ -136,7 +136,7 @@ void main() {
       final se = await env.sessions.addExercise(s.id, squat.id);
       await env.sessions.addSet(se.id, const WorkoutSet(id: 'cur', position: 0));
       await env.pump(t, initial: Routes.session, size: const Size(800, 1800));
-      expect(find.text('지난번 80 kg × 5'), findsOneWidget);
+      expect(find.text('지난번 80 kg (한쪽 30) × 5'), findsOneWidget);
       expect(find.byKey(const Key('fill-last-other-cur')), findsOneWidget);
       expect(find.text('다른 장소'), findsOneWidget);
     });
@@ -149,7 +149,7 @@ void main() {
       final se = await env.sessions.addExercise(s.id, squat.id);
       await env.sessions.addSet(se.id, const WorkoutSet(id: 'cur', position: 0));
       await env.pump(t, initial: Routes.session, size: const Size(800, 1800));
-      expect(find.text('지난번 80 kg × 5'), findsOneWidget);
+      expect(find.text('지난번 80 kg (한쪽 30) × 5'), findsOneWidget);
       expect(find.byKey(const Key('fill-last-other-cur')), findsNothing);
     });
   });

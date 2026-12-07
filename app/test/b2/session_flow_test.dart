@@ -115,6 +115,7 @@ void main() {
     expect(find.byKey(Key('added-${bw.id}')), findsNothing);
 
     await t.enterText(find.byKey(Key('weight-${db.id}')), '22.5');
+    await expandExercise(t, s.exercises[1].id); // 현재가 아닌 종목은 접혀 있다
     // 다른 줄을 누르면 그 줄이 펼쳐진다(맨몸: 무게칸 없이 추가 중량)
     await t.tap(find.byKey(Key('row-${bw.id}')));
     await settle(t);
@@ -261,7 +262,7 @@ void main() {
     expect(s.exercises.single.sets, isEmpty);
   });
 
-  testWidgets('세트를 밀어서 지우면 되돌리기로 같은 값·같은 자리에 다시 들어간다', (t) async {
+  testWidgets('세트를 ⋮ 메뉴로 지우면 되돌리기로 같은 값·같은 자리에 다시 들어간다', (t) async {
     final h = Harness();
     await h.pump(t);
     final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
@@ -289,7 +290,13 @@ void main() {
     await t.tap(find.byKey(const Key('home-resume')));
     await settle(t);
 
-    await t.fling(find.byKey(const ValueKey('dismiss-set1')), const Offset(-600, 0), 2000);
+    // 진행 중 화면은 스와이프로 지워지지 않는다.
+    expect(find.byKey(const ValueKey('dismiss-set1')), findsNothing);
+    await t.tap(find.byKey(const Key('row-set1')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('set-menu-set1')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('set-menu-delete-set1')));
     await settle(t, 10);
     var s = await active(h);
     expect([for (final w in s.exercises.single.sets) w.id], ['set0', 'set2']);
@@ -368,11 +375,11 @@ void main() {
     // 두 번째 세트 기본값 = 이 세션의 마지막 세트
     expect(sets[1].weightKg, 100);
     // 현재(첫) 세트만 펼쳐져 있어 그 줄의 지난번만 보인다
-    expect(find.text('지난번 100 kg × 5'), findsOneWidget);
-    expect(find.text('지난번 110 kg × 3'), findsNothing);
+    expect(find.text('지난번 100 kg (한쪽 40) × 5'), findsOneWidget);
+    expect(find.text('지난번 110 kg (한쪽 45) × 3'), findsNothing);
     await t.tap(find.byKey(Key('row-${sets[1].id}')));
     await settle(t);
-    expect(find.text('지난번 110 kg × 3'), findsOneWidget);
+    expect(find.text('지난번 110 kg (한쪽 45) × 3'), findsOneWidget);
   });
 
   testWidgets('종목 삭제는 확인 후', (t) async {

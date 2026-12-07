@@ -104,7 +104,7 @@ void main() {
       expect(find.byKey(const Key('plan-header')), findsOneWidget);
       expect(find.text('GZCLP · 데이 A · 2주차'), findsOneWidget);
       // 현재(첫) 세트만 펼쳐져 목표 문구가 보이고, 나머지는 계획 열로 보인다
-      expect(find.text('목표 5회 × 100 kg'), findsOneWidget);
+      expect(find.text('목표 5회 × 100 kg (한쪽 40)'), findsOneWidget);
       expect(find.byKey(Key('target-${se.sets[0].id}')), findsOneWidget);
       expect(find.text('100×5'), findsOneWidget);
       expect(find.byKey(Key('plan-${se.sets[1].id}')), findsOneWidget);
@@ -195,7 +195,12 @@ void main() {
       expect(find.textContaining('목표 미달 1건'), findsOneWidget);
       // 다음 회차
       expect(find.byKey(const Key('summary-next')), findsOneWidget);
-      expect(find.text('데이 A · 3주차'), findsOneWidget);
+      // 오늘 한 종목(스쿼트)의 다음 무게와 순서상 다음 회차(보조 정보)
+      expect(find.byKey(const Key('summary-next-lift-squat')), findsOneWidget);
+      expect(find.byKey(const Key('summary-next-values-squat')), findsOneWidget);
+      expect(find.byKey(const Key('summary-next-trend-squat')), findsOneWidget);
+      expect(find.byKey(const Key('summary-next-order')), findsOneWidget);
+      expect(find.text('다음 회차: 데이 A'), findsOneWidget);
       expect(find.text('스쿼트 102.5 kg'), findsOneWidget);
 
       await t.tap(find.byKey(const Key('summary-done')));

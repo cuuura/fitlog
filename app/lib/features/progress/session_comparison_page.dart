@@ -183,6 +183,17 @@ class _CompareView extends ConsumerWidget {
     final lastDate = prev == null ? null : '${prev.startedAt.toLocal().month}/${prev.startedAt.toLocal().day}';
 
     TextStyle cell({Color? color}) => AppNum.table(context, color: color);
+    // 횟수 미달 표시가 붙은 칸은 누르면 이유를 보여 준다(칸 전체가 40dp 이상의 터치 영역).
+    Widget failTap(SetCmp r, Widget child) => !r.fail
+        ? child
+        : InkWell(
+            key: Key('fail-tap-${c.exerciseId}-${r.number}'),
+            onTap: () => _showFailReason(context, r, unit, lastDate),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40, minWidth: 40),
+              child: Align(alignment: Alignment.centerLeft, child: child),
+            ),
+          );
     Widget pad(Widget w, {Alignment a = Alignment.centerLeft}) =>
         Container(height: 40, alignment: a, child: w);
 
@@ -264,7 +275,9 @@ class _CompareView extends ConsumerWidget {
                   children: [
                     pad(Text('${r.number}', style: cell(color: colors.fg2))),
                     pad(
-                      Row(
+                      failTap(
+                        r,
+                        Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (r.fail) ...[
@@ -277,6 +290,7 @@ class _CompareView extends ConsumerWidget {
                             Icon(Icons.star_rounded, key: Key('pr-${c.exerciseId}-${r.number}'), size: 16, color: colors.pr),
                           ],
                         ],
+                      ),
                       ),
                     ),
                     pad(Text(setText(r.previous), style: cell(color: colors.fg2))),
@@ -297,10 +311,73 @@ class _CompareView extends ConsumerWidget {
                 ),
             ],
           ),
+          if (rows.any((r) => r.fail))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                key: Key('fail-legend-${c.exerciseId}'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(Icons.warning_amber_rounded, size: 14, color: colors.fail),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(l.revCFailLegend, style: TextStyle(fontSize: 12, color: colors.fg2)),
+                  ),
+                ],
+              ),
+            ),
         ],
       ],
     );
   }
+}
+
+/// 횟수 미달 표시(⚠)의 이유 안내. 규칙: 같은 번호 세트의 지난번 횟수보다 오늘 횟수가 적다(무게는 따지지 않는다).
+Future<void> _showFailReason(BuildContext context, SetCmp r, WeightUnit unit, String? lastDate) {
+  final l = AppLocalizations.of(context);
+  String setText(SnapSet s) => '${Units.format(s.weightKg, unit, withUnit: false)}\u00d7${s.reps}';
+  final t = r.today!, p = r.previous!;
+  final fewer = p.reps - t.reps;
+  final heavier = t.weightKg > p.weightKg ? t.weightKg - p.weightKg : null;
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: Key('fail-dialog-${r.number}'),
+      title: Text(l.revCFailTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.revCFailRule),
+            const SizedBox(height: 12),
+            Text(l.revCFailToday(r.number, setText(t)), key: const Key('fail-line-today')),
+            Text(
+              lastDate == null ? l.revCFailPrevNoDate(setText(p)) : l.revCFailPrev(lastDate, setText(p)),
+              key: const Key('fail-line-prev'),
+            ),
+            const SizedBox(height: 4),
+            Text(l.revCFailDiff(fewer, t.reps, p.reps), key: const Key('fail-line-diff')),
+            if (heavier != null) ...[
+              const SizedBox(height: 8),
+              Text(l.revCFailHeavier(Units.format(heavier, unit)), key: const Key('fail-line-heavier')),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('fail-dialog-close'),
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(l.revCClose),
+        ),
+      ],
+    ),
+  );
 }
 
 /// 추이: 추정 1RM 꺾은선(최근 12회) + 한 줄 요약.

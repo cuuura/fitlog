@@ -7,6 +7,9 @@ import '../routes.dart';
 /// 운동 알림 payload(reminder_scheduler.dart의 LocalReminderScheduler.payload와 같은 값).
 const reminderNotificationPayload = 'reminder';
 
+/// 휴식 타이머 알림(진행 중·종료·10초 전) payload. 누르면 진행 중 세션 화면으로 간다.
+const restTimerNotificationPayload = 'rest_timer';
+
 /// 알림 본문 탭을 알려 주는 쪽. 액션 버튼(+30초 등)은 해당하지 않는다.
 abstract interface class NotificationTapSource {
   /// 플러그인을 초기화하고 [handler]를 등록한다.
@@ -14,7 +17,16 @@ abstract interface class NotificationTapSource {
   Future<void> listen(void Function(String? payload) handler);
 }
 
-/// 탭된 알림이 운동 알림이면 홈(오늘 탭)으로 보낸다. 운동 알림이 아니면 아무것도 하지 않는다.
-void routeNotificationTap(GoRouter router, String? payload) {
-  if (payload == reminderNotificationPayload) router.go(Routes.home);
+/// 탭된 알림이 운동 알림이면 홈(오늘 탭)으로 보낸다.
+/// 휴식 타이머 알림이면 진행 중 세션이 있고 세션 화면이 아직 맨 위가 아닐 때만 세션 화면을 연다.
+/// 그 밖의 알림은 아무것도 하지 않는다.
+void routeNotificationTap(GoRouter router, String? payload, {bool sessionActive = false}) {
+  if (payload == reminderNotificationPayload) {
+    router.go(Routes.home);
+  } else if (payload == restTimerNotificationPayload && sessionActive) {
+    final path = router.state.uri.path;
+    // 세션 화면이거나 그 위의 하위 화면(종목 고르기 등)이면 이미 세션 안이다.
+    if (path == Routes.session || path.startsWith('${Routes.session}/')) return;
+    router.push(Routes.session);
+  }
 }

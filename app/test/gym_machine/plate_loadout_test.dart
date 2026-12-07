@@ -137,14 +137,14 @@ void main() {
 
     test('서버 조합이 있으면 그대로 보여 준다', () {
       final t = plateHintTextFor(l: l, type: ExerciseType.MACHINE, weightKg: 75, unit: WeightUnit.KG, location: loc, plateNote: note);
-      expect(t, '75 kg (한쪽 20+10+5+2.5)');
+      expect(t, '75 kg (한쪽 37.5kg = 20+10+5+2.5)');
     });
 
     test('TOTAL·PER_ARM 도 기준대로', () {
       const total = PlanPlateNote(weightKg: 75, loadout: PlannedPlateLoadout(perSideKg: [20, 5, 2.5], basis: 'TOTAL', emptyKg: 20));
       expect(
         plateHintTextFor(l: l, type: ExerciseType.MACHINE, weightKg: 75, unit: WeightUnit.KG, location: loc, plateNote: total),
-        '75 kg (봉 20kg + 한쪽 20+5+2.5)',
+        '75 kg (봉 20kg + 한쪽 27.5kg = 20+5+2.5)',
       );
       const arm = PlanPlateNote(weightKg: 27.5, loadout: PlannedPlateLoadout(perSideKg: [20, 5, 2.5], basis: 'PER_ARM'));
       expect(
@@ -155,7 +155,7 @@ void main() {
 
     test('기록 무게가 계획과 다르면 서버 조합을 쓰지 않고 앱이 계산한다(바벨)', () {
       final t = plateHintTextFor(l: l, type: ExerciseType.BARBELL, weightKg: 60, unit: WeightUnit.KG, location: loc, plateNote: note);
-      expect(t, '60 kg (20)');
+      expect(t, '60 kg (한쪽 20kg = 20)');
     });
   });
 

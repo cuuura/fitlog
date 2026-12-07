@@ -10,7 +10,8 @@ import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
-import '../rest_timer/rest_timer_bar.dart' show formatRestRemaining;
+import '../rest_timer/rest_ring.dart';
+import '../rest_timer/rest_timer_bar.dart' show currentSetElapsed, formatRestRemaining;
 import '../rest_timer/rest_timer_controller.dart';
 import '../session/session_controller.dart';
 import '../trainer/trainer_providers.dart' show trainerEnabledProvider;
@@ -94,7 +95,9 @@ class _ActiveSessionMiniBarState extends ConsumerState<ActiveSessionMiniBar> {
   void initState() {
     super.initState();
     _tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      if (mounted && ref.read(restTimerProvider).running) setState(() {});
+      if (mounted && (ref.read(restTimerProvider).running || ref.read(activeSessionProvider).value != null)) {
+        setState(() {});
+      }
     });
   }
 
@@ -126,20 +129,26 @@ class _ActiveSessionMiniBarState extends ConsumerState<ActiveSessionMiniBar> {
     final ex = current == null ? null : names[current.exerciseId];
     final name = ex == null ? '' : exerciseDisplayName(context, ex);
 
-    var text = name.isEmpty
+    final text = name.isEmpty
         ? l.shellMiniActive('', done, total).replaceAll('  ', ' ')
         : l.shellMiniActive(name, done, total);
-    if (rest.running) {
-      final left = rest.remaining(ref.read(clockProvider)());
-      if (left > Duration.zero) text = '$text · ${l.shellMiniRest(_mmss(left))}';
-    }
+    final now = ref.read(clockProvider)();
+    final left = rest.running ? rest.remaining(now) : Duration.zero;
+    final resting = rest.running && left > Duration.zero;
+    final warning = resting && rest.inWarning(now);
+    final setElapsed = resting ? null : currentSetElapsed(rest, session, now);
+    final scheme = Theme.of(context).colorScheme;
+    final timeColor = warning ? scheme.error : c.accentStrong;
+    final tabular = const [FontFeature.tabularFigures()];
+    final restText = resting ? l.shellMiniRest(_mmss(left)) : null;
+    final elapsedText = setElapsed == null ? null : l.revASetElapsed(formatRestRemaining(setElapsed));
     return Material(
       color: c.accentSoft,
       child: InkWell(
         key: const Key('active-mini-bar'),
         onTap: () => context.push(Routes.session),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: resting ? 60 : 48),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
@@ -148,16 +157,52 @@ class _ActiveSessionMiniBarState extends ConsumerState<ActiveSessionMiniBar> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Semantics(
-                    label: '${l.shellMiniOpen}. $text',
+                    label: '${l.shellMiniOpen}. $text${restText != null ? ' · $restText' : ''}${elapsedText != null ? ' · $elapsedText' : ''}',
                     excludeSemantics: true,
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: c.accentStrong),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          text,
+                          key: const Key('mini-status'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: resting ? 12 : 14, color: c.accentStrong),
+                        ),
+                        if (elapsedText != null)
+                          Text(
+                            elapsedText,
+                            key: const Key('mini-set-elapsed'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: c.accentStrong, fontFeatures: tabular),
+                          ),
+                      ],
                     ),
                   ),
                 ),
+                if (resting) ...[
+                  const SizedBox(width: 8),
+                  RestRing(
+                    key: const Key('mini-rest-ring'),
+                    size: 32,
+                    strokeWidth: 4,
+                    fraction: 1 - rest.progress(now),
+                    color: timeColor,
+                    trackColor: c.accentStrong.withValues(alpha: 0.15),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _mmss(left),
+                    key: const Key('mini-rest-time'),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: timeColor,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                ],
                 Icon(Icons.chevron_right, color: c.accentStrong),
               ],
             ),

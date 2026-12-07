@@ -39,9 +39,19 @@ class HealthConnectSource implements HealthSource {
   }
 
   @override
-  Future<bool> hasPermissions() async {
+  Future<bool> hasPermissions() async => (await grantedMetrics()).isNotEmpty;
+
+  /// Android 의 hasPermissions 는 넘긴 종류가 *모두* 허용일 때만 true 라서, 하나씩 물어 부분 허용도 알아낸다.
+  @override
+  Future<Set<HealthMetric>> grantedMetrics() async {
     await _ensureConfigured();
-    return await _health.hasPermissions(_typeList) ?? false;
+    final out = <HealthMetric>{};
+    for (final e in _types.entries) {
+      try {
+        if (await _health.hasPermissions([e.key]) ?? false) out.add(e.value);
+      } catch (_) {}
+    }
+    return out;
   }
 
   @override
@@ -58,14 +68,14 @@ class HealthConnectSource implements HealthSource {
   }
 
   @override
-  Future<List<HealthRecord>> read(DateTime from, DateTime to) async {
+  Future<List<HealthRecord>> readMetric(HealthMetric metric, DateTime from, DateTime to) async {
     await _ensureConfigured();
-    final points = await _health.getHealthDataFromTypes(types: _typeList, startTime: from, endTime: to);
+    final type = _types.entries.firstWhere((e) => e.value == metric).key;
+    final points = await _health.getHealthDataFromTypes(types: [type], startTime: from, endTime: to);
     final out = <HealthRecord>[];
     for (final p in points) {
-      final metric = _types[p.type];
       final v = p.value;
-      if (metric == null || v is! NumericHealthValue) continue;
+      if (p.type != type || v is! NumericHealthValue) continue;
       out.add(
         HealthRecord(
           metric: metric,

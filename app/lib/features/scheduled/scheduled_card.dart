@@ -1,11 +1,15 @@
 // 홈의 "오늘 예정"·"지난 예정" 카드. 홈의 프로그램 카드(_PlanCard)와 같은 모양.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/dto.dart';
+import '../../core/routes.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
+import '../session/session_controller.dart' show activeSessionProvider;
+import '../session/start_program_flow.dart' show isEmptyFreeSession;
 import 'scheduled_actions.dart';
 import 'scheduled_logic.dart';
 
@@ -27,6 +31,10 @@ class ScheduledCard extends ConsumerWidget {
     final id = w.id;
     final late = view.isLate(todayKey);
     final inProgress = view.status == ScheduledStatus.IN_PROGRESS;
+    // 진행 중인 세션이 있고 이 카드의 것이 아니면 시작을 막는다(진행 중 세션을 끝낸 뒤 시작).
+    final active = ref.watch(activeSessionProvider).value;
+    final isCurrent = inProgress || (active != null && active.scheduledWorkoutId == id);
+    final blocked = active != null && !isCurrent && !isEmptyFreeSession(active);
     final planned = parsePlannedDate(w.plannedDate);
 
     String name(ScheduledItem i) {
@@ -153,20 +161,33 @@ class ScheduledCard extends ConsumerWidget {
                 width: double.infinity,
                 child: FilledButton(
                   key: Key('sched-start-$id'),
-                  onPressed: () => startOrResume(context, ref, view),
+                  onPressed: blocked
+                      ? null
+                      : isCurrent
+                      ? () => context.push(Routes.session)
+                      : () => startOrResume(context, ref, view),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Icon(Icons.play_arrow),
                       const SizedBox(width: 8),
                       Flexible(
-                        child: Text(inProgress ? l.schedResume : l.schedStart, textAlign: TextAlign.center),
+                        child: Text(isCurrent ? l.revCResumeWorkout : l.schedStart, textAlign: TextAlign.center),
                       ),
                     ],
                   ),
                 ),
               ),
             ),
+            if (blocked)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, right: 12),
+                child: Text(
+                  l.revCStartBlockedHint,
+                  key: Key('sched-start-hint-$id'),
+                  style: text.bodySmall?.copyWith(color: c.fg2),
+                ),
+              ),
           ],
         ),
       ),

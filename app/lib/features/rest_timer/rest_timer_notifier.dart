@@ -11,6 +11,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/reminders/notification_tap.dart';
 import '../../l10n/gen/app_localizations.dart';
+import 'rest_sound.dart';
 
 enum RestTimerAction { add30, skip }
 
@@ -41,10 +42,11 @@ abstract interface class RestTimerNotifier {
 }
 
 /// flutter_local_notifications 구현. Android 전용(다른 플랫폼에서는 아무것도 하지 않는다).
-class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource {
+class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource, RestSoundService {
   static const _runningId = 7001;
   static const _doneId = 7002;
   static const _warnId = 7003;
+  static const _previewId = 7004;
   static const _actionAdd30 = 'rest_add30';
   static const _actionSkip = 'rest_skip';
 
@@ -85,7 +87,63 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
           }
         },
       )
-      .then((_) {});
+      .then((_) => _cleanupChannels());
+
+  /// 지금 설정의 종료 채널만 남기고 예전 종료 채널(rest_timer_done 포함)을 지운다.
+  Future<void> _cleanupChannels([RestSoundSettings? settings]) async {
+    try {
+      final cur = (settings ?? await loadRestSoundSettings()).channelId;
+      final android = _android;
+      if (android == null) return;
+      final all = await android.getNotificationChannels() ?? const [];
+      for (final c in all) {
+        final id = c.id;
+        if (id == cur) continue;
+        if (id == legacyRestDoneChannelId || id.startsWith(restDoneChannelPrefix)) {
+          await android.deleteNotificationChannel(channelId: id);
+        }
+      }
+    } catch (_) {}
+  }
+
+  AndroidNotificationDetails _doneDetails(AppLocalizations l, RestSoundSettings cfg) {
+    final raw = cfg.sound.rawName;
+    final silent = cfg.sound == RestSound.silent;
+    return AndroidNotificationDetails(
+      cfg.channelId,
+      l.timerChannelDone,
+      channelDescription: l.timerChannelDoneDesc,
+      importance: Importance.high,
+      priority: Priority.high,
+      playSound: !silent,
+      sound: raw == null ? null : RawResourceAndroidNotificationSound(raw),
+      audioAttributesUsage: cfg.alarmStream ? AudioAttributesUsage.alarm : AudioAttributesUsage.notification,
+      enableVibration: true,
+      vibrationPattern: Int64List.fromList([0, 400, 200, 400, 200, 400]),
+      visibility: NotificationVisibility.public,
+    );
+  }
+
+  @override
+  Future<void> applySoundSettings(RestSoundSettings s) async {
+    if (!_supported) return;
+    await _init();
+    await _cleanupChannels(s);
+  }
+
+  @override
+  Future<void> previewSound(RestSoundSettings s) async {
+    if (!_supported) return;
+    await _init();
+    final l = _l10n;
+    await _plugin.show(
+      id: _previewId,
+      title: l.timerDoneTitle,
+      body: l.timerDoneBody,
+      notificationDetails: NotificationDetails(android: _doneDetails(l, s)),
+      payload: restTimerNotificationPayload,
+    );
+  }
 
   @override
   Future<void> listen(void Function(String? payload) handler) async {
@@ -121,6 +179,7 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
       id: _runningId,
       title: title,
       body: body == null || body.isEmpty ? l.timerRunningBody : body,
+      payload: restTimerNotificationPayload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           'rest_timer_running',
@@ -147,24 +206,14 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
       ),
     );
 
+    final cfg = await loadRestSoundSettings();
     await _plugin.zonedSchedule(
       id: _doneId,
       title: l.timerDoneTitle,
       body: l.timerDoneBody,
       scheduledDate: tz.TZDateTime.from(endsAt, tz.UTC),
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          'rest_timer_done',
-          l.timerChannelDone,
-          channelDescription: l.timerChannelDoneDesc,
-          importance: Importance.high,
-          priority: Priority.high,
-          playSound: true,
-          enableVibration: true,
-          vibrationPattern: Int64List.fromList([0, 400, 200, 400, 200, 400]),
-          visibility: NotificationVisibility.public,
-        ),
-      ),
+      payload: restTimerNotificationPayload,
+      notificationDetails: NotificationDetails(android: _doneDetails(l, cfg)),
       androidScheduleMode: await _scheduleMode(),
     );
   }
@@ -179,6 +228,7 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
       title: l.sessionCurWarnTitle,
       body: body == null || body.isEmpty ? l.sessionCurWarnBody : body,
       scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      payload: restTimerNotificationPayload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           'rest_timer_warn',

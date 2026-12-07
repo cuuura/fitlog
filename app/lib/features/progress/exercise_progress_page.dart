@@ -8,6 +8,7 @@ import '../../core/api/api_client.dart' show ApiException;
 import '../../core/api/stats_dto.dart';
 import '../../core/clock.dart';
 import '../../core/routes.dart';
+import '../session/session_detail_page.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
@@ -362,7 +363,15 @@ class _ExerciseProgressPageState extends ConsumerState<ExerciseProgressPage> {
             leading: sel.isPr ? Icon(Icons.star_rounded, color: prColor) : null,
             trailing: TextButton(
               key: const Key('progress-open-session'),
-              onPressed: () => context.push(Routes.sessionDetail(sel.sessionId)),
+              onPressed: () {
+                // 운동 화면 위(루트 내비게이터)에 떠 있을 때는 탭 안 경로로 밀면 화면 뒤에 열린다. 같은 내비게이터에 직접 올린다.
+                final nav = Navigator.of(context);
+                if (GoRouter.of(context).state.uri.path == Routes.session) {
+                  nav.push(MaterialPageRoute<void>(builder: (_) => SessionDetailPage(sessionId: sel.sessionId)));
+                } else {
+                  context.push(Routes.sessionDetail(sel.sessionId));
+                }
+              },
               child: Text(l.progressOpenSession),
             ),
           ),

@@ -31,6 +31,7 @@ import 'previous_match.dart';
 import 'ref_a_header.dart';
 import 'session_controller.dart';
 import 'session_dock.dart';
+import 'session_end_bar.dart';
 import 'session_format.dart';
 import 'one_exercise_view.dart';
 import 'session_settings_sheet.dart';
@@ -53,7 +54,12 @@ class ActiveSessionPage extends ConsumerStatefulWidget {
 
 class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   bool _leaving = false;
-  bool _playlistOpen = true;
+  /// 사용자가 직접 펼치거나 접은 종목(없으면 현재 세트가 있는 종목과 세트가 없는 종목만 펼침).
+  final _open = <String, bool>{};
+  String? _lastNowId;
+  String? _stickyId; // 마지막으로 현재였던 종목: 세트를 모두 끝내도 접히지 않는다
+  bool _firstBuild = true;
+  bool _bonusDismissed = false;
   final _anchors = <String, GlobalKey>{};
 
   final _scroll = ScrollController();
@@ -100,6 +106,11 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
           firstSet: !session.isProgram,
         );
   }
+
+  /// 추천 카드에서 고른 종목: 빈 세트 하나와 함께 추가한다(그러면 하단이 다시 세트 완료 버튼이 된다).
+  Future<void> _addSuggested(Session session, String exerciseId) => ref
+      .read(sessionControllerProvider)
+      .addExercise(session.id, exerciseId, accessory: session.isProgram, firstSet: true);
 
   Future<void> _end(Session session) async {
     final l = AppLocalizations.of(context);
@@ -194,6 +205,29 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
         ? _pinId
         : null;
     final expandedId = pinned ?? currentId;
+    final nowSeId = currentSetOf(session)?.se.id;
+    bool isOpen(SessionExercise e) =>
+        _open[e.id] ??
+        (e.id == nowSeId ||
+            e.sets.isEmpty ||
+            (nowSeId == null && e.id == _stickyId));
+    // 현재 세트가 다른 종목으로 넘어가면 그 종목이 펼쳐지므로 그쪽으로 스크롤한다(처음 열 때도 같다).
+    if (nowSeId != _lastNowId) {
+      final first = _firstBuild;
+      _lastNowId = nowSeId;
+      if (nowSeId != null) _stickyId = nowSeId;
+      if (nowSeId != null &&
+          !(first && session.exercises.first.id == nowSeId)) {
+        final order = [for (final e in session.exercises) e.id];
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _scrollTo(nowSeId, order);
+        });
+      }
+    }
+    _firstBuild = false;
+    // 모든 세트를 끝냈으면 하단이 "세션 종료"로 바뀐다.
+    final allDone = currentId == null && session.exercises.any((e) => e.sets.isNotEmpty);
+    if (!allDone && _bonusDismissed) _bonusDismissed = false;
     return SessionWakelock(
       child: Scaffold(
         appBar: AppBar(
@@ -241,10 +275,20 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
             child: SessionSummaryLine(session: session),
           ),
         ),
-        bottomNavigationBar: SessionDock(
-          session: session,
-          exercises: exercises,
-        ),
+        bottomNavigationBar: allDone
+            ? SessionEndBar(
+                session: session,
+                exercises: exercises,
+                onEnd: () => _end(session),
+                onAddExercise: () => _addExercise(session),
+                onPick: (id) => _addSuggested(session, id),
+                bonusDismissed: _bonusDismissed,
+                onDismissBonus: () => setState(() => _bonusDismissed = true),
+              )
+            : SessionDock(
+                session: session,
+                exercises: exercises,
+              ),
         body: ref.watch(sessionViewModeProvider) == SessionViewMode.single
             ? OneExerciseView(
                 session: session,
@@ -282,16 +326,6 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
                 Align(alignment: Alignment.centerLeft, child: SessionLocationChip(session: session)),
               if (session.isProgram) DeloadBanner(session: session),
               if (session.isProgram) _PlanHeader(session: session),
-              if (session.exercises.isNotEmpty)
-                _Playlist(
-                  session: session,
-                  exercises: exercises,
-                  open: _playlistOpen,
-                  onToggle: () =>
-                      setState(() => _playlistOpen = !_playlistOpen),
-                  onTap: (id) =>
-                      _scrollTo(id, [for (final e in session.exercises) e.id]),
-                ),
               NoteField(
                 key: ValueKey('session-note-${session.id}'),
                 fieldKey: const Key('session-note'),
@@ -301,6 +335,19 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
                     .read(sessionControllerProvider)
                     .setSessionNote(session.id, v),
               ),
+              if (session.exercises.isNotEmpty)
+                _TodayHeader(
+                  session: session,
+                  onExpandAll: () => setState(() {
+                    for (final e in session.exercises) _open[e.id] = true;
+                  }),
+                  onCollapseAll: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    setState(() {
+                      for (final e in session.exercises) _open[e.id] = false;
+                    });
+                  },
+                ),
               const SizedBox(height: 8),
               if (session.exercises.isEmpty)
                 Padding(
@@ -335,6 +382,13 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
               index: i,
               exercise: exercises[se.exerciseId],
               anchorKey: _anchors.putIfAbsent(se.id, GlobalKey.new),
+              accordion: true,
+              open: isOpen(se),
+              onToggle: () {
+                final now = isOpen(se);
+                if (now) FocusManager.instance.primaryFocus?.unfocus(); // 입력 중인 값은 포커스를 잃을 때 저장된다
+                setState(() => _open[se.id] = !now);
+              },
               expandedSetId: expandedId,
               currentSetId: currentId,
               onSelect: (id) => setState(() {
@@ -518,7 +572,14 @@ class _ExerciseCard extends ConsumerWidget {
     required this.onSelect,
     this.anchorKey,
     this.reorderable = true,
+    this.accordion = false,
+    this.open = true,
+    this.onToggle,
   });
+  /// true: 오늘 종목 행(번호·상태·다음 세트·진행·손잡이)이 머리가 되고, 눌러 카드 내용을 펼치고 접는다.
+  final bool accordion;
+  final bool open;
+  final VoidCallback? onToggle;
   final GlobalKey? anchorKey;
   final bool reorderable; // false: 순서 끄는 손잡이 없음(한 종목씩 보기)
   final String? expandedSetId;
@@ -537,6 +598,49 @@ class _ExerciseCard extends ConsumerWidget {
     final name = exercise == null
         ? '…'
         : exerciseDisplayName(context, exercise!);
+    final unit = ref.watch(exerciseUnitProvider(se.exerciseId));
+    final group = groupOf(session, se);
+    final bandColor = group == null
+        ? null
+        : _groupColor(context, groupColorIndex(session, se));
+    final letter = group == null ? null : groupLetter(session, group);
+    final row = accordion
+        ? _ExerciseRow(
+            se: se,
+            index: index,
+            name: name,
+            type: type,
+            unit: unit,
+            now: se.sets.any((w) => w.id == currentSetId),
+            open: open,
+            letter: letter,
+            bandColor: bandColor,
+            onTap: onToggle,
+          )
+        : null;
+    final dragRow = row == null || !reorderable
+        ? row
+        : ReorderableDelayedDragStartListener(index: index, child: row);
+    // 접힌 종목은 세트 표·이전 기록 조회를 만들지 않는다.
+    if (row != null && !open) {
+      return KeyedSubtree(
+        key: anchorKey,
+        child: Card(
+          key: Key('exercise-${se.id}'),
+          clipBehavior: Clip.antiAlias,
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          child: DecoratedBox(
+            key: group == null ? null : Key('superset-band-${se.id}'),
+            decoration: BoxDecoration(
+              border: bandColor == null
+                  ? null
+                  : Border(left: BorderSide(color: bandColor, width: 6)),
+            ),
+            child: dragRow,
+          ),
+        ),
+      );
+    }
     final last = ref
         .watch(
           lastSetsProvider((
@@ -547,7 +651,6 @@ class _ExerciseCard extends ConsumerWidget {
           )),
         )
         .whenOrNull(data: (v) => v); // 오류는 "이전 기록 없음"으로 본다(로그는 provider에서).
-    final unit = ref.watch(exerciseUnitProvider(se.exerciseId));
     final pastDay = session.isProgram && session.planDayKey != null
         ? ref
               .watch(
@@ -577,11 +680,6 @@ class _ExerciseCard extends ConsumerWidget {
 
     final stepNote = stepNoteFor(se, ref.watch(planStepNotesProvider)[session.id]);
 
-    final group = groupOf(session, se);
-    final bandColor = group == null
-        ? null
-        : _groupColor(context, groupColorIndex(session, se));
-    final letter = group == null ? null : groupLetter(session, group);
     final menuItems = _menuItems(l);
 
     return KeyedSubtree(
@@ -602,6 +700,7 @@ class _ExerciseCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (dragRow != null) ...[dragRow, const Divider(height: 8)],
                 _maybeDrag(
                   child: Padding(
                     padding: const EdgeInsets.only(left: 12, right: 4),
@@ -770,7 +869,7 @@ class _ExerciseCard extends ConsumerWidget {
                             ),
                           },
                         ),
-                        if (reorderable)
+                        if (reorderable && !accordion)
                         ReorderableDragStartListener(
                           index: index,
                           child: Padding(
@@ -948,184 +1047,206 @@ Color _groupColor(BuildContext context, int i) {
   return list[(i < 0 ? 0 : i) % list.length];
 }
 
-/// "오늘 운동" 플레이리스트: 종목 순서, 진행, 다음 목표. 끌어서 순서를 바꾸고 눌러서 카드로 이동한다.
-class _Playlist extends ConsumerWidget {
-  const _Playlist({
+/// "오늘 종목" 머리글: 완료/전체 종목 수와 모두 펼치기·접기.
+class _TodayHeader extends StatelessWidget {
+  const _TodayHeader({
     required this.session,
-    required this.exercises,
-    required this.open,
-    required this.onToggle,
-    required this.onTap,
+    required this.onExpandAll,
+    required this.onCollapseAll,
   });
   final Session session;
-  final Map<String, Exercise> exercises;
-  final bool open;
-  final VoidCallback onToggle;
-  final void Function(String seId) onTap;
-
-  bool _isDone(SessionExercise se) {
-    final p = exerciseProgress(se);
-    return p.total > 0 && p.done == p.total;
-  }
+  final VoidCallback onExpandAll;
+  final VoidCallback onCollapseAll;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final doneCount = session.exercises.where((se) {
+      final p = exerciseProgress(se);
+      return p.total > 0 && p.done == p.total;
+    }).length;
+    return Padding(
+      key: const Key('playlist'),
+      padding: const EdgeInsets.fromLTRB(4, 4, 0, 0),
+      child: Row(
+        key: const Key('playlist-header'),
+        children: [
+          Expanded(
+            child: Text(
+              l.sessionCurPlaylistTitle(doneCount, session.exercises.length),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          IconButton(
+            key: const Key('playlist-expand-all'),
+            tooltip: l.revDExpandAll,
+            icon: const Icon(Icons.unfold_more),
+            onPressed: onExpandAll,
+          ),
+          IconButton(
+            key: const Key('playlist-collapse-all'),
+            tooltip: l.revDCollapseAll,
+            icon: const Icon(Icons.unfold_less),
+            onPressed: onCollapseAll,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 오늘 종목 한 줄: 번호, 상태, 이름, 다음 세트, 진행, 펼침 표시, 순서 손잡이. 누르면 펼치고 접는다.
+class _ExerciseRow extends StatelessWidget {
+  const _ExerciseRow({
+    required this.se,
+    required this.index,
+    required this.name,
+    required this.type,
+    required this.unit,
+    required this.now,
+    required this.open,
+    required this.letter,
+    required this.bandColor,
+    required this.onTap,
+  });
+  final SessionExercise se;
+  final int index;
+  final String name;
+  final ExerciseType type;
+  final WeightUnit unit;
+  final bool now;
+  final bool open;
+  final String? letter;
+  final Color? bandColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final units = ref.watch(settingsProvider.select((s) => s.exerciseUnits)); // itemBuilder는 build 밖이라 미리 구독
-    final nowId = currentSetOf(session)?.se.id;
-    final list = session.exercises;
-    final doneCount = list.where(_isDone).length;
-    final ctrl = ref.read(sessionControllerProvider);
-
-    Widget row(int i) {
-      final se = list[i];
-      final ex = exercises[se.exerciseId];
-      final name = ex == null ? '…' : exerciseDisplayName(context, ex);
-      final type = ex?.type ?? ExerciseType.BARBELL;
-      final done = _isDone(se);
-      final now = se.id == nowId;
-      final p = exerciseProgress(se);
-      final nextSet =
-          se.sets.where((w) => !w.isCompleted && !w.isWarmup).firstOrNull ??
-          se.sets.where((w) => !w.isCompleted).firstOrNull;
-      final fg = now ? scheme.onPrimaryContainer : null;
-      return Material(
-        key: ValueKey('playlist-item-${se.id}'),
-        color: now ? scheme.primaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          key: Key('playlist-row-${se.id}'),
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => onTap(se.id),
-          child: Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 24,
-                  child: Text(
-                    '${i + 1}',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelMedium?.copyWith(color: fg),
-                  ),
+    final p = exerciseProgress(se);
+    final done = p.total > 0 && p.done == p.total;
+    final nextSet =
+        se.sets.where((w) => !w.isCompleted && !w.isWarmup).firstOrNull ??
+        se.sets.where((w) => !w.isCompleted).firstOrNull;
+    final fg = now ? scheme.onPrimaryContainer : null;
+    return Material(
+      key: ValueKey('playlist-item-${se.id}'),
+      color: now ? scheme.primaryContainer : Colors.transparent,
+      child: InkWell(
+        key: Key('playlist-row-${se.id}'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 24,
+                child: Text(
+                  '${index + 1}',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium?.copyWith(color: fg),
                 ),
-                const SizedBox(width: 6),
-                Icon(
-                  done
-                      ? Icons.check_circle
-                      : (now
-                            ? Icons.play_arrow_rounded
-                            : Icons.radio_button_unchecked),
-                  key: Key(
-                    'playlist-status-${se.id}-${done ? 'done' : (now ? 'now' : 'todo')}',
-                  ),
-                  size: 20,
-                  color: done
-                      ? scheme.primary
-                      : (now ? scheme.primary : scheme.onSurfaceVariant),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                done
+                    ? Icons.check_circle
+                    : (now
+                          ? Icons.play_arrow_rounded
+                          : Icons.radio_button_unchecked),
+                key: Key(
+                  'playlist-status-${se.id}-${done ? 'done' : (now ? 'now' : 'todo')}',
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: fg,
-                            fontWeight: now ? FontWeight.bold : null,
-                          ),
-                        ),
-                        if (nextSet != null && !done)
-                          Text(
-                            formatSetBrief(nextSet, type, units[se.exerciseId] ?? WeightUnit.KG),
-                            key: Key('playlist-next-${se.id}'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: fg ?? scheme.onSurfaceVariant,
+                size: 20,
+                color: done || now ? scheme.primary : scheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: fg,
+                                fontWeight: now ? FontWeight.bold : null,
+                              ),
                             ),
                           ),
-                      ],
-                    ),
+                          if (letter != null) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              key: Key('playlist-superset-${se.id}'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: bandColor,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                letter!,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: scheme.surface,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (nextSet != null && !done)
+                        Text(
+                          formatSetBrief(nextSet, type, unit),
+                          key: Key('playlist-next-${se.id}'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: fg ?? scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                Text(
-                  '${p.done}/${p.total}',
-                  key: Key('playlist-progress-${se.id}'),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: fg,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              Text(
+                '${p.done}/${p.total}',
+                key: Key('playlist-progress-${se.id}'),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: fg,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              Icon(
+                open ? Icons.expand_less : Icons.expand_more,
+                key: Key('playlist-chevron-${se.id}'),
+                color: fg,
+              ),
+              ReorderableDragStartListener(
+                index: index,
+                child: Tooltip(
+                  message: l.sessionReorderHandle,
+                  child: SizedBox(
+                    key: Key('playlist-drag-${se.id}'),
+                    width: 40,
+                    height: 40,
+                    child: Icon(Icons.drag_handle, color: fg),
                   ),
                 ),
-                ReorderableDragStartListener(
-                  index: i,
-                  child: Tooltip(
-                    message: l.sessionReorderHandle,
-                    child: SizedBox(
-                      key: Key('playlist-drag-${se.id}'),
-                      width: 40,
-                      height: 40,
-                      child: Icon(Icons.drag_handle, color: fg),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      );
-    }
-
-    return Card(
-      key: const Key('playlist'),
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            key: const Key('playlist-header'),
-            onTap: onToggle,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l.sessionCurPlaylistTitle(doneCount, list.length),
-                      style: theme.textTheme.titleSmall,
-                    ),
-                  ),
-                  Icon(open ? Icons.expand_less : Icons.expand_more),
-                ],
-              ),
-            ),
-          ),
-          if (open)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-              child: ReorderableListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                onReorderStart: (_) => reorderHaptic(),
-                proxyDecorator: reorderProxy(),
-                itemCount: list.length,
-                onReorderItem: (o, n) {
-                  final ids = [for (final e in list) e.id];
-                  ids.insert(n, ids.removeAt(o));
-                  ctrl.reorderExercises(session.id, ids);
-                },
-                itemBuilder: (c, i) => row(i),
-              ),
-            ),
-        ],
       ),
     );
   }

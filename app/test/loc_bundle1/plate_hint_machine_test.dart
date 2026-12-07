@@ -18,16 +18,16 @@ void main() {
 
   test('PER_SIDE 80 -> 한쪽 20×2, 빈 무게는 별도 표기', () {
     const m = GymMachine(id: 'm', name: '레그프레스', loadBasis: LoadBasis.PER_SIDE);
-    expect(hint(m, 80), contains('한쪽 20×2'));
+    expect(hint(m, 80), contains('한쪽 40kg = 20×2'));
     const sled = GymMachine(id: 'm', name: '썰매', loadBasis: LoadBasis.PER_SIDE, emptyWeightKg: 50);
     final h = hint(sled, 80)!;
-    expect(h, contains('한쪽 20×2'));
+    expect(h, contains('한쪽 40kg = 20×2'));
     expect(h, contains('빈 무게 50kg 별도'));
   });
 
   test('TOTAL + 빈 무게 15: 55 -> 봉 15 + 한쪽 20', () {
     const m = GymMachine(id: 'm', name: '스미스', loadBasis: LoadBasis.TOTAL, emptyWeightKg: 15);
-    expect(hint(m, 55, type: ExerciseType.BARBELL), '55 kg (봉 15kg + 한쪽 20)');
+    expect(hint(m, 55, type: ExerciseType.BARBELL), '55 kg (봉 15kg + 한쪽 20kg = 20)');
     expect(hint(m, 15), '15 kg (봉 15kg만)');
   });
 

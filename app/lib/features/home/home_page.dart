@@ -342,6 +342,10 @@ class _PlanCard extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final id = plan.instance.id;
     final next = plan.next;
+    // 진행 중인 세션이 있으면: 그 세션이 이 카드의 것이면 '이어하기', 아니면 시작을 막고 이유를 보여 준다.
+    final active = ref.watch(activeSessionProvider).value;
+    final isCurrent = active != null && active.programInstanceId == id;
+    final blocked = active != null && !isCurrent && !isEmptyFreeSession(active);
 
     int lateDays = 0;
     DateTime? upcoming;
@@ -581,8 +585,12 @@ class _PlanCard extends ConsumerWidget {
                   Expanded(
                     child: OutlinedButton(
                       key: Key('plan-start-$id'),
-                      onPressed: next == null ? null : onStart,
-                      child: Text(l.homeStartShort),
+                      onPressed: next == null || blocked
+                          ? null
+                          : isCurrent
+                          ? () => context.push(Routes.session)
+                          : onStart,
+                      child: Text(isCurrent ? l.revCResumeWorkout : l.homeStartShort, textAlign: TextAlign.center),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -602,7 +610,11 @@ class _PlanCard extends ConsumerWidget {
                 width: double.infinity,
                 child: FilledButton(
                   key: Key('plan-start-$id'),
-                  onPressed: next == null ? null : onStart,
+                  onPressed: next == null || blocked
+                      ? null
+                      : isCurrent
+                      ? () => context.push(Routes.session)
+                      : onStart,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -610,12 +622,21 @@ class _PlanCard extends ConsumerWidget {
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          l.homeStartWorkout,
+                          isCurrent ? l.revCResumeWorkout : l.homeStartWorkout,
                           textAlign: TextAlign.center,
                         ),
                       ),
                     ],
                   ),
+                ),
+              ),
+            if (blocked)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  l.revCStartBlockedHint,
+                  key: Key('plan-start-hint-$id'),
+                  style: text.bodySmall?.copyWith(color: c.fg2),
                 ),
               ),
           ],

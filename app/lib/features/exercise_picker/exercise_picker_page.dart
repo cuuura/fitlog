@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/analysis_dto.dart' show equipmentCodes;
 import '../../core/api/dto.dart';
 import '../../core/ids.dart';
-import '../../core/routes.dart';
 import '../../core/ui/confirm.dart';
 import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
@@ -15,6 +14,7 @@ import '../locations/at_location_badge.dart';
 import '../locations/locations_labels.dart';
 import '../locations/locations_logic.dart';
 import 'exercise_controller.dart';
+import '../exercise_merge/exercise_merge_page.dart';
 import 'exercise_labels.dart';
 
 class ExercisePickerPage extends ConsumerStatefulWidget {
@@ -201,7 +201,10 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                                     ],
                                     onSelected: (v) => switch (v) {
                                       'edit' => _openForm(editing: e),
-                                      'merge' => context.push(Routes.exerciseMerge(fromId: e.id)),
+                                      // 선택 화면은 루트 경로라 합치기 화면(셸 경로)도 루트에 직접 올린다.
+                                      'merge' => Navigator.of(context, rootNavigator: true).push(
+                                        MaterialPageRoute<void>(builder: (_) => ExerciseMergePage(fromId: e.id)),
+                                      ),
                                       _ => _delete(e),
                                     },
                                   ),

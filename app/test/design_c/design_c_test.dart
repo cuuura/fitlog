@@ -57,7 +57,15 @@ void main() {
       );
       final rows = setComparisons(c);
       expect(rows.map((r) => r.diffReps), [1, -1, 1, null]);
-      expect(rows.map((r) => r.fail), [false, true, false, false]);
+      // 무게를 올리고 횟수가 준 세트(87.5×5 vs 85×6)는 하락 표시를 붙이지 않는다.
+      expect(rows.map((r) => r.fail), [false, false, false, false]);
+      final same = ExerciseComparison(
+        exerciseId: 'e',
+        current: _snap(const [SnapSet(85, 5), SnapSet(80, 5)]),
+        previous: _snap(const [SnapSet(85, 6), SnapSet(85, 6)]),
+        bestWeight: _rp(95, 3),
+      );
+      expect(setComparisons(same).map((r) => r.fail), [true, true]);
       expect(rows.map((r) => r.pr), [false, false, true, false]); // 95 초과는 97.5뿐
     });
 

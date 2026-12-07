@@ -24,8 +24,8 @@ String stepWeightText(
 }
 
 /// [text]의 횟수에 [delta]를 더한 새 문구(정수, 0 아래로 내려가지 않음). 빈 칸은 0.
-String stepRepsText(String text, double delta) {
-  final cur = double.tryParse(text.trim().replaceAll(',', '.')) ?? 0;
+String stepRepsText(String text, double delta, {int? emptyBase}) {
+  final cur = double.tryParse(text.trim().replaceAll(',', '.')) ?? (emptyBase ?? 0);
   final v = (cur + delta).round();
   return (v < 0 ? 0 : v).toString();
 }
@@ -114,9 +114,10 @@ void _stepWeight(
 void _stepReps(
   TextEditingController c,
   double delta,
-  ValueChanged<String>? onChanged,
-) {
-  final t = stepRepsText(c.text, delta);
+  ValueChanged<String>? onChanged, {
+  int? emptyBase,
+}) {
+  final t = stepRepsText(c.text, delta, emptyBase: emptyBase);
   _setText(c, t);
   onChanged?.call(t);
 }
@@ -171,6 +172,7 @@ class RepsStepButtons extends StatelessWidget {
     this.stepKey,
     this.onChanged,
     this.big = false,
+    this.emptyBase,
   });
 
   final TextEditingController controller;
@@ -178,12 +180,15 @@ class RepsStepButtons extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final bool big;
 
+  /// 칸이 비어 있을 때 가감을 시작할 값(목표 횟수의 아래 끝). 없으면 0.
+  final int? emptyBase;
+
   @override
   Widget build(BuildContext context) => QuickStepButtons(
     steps: kRepsQuickSteps,
     keyOf: stepKey,
     big: big,
-    onStep: (delta) => _stepReps(controller, delta, onChanged),
+    onStep: (delta) => _stepReps(controller, delta, onChanged, emptyBase: emptyBase),
   );
 }
 

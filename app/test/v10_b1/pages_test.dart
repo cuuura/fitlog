@@ -291,6 +291,21 @@ void main() {
       expect(find.byKey(const Key('fail-ex-squat-2')), findsNothing);
       expect(find.text('\u22121'), findsOneWidget);
       expect(find.text('+1'), findsOneWidget);
+
+      // 범례 한 줄 + 누르면(40dp 이상 영역) 이유: 같은 번호의 지난번 5회보다 4회라서.
+      expect(find.byKey(const Key('fail-legend-ex-squat')), findsOneWidget);
+      expect(tester.getSize(find.byKey(const Key('fail-tap-ex-squat-1'))).height, greaterThanOrEqualTo(40));
+      expect(tester.getSize(find.byKey(const Key('fail-tap-ex-squat-1'))).width, greaterThanOrEqualTo(40));
+      await tester.tap(find.byKey(const Key('fail-tap-ex-squat-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('fail-dialog-1')), findsOneWidget);
+      expect(find.text('오늘 1번째 세트: 100\u00d74'), findsOneWidget);
+      expect(find.textContaining('지난번'), findsWidgets);
+      expect(find.text('지난번보다 1회 적어요 (4회 < 5회)'), findsOneWidget);
+      expect(find.byKey(const Key('fail-line-heavier')), findsNothing, reason: '무게는 같으니 무게 안내는 없다');
+      await tester.tap(find.byKey(const Key('fail-dialog-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('fail-dialog-1')), findsNothing);
     });
 
     testWidgets('세그먼트로 추이를 열면 추정 1RM 꺾은선과 요약 문장', (tester) async {

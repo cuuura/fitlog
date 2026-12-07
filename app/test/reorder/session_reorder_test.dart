@@ -139,7 +139,7 @@ void main() {
     await h.pump(t, initial: Routes.session);
     await settle(t);
     expect(
-      find.textContaining('지난번 80 kg × 5'),
+      find.textContaining('지난번 80 kg (한쪽 30) × 5'),
       findsOneWidget,
     ); // current set-0
     await longPressDrag(t, find.byKey(const Key('row-set-2')), -700);
@@ -147,7 +147,7 @@ void main() {
     expect(setIds(s), ['set-2', 'set-0', 'set-1']);
     // set-2 is now the current (first incomplete) set and keeps its own past value.
     expect(find.byKey(const Key('current-set-2')), findsOneWidget);
-    expect(find.textContaining('지난번 100 kg × 5'), findsOneWidget);
+    expect(find.textContaining('지난번 100 kg (한쪽 40) × 5'), findsOneWidget);
   });
 
   testWidgets('adding a set after reorder uses the matched previous default', (

@@ -8,6 +8,7 @@ import '../../core/platform/capabilities.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'health_import.dart';
 import 'health_providers.dart';
+import 'health_report_dialog.dart';
 import 'health_source.dart';
 
 class HealthSettingsTile extends ConsumerStatefulWidget {
@@ -23,6 +24,7 @@ class _HealthSettingsTileState extends ConsumerState<HealthSettingsTile> {
   bool _permitted = false;
   bool _busy = false;
   bool _loaded = false;
+  HealthImportReport? _report;
 
   @override
   void initState() {
@@ -91,6 +93,11 @@ class _HealthSettingsTileState extends ConsumerState<HealthSettingsTile> {
         _ => l.healthImportFailed,
       });
       await _refresh();
+      // 직접 가져온 결과는 무엇을 얼마나 읽었는지 설명과 함께 보여 준다(0건이어도 이유를 알 수 있게).
+      if (r.report != null) {
+        if (mounted) setState(() => _report = r.report);
+        if (mounted && force) await showHealthReport(context, r.report!);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -159,6 +166,14 @@ class _HealthSettingsTileState extends ConsumerState<HealthSettingsTile> {
             enabled: !_busy,
             onTap: _busy ? null : _import,
           ),
+          if (_report != null)
+            ListTile(
+              key: const Key('health-report-open'),
+              dense: true,
+              leading: const Icon(Icons.fact_check_outlined),
+              title: Text(l.revCHealthDetails),
+              onTap: () => showHealthReport(context, _report!),
+            ),
         ],
       ],
     );

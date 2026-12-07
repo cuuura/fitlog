@@ -598,7 +598,7 @@ void main() {
         expect(find.text('200'), findsOneWidget, reason: '90.72kg 는 lb 종목에서 200으로');
         expect(find.text('100'), findsWidgets, reason: '45.36kg 워밍업 = 100lb');
         expect(find.text('1–5'), findsOneWidget, reason: '같은 다섯 세트는 한 줄');
-        expect(find.text('6–8'), findsOneWidget);
+        expect(find.text('6~8'), findsOneWidget);
         expect(find.text('3+'), findsOneWidget);
         expect(find.text('보조'), findsOneWidget);
         expect(find.byKey(const Key('plan-rest-1-bench')), findsOneWidget);

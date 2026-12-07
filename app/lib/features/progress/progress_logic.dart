@@ -189,7 +189,11 @@ List<SetCmp> setComparisons(ExerciseComparison c) {
         r.today,
         r.previous,
         r.today != null && r.previous != null ? r.today!.reps - r.previous!.reps : null,
-        r.today != null && r.previous != null && r.today!.reps < r.previous!.reps,
+        // 횟수가 줄었어도 무게를 올렸으면 하락 표시를 붙이지 않는다(더 무겁게 들어서 줄어든 것).
+        r.today != null &&
+            r.previous != null &&
+            r.today!.reps < r.previous!.reps &&
+            r.today!.weightKg <= r.previous!.weightKg,
         r.today != null &&
             best != null &&
             (r.today!.weightKg > best.weightKg || (r.today!.weightKg == best.weightKg && r.today!.reps > best.reps)),

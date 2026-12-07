@@ -44,16 +44,24 @@ String? serverPlateHintText({
   final lo = note?.loadout;
   if (lo == null || weightKg == null || weightKg <= 0 || lo.perSideKg.isEmpty) return null;
   if (note!.weightKg == null || (note.weightKg! - weightKg).abs() > 1e-6) return null;
-  final side = groupedBreakdown(lo.perSideKg);
+  final side = _sideSum(lo.perSideKg, WeightUnit.KG);
   final shown = Units.format(weightKg, unit);
   String kg(double v) => '${Units.format(v, WeightUnit.KG, withUnit: false)}kg';
   final inner = switch (lo.basis) {
     'TOTAL' => l.plateMachTotal(kg(lo.emptyKg), side),
-    'PER_ARM' => l.plateMachPerArm(side),
+    'PER_ARM' => l.plateMachPerArm(groupedBreakdown(lo.perSideKg)),
     'PER_SIDE' => lo.emptyKg > 0 ? '${l.plateMachPerSide(side)}, ${l.plateMachEmptySeparate(kg(lo.emptyKg))}' : l.plateMachPerSide(side),
     _ => null,
   };
   return inner == null ? null : '$shown ($inner)';
+}
+
+/// "30kg = 20+10": 한쪽 원판 합계를 앞에 밝힌다. 합계 단위는 [unit].
+String _num(double v) => (v - v.roundToDouble()).abs() < 1e-9 ? v.round().toString() : double.parse(v.toStringAsFixed(2)).toString();
+
+String _sideSum(List<double> plates, WeightUnit unit) {
+  final sum = plates.fold<double>(0, (a, b) => a + b);
+  return '${_num(sum)}${unit == WeightUnit.KG ? 'kg' : 'lb'} = ${groupedBreakdown(plates)}';
 }
 
 /// 표시할 문구. 설정이 꺼져 있거나 해당 없으면 null. 순수 함수라 화면 없이 시험한다.
@@ -90,7 +98,12 @@ String? _baseHint(
   if (type == ExerciseType.BARBELL) {
     final plan = computePlates(weightKg: weightKg, unit: unit, location: location);
     if (plan == null) return null;
-    return formatPlateHint(weightKg: weightKg, plan: plan, displayUnit: unit, barOnlyLabel: l.plateBarOnly);
+    if (plan.isBarOnly) return formatPlateHint(weightKg: weightKg, plan: plan, displayUnit: unit, barOnlyLabel: l.plateBarOnly);
+    // 한쪽 합계를 밝힌다: "60 kg (한쪽 30kg = 20+10)".
+    final shown = Units.format(weightKg, unit);
+    final inner = l.plateMachPerSide(_sideSum(plan.plates, plan.unit));
+    if (plan.exact) return '$shown ($inner)';
+    return '$shown ≈ ${_num(plan.achieved)}${plan.unit == WeightUnit.KG ? 'kg' : 'lb'} ($inner)';
   }
   if (type == ExerciseType.DUMBBELL && location != null) {
     // 목록이 전부가 아니면(PARTIAL·UNKNOWN) 목록 범위 밖 무게에는 가까운 덤벨을 안내하지 않는다.
@@ -118,7 +131,7 @@ String? _machineHint(AppLocalizations l, double weightKg, WeightUnit unit, GymLo
     if (plan == null) return null;
     final inner = plan.isBarOnly
         ? l.plateMachTotalBarOnly(kg(empty))
-        : l.plateMachTotal(kg(empty), groupedBreakdown(plan.plates));
+        : l.plateMachTotal(kg(empty), _sideSum(plan.plates, WeightUnit.KG));
     return plan.exact ? '$shown ($inner)' : '$shown ≈ ${kg(plan.achieved)} ($inner)';
   }
   if (basis == LoadBasis.PER_ARM) {
@@ -130,7 +143,7 @@ String? _machineHint(AppLocalizations l, double weightKg, WeightUnit unit, GymLo
   }
   final plan = computePlates(weightKg: weightKg, unit: WeightUnit.KG, location: location, barKg: 0);
   if (plan == null || plan.isBarOnly) return null;
-  final side = l.plateMachPerSide(groupedBreakdown(plan.plates));
+  final side = l.plateMachPerSide(_sideSum(plan.plates, WeightUnit.KG));
   final inner = empty > 0 ? '$side, ${l.plateMachEmptySeparate(kg(empty))}' : side;
   return plan.exact ? '$shown ($inner)' : '$shown ≈ ${kg(plan.achieved)} ($inner)';
 }

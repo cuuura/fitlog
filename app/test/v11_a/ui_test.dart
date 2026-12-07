@@ -300,7 +300,7 @@ void main() {
       await _enter(t, 'weight-set-1', '100');
       await settle(t);
       expect(find.byKey(const Key('plate-p-set-1')), findsOneWidget);
-      expect(t.widget<Text>(find.byKey(const Key('plate-p-set-1'))).data, '100 kg (20+15+5)');
+      expect(t.widget<Text>(find.byKey(const Key('plate-p-set-1'))).data, '100 kg (한쪽 40kg = 20+15+5)');
       await _enter(t, 'weight-set-1', '101');
       await settle(t);
       expect(t.widget<Text>(find.byKey(const Key('plate-p-set-1'))).data, contains('≈'));

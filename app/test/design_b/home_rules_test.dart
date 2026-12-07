@@ -95,7 +95,7 @@ void main() {
       },
     };
     final rules = programRuleEntries(l, def, WeightUnit.KG);
-    expect(rules.first.table, [('0–1회', '유지'), ('2–3회', '+2.5'), ('6+회', '+5')]);
+    expect(rules.first.table, [('0~1회', '유지'), ('2~3회', '+2.5'), ('6+회', '+5')]);
     expect(rules.map((r) => r.title), isNot(contains('디로드')));
     def['progression'] = {
       'squat': {'type': 'LINEAR', 'incrementKg': 2.5, 'failuresBeforeDeload': 3, 'deloadPercent': 0.1},

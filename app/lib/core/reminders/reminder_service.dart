@@ -10,6 +10,7 @@ import '../../data/providers.dart';
 import '../../domain/repositories.dart';
 import '../../features/scheduled/scheduled_logic.dart' show scheduledViews;
 import '../../features/rest_timer/rest_timer_notifier.dart';
+import '../../features/session/session_controller.dart' show activeSessionProvider;
 import '../auth/auth_controller.dart';
 import '../clock.dart';
 import '../router.dart';
@@ -173,10 +174,28 @@ class _ReminderLifecycleState extends ConsumerState<ReminderLifecycle> {
     if (tap is NotificationTapSource) {
       unawaited(
         (tap as NotificationTapSource)
-            .listen((payload) => routeNotificationTap(ref.read(routerProvider), payload))
+            .listen(_onNotificationTap)
             .catchError((_) {}),
       );
     }
+  }
+
+  /// 알림 본문 탭. 휴식 타이머 알림이면 로그인·세션 로딩이 끝난 뒤(콜드 스타트 대비) 진행 중 세션이 있을 때만 세션 화면으로 간다.
+  Future<void> _onNotificationTap(String? payload) async {
+    if (payload != restTimerNotificationPayload) {
+      routeNotificationTap(ref.read(routerProvider), payload);
+      return;
+    }
+    try {
+      for (var i = 0; i < 20 && ref.read(authControllerProvider) != AuthStatus.signedIn; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        if (!mounted) return;
+      }
+      if (ref.read(authControllerProvider) != AuthStatus.signedIn) return;
+      final session = await ref.read(activeSessionProvider.future).timeout(const Duration(seconds: 5));
+      if (!mounted) return;
+      routeNotificationTap(ref.read(routerProvider), payload, sessionActive: session != null);
+    } catch (_) {}
   }
 
   @override

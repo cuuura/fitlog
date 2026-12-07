@@ -158,6 +158,7 @@ void main() {
       final s = await h.sessions.watchActiveSession().first.then((s) => s!);
       final squatSe = s.exercises.firstWhere((e) => e.exerciseId == squat.id);
       final dbSe = s.exercises.firstWhere((e) => e.exerciseId == dbPress.id);
+      await expandExercise(t, dbSe.id);
       Finder headerOf(String seId) => find.descendant(
         of: find.byKey(Key('exercise-$seId')),
         matching: find.byKey(const Key('set-table-header')),
@@ -174,6 +175,7 @@ void main() {
       final s = await h.sessions.watchActiveSession().first.then((s) => s!);
       final squatSe = s.exercises.firstWhere((e) => e.exerciseId == squat.id);
       final dbSe = s.exercises.firstWhere((e) => e.exerciseId == dbPress.id);
+      await expandExercise(t, dbSe.id);
       final set = squatSe.sets.single;
       await t.enterText(find.byKey(Key('weight-${set.id}')), '100');
       await settle(t);

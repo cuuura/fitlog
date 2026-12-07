@@ -174,9 +174,13 @@ void main() {
     );
     await h.pump(t);
 
-    await t.tap(find.byKey(const Key('plan-start-i1')));
+    // 기록이 있는 다른 세션이 진행 중이면 시작 버튼은 비활성이고 이유 안내가 보인다.
+    final btn = find.byKey(const Key('plan-start-i1'));
+    expect(t.widget<FilledButton>(btn).onPressed, isNull);
+    expect(find.byKey(const Key('plan-start-hint-i1')), findsOneWidget);
+    expect(find.text('진행 중인 운동을 끝낸 뒤 시작할 수 있어요'), findsOneWidget);
+    await t.tap(btn, warnIfMissed: false);
     await _settle(t);
-    expect(find.text('진행 중인 세션을 끝내야 시작할 수 있어요'), findsOneWidget);
     expect(find.byKey(const Key('discard-free-dialog')), findsNothing);
     expect(find.byKey(const Key('home-resume')), findsOneWidget);
     expect((await h.sessions.watchActiveSession().first)!.id, free.id);

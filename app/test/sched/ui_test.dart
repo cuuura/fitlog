@@ -105,7 +105,7 @@ void main() {
       final s = await h.sessions.startSession(tz: 'Asia/Seoul', scheduled: sw());
       await h.pump(t);
       await settle(t);
-      expect(find.descendant(of: find.byKey(const Key('sched-start-sw1')), matching: find.text('이어서')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('sched-start-sw1')), matching: find.text('진행 중인 운동 이어하기')), findsOneWidget);
       expect(find.byKey(const Key('sched-chip-progress-sw1')), findsOneWidget);
       await h.sessions.endSession(s.id);
       await settle(t);
@@ -170,9 +170,12 @@ void main() {
       await h.scheduled.upsert(sw());
       await h.pump(t);
       await settle(t);
-      await t.tap(find.byKey(const Key('sched-start-sw1')));
+      // 시작 버튼은 비활성이고 이유 안내가 보인다.
+      expect(t.widget<FilledButton>(find.byKey(const Key('sched-start-sw1'))).onPressed, isNull);
+      expect(find.byKey(const Key('sched-start-hint-sw1')), findsOneWidget);
+      expect(find.text('진행 중인 운동을 끝낸 뒤 시작할 수 있어요'), findsOneWidget);
+      await t.tap(find.byKey(const Key('sched-start-sw1')), warnIfMissed: false);
       await settle(t);
-      expect(find.text('진행 중인 세션을 끝내야 시작할 수 있어요'), findsOneWidget);
       expect((await active(h)).scheduledWorkoutId, isNull);
     });
 
@@ -358,7 +361,7 @@ void main() {
       await settle(t);
       expect(t.widget<TextField>(find.byKey(const Key('sched-title'))).controller!.text, 'B-2 하체 2');
       expect(find.text('휴식 3:00'), findsOneWidget);
-      expect(find.text('12–15'), findsWidgets, reason: '범위는 표에 8–10처럼');
+      expect(find.text('12~15'), findsWidgets, reason: '범위는 표에 8~10처럼');
       await t.tap(find.byKey(const Key('sched-set-row-0-0')));
       await settle(t);
       await t.tap(find.byKey(const Key('sched-set-details')));

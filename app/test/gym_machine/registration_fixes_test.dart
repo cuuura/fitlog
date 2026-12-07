@@ -190,8 +190,8 @@ void main() {
     test('platesAssumed STANDARD 면 바벨 안내 뒤에 "표준 원판 기준"', () {
       final l = AppLocalizationsKo();
       String? hint(GymLocation g) => plateHintTextFor(l: l, type: ExerciseType.BARBELL, weightKg: 60, unit: WeightUnit.KG, location: g);
-      expect(hint(const GymLocation(id: 'g', name: 'g', platesAssumed: 'STANDARD')), '60 kg (20) · 표준 원판 기준');
-      expect(hint(const GymLocation(id: 'g', name: 'g')), '60 kg (20)');
+      expect(hint(const GymLocation(id: 'g', name: 'g', platesAssumed: 'STANDARD')), '60 kg (한쪽 20kg = 20) · 표준 원판 기준');
+      expect(hint(const GymLocation(id: 'g', name: 'g')), '60 kg (한쪽 20kg = 20)');
     });
 
     test('덤벨 안내: 일부 목록이면 범위 밖 무게엔 가까운 덤벨 안내가 없다', () {

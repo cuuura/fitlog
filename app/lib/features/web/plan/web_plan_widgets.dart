@@ -30,7 +30,7 @@ String webRepsText(WebSetLine s) {
   if (s.durationSec != null) return '${s.durationSec}s';
   final r = s.reps;
   if (r == null) return '-';
-  return '$r${s.repsMax != null && s.repsMax! > r ? '-${s.repsMax}' : ''}${s.isAmrap ? '+' : ''}';
+  return '$r${s.repsMax != null && s.repsMax! > r ? '~${s.repsMax}' : ''}${s.isAmrap ? '+' : ''}';
 }
 
 /// "95 × 1+" (무게가 없으면 횟수만).

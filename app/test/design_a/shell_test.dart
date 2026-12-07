@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../support/app_env.dart';
 
+String textOfKey(WidgetTester t, String key) => t.widget<Text>(find.byKey(Key(key))).data!;
+
 void main() {
   testWidgets('하단 내비 4탭 전환, 세션 화면에는 내비 없음', (t) async {
     final e = AppEnv();
@@ -68,7 +70,8 @@ void main() {
 
     e.container.read(restTimerProvider.notifier).start(72);
     await settle(t);
-    expect(find.textContaining('휴식 1:'), findsOneWidget);
+    expect(find.byKey(const Key('mini-rest-time')), findsOneWidget);
+    expect(textOfKey(t, 'mini-rest-time'), startsWith('1:'));
 
     await t.tap(find.byKey(const Key('active-mini-bar')));
     await settle(t);
@@ -80,5 +83,19 @@ void main() {
     final e = AppEnv();
     await e.pump(t);
     expect(find.byKey(const Key('active-mini-bar')), findsNothing);
+  });
+
+  testWidgets('휴식이 아닐 때는 미니바에 세트 진행 시간(마지막 세트 완료 후)이 보인다', (t) async {
+    final e = AppEnv();
+    final s = await e.sessions.startSession(tz: 'Asia/Seoul');
+    final se = await e.sessions.addExercise(s.id, bench.id);
+    await e.sessions.addSet(
+        se.id, WorkoutSet(id: newId(), position: 0, weightKg: 60, reps: 8, completedAt: DateTime.now().toUtc()));
+    await e.sessions.addSet(se.id, WorkoutSet(id: newId(), position: 0, weightKg: 60, reps: 8));
+    await e.pump(t);
+    await t.tap(find.byKey(const Key('nav-history')));
+    await settle(t);
+    expect(textOfKey(t, 'mini-set-elapsed'), startsWith('세트 진행 중 '));
+    expect(find.byKey(const Key('mini-rest-time')), findsNothing);
   });
 }

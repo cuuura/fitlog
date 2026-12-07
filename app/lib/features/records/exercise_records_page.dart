@@ -22,6 +22,8 @@ import '../exercise_picker/exercise_labels.dart';
 import '../me/big3_logic.dart' show big3Current;
 import '../session/session_controller.dart' show exerciseMapProvider;
 import '../session/session_format.dart';
+import '../exercise_merge/exercise_merge_page.dart';
+import '../progress/exercise_progress_page.dart';
 import 'machine_filter.dart';
 import 'one_rm_sheet.dart';
 
@@ -50,7 +52,10 @@ String formulaLabel(AppLocalizations l, String formula) => switch (formula) {
 };
 
 class ExerciseRecordsPage extends ConsumerWidget {
-  const ExerciseRecordsPage({super.key, required this.exerciseId});
+  const ExerciseRecordsPage({super.key, required this.exerciseId, this.onRootNavigator = false});
+
+  /// 루트 내비게이터 위에 직접 올린 경우(세션 화면에서 연 기록). 이때 안쪽 링크도 루트에 쌓는다.
+  final bool onRootNavigator;
   final String exerciseId;
 
   void _refresh(WidgetRef ref) {
@@ -453,14 +458,22 @@ class ExerciseRecordsPage extends ConsumerWidget {
               key: const Key('records-progress'),
               tooltip: l.progressButton,
               icon: const Icon(Icons.show_chart),
-              onPressed: () => context.push(Routes.exerciseProgress(exerciseId)),
+              onPressed: () => onRootNavigator
+                  ? Navigator.of(context, rootNavigator: true).push(
+                      MaterialPageRoute<void>(builder: (_) => ExerciseProgressPage(exerciseId: exerciseId)),
+                    )
+                  : context.push(Routes.exerciseProgress(exerciseId)),
             ),
             // 내 종목이면 ⋮ 에서 다른 종목에 합칠 수 있다(기본 제공 종목은 원본이 될 수 없다).
             if (ex != null && !ex.builtIn && ex.mergedIntoId == null)
               RowMenu<String>(
                 key: const Key('records-menu'),
                 items: [RowMenuItem(value: 'merge', label: l.mergeAction, key: const Key('records-merge'))],
-                onSelected: (_) => context.push(Routes.exerciseMerge(fromId: exerciseId)),
+                onSelected: (_) => onRootNavigator
+                    ? Navigator.of(context, rootNavigator: true).push(
+                        MaterialPageRoute<void>(builder: (_) => ExerciseMergePage(fromId: exerciseId)),
+                      )
+                    : context.push(Routes.exerciseMerge(fromId: exerciseId)),
               ),
           ],
         ),

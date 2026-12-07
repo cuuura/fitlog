@@ -208,6 +208,8 @@ void main() {
       );
       await tester.pump();
       final dd = find.byKey(const Key('e1rmDropdown'));
+      // 설정 목록이 길어져(휴식 종료 소리 등) 화면 밖 항목은 아직 만들어지지 않는다: 보일 때까지 내린다.
+      await tester.scrollUntilVisible(dd, 200, scrollable: find.byType(Scrollable).first);
       expect(tester.widget<DropdownButton<E1rmFormula>>(dd).value, E1rmFormula.EPLEY);
       expect(find.textContaining('1 + 횟수/30'), findsOneWidget);
 

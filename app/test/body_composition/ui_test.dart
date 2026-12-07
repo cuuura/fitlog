@@ -281,6 +281,14 @@ void main() {
       expect(src.permitted, isTrue);
       final m = (await e.body.watchMeasurements().first).single;
       expect((m.weightKg, m.bodyFatPct, m.source), (70, 19, MeasurementSource.HEALTH_CONNECT));
+      // 가져온 뒤 결과 설명이 뜬다: 새 기록 1건, 체중·체지방 읽은 개수, 쓴 앱, 복사 버튼.
+      expect(find.byKey(const Key('health-report-dialog')), findsOneWidget);
+      expect(find.textContaining('새 기록 1건'), findsOneWidget);
+      expect(find.byKey(const Key('health-report-type-weight')), findsOneWidget);
+      expect(find.byKey(const Key('health-report-copy')), findsOneWidget);
+      expect(find.byKey(const Key('health-report-zero-guide')), findsNothing);
+      await t.tap(find.byKey(const Key('health-report-close')));
+      await settle(t);
       await reveal(t, 'health-import-now');
       expect(find.text('허용됨'), findsOneWidget);
       expect(find.textContaining('1개'), findsWidgets);
@@ -290,6 +298,8 @@ void main() {
       await t.tap(find.byKey(const Key('health-import-now')));
       await settle(t);
       expect(await e.body.watchMeasurements().first, hasLength(2));
+      await t.tap(find.byKey(const Key('health-report-close')));
+      await settle(t);
     });
 
     testWidgets('권한을 거부하면 켜지지 않는다', (t) async {

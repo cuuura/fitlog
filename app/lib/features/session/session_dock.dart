@@ -57,7 +57,12 @@ class SessionDock extends ConsumerWidget {
       final type = exercises[cur.se.exerciseId]?.type ?? ExerciseType.BARBELL;
       final name = _name(context, cur.se);
       final label = setLongLabel(l, cur.se, cur.set);
-      final summary = formatSetBrief(cur.set, type, ref.watch(exerciseUnitProvider(cur.se.exerciseId)));
+      final summary = formatSetBrief(
+        cur.set,
+        type,
+        ref.watch(exerciseUnitProvider(cur.se.exerciseId)),
+        perSide: nextPerSideText(ref, l, cur, type),
+      );
       final last = _lastDoneExercise();
       nextText = (last == null || last.id == cur.se.id)
           ? l.sessionCurNext(label, summary)

@@ -27,7 +27,10 @@ class RestTimerState {
 
   /// 알림 본문("다음 벤치 프레스 92.5kg×3"). 없으면 기본 문구.
   final String? body;
-  const RestTimerState({this.endsAt, this.totalSec = 0, this.label, this.body});
+
+  /// 마지막 휴식이 끝난(끝났거나 건너뛴) 시각. 현재 세트 진행 시간을 세는 기준이다. 새 휴식을 시작하면 지워진다.
+  final DateTime? lastEndedAt;
+  const RestTimerState({this.endsAt, this.totalSec = 0, this.label, this.body, this.lastEndedAt});
 
   bool get running => endsAt != null;
 
@@ -36,6 +39,17 @@ class RestTimerState {
     if (endsAt == null) return Duration.zero;
     final d = endsAt!.difference(nowUtc);
     return d.isNegative ? Duration.zero : d;
+  }
+
+  /// 현재 세트가 시작된 시각: 마지막 휴식이 끝난 시각과 마지막 세트 완료 시각 중 늦은 쪽.
+  /// 세션이 시작되기 전 값(이전 세션의 잔재)은 무시한다. 기준이 없으면 null.
+  DateTime? setStartedAt({required DateTime sessionStartedAt, DateTime? lastSetCompletedAt}) {
+    DateTime? best;
+    for (final c in [lastEndedAt, lastSetCompletedAt]) {
+      if (c == null || c.isBefore(sessionStartedAt)) continue;
+      if (best == null || c.isAfter(best)) best = c;
+    }
+    return best;
   }
 
   /// 종료 [kRestWarnLead] 안쪽인가(남은 시간이 0보다 크고 10초 이하).
@@ -180,7 +194,7 @@ class RestTimerController extends Notifier<RestTimerState> {
     _finishTimer?.cancel();
     _warnTimer?.cancel();
     _warnedFor = null;
-    state = const RestTimerState();
+    state = RestTimerState(lastEndedAt: state.running ? _now() : state.lastEndedAt);
     _guard(() => ref.read(restTimerNotifierProvider).cancel());
     _guard(() => ref.read(restTimerStorageProvider).clear());
   }
@@ -198,7 +212,7 @@ class RestTimerController extends Notifier<RestTimerState> {
     final fresh = now.difference(e) <= _vibrateWindow;
     _finishTimer?.cancel();
     _warnTimer?.cancel();
-    state = const RestTimerState();
+    state = RestTimerState(lastEndedAt: e);
     _guard(() => ref.read(restTimerStorageProvider).clear());
     // 예약된 종료 알림(소리·진동)은 그대로 둔다. 진행 중 알림은 timeoutAfter로 사라진다.
     if (fresh) _guard(() => ref.read(restTimerVibrateProvider)());

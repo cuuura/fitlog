@@ -1,6 +1,7 @@
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/clock.dart';
 import 'package:fitlog/core/settings/settings_controller.dart';
+import 'package:fitlog/features/rest_timer/rest_ring.dart';
 import 'package:fitlog/features/rest_timer/rest_timer_bar.dart';
 import 'package:fitlog/features/rest_timer/rest_timer_controller.dart';
 import 'package:fitlog/features/rest_timer/rest_timer_notifier.dart';
@@ -281,8 +282,8 @@ void main() {
       now = t(60);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('00:30'), findsOneWidget);
-      final bar = tester.widget<LinearProgressIndicator>(find.byKey(const Key('restTimerProgress')));
-      expect(bar.value, closeTo(2 / 3, 0.01));
+      final ring = tester.widget<RestRing>(find.byKey(const Key('restTimerProgress')));
+      expect(ring.fraction, closeTo(1 / 3, 0.01));
 
       await tester.tap(find.byKey(const Key('restTimerSkip')));
       await tester.pump();

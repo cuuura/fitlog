@@ -43,7 +43,7 @@ class PlanRow {
 
 String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
-String _rangeText(int reps, int? max) => max != null && max > reps ? '$reps–$max' : '$reps';
+String _rangeText(int reps, int? max) => max != null && max > reps ? '$reps~$max' : '$reps';
 
 /// 계획 세트의 횟수 칸: '6–8', AMRAP '8+', 시간 세트 '45초', 총 반복 '총 50회'.
 String planRepsCell(AppLocalizations l, PlannedSet s) {
@@ -208,40 +208,111 @@ bool planIsToday(PlannedWorkout w, DateTime nowLocal) {
   return (done: done, total: total);
 }
 
+/// 종목 한 줄 요약: '3세트 · 60kg · 8~10회'(워밍업 제외, 무게는 가장 무거운 작업 세트).
+String planExerciseSummary(AppLocalizations l, PlannedExercise e, WeightUnit unit, {bool bodyweight = false}) {
+  final work = e.sets.where((s) => !s.isWarmup).toList();
+  if (work.isEmpty) return '';
+  final weights = work.map((s) => s.targetWeightKg).whereType<double>().toList();
+  final top = weights.isEmpty ? null : weights.reduce((a, b) => a > b ? a : b);
+  final first = work.first;
+  final reps = planRepsCell(l, first);
+  final repsText = first.isTimed || first.totalReps != null ? reps : l.revCRepsSuffix(reps);
+  return [
+    l.revCSetsCount(work.length),
+    if (top != null) Units.format(top, unit) else if (bodyweight) l.planBodyweight,
+    repsText,
+  ].join(' · ');
+}
+
 /// 회차의 종목 블록들. [session]이 있으면 진행 중 표시. [unchosenBuilder]는 아직 안 고른 슬롯 줄.
-class PlannedSessionView extends ConsumerWidget {
+///
+/// [collapsible]이면 종목마다 한 줄(이름·요약·휴식)로 접어 두고, 눌러서 세트 표를 펼친다
+/// (홈 카드용; 다른 화면은 기본값 false라 예전처럼 모두 펼쳐 보인다). [title]은 구역 제목(오른쪽에 모두 펼치기/접기),
+/// [header]는 제목 바로 아래·종목 목록 위에 놓을 위젯(회차 메모 등).
+class PlannedSessionView extends ConsumerStatefulWidget {
   const PlannedSessionView({
     super.key,
     required this.plan,
     required this.nameOf,
     this.session,
     this.unchosenBuilder,
+    this.collapsible = false,
+    this.title,
+    this.header,
   });
   final PlannedWorkout plan;
   final String? Function(String? exerciseId) nameOf;
   final Session? session;
   final Widget Function(BuildContext context, PlannedExercise e)? unchosenBuilder;
+  final bool collapsible;
+  final String? title;
+  final Widget? header;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PlannedSessionView> createState() => _PlannedSessionViewState();
+}
+
+class _PlannedSessionViewState extends ConsumerState<PlannedSessionView> {
+  final Set<String> _open = {};
+
+  Iterable<PlannedExercise> get _chosen => widget.plan.exercises.where((e) => e.exerciseId != null);
+
+  bool get _allOpen => _chosen.isNotEmpty && _chosen.every((e) => _open.contains(e.key));
+
+  void _toggleAll() => setState(() {
+    if (_allOpen) {
+      _open.clear();
+    } else {
+      _open.addAll(_chosen.map((e) => e.key));
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final plan = widget.plan;
+    final collapsible = widget.collapsible;
     final defaultRest = ref.watch(settingsProvider.select((s) => s.defaultRestSec));
     final types = ref.watch(exerciseMapProvider).value;
+    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.title != null || collapsible)
+          Row(
+            children: [
+              if (widget.title != null)
+                Expanded(child: Text(widget.title!, style: theme.textTheme.titleSmall))
+              else
+                const Spacer(),
+              if (collapsible && _chosen.length > 1)
+                TextButton(
+                  key: Key('plan-expand-all-${plan.planSeq}'),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: _toggleAll,
+                  child: Text(_allOpen ? l.revCCollapseAll : l.revCExpandAll),
+                ),
+            ],
+          ),
+        ?widget.header,
         for (final e in plan.exercises)
           if (e.exerciseId == null)
-            unchosenBuilder?.call(context, e) ?? const SizedBox.shrink()
+            widget.unchosenBuilder?.call(context, e) ?? const SizedBox.shrink()
           else
             _ExerciseBlock(
               key: Key('plan-ex-${plan.planSeq}-${e.key}'),
               plan: plan,
               e: e,
-              name: plannedTitle(AppLocalizations.of(context), e, nameOf(e.exerciseId)),
+              name: plannedTitle(l, e, widget.nameOf(e.exerciseId)),
               unit: ref.watch(exerciseUnitProvider(e.exerciseId)),
               bodyweight: types?[e.exerciseId]?.type == ExerciseType.BODYWEIGHT,
               defaultRestSec: defaultRest,
-              session: session,
+              session: widget.session,
+              collapsible: collapsible,
+              expanded: !collapsible || _open.contains(e.key),
+              onToggle: () => setState(() {
+                if (!_open.remove(e.key)) _open.add(e.key);
+              }),
             ),
       ],
     );
@@ -258,7 +329,12 @@ class _ExerciseBlock extends StatelessWidget {
     required this.bodyweight,
     required this.defaultRestSec,
     required this.session,
+    this.collapsible = false,
+    this.expanded = true,
+    this.onToggle,
   });
+  final bool collapsible, expanded;
+  final VoidCallback? onToggle;
   final PlannedWorkout plan;
   final PlannedExercise e;
   final String name;
@@ -313,6 +389,13 @@ class _ExerciseBlock extends StatelessWidget {
       ),
     );
     final k = '${plan.planSeq}-${e.key}';
+    Widget tapRow(Widget child, String suffix) => collapsible
+        ? InkWell(
+            key: Key('plan-toggle$suffix-$k'),
+            onTap: onToggle,
+            child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 40), child: Align(alignment: Alignment.centerLeft, child: child)),
+          )
+        : child;
     return Container(
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
@@ -324,19 +407,49 @@ class _ExerciseBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Flexible(
-                child: Text(name, style: theme.textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-              ),
-              if (e.accessory) ...[const SizedBox(width: 6), tag(l.planAccessoryTag)],
-              if (e.superset != null) ...[const SizedBox(width: 6), tag(l.planSupersetTag(e.superset!))],
-              const Spacer(),
-              Icon(Icons.timer_outlined, size: 14, color: c.fg2),
-              const SizedBox(width: 3),
-              Text(formatRestSec(restSec), key: Key('plan-rest-$k'), style: AppNum.style(context, 13, weight: FontWeight.w500, color: c.fg2)),
-            ],
+          tapRow(
+            Row(
+              children: [
+                Flexible(
+                  child: Text(name, style: theme.textTheme.titleSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
+                if (e.accessory) ...[const SizedBox(width: 6), tag(l.planAccessoryTag)],
+                if (e.superset != null) ...[const SizedBox(width: 6), tag(l.planSupersetTag(e.superset!))],
+                const Spacer(),
+                Icon(Icons.timer_outlined, size: 14, color: c.fg2),
+                const SizedBox(width: 3),
+                Text(formatRestSec(restSec), key: Key('plan-rest-$k'), style: AppNum.style(context, 13, weight: FontWeight.w500, color: c.fg2)),
+                if (collapsible) ...[
+                  const SizedBox(width: 4),
+                  Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 20, color: c.fg2),
+                ],
+              ],
+            ),
+            '',
           ),
+          if (collapsible && !expanded)
+            tapRow(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    if (heavySet != null) ...[
+                      Icon(Icons.warning_amber_rounded, size: 14, color: c.warn),
+                      const SizedBox(width: 4),
+                    ],
+                    Expanded(
+                      child: Text(
+                        planExerciseSummary(l, e, unit, bodyweight: bodyweight),
+                        key: Key('plan-summary-$k'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              '-summary',
+            )
+          else ...[
           if (heavySet != null) ...[
             const SizedBox(height: 2),
             Row(
@@ -425,6 +538,7 @@ class _ExerciseBlock extends StatelessWidget {
                 ],
               ),
             ),
+          ],
         ],
       ),
     );

@@ -707,7 +707,7 @@ class _ItemCard extends StatelessWidget {
 
     String repsText(_SetDraft d) {
       final r = d.reps.text.trim(), m = d.repsMax.text.trim();
-      return m.isEmpty || r.isEmpty ? r : '$r–$m';
+      return m.isEmpty || r.isEmpty ? r : '$r~$m';
     }
 
     // 복사 힌트: 마지막 본 세트의 "80 × 8–10".

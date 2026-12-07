@@ -69,7 +69,7 @@ void main() {
     expect(find.byKey(Key('current-${sets[0].id}')), findsOneWidget);
     expect(find.byKey(Key('weight-${sets[0].id}')), findsOneWidget);
     expect(find.byKey(Key('weight-${sets[1].id}')), findsNothing);
-    expect(find.text('목표 5회 × 100 kg'), findsOneWidget);
+    expect(find.text('목표 5회 × 100 kg (한쪽 40)'), findsOneWidget);
     expect(find.text('휴식 2:00'), findsOneWidget);
     // 나머지는 계획 열: "100×5", AMRAP은 "100×5+"
     expect(find.text('100×5'), findsOneWidget);
@@ -95,19 +95,20 @@ void main() {
     expect(find.byKey(Key('weight-${sets[1].id}')), findsOneWidget);
     expect(find.text('스쿼트 2세트 완료'), findsOneWidget);
     expect(h.container.read(restTimerProvider).running, isTrue);
-    expect(textOf(t, const Key('restTimerNext')), '다음 · 2세트 · 100 kg×5');
+    expect(textOf(t, const Key('restTimerNext')), '다음 · 2세트 · 100 kg (한쪽 40)×5');
 
-    // 끝까지 완료하면 버튼은 비활성
+    // 끝까지 완료하면 하단은 활성 "세션 종료" 버튼으로 바뀐다
     await t.tap(find.byKey(const Key('complete-current')));
     await settle(t);
     await t.tap(find.byKey(const Key('complete-current')));
     await settle(t);
     expect(textOf(t, Key('progress-${se.id}')), '3/3세트');
-    expect(find.text('모든 세트 완료'), findsOneWidget);
+    expect(find.text('모든 세트 완료'), findsNothing);
+    expect(find.byKey(const Key('complete-current')), findsNothing);
     final btn = t.widget<FilledButton>(
-      find.byKey(const Key('complete-current')),
+      find.byKey(const Key('end-session-bottom')),
     );
-    expect(btn.onPressed, isNull);
+    expect(btn.onPressed, isNotNull);
   });
 
   testWidgets('횟수가 비면 하단 버튼도 체크박스와 같은 검증으로 막는다', (t) async {
