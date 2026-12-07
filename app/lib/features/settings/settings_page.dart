@@ -1,3 +1,4 @@
+import 'full_diagnostics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -375,6 +376,7 @@ class SettingsPage extends ConsumerWidget {
             title: Text(l.syncSheetTitle),
             onTap: () => showSyncStatusSheet(context),
           ),
+          const DiagnosticsExportTile(),
           ...trainerSettingsSection(context, ref), // v2.0 트레이너 모드·내 트레이너
           if (ref.watch(crashReportingAvailableProvider))
             SwitchListTile(

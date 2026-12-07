@@ -4943,5 +4943,14 @@
   "revCHealthOriginUnknown": "Unknown",
   "revCHealthDetails": "View last import result",
   "revDExpandAll": "Expand all",
-  "revDCollapseAll": "Collapse all"
+  "revDCollapseAll": "Collapse all",
+  "diagExportTitle": "Export diagnostics",
+  "diagExportDesc": "For problem reports. Exports all running programs and app state at once",
+  "diagExportLoading": "Collecting diagnostics…",
+  "diagExportReady": "{count} programs · about {kb} KB",
+  "@diagExportReady": {"placeholders": {"count": {"type": "int"}, "kb": {"type": "int"}}},
+  "diagExportPrivacy": "No account, name, token, body records or workout contents. Only program names and ids, weekdays, dates and counts.",
+  "diagExportCopy": "Copy",
+  "diagExportShare": "Export as file",
+  "diagExportFailed": "Could not export diagnostics"
 }
