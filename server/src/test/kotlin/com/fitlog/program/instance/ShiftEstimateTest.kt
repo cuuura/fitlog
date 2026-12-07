@@ -49,6 +49,20 @@ class ShiftEstimateTest {
     }
 
     @Test
+    fun last_workout_counts_as_slot_zero_so_no_three_days_in_a_row() {
+        // 2026-12-07(월)에 운동, 오늘 12-08(화), 요일 없는 주 4회: 화·목·토·월(월·화·수처럼 연달아 잡지 않음)
+        val definition = def(listOf("A", "B", "C", "D"))
+        val rows = (1 until 5).map { ShiftRowInput(it % 4, null) }
+        assertEquals(listOf("2026-12-08", "2026-12-10", "2026-12-12", "2026-12-14").map(::d), estimateShiftDates(definition, rows, d("2026-12-08"), lastDone = monday))
+        // 오래전에 마지막 운동이면 오늘부터
+        val late = estimateShiftDates(definition, rows, d("2026-12-20"), lastDone = monday)
+        assertEquals(d("2026-12-20"), late.first())
+        // 요일이 있으면 그대로 화·목·금·월
+        val wd = def(listOf("A", "B", "C", "D"), listOf("MON", "TUE", "THU", "FRI"))
+        assertEquals(listOf("2026-12-08", "2026-12-10", "2026-12-11", "2026-12-14").map(::d), estimateShiftDates(wd, rows, d("2026-12-08"), lastDone = monday))
+    }
+
+    @Test
     fun weekdays_pick_the_next_matching_day() {
         val definition = def(listOf("A", "B", "C", "D"), listOf("MON", "TUE", "THU", "FRI"))
         val rows = (0 until 6).map { ShiftRowInput(it % 4, null) }

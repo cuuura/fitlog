@@ -171,7 +171,7 @@ internal fun Transaction.plannedWorkouts(
             .orderBy(WorkoutSessions.startedAt to SortOrder.DESC).limit(1).firstOrNull()
             ?.get(WorkoutSessions.startedAt)?.atZone(java.time.ZoneId.of(ctx.tz))?.toLocalDate()
         val from = listOfNotNull(InstanceClock.today(ctx.tz), lastWorkout?.plusDays(1), ctx.startDate).max()
-        estimateShiftDates(ctx.definition, rows.map { ShiftRowInput(it.day.dayIndex, it.day.phaseKey, it.scheduled) }, from)
+        estimateShiftDates(ctx.definition, rows.map { ShiftRowInput(it.day.dayIndex, it.day.phaseKey, it.scheduled) }, from, lastWorkout)
     } else null
     val built = rows.mapIndexed { idx, (p, scheduled, moved, original) ->
         val acc = accessories[p.dayKey].orEmpty().map { a ->

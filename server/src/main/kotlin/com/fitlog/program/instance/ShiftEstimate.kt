@@ -9,12 +9,14 @@ data class ShiftRowInput(val dayIndex: Int, val phaseKey: String?, val knownDate
 /**
  * SHIFT 회차의 예상 날짜(contracts/v1.2/instance-weekdays.md 8절). 앱 plan_dates.dart `datedPlan` 과 같은 규칙의 서버 단일 구현.
  * [rows] 는 계획 순서. 알려진 날짜는 그대로 쓰고, 요일이 있는 날은 직전 회차 다음 날(첫 회차는 [from])부터 그 요일,
- * 요일이 없으면 주당 회차 수로 고르게 띄운다(주 4회면 0·1·3·5일째). 어느 날짜도 [from] 보다 앞서지 않는다.
+ * 요일이 없으면 주당 회차 수로 고르게 띄운다(주 4회면 0·1·3·5일째). [lastDone](마지막 운동한 날)이 있으면 그날을 0일째로 이어서 센다.
+ * 어느 날짜도 [from] 보다 앞서지 않는다.
  */
-fun estimateShiftDates(def: ProgramDefinition, rows: List<ShiftRowInput>, from: LocalDate): List<LocalDate> {
+fun estimateShiftDates(def: ProgramDefinition, rows: List<ShiftRowInput>, from: LocalDate, lastDone: LocalDate? = null): List<LocalDate> {
     val out = ArrayList<LocalDate>(rows.size)
-    var prev: LocalDate? = null
-    var k = 0 // 간격 계산에서 이미 지난 회차 수(알려진 날짜 뒤에는 1부터 다시)
+    // 마지막으로 한 운동이 있으면 그날을 간격 계산의 첫 회차 자리로 본다(운동 다음 날부터 간격을 새로 세면 월·화·수처럼 연달아 잡힘)
+    var prev: LocalDate? = lastDone
+    var k = if (lastDone != null) 1 else 0 // 간격 계산에서 이미 지난 회차 수(알려진 날짜 뒤에는 1부터 다시)
     for (r in rows) {
         val known = r.knownDate
         val date: LocalDate
