@@ -48,6 +48,13 @@ class OpsTest {
     }
 
     @Test
+    fun `db latency endpoint reports round trip times`() = opsApp {
+        val res = client.get("/health/db-latency")
+        assertEquals(HttpStatusCode.OK, res.status)
+        assertTrue(Regex("avg=[0-9.]+ms max=[0-9.]+ms n=10").matches(res.bodyAsText()), res.bodyAsText())
+    }
+
+    @Test
     fun `privacy page substitutes placeholders and sets security headers`() = opsApp {
         val res = client.get("/privacy")
         assertEquals(HttpStatusCode.OK, res.status)

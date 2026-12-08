@@ -25,6 +25,11 @@ internal fun hikariConfig(cfg: DbConfig) = HikariConfig().apply {
     initializationFailTimeout = 60_000
     keepaliveTime = 120_000
     maxLifetime = 25 * 60_000L
+    // 외부 DB(Supabase 풀러 등)로 가는 연결이 중간에 끊기면 트랜잭션이 사용자 잠금(lockUser)을 쥔 채 남아
+    // 같은 사용자의 다른 요청이 끝없이 기다릴 수 있다. 오래 쥔 트랜잭션은 DB 가 끊고, 잠금 대기에도 한도를 둔다.
+    connectionInitSql = "SET idle_in_transaction_session_timeout = '60s'; SET lock_timeout = '30s'"
+    addDataSourceProperty("tcpKeepAlive", "true")
+    addDataSourceProperty("socketTimeout", "300") // 초. 응답 없는 연결을 5분 뒤 포기
 }
 
 object Database {

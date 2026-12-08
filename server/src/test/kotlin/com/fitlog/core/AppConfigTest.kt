@@ -3,6 +3,7 @@ package com.fitlog.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AppConfigTest {
     private val base = mapOf("JWT_SECRET" to "x".repeat(40))
@@ -138,6 +139,10 @@ class AppConfigTest {
         assertEquals(60_000, hc.initializationFailTimeout)
         assertEquals(2, hc.minimumIdle)
         assertEquals(120_000, hc.keepaliveTime)
+        // 끊긴 연결의 트랜잭션이 사용자 잠금을 오래 쥐지 못하게
+        assertTrue(hc.connectionInitSql!!.contains("idle_in_transaction_session_timeout"))
+        assertTrue(hc.connectionInitSql!!.contains("lock_timeout"))
+        assertEquals("300", hc.dataSourceProperties.getProperty("socketTimeout"))
     }
 
     @Test

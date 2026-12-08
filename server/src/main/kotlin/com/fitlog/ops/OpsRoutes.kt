@@ -54,6 +54,24 @@ fun Route.opsRoutes(config: AppConfig) {
         if (ok) call.respondText("ok") else call.respondText("unavailable", status = HttpStatusCode.ServiceUnavailable)
     }
 
+    // DB 왕복 시간 측정(운영 점검용, 비밀 아님): 한 트랜잭션에서 SELECT 1 을 10번 보내 평균·최대 ms 를 돌려준다
+    get("/health/db-latency") {
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        val text = try {
+            dbQuery {
+                val ms = (1..10).map {
+                    val t = System.nanoTime()
+                    exec("SELECT 1") { it.next() }
+                    (System.nanoTime() - t) / 1_000_000.0
+                }
+                String.format(java.util.Locale.ROOT, "avg=%.1fms max=%.1fms n=%d", ms.average(), ms.max(), ms.size)
+            }
+        } catch (e: Exception) {
+            "error: ${e.javaClass.simpleName}"
+        }
+        call.respondText(text)
+    }
+
     // 공개 페이지는 처음 요청 때 한 번만 만든다
     val privacyHtml by lazy { SitePages.privacy(config) }
     val deletionHtml by lazy { SitePages.accountDeletion(config) }
