@@ -53,7 +53,7 @@ Render 무료 DB 가 만료되기 전에 데이터를 그대로 Supabase(무료)
 
 ### (나) 옛 DB 주소 복사
 
-Render 대시보드 → **fitlog-db** → **Connections** → **External Database URL** 을 복사한다(`postgresql://fitlog:...@dpg-....singapore-postgres.render.com/fitlog`, Internal 이 아니라 External).
+Render 대시보드 → **fitlog-db** → **Networking → Access Control** 에서 **Add source** 로 `0.0.0.0/0` 을 임시로 추가한다(render.yaml 이 `ipAllowList: []` 로 외부 접속을 막아 두었고, GitHub 러너 IP 는 매번 바뀐다. 이전이 끝나면 지운다). 그다음 **Connections** → **External Database URL** 을 복사한다(`postgresql://fitlog:...@dpg-....singapore-postgres.render.com/fitlog`, Internal 이 아니라 External).
 
 ### (다) GitHub 에 시크릿 등록
 
