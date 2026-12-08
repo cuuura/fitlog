@@ -4,6 +4,8 @@ import com.fitlog.core.AppConfig
 import com.fitlog.core.ErrorBody
 import com.fitlog.core.ErrorResponse
 import com.fitlog.core.dbQuery
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -54,22 +56,46 @@ fun Route.opsRoutes(config: AppConfig) {
         if (ok) call.respondText("ok") else call.respondText("unavailable", status = HttpStatusCode.ServiceUnavailable)
     }
 
-    // DB 왕복 시간 측정(운영 점검용, 비밀 아님): 한 트랜잭션에서 SELECT 1 을 10번 보내 평균·최대 ms 를 돌려준다
+    // DB 왕복 시간 측정(운영 점검용, 비밀 아님). 느린 원인을 나눠 본다:
+    //  tcp = DB 호스트에 TCP 연결만 맺는 시간(순수 네트워크), sql = 한 트랜잭션에서 SELECT 1 왕복(풀러·JDBC 포함),
+    //  cpu = 같은 스레드에서 정해진 계산량에 걸린 시간(서버 CPU 제한 확인용)
     get("/health/db-latency") {
         call.response.header(HttpHeaders.CacheControl, "no-store")
-        val text = try {
-            dbQuery {
-                val ms = (1..10).map {
+        fun fmt(name: String, ms: List<Double>) =
+            String.format(java.util.Locale.ROOT, "%s avg=%.1fms max=%.1fms n=%d", name, ms.average(), ms.max(), ms.size)
+        val parts = mutableListOf<String>()
+        try {
+            parts += fmt("sql", dbQuery {
+                (1..10).map {
                     val t = System.nanoTime()
                     exec("SELECT 1") { it.next() }
                     (System.nanoTime() - t) / 1_000_000.0
                 }
-                String.format(java.util.Locale.ROOT, "avg=%.1fms max=%.1fms n=%d", ms.average(), ms.max(), ms.size)
-            }
+            })
         } catch (e: Exception) {
-            "error: ${e.javaClass.simpleName}"
+            parts += "sql error: ${e.javaClass.simpleName}"
         }
-        call.respondText(text)
+        val hostPort = Regex("^jdbc:postgresql://([^/:?]+)(?::(\\d+))?").find(config.db.url)
+        if (hostPort != null) {
+            val host = hostPort.groupValues[1]
+            val port = hostPort.groupValues[2].ifBlank { "5432" }.toInt()
+            try {
+                parts += fmt("tcp", withContext(Dispatchers.IO) {
+                    (1..5).map {
+                        val t = System.nanoTime()
+                        java.net.Socket().use { s -> s.connect(java.net.InetSocketAddress(host, port), 5_000) }
+                        (System.nanoTime() - t) / 1_000_000.0
+                    }
+                })
+            } catch (e: Exception) {
+                parts += "tcp error: ${e.javaClass.simpleName}"
+            }
+        }
+        val t = System.nanoTime()
+        var x = 0L
+        for (i in 0 until 20_000_000) x = x * 31 + i
+        parts += String.format(java.util.Locale.ROOT, "cpu=%.1fms(%d)", (System.nanoTime() - t) / 1_000_000.0, x and 1)
+        call.respondText(parts.joinToString(" | "))
     }
 
     // 공개 페이지는 처음 요청 때 한 번만 만든다
