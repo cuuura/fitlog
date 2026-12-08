@@ -2,6 +2,8 @@ package com.fitlog.location
 
 import com.fitlog.account.parseExerciseUnits
 import com.fitlog.account.parseWeightStepProfile
+import com.fitlog.core.memoized
+import com.fitlog.core.userSettingsRow
 import com.fitlog.core.ApiException
 import com.fitlog.core.AppJson
 import com.fitlog.core.ErrorCode
@@ -523,8 +525,11 @@ class MachineContext(
  * 기구 기준 장소를 읽는다. [locationId] 가 null 이면 설정의 현재 장소(없거나 삭제됐으면 null),
  * 주면 그 장소(내 살아 있는 장소가 아니면 400). 설정은 바꾸지 않는다.
  */
-fun Transaction.machineContext(uid: UUID, locationId: UUID? = null): MachineContext? {
-    val settings = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
+fun Transaction.machineContext(uid: UUID, locationId: UUID? = null): MachineContext? =
+    memoized(Triple("machine_context", uid, locationId)) { loadMachineContext(uid, locationId) }
+
+private fun Transaction.loadMachineContext(uid: UUID, locationId: UUID?): MachineContext? {
+    val settings = userSettingsRow(uid)
     val locId = locationId ?: settings?.get(UserSettingsTable.currentLocationId) ?: return null
     val loc = GymLocations.selectAll().where { (GymLocations.id eq locId) and (GymLocations.userId eq uid) and GymLocations.deletedAt.isNull() }.singleOrNull()
         ?: if (locationId != null) validation("unknown location", "locationId") else return null

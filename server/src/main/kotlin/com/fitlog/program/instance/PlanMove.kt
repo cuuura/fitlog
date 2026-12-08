@@ -1,5 +1,7 @@
 package com.fitlog.program.instance
 
+import com.fitlog.core.clearMemo
+import com.fitlog.core.memoized
 import com.fitlog.core.AppConfig
 import com.fitlog.core.AppJson
 import com.fitlog.core.ProgramInstances
@@ -50,18 +52,21 @@ data class PlanMovesBody(val moves: List<PlanMove>)
 
 /** 인스턴스의 날짜 덮어쓰기(회차 -> 날짜). 계획 계산과 FIXED_DATE 자동 건너뛰기가 같이 쓴다 */
 internal fun Transaction.planDateOverrides(instanceId: UUID): Map<Int, LocalDate> =
-    ProgramPlanDates.selectAll().where { ProgramPlanDates.instanceId eq instanceId }
-        .associate { it[ProgramPlanDates.planSeq] to it[ProgramPlanDates.date] }
+    memoized(Pair("plan_dates", instanceId)) {
+        ProgramPlanDates.selectAll().where { ProgramPlanDates.instanceId eq instanceId }
+            .associate { it[ProgramPlanDates.planSeq] to it[ProgramPlanDates.date] }
+    }
 
 /** 계획을 계산하기 위한 최신 state 와 anchor. FIXED_DATE 는 replay(자동 건너뛰기 포함), SHIFT 는 저장된 state */
 internal class PlanBase(val ctx: InstanceCtx, val state: ProgramState, val anchor: LocalDate?)
 
-internal fun Transaction.planBase(engine: ProgramCalculator, uid: UUID, id: UUID): PlanBase {
-    var row = ownInstance(uid, id)
+internal fun Transaction.planBase(engine: ProgramCalculator, uid: UUID, id: UUID, loaded: org.jetbrains.exposed.sql.ResultRow? = null): PlanBase {
+    var row = loaded ?: ownInstance(uid, id)
     var anchor: LocalDate? = null
     val state: ProgramState
     if (row[ProgramInstances.skipPolicy] == "FIXED_DATE") {
         val res = replayInstance(engine, row)
+        clearMemo() // replay 는 쓴다: 읽기 메모를 믿지 않는다
         state = res.state
         anchor = res.lastEventDate
         row = loadInstanceRow(uid, id)!!

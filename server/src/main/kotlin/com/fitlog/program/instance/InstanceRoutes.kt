@@ -25,7 +25,10 @@ import com.fitlog.program.history.programRevisionInfo
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.ChangeSeq
 import com.fitlog.core.dbQuery
+import com.fitlog.core.clearMemo
 import com.fitlog.core.lockUser
+import com.fitlog.core.memoized
+import com.fitlog.core.readMemo
 import com.fitlog.core.notFound
 import com.fitlog.core.userId
 import com.fitlog.core.validation
@@ -161,15 +164,20 @@ internal fun Transaction.plannedWorkouts(
     val machines = machineContext(ctx.userId, locationId)
     val rows = planRows(engine, ctx.definition, ctx.policy, ctx.startDate, state, count, anchor, settings, ctx.dayOrder, planDateOverrides(ctx.id), InstanceClock.today(ctx.tz))
     if (rows.isEmpty()) return emptyList()
-    val accessories = ProgramAccessories.selectAll()
-        .where { (ProgramAccessories.instanceId eq ctx.id) and ProgramAccessories.deletedAt.isNull() }
-        .orderBy(ProgramAccessories.position to SortOrder.ASC, ProgramAccessories.id to SortOrder.ASC)
-        .toList().groupBy { it[ProgramAccessories.dayKey] }
+    val accessories = memoized(Pair("accessories", ctx.id)) {
+        ProgramAccessories.selectAll()
+            .where { (ProgramAccessories.instanceId eq ctx.id) and ProgramAccessories.deletedAt.isNull() }
+            .orderBy(ProgramAccessories.position to SortOrder.ASC, ProgramAccessories.id to SortOrder.ASC)
+            .toList()
+    }.groupBy { it[ProgramAccessories.dayKey] }
     val expected: List<LocalDate>? = if (ctx.policy == SkipPolicy.SHIFT) {
-        val lastWorkout = WorkoutSessions.selectAll()
-            .where { (WorkoutSessions.programInstanceId eq ctx.id) and WorkoutSessions.deletedAt.isNull() and WorkoutSessions.planSeq.isNotNull() }
-            .orderBy(WorkoutSessions.startedAt to SortOrder.DESC).limit(1).firstOrNull()
-            ?.get(WorkoutSessions.startedAt)?.atZone(java.time.ZoneId.of(ctx.tz))?.toLocalDate()
+        val lastStarted = memoized(Pair("last_workout", ctx.id)) {
+            WorkoutSessions.select(WorkoutSessions.startedAt)
+                .where { (WorkoutSessions.programInstanceId eq ctx.id) and WorkoutSessions.deletedAt.isNull() and WorkoutSessions.planSeq.isNotNull() }
+                .orderBy(WorkoutSessions.startedAt to SortOrder.DESC).limit(1).firstOrNull()
+                ?.get(WorkoutSessions.startedAt)
+        }
+        val lastWorkout = lastStarted?.atZone(java.time.ZoneId.of(ctx.tz))?.toLocalDate()
         val from = listOfNotNull(InstanceClock.today(ctx.tz), lastWorkout?.plusDays(1), ctx.startDate).max()
         estimateShiftDates(ctx.definition, rows.map { ShiftRowInput(it.day.dayIndex, it.day.phaseKey, it.scheduled) }, from, lastWorkout)
     } else null
@@ -215,6 +223,7 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
     var anchor: LocalDate? = null
     if (r[ProgramInstances.skipPolicy] == "FIXED_DATE") {
         val res = replayInstance(engine, r)
+        clearMemo() // replay 는 쓴다(상태·자동 건너뛰기·종료 처리): 읽기 메모를 믿지 않는다
         state = res.state
         anchor = res.lastEventDate
         r = loadInstanceRow(r[ProgramInstances.userId], r[ProgramInstances.id])!!
@@ -232,23 +241,27 @@ internal fun Transaction.instanceView(engine: ProgramCalculator, row: ResultRow,
         definition = if (withDefinition) AppJson.parseToJsonElement(r[ProgramInstances.definition]) else null,
         phase = phaseInfoOf(ctx.definition, state), weeksDone = state.weeksDone, totalWeeks = totalWeeksOf(ctx.definition),
         finishedAt = ctx.finishedAt?.toString(), previousInstanceId = r[ProgramInstances.previousInstanceId],
-        nextInstanceId = ProgramInstances.select(ProgramInstances.id)
-            .where { (ProgramInstances.previousInstanceId eq ctx.id) and ProgramInstances.deletedAt.isNull() }.limit(1)
-            .firstOrNull()?.get(ProgramInstances.id),
+        nextInstanceId = memoized(Pair("next_instance", ctx.id)) {
+            ProgramInstances.select(ProgramInstances.id)
+                .where { (ProgramInstances.previousInstanceId eq ctx.id) and ProgramInstances.deletedAt.isNull() }.limit(1)
+                .firstOrNull()?.get(ProgramInstances.id)
+        },
         nextError = r[ProgramInstances.nextError],
         result = if (ctx.status == "FINISHED" && ctx.finishedAt != null) finishedResult(ctx, state, r) else null,
         assignedBy = assignedByOf(r[ProgramInstances.assignedBy]),
         definitionRevision = if (rev != null) r[ProgramInstances.definitionRevision] else null,
         programRevision = rev?.revision,
         stale = rev?.stale ?: false,
-        sameProgramActive = if (ctx.status == "FINISHED") emptyList() else ProgramInstances.select(ProgramInstances.id)
-            .where {
-                (ProgramInstances.userId eq r[ProgramInstances.userId]) and (ProgramInstances.programId eq r[ProgramInstances.programId]) and
-                    (ProgramInstances.id neq ctx.id) and ProgramInstances.deletedAt.isNull() and
-                    (ProgramInstances.status inList listOf("ACTIVE", "PAUSED"))
-            }
-            .orderBy(ProgramInstances.createdAt to SortOrder.ASC, ProgramInstances.id to SortOrder.ASC)
-            .map { it[ProgramInstances.id].toString() },
+        sameProgramActive = if (ctx.status == "FINISHED") emptyList() else memoized(Pair("same_program_active", ctx.id)) {
+            ProgramInstances.select(ProgramInstances.id)
+                .where {
+                    (ProgramInstances.userId eq r[ProgramInstances.userId]) and (ProgramInstances.programId eq r[ProgramInstances.programId]) and
+                        (ProgramInstances.id neq ctx.id) and ProgramInstances.deletedAt.isNull() and
+                        (ProgramInstances.status inList listOf("ACTIVE", "PAUSED"))
+                }
+                .orderBy(ProgramInstances.createdAt to SortOrder.ASC, ProgramInstances.id to SortOrder.ASC)
+                .map { it[ProgramInstances.id].toString() }
+        },
     )
 }
 
@@ -664,14 +677,20 @@ fun Route.instanceRoutes(config: AppConfig) {
                 if (it !in STATUSES) validation("status must be ACTIVE, PAUSED or FINISHED", "status")
             }
             val list = dbQuery {
-                lockUser(uid)
-                ProgramInstances.selectAll()
-                    .where {
-                        val base = (ProgramInstances.userId eq uid) and ProgramInstances.deletedAt.isNull()
-                        if (status != null) base and (ProgramInstances.status eq status) else base
-                    }
-                    .orderBy(ProgramInstances.createdAt to SortOrder.DESC, ProgramInstances.id to SortOrder.DESC)
-                    .toList().map { instanceView(config.engine, it) }
+                readMemo {
+                    fun load() = ProgramInstances.selectAll()
+                        .where {
+                            val base = (ProgramInstances.userId eq uid) and ProgramInstances.deletedAt.isNull()
+                            if (status != null) base and (ProgramInstances.status eq status) else base
+                        }
+                        .orderBy(ProgramInstances.createdAt to SortOrder.DESC, ProgramInstances.id to SortOrder.DESC)
+                        .toList()
+                    var rows = load()
+                    // FIXED_DATE 조회는 replay 로 state·자동 건너뛰기를 쓴다 → 그때만 잠그고 다시 읽는다. SHIFT 만이면 순수 읽기라 잠그지 않는다
+                    if (rows.any { it[ProgramInstances.skipPolicy] == "FIXED_DATE" }) { lockUser(uid); clearMemo(); rows = load() }
+                    prefetchInstanceViews(uid, rows)
+                    rows.map { instanceView(config.engine, it) }
+                }
             }
             call.respond(list)
         }
@@ -686,7 +705,13 @@ fun Route.instanceRoutes(config: AppConfig) {
             get {
                 val uid = call.userId
                 val id = Ids.parse(call.parameters["id"])
-                call.respond(dbQuery { lockUser(uid); instanceView(config.engine, ownInstance(uid, id), withDefinition = true) })
+                call.respond(dbQuery {
+                    readMemo {
+                        var row = ownInstance(uid, id)
+                        if (row[ProgramInstances.skipPolicy] == "FIXED_DATE") { lockUser(uid); clearMemo(); row = ownInstance(uid, id) }
+                        instanceView(config.engine, row, withDefinition = true)
+                    }
+                })
             }
 
             patch {
@@ -711,9 +736,13 @@ fun Route.instanceRoutes(config: AppConfig) {
                 } ?: 3
                 val locationId = call.request.queryParameters["locationId"]?.let { Ids.parse(it, "locationId") }
                 val plan = dbQuery {
-                    lockUser(uid)
-                    val b = planBase(config.engine, uid, id)
-                    plannedWorkouts(config.engine, b.ctx, b.state, count, b.anchor, locationId = locationId)
+                    readMemo {
+                        // SHIFT 는 순수 읽기(저장된 state 를 읽기만 함)라 잠그지 않는다. FIXED_DATE 는 planBase 의 replay 가 쓰므로 잠근 뒤 읽는다
+                        var row = ownInstance(uid, id)
+                        if (row[ProgramInstances.skipPolicy] == "FIXED_DATE") { lockUser(uid); clearMemo(); row = ownInstance(uid, id) }
+                        val b = planBase(config.engine, uid, id, row)
+                        plannedWorkouts(config.engine, b.ctx, b.state, count, b.anchor, locationId = locationId)
+                    }
                 }
                 call.respond(plan)
             }

@@ -6,6 +6,8 @@ import com.fitlog.core.GymMachines
 import com.fitlog.core.SessionExercises
 import com.fitlog.core.Times
 import com.fitlog.core.UserSettingsTable
+import com.fitlog.core.exerciseBasics
+import com.fitlog.core.userSettingsRow
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
 import com.fitlog.engine.BaseMachineRef
@@ -108,12 +110,12 @@ fun Transaction.ratioBook(
     val ids = exerciseIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.distinct()
     if (ids.isEmpty()) return RatioBook.EMPTY
     // 바벨 종목과 보조(ASSISTED, 가벼울수록 어려움) 종목은 비율을 쓰지 않는다
-    val barbells = Exercises.selectAll().where { (Exercises.id inList ids) and (Exercises.type eq "BARBELL") }
-        .map { it[Exercises.id].toString() }.toSet() + assistedExerciseIds(uid, ids.map { it.toString() })
+    val basics = exerciseBasics(ids)
+    val barbells = ids.filter { basics[it]?.type == "BARBELL" }.map { it.toString() }.toSet() + assistedExerciseIds(uid, ids.map { it.toString() })
     val live = ids.map { it.toString() }.filter { it !in barbells }
     if (live.isEmpty()) return RatioBook(barbells, emptyMap(), emptyMap(), emptyMap(), emptyMap())
     val liveIds = live.map { UUID.fromString(it) }
-    val settings = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
+    val settings = userSettingsRow(uid)
     val formula = settings?.get(UserSettingsTable.e1rmFormula)?.let { runCatching { E1rmFormula.valueOf(it) }.getOrNull() } ?: E1rmFormula.EPLEY
     val chosenBase = settings?.get(UserSettingsTable.baseMachine)?.let(::parseBaseMachine).orEmpty()
         .mapNotNull { (k, v) -> runCatching { UUID.fromString(v) }.getOrNull()?.let { k to it } }.toMap()

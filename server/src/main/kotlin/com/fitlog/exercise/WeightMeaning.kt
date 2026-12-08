@@ -3,6 +3,8 @@ package com.fitlog.exercise
 import com.fitlog.account.parseExerciseWeightMeanings
 import com.fitlog.core.Exercises
 import com.fitlog.core.UserSettingsTable
+import com.fitlog.core.exerciseBasics
+import com.fitlog.core.userSettingsRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.Transaction
@@ -30,17 +32,16 @@ fun effectiveMeaning(columnDefault: String?, override: String?): String? = when 
 
 /** 내 덮어쓰기 맵(exerciseId 문자열 → PER_HAND|ASSISTED|NORMAL) */
 internal fun Transaction.weightMeaningOverrides(uid: UUID): Map<String, String> =
-    UserSettingsTable.selectAll().where { UserSettingsTable.userId eq uid }.singleOrNull()
+    userSettingsRow(uid)
         ?.get(UserSettingsTable.exerciseWeightMeanings)?.let { parseExerciseWeightMeanings(it) }.orEmpty()
 
 /** [ids] 종목의 유효 무게 의미(보통이면 키가 없다). 종목 기본값은 한 번에 읽는다 */
 internal fun Transaction.effectiveWeightMeanings(uid: UUID, ids: Collection<UUID>): Map<UUID, String> {
     if (ids.isEmpty()) return emptyMap()
     val overrides = weightMeaningOverrides(uid)
-    val defaults = Exercises.select(Exercises.id, Exercises.weightMeaning).where { Exercises.id inList ids.toSet() }
-        .associate { it[Exercises.id] to it[Exercises.weightMeaning] }
+    val defaults = exerciseBasics(ids)
     val out = HashMap<UUID, String>()
-    for (id in ids) effectiveMeaning(defaults[id], overrides[id.toString()])?.let { out[id] = it }
+    for (id in ids) effectiveMeaning(defaults[id]?.weightMeaning, overrides[id.toString()])?.let { out[id] = it }
     return out
 }
 

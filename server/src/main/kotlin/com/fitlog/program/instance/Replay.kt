@@ -11,6 +11,8 @@ import com.fitlog.core.ProgramSkips
 import com.fitlog.core.SessionExercises
 import com.fitlog.core.Times
 import com.fitlog.core.UserSettingsTable
+import com.fitlog.core.exerciseBasics
+import com.fitlog.core.userSettingsRow
 import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
 import com.fitlog.engine.E1rmFormula
@@ -85,20 +87,18 @@ internal fun Transaction.loadInstanceRow(userId: UUID, id: UUID): ResultRow? =
 
 /** 엔진 설정: 사용자 e1RM 식 + 정의에 나오는 종목 중 BARBELL 종목 id. [locationId] 를 주면 현재 장소 대신 그 장소 기준(설정은 안 바꿈) */
 internal fun Transaction.engineSettings(userId: UUID, def: ProgramDefinition, locationId: UUID? = null): EngineSettings {
-    val row = UserSettingsTable.selectAll().where { UserSettingsTable.userId eq userId }.singleOrNull()
+    val row = userSettingsRow(userId)
     val formula = row?.get(UserSettingsTable.e1rmFormula)?.let { runCatching { E1rmFormula.valueOf(it) }.getOrNull() } ?: E1rmFormula.EPLEY
     val lbIds = row?.get(UserSettingsTable.exerciseUnits)?.let { com.fitlog.account.parseExerciseUnits(it) }.orEmpty()
         .filterValues { it == "LB" }.keys
     val ids = def.lifts.values.mapNotNull { it.exercise.id }.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toSet()
-    val barbells = if (ids.isEmpty()) emptySet() else Exercises.selectAll()
-        .where { (Exercises.id inList ids) and (Exercises.type eq "BARBELL") }
-        .map { it[Exercises.id].toString() }.toSet()
+    // 종목 type 은 한 번에 읽는다(BARBELL·DUMBBELL 을 따로 읽지 않는다)
+    val basics = exerciseBasics(ids)
+    val barbells = ids.filter { basics[it]?.type == "BARBELL" }.map { it.toString() }.toSet()
     val minStep = row?.get(UserSettingsTable.minPlateStepKg)?.toDouble() ?: com.fitlog.account.DEFAULT_MIN_PLATE_STEP_KG
     val userSteps = row?.get(UserSettingsTable.exerciseWeightSteps)?.let { com.fitlog.account.parseExerciseWeightSteps(it) }.orEmpty()
     // gym-equipment.md 4절: 현재 장소 기구 > 종목별 단계 > 덤벨 장소(DUMBBELL 종목)
-    val dumbbellIds = if (ids.isEmpty()) emptySet() else Exercises.selectAll()
-        .where { (Exercises.id inList ids) and (Exercises.type eq "DUMBBELL") }
-        .map { it[Exercises.id].toString() }.toSet()
+    val dumbbellIds = ids.filter { basics[it]?.type == "DUMBBELL" }.map { it.toString() }.toSet()
     val mc = machineContext(userId, locationId)
     val (steps0, sources0) = effectiveWeightSteps(mc, userSteps, dumbbellIds, minStep, barbells, lbIds)
     val (steps, sources) = baseMachineSteps(mc, ids.mapTo(HashSet()) { it.toString() }, userSteps, steps0, sources0)

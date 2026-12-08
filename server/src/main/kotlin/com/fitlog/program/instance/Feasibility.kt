@@ -1,6 +1,7 @@
 package com.fitlog.program.instance
 
 import com.fitlog.core.Times
+import com.fitlog.core.memoized
 import com.fitlog.engine.EngineSettings
 import com.fitlog.engine.PlannedExercise
 import com.fitlog.engine.PlannedSet
@@ -27,7 +28,9 @@ internal fun Transaction.oneRmsFor(uid: UUID, settings: EngineSettings, exercise
     val out = HashMap<String, Double>()
     for (id in ids) {
         val uuid = runCatching { UUID.fromString(id) }.getOrNull() ?: continue
-        currentOneRm(uid, uuid, settings.e1rmFormula, now)?.oneRmKg?.takeIf { it > 0 }?.let { out[id] = it }
+        // 같은 요청 안에서 같은 종목은 한 번만 읽는다(진행이 여럿이어도 종목 1RM 은 하나). 메모가 꺼져 있으면 매번 읽는다
+        val cur = memoized(Triple("current_one_rm", uuid, settings.e1rmFormula)) { currentOneRm(uid, uuid, settings.e1rmFormula, now)?.oneRmKg }
+        cur?.takeIf { it > 0 }?.let { out[id] = it }
     }
     return out
 }

@@ -1,5 +1,6 @@
 package com.fitlog.program.history
 
+import com.fitlog.core.memoized
 import com.fitlog.core.AppJson
 import com.fitlog.core.Ids
 import com.fitlog.core.ProgramAdjustments
@@ -134,7 +135,8 @@ internal class ProgramRevisionInfo(val revision: Int, val stale: Boolean)
  * definitionRevision 이 null 이면(인스턴스만 고쳤거나 V22 이전) 정의를 직접 비교한다(같으면 stale 아님).
  */
 internal fun Transaction.programRevisionInfo(instanceRow: org.jetbrains.exposed.sql.ResultRow): ProgramRevisionInfo? {
-    val p = Programs.selectAll().where { Programs.id eq instanceRow[ProgramInstances.programId] }.singleOrNull() ?: return null
+    val programId = instanceRow[ProgramInstances.programId]
+    val p = memoized(Pair("program_row", programId)) { Programs.selectAll().where { Programs.id eq programId }.singleOrNull() } ?: return null
     if (p[Programs.ownerId] == null) return null
     val rev = p[Programs.revision]
     if (p[Programs.deletedAt] != null) return ProgramRevisionInfo(rev, false)
