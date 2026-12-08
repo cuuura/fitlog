@@ -29,6 +29,7 @@ import 'session_location_label.dart';
 import '../session/session_controller.dart'
     show SetLimits, deleteSetWithUndo, exerciseMapProvider, sessionByIdProvider;
 import '../session/session_format.dart';
+import '../web/web_form_frame.dart';
 import '../web/web_mode.dart';
 
 /// 넓은 웹에서 내용 폭.
@@ -387,25 +388,38 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     final all = ref.read(locationsProvider).value ?? const <GymLocation>[];
     final picked = await showFormSheet<({String? id})>(
       context,
-      builder: (_) => _EditLocationSheet(locations: all, currentId: s.locationId),
+      builder: (_) =>
+          _EditLocationSheet(locations: all, currentId: s.locationId),
     );
     if (picked == null || !mounted || picked.id == s.locationId) return;
-    await _run(() => ref.read(sessionRepositoryProvider).setSessionLocation(s.id, picked.id));
+    await _run(
+      () => ref
+          .read(sessionRepositoryProvider)
+          .setSessionLocation(s.id, picked.id),
+    );
   }
 
   /// 종목의 기구 고르기: 그 세션 장소의 기구를 시트로 고른다. 무게는 자동으로 바꾸지 않는다.
   Future<void> _pickMachine(Session s, SessionExercise se) async {
     final choice = await showFormSheet<MachineChoice>(
       context,
-      builder: (_) => MachinePickerSheet(session: s, se: se, strictLocation: true),
+      builder: (_) =>
+          MachinePickerSheet(session: s, se: se, strictLocation: true),
     );
     if (choice == null || !mounted) return;
     await _run(() async {
       final repo = ref.read(sessionRepositoryProvider);
       final to = choice.switchToLocationId;
-      if (to != null && to != s.locationId) await repo.setSessionLocation(s.id, to);
-      if (choice.machineId != se.machineId || (choice.machineId == null && se.machineName != null)) {
-        await repo.setExerciseMachine(se.id, machineId: choice.machineId, machineName: choice.machineName);
+      if (to != null && to != s.locationId) {
+        await repo.setSessionLocation(s.id, to);
+      }
+      if (choice.machineId != se.machineId ||
+          (choice.machineId == null && se.machineName != null)) {
+        await repo.setExerciseMachine(
+          se.id,
+          machineId: choice.machineId,
+          machineName: choice.machineName,
+        );
       }
     });
   }
@@ -473,6 +487,17 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
         ref.watch(exerciseMapProvider).value ?? const <String, Exercise>{};
     final s = async.value;
     if (s == null) {
+      if (useWideWeb(context, ref)) {
+        return WebFormFrame(
+          title: l.historyEditTitle,
+          mainScrolls: false,
+          main: Center(
+            child: async.isLoading
+                ? const CircularProgressIndicator()
+                : Text(l.historyEditNotFound),
+          ),
+        );
+      }
       return Scaffold(
         appBar: AppBar(title: Text(l.historyEditTitle)),
         body: Center(
@@ -492,175 +517,236 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
     final wide = useWideWeb(context, ref);
     // 넓은 웹: 내용을 가운데 ~1000dp 폭으로 모은다(스크롤바는 창 가장자리에 둔다).
     final side = wide
-        ? ((MediaQuery.sizeOf(context).width - _kWideMaxWidth) / 2).clamp(16.0, double.infinity)
+        ? ((MediaQuery.sizeOf(context).width - _kWideMaxWidth) / 2).clamp(
+            16.0,
+            double.infinity,
+          )
         : 16.0;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l.historyEditTitle)),
-      body: ReorderableListView(
-        padding: EdgeInsets.symmetric(horizontal: side, vertical: 16),
-        buildDefaultDragHandles: false,
-        onReorderStart: (_) => reorderHaptic(),
-        onReorderItem: (o, n) => _reorderExercises(s, o, n),
-        proxyDecorator: reorderProxy(
-          compact: (i) => Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              exercises[s.exercises[i].exerciseId] == null
-                  ? '…'
-                  : exerciseDisplayName(
-                      context,
-                      exercises[s.exercises[i].exerciseId]!,
-                    ),
-              style: theme.textTheme.titleMedium,
+    final programNotice = s.isProgram
+        ? Card(
+            key: const Key('edit-program-notice'),
+            color: AppColors.of(context).warnSoft,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, color: AppColors.of(context).warn),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(l.historyEditProgramNotice)),
+                ],
+              ),
             ),
+          )
+        : null;
+    final startButton = _TimeButton(
+      key: const Key('edit-start'),
+      label: l.historyEditStart,
+      value: '${formatDate(startLocal)} ${formatClock(startLocal)}',
+      onTap: () => _editTime(s, start: true),
+    );
+    Widget? endButton;
+    if (s.endedAt != null) {
+      final e = sessionLocalTime(s.endedAt!, s.tz);
+      endButton = _TimeButton(
+        key: const Key('edit-end'),
+        label: l.historyEditEnd,
+        value: '${formatDate(e)} ${formatClock(e)}',
+        onTap: () => _editTime(s, start: false),
+      );
+    }
+    final noteField = TextField(
+      key: const Key('edit-note'),
+      controller: _note,
+      maxLines: null,
+      decoration: InputDecoration(
+        labelText: l.historyEditNote,
+        border: const OutlineInputBorder(),
+      ),
+      onChanged: (v) {
+        final t = v.trim();
+        _run(
+          () => ref
+              .read(sessionRepositoryProvider)
+              .updateSessionNote(s.id, t.isEmpty ? null : t),
+        );
+      },
+    );
+
+    final list = ReorderableListView(
+      padding: wide
+          ? const EdgeInsets.symmetric(horizontal: 4)
+          : EdgeInsets.symmetric(horizontal: side, vertical: 16),
+      buildDefaultDragHandles: false,
+      onReorderStart: (_) => reorderHaptic(),
+      onReorderItem: (o, n) => _reorderExercises(s, o, n),
+      proxyDecorator: reorderProxy(
+        compact: (i) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            exercises[s.exercises[i].exerciseId] == null
+                ? '…'
+                : exerciseDisplayName(
+                    context,
+                    exercises[s.exercises[i].exerciseId]!,
+                  ),
+            style: theme.textTheme.titleMedium,
           ),
         ),
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (s.isProgram)
-              Card(
-                key: const Key('edit-program-notice'),
-                color: AppColors.of(context).warnSoft,
+      ),
+      header: wide
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ?programNotice,
+                Row(
+                  children: [
+                    Expanded(child: startButton),
+                    if (endButton != null) Expanded(child: endButton),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _locationRow(l, s),
+                const SizedBox(height: 8),
+                noteField,
+                const SizedBox(height: 12),
+              ],
+            ),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            key: const Key('edit-add-exercise'),
+            icon: const Icon(Icons.add),
+            label: Text(l.historyEditAddExercise),
+            onPressed: () => _addExercise(s),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+      children: [
+        for (var ei = 0; ei < s.exercises.length; ei++)
+          Consumer(
+            key: Key('edit-ex-${s.exercises[ei].id}'),
+            builder: (context, ref, _) {
+              final se = s.exercises[ei];
+              final unit = ref.watch(exerciseUnitProvider(se.exerciseId));
+              return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.info_outline,
-                        color: AppColors.of(context).warn,
+                      Row(
+                        children: [
+                          ReorderableDragStartListener(
+                            index: ei,
+                            child: Padding(
+                              key: Key('edit-ex-handle-${se.id}'),
+                              padding: const EdgeInsets.only(
+                                right: 8,
+                                top: 8,
+                                bottom: 8,
+                              ),
+                              child: const Icon(Icons.drag_handle),
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  exercises[se.exerciseId] == null
+                                      ? '…'
+                                      : exerciseDisplayName(
+                                          context,
+                                          exercises[se.exerciseId]!,
+                                        ),
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                                _machineChip(l, s, se),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            key: Key('edit-ex-delete-${se.id}'),
+                            tooltip: l.historyEditRemoveExercise,
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _removeExercise(se),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(l.historyEditProgramNotice)),
+                      _setTable(l, s, se, exercises[se.exerciseId], unit, wide),
                     ],
                   ),
                 ),
-              ),
-            Row(
-              children: [
-                Expanded(
-                  child: _TimeButton(
-                    key: const Key('edit-start'),
-                    label: l.historyEditStart,
-                    value:
-                        '${formatDate(startLocal)} ${formatClock(startLocal)}',
-                    onTap: () => _editTime(s, start: true),
-                  ),
-                ),
-                if (s.endedAt != null)
-                  Expanded(
-                    child: Builder(
-                      builder: (_) {
-                        final e = sessionLocalTime(s.endedAt!, s.tz);
-                        return _TimeButton(
-                          key: const Key('edit-end'),
-                          label: l.historyEditEnd,
-                          value: '${formatDate(e)} ${formatClock(e)}',
-                          onTap: () => _editTime(s, start: false),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            _locationRow(l, s),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('edit-note'),
-              controller: _note,
-              maxLines: null,
-              decoration: InputDecoration(
-                labelText: l.historyEditNote,
-                border: const OutlineInputBorder(),
-              ),
-              onChanged: (v) {
-                final t = v.trim();
-                _run(
-                  () => ref
-                      .read(sessionRepositoryProvider)
-                      .updateSessionNote(s.id, t.isEmpty ? null : t),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
+              );
+            },
+          ),
+      ],
+    );
+    if (wide) {
+      var sets = 0;
+      var volume = 0.0;
+      var hasVolume = false;
+      for (final se in s.exercises) {
+        for (final w in se.sets) {
+          sets++;
+          final kg = w.weightKg ?? w.addedWeightKg;
+          if (kg != null && w.reps != null && !w.isWarmup) {
+            volume += kg * w.reps!;
+            hasVolume = true;
+          }
+        }
+      }
+      Widget stat(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          children: [
+            Expanded(child: Text(label)),
+            Text(value, style: theme.textTheme.titleSmall),
           ],
         ),
-        footer: Column(
+      );
+      return WebFormFrame(
+        title: l.historyEditTitle,
+        mainScrolls: false,
+        main: list,
+        side: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 6),
-            OutlinedButton.icon(
-              key: const Key('edit-add-exercise'),
-              icon: const Icon(Icons.add),
-              label: Text(l.historyEditAddExercise),
-              onPressed: () => _addExercise(s),
+            ?programNotice,
+            WebSidePanel(
+              title: l.webFormTimeTitle,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [startButton, ?endButton, _locationRow(l, s)],
+              ),
             ),
-            const SizedBox(height: 24),
+            WebSidePanel(title: l.historyEditNote, child: noteField),
+            WebSidePanel(
+              title: l.webFormSumTitle,
+              child: Column(
+                key: const Key('edit-summary'),
+                children: [
+                  stat(l.webFormSumExercises, '${s.exercises.length}'),
+                  stat(l.webFormSumSets, '$sets'),
+                  stat(
+                    l.webFormSumVolume,
+                    hasVolume ? '${volume.round()} kg' : '-',
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-        children: [
-          for (var ei = 0; ei < s.exercises.length; ei++)
-            Consumer(
-              key: Key('edit-ex-${s.exercises[ei].id}'),
-              builder: (context, ref, _) {
-                final se = s.exercises[ei];
-                final unit = ref.watch(exerciseUnitProvider(se.exerciseId));
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            ReorderableDragStartListener(
-                              index: ei,
-                              child: Padding(
-                                key: Key('edit-ex-handle-${se.id}'),
-                                padding: const EdgeInsets.only(
-                                  right: 8,
-                                  top: 8,
-                                  bottom: 8,
-                                ),
-                                child: const Icon(Icons.drag_handle),
-                              ),
-                            ),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    exercises[se.exerciseId] == null
-                                        ? '…'
-                                        : exerciseDisplayName(
-                                            context,
-                                            exercises[se.exerciseId]!,
-                                          ),
-                                    style: theme.textTheme.titleMedium,
-                                  ),
-                                  _machineChip(l, s, se),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              key: Key('edit-ex-delete-${se.id}'),
-                              tooltip: l.historyEditRemoveExercise,
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () => _removeExercise(se),
-                            ),
-                          ],
-                        ),
-                        _setTable(l, s, se, exercises[se.exerciseId], unit, wide),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(l.historyEditTitle)),
+      body: list,
     );
   }
 
@@ -684,7 +770,11 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
         subtitle: Text(
           label?.text ?? l.histEditLocationNone,
           key: const Key('edit-location-value'),
-          style: TextStyle(color: label != null && label.deleted ? c.fg2.withValues(alpha: 0.55) : null),
+          style: TextStyle(
+            color: label != null && label.deleted
+                ? c.fg2.withValues(alpha: 0.55)
+                : null,
+          ),
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => _pickLocation(s),
@@ -695,12 +785,16 @@ class _SessionEditPageState extends ConsumerState<SessionEditPage> {
   /// 종목 머리 아래 기구 칩. 이 세션 장소에 없는 기구(다른 헬스장)면 '다른 헬스장'을 덧붙인다.
   Widget _machineChip(AppLocalizations l, Session s, SessionExercise se) {
     final all = ref.watch(locationsProvider).value ?? const <GymLocation>[];
-    final chosen = se.machineId != null || (se.machineName?.isNotEmpty ?? false);
+    final chosen =
+        se.machineId != null || (se.machineName?.isNotEmpty ?? false);
     if (all.isEmpty && !chosen) return const SizedBox.shrink();
     final found = locateMachine(all, se.machineId);
     final other = chosen && found != null && found.location.id != s.locationId;
     final text = chosen
-        ? [l.histEditMachineChip(se.machineName ?? found?.machine.name ?? ''), if (other) l.histEditMachineOtherGym].join(' · ')
+        ? [
+            l.histEditMachineChip(se.machineName ?? found?.machine.name ?? ''),
+            if (other) l.histEditMachineOtherGym,
+          ].join(' · ')
         : l.machChipSelect;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -932,7 +1026,9 @@ class _EditLocationSheetState extends State<_EditLocationSheet> {
     key: key,
     selected: _sel == value,
     contentPadding: EdgeInsets.zero,
-    leading: Icon(_sel == value ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+    leading: Icon(
+      _sel == value ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+    ),
     title: Text(title),
     onTap: () => setState(() => _sel = value),
   );
@@ -946,7 +1042,8 @@ class _EditLocationSheetState extends State<_EditLocationSheet> {
       submitKey: const Key('edit-location-submit'),
       onSubmit: () async => (id: _sel),
       children: [
-        for (final loc in widget.locations) _radio(Key('edit-location-${loc.id}'), loc.name, loc.id),
+        for (final loc in widget.locations)
+          _radio(Key('edit-location-${loc.id}'), loc.name, loc.id),
         _radio(const Key('edit-location-none'), l.histEditLocationNone, null),
       ],
     );

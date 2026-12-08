@@ -5140,5 +5140,12 @@
   "diagExportPrivacy": "계정·이름·토큰·몸 기록·운동 기록 내용은 들어가지 않아요. 프로그램 이름과 id, 요일, 날짜, 개수만 담아요.",
   "diagExportCopy": "복사",
   "diagExportShare": "파일로 내보내기",
-  "diagExportFailed": "진단 정보를 내보내지 못했어요"
+  "diagExportFailed": "진단 정보를 내보내지 못했어요",
+  "webFormSumTitle": "요약",
+  "webFormSumExercises": "종목",
+  "webFormSumSets": "세트",
+  "webFormSumVolume": "예상 볼륨",
+  "webFormInfoTitle": "기본 정보",
+  "webFormTimeTitle": "시간",
+  "webFormSaveTooltip": "저장 (Ctrl+S)"
 }

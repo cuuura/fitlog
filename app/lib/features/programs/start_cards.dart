@@ -389,7 +389,11 @@ class WeightsSection extends StatelessWidget {
     required this.nameOfKey,
     this.rpe = false,
     this.minStepKg = 2.5,
+    this.wide = false,
   });
+
+  /// PC 웹 넓은 화면: 종목 칸을 2열로 놓고 입력 칸을 작게 만든다(좁은 폭이면 1열).
+  final bool wide;
 
   /// 사용자 가장 작은 원판 단위(kg). "가볍게" 제안 반올림에 쓴다.
   final double minStepKg;
@@ -483,10 +487,31 @@ class WeightsSection extends StatelessWidget {
       unit: unitOf(s),
       submitted: submitted,
       details: details,
+      compact: wide,
       basis: s.isDerived
           ? l.programStartDerivedBasis(nameOfKey(s.derivedFrom!), ((s.derivedRatio ?? 0) * 100).round())
           : null,
     );
+
+    List<Widget> rowsOf(List<SuggestItem> list) {
+      if (list.isEmpty) return const [];
+      if (!wide) return [for (final s in list) ...[row(s), const SizedBox(height: 10)]];
+      return [
+        LayoutBuilder(
+          builder: (context, box) {
+            const gap = 12.0;
+            final cols = box.maxWidth >= 560 ? 2 : 1;
+            final w = (box.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [for (final s in list) SizedBox(width: w, child: row(s))],
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+      ];
+    }
 
     return StartCard(
       key: Key(rpe ? 'start-rpe-card' : 'start-weights-card'),
@@ -559,7 +584,7 @@ class WeightsSection extends StatelessWidget {
           ],
           if (items.isNotEmpty) ...[
           ],
-          for (final s in req) ...[row(s), const SizedBox(height: 10)],
+          ...rowsOf(req),
           if (anyNoSug) ...[
             Text(l.programStartNoRecordHint, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
             Align(
@@ -595,7 +620,7 @@ class WeightsSection extends StatelessWidget {
                       if (open) ...[
                         Text(l.programStartDerivedHelp, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
                         const SizedBox(height: 10),
-                        for (final s in der) ...[row(s), const SizedBox(height: 10)],
+                        ...rowsOf(der),
                       ],
                     ],
                   ),
@@ -625,7 +650,7 @@ class WeightsSection extends StatelessWidget {
                       style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
                     ),
                     const SizedBox(height: 10),
-                    for (final s in opt) ...[row(s), const SizedBox(height: 10)],
+                    ...rowsOf(opt),
                   ],
                 ],
               ),
@@ -648,7 +673,11 @@ class WeightRow extends ConsumerStatefulWidget {
     required this.submitted,
     required this.details,
     this.basis,
+    this.compact = false,
   });
+
+  /// PC 웹: 입력 칸을 폭 150 안에 두고 가감 버튼을 그 아래 왼쪽 정렬로 둔다(카드 끝까지 늘리지 않는다).
+  final bool compact;
 
   /// 있으면 근거 줄을 이 문구로 바꾼다(자동 계산 종목).
   final String? basis;
@@ -833,6 +862,36 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     return measured ? l.progStartBasisWorkingMeasured(f(rm), f(sug)) : l.progStartBasisWorkingEstimated(f(rm), f(sug));
   }
 
+  Widget _compactField(bool rmMode, bool hasError) {
+    final ctrl = rmMode ? _rm : widget.controller;
+    final decoration = InputDecoration(
+      border: const OutlineInputBorder(),
+      errorText: hasError ? '' : null,
+      errorStyle: const TextStyle(height: 0, fontSize: 0),
+    );
+    Key? stepKey(String code) => Key('start-$code-${_itemId(s)}');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 150,
+          child: WeightStepField(
+            centered: true,
+            showButtons: false,
+            fieldKey: ValueKey('start-${_itemId(s)}'),
+            controller: ctrl,
+            unit: widget.unit,
+            focusNode: widget.focus,
+            style: AppNum.medium(context),
+            decoration: decoration,
+          ),
+        ),
+        const SizedBox(height: 6),
+        WeightStepButtons(controller: ctrl, unit: widget.unit, stepKey: stepKey, onStep: _step),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -928,7 +987,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                         if (s.needs == SuggestNeeds.TM) l.progStartTmHint((s.percentOrDefault * 100).round()),
                         if (s.optional) l.progStartOptionalHint,
                       ]),
-                child: WeightStepField(
+                child: widget.compact ? _compactField(rmMode, errors.isNotEmpty || required) : WeightStepField(
                   centered: true,
                   fieldKey: ValueKey('start-$id'),
                   stepKey: (c) => Key('start-$c-$id'),

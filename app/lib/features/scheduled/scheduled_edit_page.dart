@@ -20,6 +20,7 @@ import '../../core/ui/unsaved_guard.dart';
 import '../../core/units.dart';
 import '../../core/widgets/reorder.dart';
 import '../../data/providers.dart';
+import '../web/web_form_frame.dart';
 import '../web/web_mode.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../calendar/calendar_logic.dart';
@@ -502,6 +503,91 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
     }
   }
 
+  /// 넓은 웹 옆 칸: 날짜·제목·메모, 요약.
+  Widget _wideSide(AppLocalizations l, ThemeData theme) {
+    var sets = 0;
+    var volume = 0.0;
+    var hasVolume = false;
+    for (final it in _items) {
+      final unit = ref.read(exerciseUnitProvider(it.exerciseId));
+      for (final st in it.sets) {
+        sets++;
+        final w = double.tryParse(st.weight.text.trim().replaceAll(',', '.'));
+        final r = int.tryParse(st.reps.text.trim());
+        if (w != null && r != null && !st.warmup) {
+          volume += Units.fromDisplay(w, unit) * r;
+          hasVolume = true;
+        }
+      }
+    }
+    Widget stat(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          Text(value, style: theme.textTheme.titleSmall),
+        ],
+      ),
+    );
+    final date = _date;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _error!,
+              key: const Key('sched-error'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+            ),
+          ),
+        WebSidePanel(
+          title: l.webFormInfoTitle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('sched-date'),
+                onPressed: _pickDate,
+                icon: const Icon(Icons.event),
+                label: Text('${l.schedFieldDate}  ${date == null ? '' : dayKey(date)}'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('sched-title'),
+                controller: _title,
+                onChanged: (_) => setState(() {}),
+                maxLength: 100,
+                decoration: InputDecoration(labelText: l.schedFieldTitle, border: const OutlineInputBorder()),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                key: const Key('sched-note'),
+                controller: _note,
+                onChanged: (_) => setState(() {}),
+                maxLength: 1000,
+                maxLines: null,
+                decoration: InputDecoration(labelText: l.schedFieldNote, border: const OutlineInputBorder()),
+              ),
+            ],
+          ),
+        ),
+        WebSidePanel(
+          title: l.webFormSumTitle,
+          child: Column(
+            key: const Key('sched-summary'),
+            children: [
+              stat(l.webFormSumExercises, '${_items.length}'),
+              stat(l.webFormSumSets, '$sets'),
+              stat(l.webFormSumVolume, hasVolume ? '${volume.round()} kg' : '-'),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -542,8 +628,21 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
           border: const OutlineInputBorder(),
         ),
       );
+      final noteField = TextField(
+        key: const Key('sched-note'),
+        controller: _note,
+        onChanged: (_) => setState(() {}),
+        maxLength: 1000,
+        maxLines: null,
+        decoration: InputDecoration(
+          labelText: l.schedFieldNote,
+          border: const OutlineInputBorder(),
+        ),
+      );
       body = ReorderableListView(
-        padding: EdgeInsets.symmetric(horizontal: side, vertical: 16),
+        padding: wide
+            ? const EdgeInsets.symmetric(horizontal: 4)
+            : EdgeInsets.symmetric(horizontal: side, vertical: 16),
         buildDefaultDragHandles: false,
         onReorderStart: (_) => reorderHaptic(),
         onReorderItem: _reorderItems,
@@ -553,38 +652,19 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
             child: Text(nameOf(_items[i]), style: theme.textTheme.titleMedium),
           ),
         ),
-        header: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        header: wide
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(height: 56, child: dateButton),
-                  const SizedBox(width: 12),
-                  Expanded(child: titleField),
+                  dateButton,
+                  const SizedBox(height: 12),
+                  titleField,
+                  const SizedBox(height: 4),
+                  noteField,
+                  const SizedBox(height: 8),
                 ],
-              )
-            else ...[
-              dateButton,
-              const SizedBox(height: 12),
-              titleField,
-            ],
-            const SizedBox(height: 4),
-            TextField(
-              key: const Key('sched-note'),
-              controller: _note,
-              onChanged: (_) => setState(() {}),
-              maxLength: 1000,
-              maxLines: null,
-              decoration: InputDecoration(
-                labelText: l.schedFieldNote,
-                border: const OutlineInputBorder(),
               ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
         footer: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -620,6 +700,31 @@ class _ScheduledEditPageState extends ConsumerState<ScheduledEditPage> {
     }
 
     final editable = !_loading && (_isNew || _existing != null);
+    if (wide) {
+      final title = _isNew ? l.schedEditNewTitle : l.schedEditEditTitle;
+      final canSave = editable && !_saving;
+      return UnsavedGuard(
+        dirty: _dirty,
+        child: WebFormFrame(
+          title: title,
+          mainScrolls: false,
+          main: body,
+          side: editable ? _wideSide(l, theme) : null,
+          actions: [
+            if (editable)
+              Tooltip(
+                message: l.webFormSaveTooltip,
+                child: FilledButton(
+                  key: const Key('sched-save'),
+                  onPressed: canSave ? _save : null,
+                  child: Text(l.schedSave),
+                ),
+              ),
+          ],
+          onSubmit: canSave ? _save : null,
+        ),
+      );
+    }
     return UnsavedGuard(
       dirty: _dirty,
       child: Scaffold(

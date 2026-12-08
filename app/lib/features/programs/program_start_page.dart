@@ -30,6 +30,8 @@ import 'programs_providers.dart';
 import 'slot_ui.dart';
 import 'start_cards.dart';
 import 'start_period_card.dart';
+import '../web/web_form_frame.dart';
+import '../web/web_mode.dart';
 
 class ProgramStartPage extends ConsumerWidget {
   const ProgramStartPage({super.key, required this.programId, this.memberId});
@@ -43,9 +45,11 @@ class ProgramStartPage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final provider = memberId == null ? startViewProvider(programId) : memberStartViewProvider((memberId: memberId!, programId: programId));
     final async = ref.watch(provider);
+    final wide = useWideWeb(context, ref);
     void retry() => ref.invalidate(provider);
     return Scaffold(
-      appBar: AppBar(title: Text(l.programStartTitle)),
+      // PC 웹 넓은 화면은 폼 틀(WebFormFrame)이 제목 줄을 그린다.
+      appBar: wide && async.hasValue ? null : AppBar(title: Text(l.programStartTitle)),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => e is ApiException && e.isNetwork
@@ -516,6 +520,127 @@ class _StartFormState extends ConsumerState<_StartForm> {
     final c = AppColors.of(context);
     final dayCount = view.program.dayCount;
 
+    final minStepKg = ref.watch(settingsProvider.select((s) => s.minStepKg));
+    final wide = useWideWeb(context, ref);
+
+    Widget weights({required bool rpe}) => WeightsSection(
+      minStepKg: minStepKg,
+      rpe: rpe,
+      wide: wide,
+      items: [for (final s in view.suggestions) if ((s.needs == SuggestNeeds.E1RM) == rpe) s],
+      nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,
+      controllers: _ctrls,
+      focusNodes: _focus,
+      rowKeys: _rowKeys,
+      unitOf: (s) => unitOf(s.exerciseId),
+      expanded: rpe ? _rpeOpen : _weightsOpen,
+      optionalExpanded: _optionalOpen,
+      derivedExpanded: _derivedOpen,
+      nameOfKey: (k) => view.lifts[k]?.name(context) ?? k,
+      submitted: _submitted,
+      details: _details,
+    );
+    final hasWeights = view.suggestions.any((s) => s.needs != SuggestNeeds.E1RM);
+    final hasRpe = view.suggestions.any((s) => s.needs == SuggestNeeds.E1RM);
+    final banner = FirstWorkoutBanner(
+      view: view,
+      startDate: _startDate,
+      policy: _policy,
+      weekdays: _weekdays,
+      preview: _preview,
+      unitOf: unitOf,
+      slotChoices: _slotChoices,
+    );
+    final period = PeriodSection(
+      phases: programPhases(view.program.definition),
+      lockedWeeks: _origWeeks != null,
+      weeks: _weeks,
+      onEnd: _onEnd,
+      expanded: _periodOpen,
+      programId: view.program.id,
+      submitted: _submitted,
+    );
+    final schedule = ScheduleSection(
+      view: view,
+      overlaps: _overlaps,
+      weekdays: _weekdays,
+      today: _today,
+      startDate: _startDate,
+      policy: _policy,
+      pauseOthers: _pauseOthers,
+      expanded: _scheduleOpen,
+      onPickDate: _pickDate,
+    );
+    final accessories = AccessoriesSection(
+      view: view,
+      items: _accessories,
+      expanded: _accOpen,
+      unitOf: unitOf,
+      onAdd: _addAccessory,
+      onRemove: _removeAccessory,
+      slotChoices: _slotChoices,
+      onPickSlot: _pickSlot,
+      onClearSlot: _clearSlot,
+    );
+    final locationCheck = LocationCheckCard(definition: view.program.definition, preview: _preview, slotChoices: _slotChoices);
+    final overlapNotice = OverlapNotice(overlaps: _overlaps, pauseOthers: _pauseOthers);
+    final minutesText = sessionMinutesText(l, view.program.sessionMinutes);
+
+    Widget submitButton() => ListenableBuilder(
+      listenable: _busy,
+      builder: (context, _) => FilledButton(
+        key: const Key('start-submit'),
+        onPressed: _busy.value ? null : _submit,
+        child: _busy.value
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            : Text(l.progStartCta),
+      ),
+    );
+
+    if (wide) {
+      // PC 웹: 왼쪽 = 시작 무게(종목 카드 2열), 오른쪽 = 첫 운동·겹침·기간·일정 등. 시작 버튼은 제목 줄 오른쪽.
+      final main = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hasWeights) weights(rpe: false) else if (hasRpe) weights(rpe: true),
+        ],
+      );
+      final side = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (dayCount > 0)
+            Text(l.programStartDaysInfo(dayCount), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+          if (minutesText != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(minutesText, key: const Key('program-session-minutes'), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
+            ),
+          const SizedBox(height: 12),
+          banner,
+          overlapNotice,
+          locationCheck,
+          if (hasWeights && hasRpe) ...[const SizedBox(height: 12), weights(rpe: true)],
+          const SizedBox(height: 12),
+          period,
+          const SizedBox(height: 12),
+          schedule,
+          if (dayCount > 0) ...[const SizedBox(height: 12), accessories],
+        ],
+      );
+      return ListenableBuilder(
+        listenable: _error,
+        builder: (context, _) => WebFormFrame(
+          title: l.programStartTitle,
+          subtitle: view.program.name,
+          error: _error.value,
+          sideWidth: 360,
+          actions: [submitButton()],
+          main: main,
+          side: side,
+        ),
+      );
+    }
+
     return Column(
       children: [
         Expanded(
@@ -528,99 +653,25 @@ class _StartFormState extends ConsumerState<_StartForm> {
                 if (dayCount > 0)
                   Text(l.programStartDaysInfo(dayCount), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2)),
                 const SizedBox(height: 12),
-                if (sessionMinutesText(l, view.program.sessionMinutes) case final t?)
+                if (minutesText != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Text(
-                      t,
+                      minutesText,
                       key: const Key('program-session-minutes'),
                       style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
                     ),
                   ),
-                FirstWorkoutBanner(
-                  view: view,
-                  startDate: _startDate,
-                  policy: _policy,
-                  weekdays: _weekdays,
-                  preview: _preview,
-                  unitOf: unitOf,
-                  slotChoices: _slotChoices,
-                ),
-                OverlapNotice(overlaps: _overlaps, pauseOthers: _pauseOthers),
-                LocationCheckCard(definition: view.program.definition, preview: _preview, slotChoices: _slotChoices),
-                if (view.suggestions.any((s) => s.needs != SuggestNeeds.E1RM)) ...[
-                  const SizedBox(height: 12),
-                  WeightsSection(
-                    minStepKg: ref.watch(settingsProvider.select((s) => s.minStepKg)),
-                    items: [for (final s in view.suggestions) if (s.needs != SuggestNeeds.E1RM) s],
-                    nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,
-                    controllers: _ctrls,
-                    focusNodes: _focus,
-                    rowKeys: _rowKeys,
-                    unitOf: (s) => unitOf(s.exerciseId),
-                    expanded: _weightsOpen,
-                    optionalExpanded: _optionalOpen,
-                    derivedExpanded: _derivedOpen,
-                    nameOfKey: (k) => view.lifts[k]?.name(context) ?? k,
-                    submitted: _submitted,
-                    details: _details,
-                  ),
-                ],
-                if (view.suggestions.any((s) => s.needs == SuggestNeeds.E1RM)) ...[
-                  const SizedBox(height: 12),
-                  WeightsSection(
-                    minStepKg: ref.watch(settingsProvider.select((s) => s.minStepKg)),
-                    rpe: true,
-                    items: [for (final s in view.suggestions) if (s.needs == SuggestNeeds.E1RM) s],
-                    nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,
-                    controllers: _ctrls,
-                    focusNodes: _focus,
-                    rowKeys: _rowKeys,
-                    unitOf: (s) => unitOf(s.exerciseId),
-                    expanded: _rpeOpen,
-                    optionalExpanded: _optionalOpen,
-                    derivedExpanded: _derivedOpen,
-                    nameOfKey: (k) => view.lifts[k]?.name(context) ?? k,
-                    submitted: _submitted,
-                    details: _details,
-                  ),
-                ],
+                banner,
+                overlapNotice,
+                locationCheck,
+                if (hasWeights) ...[const SizedBox(height: 12), weights(rpe: false)],
+                if (hasRpe) ...[const SizedBox(height: 12), weights(rpe: true)],
                 const SizedBox(height: 12),
-                PeriodSection(
-                  phases: programPhases(view.program.definition),
-                  lockedWeeks: _origWeeks != null,
-                  weeks: _weeks,
-                  onEnd: _onEnd,
-                  expanded: _periodOpen,
-                  programId: view.program.id,
-                  submitted: _submitted,
-                ),
+                period,
                 const SizedBox(height: 12),
-                ScheduleSection(
-                  view: view,
-                  overlaps: _overlaps,
-                  weekdays: _weekdays,
-                  today: _today,
-                  startDate: _startDate,
-                  policy: _policy,
-                  pauseOthers: _pauseOthers,
-                  expanded: _scheduleOpen,
-                  onPickDate: _pickDate,
-                ),
-                if (dayCount > 0) ...[
-                  const SizedBox(height: 12),
-                  AccessoriesSection(
-                    view: view,
-                    items: _accessories,
-                    expanded: _accOpen,
-                    unitOf: unitOf,
-                    onAdd: _addAccessory,
-                    onRemove: _removeAccessory,
-                    slotChoices: _slotChoices,
-                    onPickSlot: _pickSlot,
-                    onClearSlot: _clearSlot,
-                  ),
-                ],
+                schedule,
+                if (dayCount > 0) ...[const SizedBox(height: 12), accessories],
               ],
             ),
           ),

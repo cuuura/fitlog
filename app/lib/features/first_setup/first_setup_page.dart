@@ -18,6 +18,7 @@ import '../../core/ui/unsaved_guard.dart';
 import '../../core/units.dart';
 import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../web/web_mode.dart';
 
 String firstSetupUserId(WidgetRef ref) => ref.read(authControllerProvider.notifier).me?.id ?? 'anon';
 
@@ -124,6 +125,95 @@ class _FirstSetupPageState extends ConsumerState<FirstSetupPage> {
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(labelText: label),
     );
+    final wide = useWideWeb(context, ref);
+    final error = _invalid ? l.firstSetupInvalid : (_failed ? l.commonError : null);
+    final skip = TextButton(key: const Key('first-setup-skip'), onPressed: _busy ? null : _finish, child: Text(l.firstSetupSkip));
+    final save = FilledButton(
+      key: const Key('first-setup-save'),
+      onPressed: _busy ? null : (_dirty ? _save : _finish),
+      child: Text(l.firstSetupSave),
+    );
+    final sexChips = Wrap(
+      spacing: 8,
+      children: [
+        for (final (v, label) in <(Sex?, String)>[
+          (null, l.profileSexUnset),
+          (Sex.MALE, l.profileSexMale),
+          (Sex.FEMALE, l.profileSexFemale),
+        ])
+          ChoiceChip(
+            key: Key('first-setup-sex-${v?.name ?? 'none'}'),
+            label: Text(label),
+            selected: _sex == v,
+            onSelected: (_) => setState(() => _sex = v),
+          ),
+      ],
+    );
+    String liftLabel(int i) =>
+        '${big3Lifts[i].shortName(l)} (${ref.watch(exerciseUnitProvider(big3Lifts[i].id)) == WeightUnit.KG ? 'kg' : 'lb'})';
+    if (wide) {
+      final textTheme = Theme.of(context).textTheme;
+      return UnsavedGuard(
+        dirty: _dirty && !_busy,
+        child: Scaffold(
+          body: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Card(
+                  key: const Key('first-setup-card'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: Text(l.firstSetupTitle, style: textTheme.titleLarge)),
+                            skip,
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(l.firstSetupIntro),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            Expanded(child: field('first-setup-height', _height, l.firstSetupHeight)),
+                            const SizedBox(width: 12),
+                            Expanded(child: field('first-setup-weight', _weight, l.firstSetupWeight('kg'))),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Align(alignment: Alignment.centerLeft, child: sexChips),
+                        const SizedBox(height: 24),
+                        Text(l.firstSetupOneRmTitle, style: textTheme.titleSmall),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            for (var i = 0; i < 3; i++) ...[
+                              if (i > 0) const SizedBox(width: 12),
+                              Expanded(child: field('first-setup-${big3Lifts[i].key}', _lifts[i], liftLabel(i))),
+                            ],
+                          ],
+                        ),
+                        if (error != null) ...[
+                          const SizedBox(height: 12),
+                          Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                        ],
+                        const SizedBox(height: 24),
+                        Align(alignment: Alignment.centerRight, child: save),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return UnsavedGuard(
       dirty: _dirty && !_busy,
       child: Scaffold(

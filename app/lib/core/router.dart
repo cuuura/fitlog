@@ -17,7 +17,7 @@ import '../features/ai_history/ai_history_page.dart';
 import '../features/deletion_requests/deletion_requests_page.dart';
 import '../features/exercise_merge/exercise_merge_page.dart';
 import '../features/exercise_merge/merged_exercises_page.dart';
-import '../features/exercise_picker/exercise_picker_page.dart';
+import '../features/web/picker_route.dart';
 import '../features/export/export_page.dart';
 import '../features/csv_import/csv_import_page.dart';
 import '../features/importing/import_page.dart';
@@ -257,7 +257,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.changePassword, builder: (_, _) => const ChangePasswordPage()),
       GoRoute(path: Routes.firstSetup, builder: (_, _) => const FirstSetupPage()),
       GoRoute(path: Routes.session, builder: (_, _) => const ActiveSessionPage()),
-      GoRoute(path: Routes.pickExercise, builder: (_, _) => const ExercisePickerPage()),
+      GoRoute(path: Routes.pickExercise, pageBuilder: (c, s) => pickExercisePage(c, s, web: web)),
       // 하단 내비가 보이는 화면들. 하위 화면은 속한 탭 아래에 둔다.
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => FirstSetupHost(child: AppShell(navigationShell: shell)),

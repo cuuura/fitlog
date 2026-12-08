@@ -10,6 +10,7 @@ import '../../core/ui/form_sheet.dart';
 import '../../core/ui/row_menu.dart';
 import '../../core/ui/weight_meaning.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../web/web_mode.dart';
 import '../locations/at_location_badge.dart';
 import '../locations/locations_labels.dart';
 import '../locations/locations_logic.dart';
@@ -42,12 +43,17 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
 
   Future<void> _reload() async {
     final my = ++_seq;
-    final r = await ref.read(exerciseControllerProvider).search(query: _query, muscle: _muscle, type: _type);
+    final r = await ref
+        .read(exerciseControllerProvider)
+        .search(query: _query, muscle: _muscle, type: _type);
     if (mounted && my == _seq) setState(() => _items = r);
   }
 
   Future<void> _openForm({Exercise? editing}) async {
-    final id = await showFormSheet<String>(context, builder: (_) => _CustomExerciseSheet(editing: editing));
+    final id = await showFormSheet<String>(
+      context,
+      builder: (_) => _CustomExerciseSheet(editing: editing),
+    );
     if (id == null || !mounted) return;
     if (editing == null) context.pop(id);
   }
@@ -77,8 +83,56 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
     ref.listen(allExercisesProvider, (_, _) => _reload());
     final location = ref.watch(currentLocationProvider);
     final shown = _atLocation && location != null
-        ? [for (final e in _items) if (exerciseAvailableAt(e, location)) e]
+        ? [
+            for (final e in _items)
+              if (exerciseAvailableAt(e, location)) e,
+          ]
         : _items;
+
+    final wide = useWideWeb(context, ref);
+    final search = TextField(
+      key: const Key('exercise-search'),
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        hintText: l.exerciseSearchHint,
+        border: const OutlineInputBorder(),
+        isDense: true,
+      ),
+      onChanged: (v) {
+        _query = v;
+        _reload();
+      },
+    );
+    final muscleDd = DropdownButton<Muscle?>(
+      key: const Key('filter-muscle'),
+      isExpanded: true,
+      value: _muscle,
+      items: [
+        DropdownMenuItem(value: null, child: Text(l.exerciseAllMuscles)),
+        for (final m in Muscle.values)
+          DropdownMenuItem(value: m, child: Text(muscleLabel(l, m))),
+      ],
+      onChanged: (m) {
+        _muscle = m;
+        _reload();
+        setState(() {});
+      },
+    );
+    final typeDd = DropdownButton<ExerciseType?>(
+      key: const Key('filter-type'),
+      isExpanded: true,
+      value: _type,
+      items: [
+        DropdownMenuItem(value: null, child: Text(l.exerciseAllTypes)),
+        for (final t in loggableExerciseTypes)
+          DropdownMenuItem(value: t, child: Text(typeLabel(l, t))),
+      ],
+      onChanged: (t) {
+        _type = t;
+        _reload();
+        setState(() {});
+      },
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -94,62 +148,35 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
       ),
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: TextField(
-              key: const Key('exercise-search'),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search),
-                hintText: l.exerciseSearchHint,
-                border: const OutlineInputBorder(),
-                isDense: true,
+          if (wide)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(child: search),
+                  const SizedBox(width: 12),
+                  SizedBox(width: 180, child: muscleDd),
+                  const SizedBox(width: 12),
+                  SizedBox(width: 180, child: typeDd),
+                ],
               ),
-              onChanged: (v) {
-                _query = v;
-                _reload();
-              },
+            )
+          else ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: search,
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: DropdownButton<Muscle?>(
-                    key: const Key('filter-muscle'),
-                    isExpanded: true,
-                    value: _muscle,
-                    items: [
-                      DropdownMenuItem(value: null, child: Text(l.exerciseAllMuscles)),
-                      for (final m in Muscle.values) DropdownMenuItem(value: m, child: Text(muscleLabel(l, m))),
-                    ],
-                    onChanged: (m) {
-                      _muscle = m;
-                      _reload();
-                      setState(() {});
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButton<ExerciseType?>(
-                    key: const Key('filter-type'),
-                    isExpanded: true,
-                    value: _type,
-                    items: [
-                      DropdownMenuItem(value: null, child: Text(l.exerciseAllTypes)),
-                      for (final t in loggableExerciseTypes) DropdownMenuItem(value: t, child: Text(typeLabel(l, t))),
-                    ],
-                    onChanged: (t) {
-                      _type = t;
-                      _reload();
-                      setState(() {});
-                    },
-                  ),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Expanded(child: muscleDd),
+                  const SizedBox(width: 12),
+                  Expanded(child: typeDd),
+                ],
+              ),
             ),
-          ),
+          ],
           if (location != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
@@ -177,10 +204,15 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(exerciseDisplayName(context, e)),
-                            AtLocationBadge(atLocation: atLocationOf(e, location), idKey: e.id),
+                            AtLocationBadge(
+                              atLocation: atLocationOf(e, location),
+                              idKey: e.id,
+                            ),
                           ],
                         ),
-                        subtitle: Text('${typeLabel(l, e.type)} · ${muscleLabel(l, e.primaryMuscle)}'),
+                        subtitle: Text(
+                          '${typeLabel(l, e.type)} · ${muscleLabel(l, e.primaryMuscle)}',
+                        ),
                         trailing: e.builtIn
                             ? null
                             : Row(
@@ -190,8 +222,16 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                                   RowMenu<String>(
                                     key: Key('exercise-menu-${e.id}'),
                                     items: [
-                                      RowMenuItem(value: 'edit', label: l.commonEdit, key: const Key('custom-edit')),
-                                      RowMenuItem(value: 'merge', label: l.mergeAction, key: const Key('custom-merge')),
+                                      RowMenuItem(
+                                        value: 'edit',
+                                        label: l.commonEdit,
+                                        key: const Key('custom-edit'),
+                                      ),
+                                      RowMenuItem(
+                                        value: 'merge',
+                                        label: l.mergeAction,
+                                        key: const Key('custom-merge'),
+                                      ),
                                       RowMenuItem(
                                         value: 'delete',
                                         label: l.commonDelete,
@@ -202,9 +242,16 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                                     onSelected: (v) => switch (v) {
                                       'edit' => _openForm(editing: e),
                                       // 선택 화면은 루트 경로라 합치기 화면(셸 경로)도 루트에 직접 올린다.
-                                      'merge' => Navigator.of(context, rootNavigator: true).push(
-                                        MaterialPageRoute<void>(builder: (_) => ExerciseMergePage(fromId: e.id)),
-                                      ),
+                                      'merge' =>
+                                        Navigator.of(
+                                          context,
+                                          rootNavigator: true,
+                                        ).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                ExerciseMergePage(fromId: e.id),
+                                          ),
+                                        ),
                                       _ => _delete(e),
                                     },
                                   ),
@@ -227,12 +274,17 @@ class _CustomExerciseSheet extends ConsumerStatefulWidget {
   final Exercise? editing;
 
   @override
-  ConsumerState<_CustomExerciseSheet> createState() => _CustomExerciseSheetState();
+  ConsumerState<_CustomExerciseSheet> createState() =>
+      _CustomExerciseSheetState();
 }
 
 class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
-  late final _nameKo = TextEditingController(text: widget.editing?.nameKo ?? '');
-  late final _nameEn = TextEditingController(text: widget.editing?.nameEn ?? '');
+  late final _nameKo = TextEditingController(
+    text: widget.editing?.nameKo ?? '',
+  );
+  late final _nameEn = TextEditingController(
+    text: widget.editing?.nameEn ?? '',
+  );
   late ExerciseType _type = widget.editing?.type ?? ExerciseType.BARBELL;
   late Muscle _primary = widget.editing?.primaryMuscle ?? Muscle.CHEST;
   late final Set<Muscle> _secondary = {...?widget.editing?.secondaryMuscles};
@@ -285,7 +337,9 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
     final l = AppLocalizations.of(context);
     final label = Theme.of(context).textTheme.labelLarge;
     return FormSheet<String>(
-      title: widget.editing == null ? l.exerciseAddCustom : l.exerciseEditCustom,
+      title: widget.editing == null
+          ? l.exerciseAddCustom
+          : l.exerciseEditCustom,
       submitLabel: widget.editing == null ? l.commonAdd : l.commonSave,
       submitKey: const Key('custom-save'),
       onSubmit: _submit,
@@ -341,12 +395,17 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
                 key: Key('custom-equip-$c'),
                 label: Text(equipmentLabel(l, c)),
                 selected: _equipment.contains(c),
-                onSelected: (v) => setState(() => v ? _equipment.add(c) : _equipment.remove(c)),
+                onSelected: (v) => setState(
+                  () => v ? _equipment.add(c) : _equipment.remove(c),
+                ),
               ),
           ],
         ),
         Text(l.weightMeaningTitle, style: label),
-        WeightMeaningChips(value: _meaning, onChanged: (m) => setState(() => _meaning = m)),
+        WeightMeaningChips(
+          value: _meaning,
+          onChanged: (m) => setState(() => _meaning = m),
+        ),
         Text(l.exerciseSecondaryMuscles, style: label),
         Wrap(
           spacing: 8,
@@ -356,7 +415,9 @@ class _CustomExerciseSheetState extends ConsumerState<_CustomExerciseSheet> {
                 key: Key('custom-secondary-${m.name}'),
                 label: Text(muscleLabel(l, m)),
                 selected: _secondary.contains(m),
-                onSelected: (v) => setState(() => v ? _secondary.add(m) : _secondary.remove(m)),
+                onSelected: (v) => setState(
+                  () => v ? _secondary.add(m) : _secondary.remove(m),
+                ),
               ),
           ],
         ),
