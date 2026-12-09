@@ -43,7 +43,7 @@ Render 무료 DB 가 만료되기 전에 데이터를 그대로 Supabase(무료)
 
 ### (가) 새 DB 만들기: Supabase
 
-1. [supabase.com](https://supabase.com) 에 가입하고 **New project** 를 만든다. Region 은 **Singapore**(Southeast Asia), 서버(Render singapore)와 가깝다.
+1. [supabase.com](https://supabase.com) 에 가입하고 **New project** 를 만든다. Region 은 반드시 **특정 지역(Specific region)** 목록의 **Southeast Asia (Singapore) · `ap-southeast-1`** 을 고른다(서버 Render singapore 와 같은 곳). 일반 지역 "APAC"(표시 이름이 Southeast Asia (Singapore)라도)는 여유 있는 아시아 리전에 배정돼 서울 등으로 갈 수 있고, 그러면 서버↔DB 왕복이 약 70ms 로 늘어 화면이 멈춘다(2026-12-08 사고). 만든 뒤 Session pooler 주소에 `ap-southeast-1` 이 있는지 확인한다. 지역은 나중에 못 바꾼다.
 2. **Database password** 를 정하고 안전한 곳(비밀번호 관리자)에 저장한다. 나중에 다시 볼 수 없다(재설정은 가능).
 3. 프로젝트 화면 위쪽 **Connect** → Connection string → Method 에서 **Session pooler** 를 고르고 문자열을 복사한다.
    - 모양: `postgresql://postgres.<프로젝트ID>:[YOUR-PASSWORD]@aws-0-<지역>.pooler.supabase.com:5432/postgres`
