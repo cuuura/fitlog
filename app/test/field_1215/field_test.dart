@@ -92,4 +92,33 @@ void main() {
     expect(y(curl.id), lessThan(y(ext.id)));
     expect(find.byKey(Key('rec-badge-${ext.id}')), findsOneWidget);
   });
+
+  testWidgets('운동 화면에 들어오면 지금 할 세트가 화면 안에 다 보인다', (t) async {
+    final h = Harness();
+    final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
+    final se = await h.sessions.addExercise(s0.id, squat.id);
+    for (var i = 0; i < 14; i++) {
+      await h.sessions.addSet(
+        se.id,
+        WorkoutSet(
+          id: 'w-$i',
+          position: i,
+          weightKg: 100,
+          reps: 5,
+          completedAt: i < 11 ? DateTime.utc(2026, 12, 15, 9, i) : null,
+        ),
+      );
+    }
+    await h.pump(t);
+    t.view.physicalSize = const Size(400, 700);
+    addTearDown(t.view.resetPhysicalSize);
+    await settle(t);
+    await openActiveSession(t);
+    await settle(t, 12);
+    final row = find.byKey(const ValueKey('w-11'));
+    expect(row, findsOneWidget);
+    final r = t.getRect(row);
+    expect(r.top, greaterThanOrEqualTo(0));
+    expect(r.bottom, lessThanOrEqualTo(700));
+  });
 }
