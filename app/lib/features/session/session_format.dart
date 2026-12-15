@@ -30,6 +30,15 @@ String formatVolume(double kg, WeightUnit unit) {
 }
 
 /// "100kg×5" 같은 한 줄 요약. 덤벨 한쪽 무게는 그대로(기록 값 기준).
+/// 아직 안 한 세트의 목표가 범위(8~10)이고 횟수를 따로 적지 않았으면(비었거나 하한 그대로) "8~10". 아니면 null.
+String? pendingRepsRange(WorkoutSet s) {
+  final lo = s.targetReps, hi = s.targetRepsMax;
+  if (s.isCompleted || s.isAmrap || s.isTimedTarget || s.isTotalReps || s.durationSec != null) return null;
+  if (lo == null || hi == null || hi <= lo) return null;
+  if (s.reps != null && s.reps != lo) return null;
+  return '$lo~$hi';
+}
+
 String formatSetBrief(WorkoutSet s, ExerciseType type, WeightUnit unit, {String? perSide}) {
   // v1.1 유산소 "12:30 · 2.5km", 시간 세트 "0:45", 밴드 "M×12"
   if (type == ExerciseType.CARDIO || (s.durationSec != null && s.reps == null)) {
@@ -37,7 +46,7 @@ String formatSetBrief(WorkoutSet s, ExerciseType type, WeightUnit unit, {String?
     return s.distanceM == null ? d : '$d · ${kmText(s.distanceM)}km';
   }
   if (type == ExerciseType.BAND) return '${s.bandLevel ?? '-'}×${s.reps ?? '-'}';
-  final reps = s.reps?.toString() ?? '-';
+  final reps = pendingRepsRange(s) ?? s.reps?.toString() ?? '-';
   if (type == ExerciseType.BODYWEIGHT) {
     final add = s.addedWeightKg;
     if (add == null || add == 0) return '×$reps';

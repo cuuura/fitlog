@@ -146,7 +146,12 @@ class _SetRowState extends ConsumerState<SetRow> {
         force || (differs && !_errors.containsKey(id));
     if (stale('weight', _parseKg(_weight.text) != s.weightKg))
       _setText(_weight, _kgText(s.weightKg));
-    if (stale('reps', int.tryParse(_reps.text.trim()) != s.reps))
+    // 목표가 범위(8~10)이고 아직 하한 그대로면 칸을 비워 "8~10"을 보여 준다(직접 적은 하한 값은 지우지 않는다).
+    final rangeHint = pendingRepsRange(s) != null;
+    final repsNow = int.tryParse(_reps.text.trim());
+    if (rangeHint && (force || repsNow == null)) {
+      if (!_errors.containsKey('reps') || force) _setText(_reps, '');
+    } else if (stale('reps', repsNow != s.reps))
       _setText(_reps, _numText(s.reps));
     if (stale('added', _parseKg(_added.text) != s.addedWeightKg))
       _setText(_added, _kgText(s.addedWeightKg));
@@ -214,6 +219,7 @@ class _SetRowState extends ConsumerState<SetRow> {
     bool signed = false,
     String? helper,
     bool big = false,
+    String? hint,
   }) {
     return TextField(
       key: Key('$id-${widget.set.id}'),
@@ -238,6 +244,9 @@ class _SetRowState extends ConsumerState<SetRow> {
       decoration: InputDecoration(
         isDense: true,
         labelText: label,
+        // 범위 목표("8~10")는 빈 칸에 그대로 보여 준다(라벨을 올려 두어 포커스가 없어도 보이게).
+        hintText: hint,
+        floatingLabelBehavior: hint == null ? null : FloatingLabelBehavior.always,
         helperText: helper,
         errorText: _errors[id],
         errorMaxLines: 2,
@@ -441,9 +450,10 @@ class _SetRowState extends ConsumerState<SetRow> {
     final w = _isBodyweight ? s.addedWeightKg : s.weightKg;
     var wText = w == null ? '–' : Units.format(w, unit, withUnit: false);
     if (_isBodyweight && w != null && w > 0) wText = '+$wText';
-    var repsText = s.reps == null
-        ? '–'
-        : (failed ? '${s.reps}/${s.targetReps}' : '${s.reps}');
+    var repsText = pendingRepsRange(s) ??
+        (s.reps == null
+            ? '–'
+            : (failed ? '${s.reps}/${s.targetReps}' : '${s.reps}'));
     final over = compactOverride(_kind, s);
     if (over != null) {
       wText = over.weight;
@@ -601,6 +611,7 @@ class _SetRowState extends ConsumerState<SetRow> {
       l.sessionReps,
       decimal: false,
       big: true,
+      hint: pendingRepsRange(s),
     );
     final repsWithSteps = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

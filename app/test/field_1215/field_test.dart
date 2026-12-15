@@ -2,6 +2,7 @@
 import 'package:fitlog/core/api/analysis_dto.dart';
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/features/session/per_side.dart';
+import 'package:fitlog/features/session/session_format.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -120,5 +121,46 @@ void main() {
     final r = t.getRect(row);
     expect(r.top, greaterThanOrEqualTo(0));
     expect(r.bottom, lessThanOrEqualTo(700));
+  });
+
+  group('횟수 범위 목표(8~10)가 하한 8로만 보이던 문제', () {
+    // 프로그램 회차를 시작하면 횟수가 하한(8)으로 미리 채워진다: 그 상태 그대로 재현한다.
+    const pre = WorkoutSet(id: 'w-r', position: 0, weightKg: 60, reps: 8, targetWeightKg: 60, targetReps: 8, targetRepsMax: 10);
+
+    test('요약 글자: 아직 안 한 세트는 범위, 끝낸 세트·직접 고친 값은 그 값', () {
+      expect(formatSetBrief(pre, ExerciseType.MACHINE, WeightUnit.KG), '60 kg×8~10');
+      expect(formatSetBrief(pre.copyWith(reps: () => 9), ExerciseType.MACHINE, WeightUnit.KG), '60 kg×9');
+      expect(
+        formatSetBrief(pre.copyWith(completedAt: () => DateTime.utc(2026)), ExerciseType.MACHINE, WeightUnit.KG),
+        '60 kg×8',
+      );
+    });
+
+    testWidgets('입력 칸은 비어 있고 8~10이 보인다. +는 9, 빈 채 완료는 8', (t) async {
+      final h = Harness();
+      final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
+      final se = await h.sessions.addExercise(s0.id, squat.id);
+      await h.sessions.addSet(se.id, pre);
+      await h.sessions.addSet(se.id, pre.copyWith(id: 'w-r2'));
+      await h.pump(t);
+      await settle(t);
+      await openActiveSession(t);
+      await settle(t);
+      final field = t.widget<TextField>(find.byKey(const Key('reps-w-r')));
+      expect(field.controller!.text, '');
+      expect(field.decoration!.hintText, '8~10');
+      // 빈 채 완료 → 하한 8로 저장
+      await t.tap(find.byKey(const Key('done-w-r')));
+      await settle(t);
+      var sets = (await h.sessions.watchActiveSession().first)!.exercises.first.sets;
+      expect(sets[0].isCompleted, isTrue);
+      expect(sets[0].reps, 8);
+      // 다음 세트: + 한 번이면 9
+      final plus = find.byKey(const Key('reps-p1-w-r2'));
+      expect(plus, findsOneWidget);
+      await t.tap(plus);
+      await settle(t);
+      expect(t.widget<TextField>(find.byKey(const Key('reps-w-r2'))).controller!.text, '9');
+    });
   });
 }
