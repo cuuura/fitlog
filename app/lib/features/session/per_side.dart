@@ -7,6 +7,7 @@ import '../../core/plates.dart';
 import '../../core/units.dart';
 import '../locations/locations_logic.dart';
 import 'machine_logic.dart' show locateMachine;
+import 'session_controller.dart' show exerciseMapProvider;
 
 /// 총 무게 [weightKg] 에서 한쪽에 걸리는 무게(kg). 한쪽씩 거는 종목이 아니거나 계산할 수 없으면 null.
 ///
@@ -21,9 +22,10 @@ double? perSideKgOf({
   required WeightUnit unit,
   GymLocation? location,
   GymMachine? machine,
+  bool plateLoadedByName = false,
 }) {
   if (weightKg == null || weightKg <= 0) return null;
-  if (machine != null) {
+  if (machine != null && machine.loadBasis != null) {
     switch (machine.loadBasis) {
       case LoadBasis.TOTAL:
         final empty = machine.emptyWeightKg ?? 0;
@@ -36,11 +38,23 @@ double? perSideKgOf({
         return null;
     }
   }
+  // 기구 정보가 없지만 이름으로 양쪽에 원판을 거는 기구(레그 프레스 등)로 보이면 절반을 보여 준다.
+  if (type == ExerciseType.MACHINE && plateLoadedByName) return weightKg / 2;
   if (type != ExerciseType.BARBELL) return null;
   final plan = computePlates(weightKg: weightKg, unit: unit, location: location);
   if (plan == null || plan.perSideTarget <= 0) return null;
   // perSideTarget 은 plan.unit 단위(장소가 있으면 kg, 없고 lb 표시면 lb).
   return plan.unit == WeightUnit.LB ? Units.fromDisplay(plan.perSideTarget, WeightUnit.LB) : plan.perSideTarget;
+}
+
+/// 기구 표기 방식을 모를 때 이름으로 짐작한다: 양쪽에 원판을 거는 기구(레그 프레스·핵 스쿼트 등).
+/// 기구를 등록해 표기 방식을 정하면 그 값이 우선한다.
+bool looksPlateLoaded(String name) {
+  final n = name.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+  const hints = [
+    'legpress', '레그프레스', 'hacksquat', '핵스쿼트', 'plateloaded', '플레이트로드',
+  ];
+  return hints.any(n.contains);
 }
 
 /// 숫자만: "30" (단위 없음). [withUnit]이면 "30 kg".
@@ -54,8 +68,12 @@ double? perSideKgFor(
   required double? weightKg,
   required WeightUnit unit,
   String? machineId,
+  String? exerciseId,
   bool watch = true,
 }) {
+  final ex = exerciseId == null
+      ? null
+      : (watch ? ref.watch(exerciseMapProvider) : ref.read(exerciseMapProvider)).value?[exerciseId];
   final all = (watch ? ref.watch(locationsProvider) : ref.read(locationsProvider)).value ?? const <GymLocation>[];
   final location = watch ? ref.watch(currentLocationProvider) : ref.read(currentLocationProvider);
   return perSideKgOf(
@@ -64,5 +82,7 @@ double? perSideKgFor(
     unit: unit,
     location: location,
     machine: machineId == null ? null : locateMachine(all, machineId)?.machine,
+    plateLoadedByName:
+        ex != null && (looksPlateLoaded(ex.nameKo) || looksPlateLoaded(ex.nameEn ?? '')),
   );
 }

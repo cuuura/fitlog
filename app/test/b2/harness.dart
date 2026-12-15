@@ -21,6 +21,7 @@ import 'package:go_router/go_router.dart';
 import '../support/fixed_providers.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:fitlog/features/web/picker_route.dart' show pickerRecommendExtra;
 
 Exercise ex(
   String id,
@@ -133,7 +134,7 @@ class Harness {
         ),
         GoRoute(
           path: Routes.pickExercise,
-          builder: (_, _) => const ExercisePickerPage(),
+          builder: (_, s) => ExercisePickerPage(recommend: s.extra == pickerRecommendExtra),
         ),
         GoRoute(
           path: '/sessions/:id/summary',

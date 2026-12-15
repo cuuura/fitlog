@@ -5147,5 +5147,7 @@
   "webFormSumVolume": "예상 볼륨",
   "webFormInfoTitle": "기본 정보",
   "webFormTimeTitle": "시간",
-  "webFormSaveTooltip": "저장 (Ctrl+S)"
+  "webFormSaveTooltip": "저장 (Ctrl+S)",
+  "pickRecommendedFirst": "추천 먼저",
+  "pickRecommendedBadge": "추천"
 }

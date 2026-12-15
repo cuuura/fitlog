@@ -17,9 +17,13 @@ import '../locations/locations_logic.dart';
 import 'exercise_controller.dart';
 import '../exercise_merge/exercise_merge_page.dart';
 import 'exercise_labels.dart';
+import '../session/accessory_suggest.dart' show pickerRecommendationsProvider;
 
 class ExercisePickerPage extends ConsumerStatefulWidget {
-  const ExercisePickerPage({super.key});
+  const ExercisePickerPage({super.key, this.recommend = false});
+
+  /// 진행 중 운동에 종목을 추가하려고 열었을 때: 추천 종목을 표시하고 먼저 보여 준다.
+  final bool recommend;
 
   @override
   ConsumerState<ExercisePickerPage> createState() => _ExercisePickerPageState();
@@ -32,6 +36,9 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
 
   /// '이 장소에서 가능한 것만'. 현재 장소가 있으면 기본 켬.
   bool _atLocation = true;
+
+  /// 추천 종목을 목록 맨 위로.
+  bool _recFirst = true;
   List<Exercise> _items = const [];
   int _seq = 0;
 
@@ -82,12 +89,25 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
     final l = AppLocalizations.of(context);
     ref.listen(allExercisesProvider, (_, _) => _reload());
     final location = ref.watch(currentLocationProvider);
-    final shown = _atLocation && location != null
+    final filtered = _atLocation && location != null
         ? [
             for (final e in _items)
               if (exerciseAvailableAt(e, location)) e,
           ]
         : _items;
+    final recIds = widget.recommend
+        ? (ref.watch(pickerRecommendationsProvider).value ?? const <String>[])
+        : const <String>[];
+    final recSet = recIds.toSet();
+    final hasRec = filtered.any((e) => recSet.contains(e.id));
+    final shown = hasRec && _recFirst
+        ? [
+            ...[for (final e in filtered) if (recSet.contains(e.id)) e]
+              ..sort((a, b) => recIds.indexOf(a.id).compareTo(recIds.indexOf(b.id))),
+            for (final e in filtered)
+              if (!recSet.contains(e.id)) e,
+          ]
+        : filtered;
 
     final wide = useWideWeb(context, ref);
     final search = TextField(
@@ -177,16 +197,29 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
               ),
             ),
           ],
-          if (location != null)
+          if (location != null || hasRec)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: FilterChip(
-                  key: const Key('filter-location'),
-                  label: Text(l.exerciseAtLocationOnly(location.name)),
-                  selected: _atLocation,
-                  onSelected: (v) => setState(() => _atLocation = v),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    if (hasRec)
+                      FilterChip(
+                        key: const Key('filter-recommended'),
+                        label: Text(l.pickRecommendedFirst),
+                        selected: _recFirst,
+                        onSelected: (v) => setState(() => _recFirst = v),
+                      ),
+                    if (location != null)
+                      FilterChip(
+                        key: const Key('filter-location'),
+                        label: Text(l.exerciseAtLocationOnly(location.name)),
+                        selected: _atLocation,
+                        onSelected: (v) => setState(() => _atLocation = v),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -204,6 +237,23 @@ class _ExercisePickerPageState extends ConsumerState<ExercisePickerPage> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(exerciseDisplayName(context, e)),
+                            if (recSet.contains(e.id))
+                              Container(
+                                key: Key('rec-badge-${e.id}'),
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  l.pickRecommendedBadge,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
                             AtLocationBadge(
                               atLocation: atLocationOf(e, location),
                               idKey: e.id,

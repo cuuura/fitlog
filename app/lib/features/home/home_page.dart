@@ -97,41 +97,7 @@ class HomePage extends ConsumerWidget {
               style: text.titleMedium,
             ),
           ),
-          if (active != null)
-            Card(
-              key: const Key('home-resume-card'),
-              color: Theme.of(context).colorScheme.primaryContainer,
-              // ListTile의 trailing에 버튼을 두면 큰 글씨·영어에서 타일 폭을 다 먹어 레이아웃이 깨진다.
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l.homeResumeTitle, style: text.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      l.homeSummary(
-                        active.exercises.length,
-                        active.exercises.fold<int>(
-                          0,
-                          (a, e) => a + e.sets.length,
-                        ),
-                        formatVolume(sessionVolumeKg(active), unit),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: FilledButton(
-                        key: const Key('home-resume'),
-                        onPressed: () => context.push(Routes.session),
-                        child: Text(l.homeResumeAction),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          // 진행 중인 운동은 하단 막대(ActiveSessionMiniBar)와 프로그램 카드의 '이어하기'로 들어간다.
           const WeekStrip(),
           const RecoveryCard(),
           const Align(alignment: AlignmentDirectional.centerStart, child: PlaceChip()),

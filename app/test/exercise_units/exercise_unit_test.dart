@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../b1/helpers.dart';
 import '../b2/harness.dart';
+import '../support/open_session.dart';
 
 Future<void> pump() => Future<void>.delayed(const Duration(milliseconds: 200));
 
@@ -148,7 +149,7 @@ void main() {
       await h.sessions.addSet(a.id, const WorkoutSet(id: 'w-sq', position: 0));
       await h.sessions.addSet(b.id, const WorkoutSet(id: 'w-db', position: 0));
       await settle(t);
-      await t.tap(find.byKey(const Key('home-resume')));
+      await openActiveSession(t);
       await settle(t);
     }
 

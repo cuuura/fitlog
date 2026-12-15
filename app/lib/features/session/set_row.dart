@@ -889,6 +889,7 @@ class _SetRowState extends ConsumerState<SetRow> {
       weightKg: weightKg,
       unit: unit,
       machineId: widget.sessionExercise.machineId,
+      exerciseId: widget.sessionExercise.exerciseId,
       watch: watch,
     );
     return p == null ? null : AppLocalizations.of(context).revBPerSide(perSideValueText(p, unit));
@@ -1141,6 +1142,7 @@ String? nextPerSideText(WidgetRef ref, AppLocalizations l, CurrentSet next, Exer
     weightKg: next.set.weightKg,
     unit: unit,
     machineId: next.se.machineId,
+    exerciseId: next.se.exerciseId,
     watch: false,
   );
   return p == null ? null : l.revBPerSide(perSideValueText(p, unit));

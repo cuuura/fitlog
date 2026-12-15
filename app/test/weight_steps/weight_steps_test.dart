@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../b1/helpers.dart';
 import '../b2/harness.dart';
+import '../support/open_session.dart';
 
 Future<void> settle(WidgetTester t, [int n = 6]) async {
   for (var i = 0; i < n; i++) {
@@ -452,7 +453,7 @@ void main() {
       final se = await h.sessions.addExercise(s0.id, squat.id);
       await h.sessions.addSet(se.id, const WorkoutSet(id: 'w-sq', position: 0));
       await settle(t);
-      await t.tap(find.byKey(const Key('home-resume')));
+      await openActiveSession(t);
       await settle(t);
       await t.tap(find.byKey(Key('exercise-menu-${se.id}')));
       await settle(t);

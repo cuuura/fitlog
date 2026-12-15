@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
+import '../support/open_session.dart';
 
 Future<void> settle(WidgetTester t, [int n = 6]) async {
   for (var i = 0; i < n; i++) {
@@ -95,7 +96,7 @@ void main() {
     await h.sessions.addExercise(s0.id, dbPress.id);
     await h.sessions.addExercise(s0.id, pullUp.id);
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
 
     var s = await active(h);
@@ -151,7 +152,7 @@ void main() {
     final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
     await h.sessions.addExercise(s0.id, squat.id);
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     var s = await active(h);
     await t.tap(find.byKey(Key('add-set-${s.exercises.single.id}')));
@@ -185,7 +186,7 @@ void main() {
     final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
     await h.sessions.addExercise(s0.id, legPress.id);
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     var s = await active(h);
     await t.tap(find.byKey(Key('add-set-${s.exercises.single.id}')));
@@ -287,7 +288,7 @@ void main() {
       );
     }
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
 
     // 진행 중 화면은 스와이프로 지워지지 않는다.
@@ -329,7 +330,7 @@ void main() {
     final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
     await h.sessions.addExercise(s0.id, squat.id);
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     var s = await active(h);
     await t.tap(find.byKey(Key('add-set-${s.exercises.single.id}')));
@@ -388,7 +389,7 @@ void main() {
     final s0 = await h.sessions.startSession(tz: 'Asia/Seoul');
     final se = await h.sessions.addExercise(s0.id, squat.id);
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     await t.tap(find.byKey(Key('remove-exercise-${se.id}')));
     await settle(t);
@@ -402,7 +403,7 @@ void main() {
     await h.pump(t);
     await h.sessions.startSession(tz: 'Asia/Seoul');
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     await t.enterText(find.byKey(const Key('session-note')), '컨디션 좋음');
     await t.testTextInput.receiveAction(TextInputAction.done);

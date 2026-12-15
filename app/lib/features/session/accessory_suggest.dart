@@ -21,8 +21,9 @@ List<String> localAccessoryIds({
   required List<Session> finished,
   required Map<String, Exercise> exercises,
   int limit = kAccessorySuggestLimit,
+  Set<Muscle>? muscles,
 }) {
-  final muscles = musclesWorkedToday(current, exercises);
+  muscles ??= musclesWorkedToday(current, exercises);
   if (muscles.isEmpty) return const [];
   final inSession = {for (final e in current.exercises) e.exerciseId};
   final recent = [...finished.where((s) => s.id != current.id)]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
@@ -71,6 +72,49 @@ final accessorySuggestionsProvider = FutureProvider.autoDispose.family<List<Stri
     if (current == null) return const [];
     final finished = await repo.watchFinishedSessions().first;
     return localAccessoryIds(current: current, finished: finished, exercises: exercises);
+  } catch (_) {
+    return const [];
+  }
+}, retry: (_, _) => null);
+
+const kPickerRecommendLimit = 10;
+
+/// 종목 추가 화면의 추천 종목 id(추천 순서). 진행 중 세션 기준: 서버 추천(프로그램 세션) 다음에
+/// 최근 기록에서 오늘 종목과 같은 근육을 쓴 보조운동. 세션이 없거나 오류면 빈 목록.
+final pickerRecommendationsProvider = FutureProvider.autoDispose<List<String>>((ref) async {
+  try {
+    final repo = ref.read(sessionRepositoryProvider);
+    final current = await repo.watchActiveSession().first;
+    if (current == null) return const [];
+    final exercises = ref.read(exerciseMapProvider).value ?? const <String, Exercise>{};
+    final inSession = {for (final e in current.exercises) e.exerciseId};
+    final ids = <String>[];
+    final instanceId = current.programInstanceId;
+    if (instanceId != null) {
+      try {
+        final recs = await ref.read(programRepositoryProvider).recommendAccessories(
+          instanceId,
+          locationId: current.locationId,
+          limit: kPickerRecommendLimit + inSession.length,
+        );
+        for (final r in recs) {
+          if (!inSession.contains(r.exerciseId) && !ids.contains(r.exerciseId)) ids.add(r.exerciseId);
+        }
+      } catch (_) {}
+    }
+    final finished = await repo.watchFinishedSessions().first;
+    final local = localAccessoryIds(
+      current: current,
+      finished: finished,
+      exercises: exercises,
+      limit: kPickerRecommendLimit,
+      // 아직 세트를 끝내지 않았어도 오늘 종목의 근육을 기준으로 삼는다.
+      muscles: {for (final e in current.exercises) ?exercises[e.exerciseId]?.primaryMuscle},
+    );
+    for (final id in local) {
+      if (!ids.contains(id)) ids.add(id);
+    }
+    return ids.take(kPickerRecommendLimit).toList();
   } catch (_) {
     return const [];
   }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
+import '../support/open_session.dart';
 
 Future<void> settle(WidgetTester t, [int n = 6]) async {
   for (var i = 0; i < n; i++) {
@@ -12,16 +13,16 @@ Future<void> settle(WidgetTester t, [int n = 6]) async {
 }
 
 void main() {
-  testWidgets('강제 종료 후 홈에서 "이어서 기록"이 보이고 시작 버튼은 없다', (t) async {
+  testWidgets('진행 중이면 홈에 이어하기 카드도 시작 버튼도 없다(하단 막대로 들어간다)', (t) async {
     final h = Harness();
     final s = await h.sessions.startSession(tz: 'Asia/Seoul');
     await h.sessions.addExercise(s.id, squat.id);
     await h.pump(t);
-    expect(find.byKey(const Key('home-resume-card')), findsOneWidget);
-    expect(find.text('이어서 기록'), findsOneWidget);
+    // 진행 중 카드는 없다(하단 진행 중 막대로 들어간다).
+    expect(find.byKey(const Key('home-resume-card')), findsNothing);
     expect(find.byKey(const Key('home-start')), findsNothing);
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     expect(find.byKey(const Key('add-exercise')), findsOneWidget);
   });
@@ -71,7 +72,7 @@ void main() {
     await h.pump(t);
     final s = await h.sessions.startSession(tz: 'Asia/Seoul');
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     await t.tap(find.byKey(const Key('add-exercise')));
     await settle(t);
@@ -127,7 +128,7 @@ void main() {
     await h.pump(t);
     await h.sessions.startSession(tz: 'Asia/Seoul');
     await settle(t);
-    await t.tap(find.byKey(const Key('home-resume')));
+    await openActiveSession(t);
     await settle(t);
     await t.tap(find.byKey(const Key('add-exercise')));
     await settle(t);

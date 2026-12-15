@@ -182,7 +182,6 @@ void main() {
     await t.tap(btn, warnIfMissed: false);
     await _settle(t);
     expect(find.byKey(const Key('discard-free-dialog')), findsNothing);
-    expect(find.byKey(const Key('home-resume')), findsOneWidget);
     expect((await h.sessions.watchActiveSession().first)!.id, free.id);
   });
 

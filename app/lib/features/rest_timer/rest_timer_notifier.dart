@@ -2,6 +2,7 @@
 // - 타이머가 도는 동안: ongoing 알림(카운트다운 크로노미터, 잠금화면에도 표시, +30초/건너뛰기 액션)
 // - 끝나는 시각: 소리·진동 알림을 예약(앱이 백그라운드여도 울림). 정확한 알람 권한이 없으면 inexact로 폴백
 // 컨트롤러는 인터페이스([RestTimerNotifier])만 알고, 테스트는 가짜를 끼운다.
+import 'dart:async';
 import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
@@ -171,40 +172,21 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
     if (!_supported) return;
     await _init();
     final l = _l10n;
-    final remainingMs = endsAt.difference(now).inMilliseconds;
-    if (remainingMs <= 0) return;
+    if (endsAt.difference(now).inMilliseconds <= 0) return;
     final title = label == null || label.isEmpty ? l.timerRestTitle : l.timerRestTitleWithLabel(label);
-
-    await _plugin.show(
-      id: _runningId,
-      title: title,
-      body: body == null || body.isEmpty ? l.timerRunningBody : body,
-      payload: restTimerNotificationPayload,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          'rest_timer_running',
-          l.timerChannelRunning,
-          channelDescription: l.timerChannelRunningDesc,
-          importance: Importance.low,
-          priority: Priority.low,
-          ongoing: true,
-          autoCancel: false,
-          onlyAlertOnce: true,
-          playSound: false,
-          enableVibration: false,
-          showWhen: true,
-          when: endsAt.millisecondsSinceEpoch,
-          usesChronometer: true,
-          chronometerCountDown: true,
-          visibility: NotificationVisibility.public,
-          timeoutAfter: remainingMs,
-          actions: [
-            AndroidNotificationAction(_actionAdd30, l.timerAddSeconds(30), showsUserInterface: true),
-            AndroidNotificationAction(_actionSkip, l.timerSkip, showsUserInterface: true),
-          ],
-        ),
-      ),
-    );
+    final text = body == null || body.isEmpty ? l.timerRunningBody : body;
+    final gen = ++_runningGen;
+    await _postRunning(endsAt: endsAt, totalSec: totalSec, title: title, body: text, now: now);
+    // 남은 시간 막대는 스스로 움직이지 못하므로 앱이 살아 있는 동안 몇 초마다 다시 그린다(숫자는 시스템이 센다).
+    _refresh?.cancel();
+    _refresh = Timer.periodic(const Duration(seconds: 3), (t) {
+      final n = DateTime.now();
+      if (gen != _runningGen || !endsAt.isAfter(n)) {
+        t.cancel();
+        return;
+      }
+      unawaited(_postRunning(endsAt: endsAt, totalSec: totalSec, title: title, body: text, now: n, gen: gen));
+    });
 
     final cfg = await loadRestSoundSettings();
     await _plugin.zonedSchedule(
@@ -216,6 +198,67 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
       notificationDetails: NotificationDetails(android: _doneDetails(l, cfg)),
       androidScheduleMode: await _scheduleMode(),
     );
+  }
+
+  int _runningGen = 0;
+  Timer? _refresh;
+
+  /// 진행 중 알림을 띄우거나 같은 내용으로 갱신한다.
+  /// - 남은 시간 숫자: 시스템 카운트다운(크로노미터)
+  /// - 남은 시간 막대: 줄어드는 진행 막대
+  /// - Android 16+: 실시간 알림으로 승격을 요청해 상태 표시줄 칩에도 카운트다운이 보인다(기기가 지원할 때).
+  Future<void> _postRunning({
+    required DateTime endsAt,
+    required int totalSec,
+    required String title,
+    required String body,
+    required DateTime now,
+    int? gen,
+  }) async {
+    final remainingMs = endsAt.difference(now).inMilliseconds;
+    if (remainingMs <= 0) return;
+    if (gen != null && gen != _runningGen) return;
+    final l = _l10n;
+    final remainingSec = (remainingMs / 1000).ceil();
+    final maxSec = totalSec < remainingSec ? remainingSec : totalSec;
+    try {
+      await _plugin.show(
+        id: _runningId,
+        title: title,
+        body: body,
+        payload: restTimerNotificationPayload,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            'rest_timer_running',
+            l.timerChannelRunning,
+            channelDescription: l.timerChannelRunningDesc,
+            importance: Importance.low,
+            priority: Priority.low,
+            ongoing: true,
+            requestPromotedOngoing: true,
+            autoCancel: false,
+            onlyAlertOnce: true,
+            playSound: false,
+            enableVibration: false,
+            showWhen: true,
+            when: endsAt.millisecondsSinceEpoch,
+            usesChronometer: true,
+            chronometerCountDown: true,
+            showProgress: true,
+            maxProgress: maxSec,
+            progress: remainingSec,
+            visibility: NotificationVisibility.public,
+            timeoutAfter: remainingMs,
+            actions: [
+              AndroidNotificationAction(_actionAdd30, l.timerAddSeconds(30), showsUserInterface: true),
+              AndroidNotificationAction(_actionSkip, l.timerSkip, showsUserInterface: true),
+            ],
+          ),
+        ),
+      );
+    } catch (_) {
+      if (gen == null) rethrow; // 처음 띄우기 실패는 이전처럼 호출한 쪽이 처리한다.
+    }
   }
 
   @override
@@ -274,6 +317,9 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
 
   @override
   Future<void> cancel() async {
+    _runningGen++;
+    _refresh?.cancel();
+    _refresh = null;
     if (!_supported) return;
     await _init();
     await _plugin.cancel(id: _runningId);

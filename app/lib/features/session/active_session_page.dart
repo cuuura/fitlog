@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../history/session_edit_page.dart' show DateTimePicker, pickDateTimeDefault;
+import '../web/picker_route.dart' show pickerRecommendExtra;
 import '../../core/api/dto.dart';
 import '../../core/clock.dart';
 import '../../core/settings/settings_controller.dart';
@@ -63,11 +64,81 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   final _anchors = <String, GlobalKey>{};
 
   final _scroll = ScrollController();
+  String? _lastCurrentSetId;
+  Timer? _focusTimer;
+  String? _lastFocusSeId;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // 다른 앱에 갔다가(또는 휴식 알림을 눌러) 돌아오면 지금 할 세트가 다 보이게 맞춘다.
+    _lifecycle = AppLifecycleListener(onResume: _focusCurrentSet);
+  }
 
   @override
   void dispose() {
+    _focusTimer?.cancel();
+    _lifecycle.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// 지금 할 세트의 행이 화면에 다 들어오게 스크롤한다(이미 다 보이면 움직이지 않는다).
+  void _focusCurrentSet() {
+    if (!mounted) return;
+    final session = ref.read(activeSessionProvider).value;
+    final cur = session == null ? null : currentSetOf(session);
+    if (session == null || cur == null) return;
+    final seId = cur.se.id;
+    final setId = cur.set.id;
+
+    Element? findRow() {
+      final root = _anchors[seId]?.currentContext;
+      if (root == null || !root.mounted) return null;
+      Element? found;
+      void visit(Element e) {
+        if (found != null) return;
+        if (e.widget is SetRow && e.widget.key == ValueKey(setId)) {
+          found = e;
+          return;
+        }
+        e.visitChildren(visit);
+      }
+
+      (root as Element).visitChildren(visit);
+      return found;
+    }
+
+    Future<void> go() async {
+      if (!mounted) return;
+      final row = findRow();
+      if (row == null) return;
+      await Scrollable.ensureVisible(
+        row,
+        duration: const Duration(milliseconds: 150),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+      if (!mounted || !row.mounted) return;
+      await Scrollable.ensureVisible(
+        row,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    }
+
+    final moved = seId != _lastFocusSeId || _anchors[seId]?.currentContext == null;
+    _lastFocusSeId = seId;
+    if (_anchors[seId]?.currentContext == null) {
+      // 멀리 있어 아직 그려지지 않은 종목: 먼저 종목 카드로 간 뒤 세트를 맞춘다.
+      _scrollTo(seId, [for (final e in session.exercises) e.id]);
+    }
+    _focusTimer?.cancel();
+    if (!moved) {
+      go();
+      return;
+    }
+    // 종목이 바뀌었으면 종목 카드로 가는 스크롤(250ms)이 끝난 뒤에 맞춘다.
+    _focusTimer = Timer(const Duration(milliseconds: 280), go);
   }
 
   void _scrollTo(String seId, List<String> order) {
@@ -95,7 +166,7 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
   String? _pinForCurrentId;
 
   Future<void> _addExercise(Session session) async {
-    final id = await context.push<String>(Routes.pickExercise);
+    final id = await context.push<String>(Routes.pickExercise, extra: pickerRecommendExtra);
     if (id == null || !mounted) return;
     await ref
         .read(sessionControllerProvider)
@@ -225,6 +296,13 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
       }
     }
     _firstBuild = false;
+    // 지금 할 세트가 바뀌면(세트 완료·처음 열기) 그 세트가 다 보이게 맞춘다.
+    if (currentId != _lastCurrentSetId) {
+      _lastCurrentSetId = currentId;
+      if (currentId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _focusCurrentSet());
+      }
+    }
     // 모든 세트를 끝냈으면 하단이 "세션 종료"로 바뀐다.
     final allDone = currentId == null && session.exercises.any((e) => e.sets.isNotEmpty);
     if (!allDone && _bonusDismissed) _bonusDismissed = false;

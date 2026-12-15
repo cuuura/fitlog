@@ -4959,5 +4959,7 @@
   "webFormSumVolume": "Estimated volume",
   "webFormInfoTitle": "Details",
   "webFormTimeTitle": "Time",
-  "webFormSaveTooltip": "Save (Ctrl+S)"
+  "webFormSaveTooltip": "Save (Ctrl+S)",
+  "pickRecommendedFirst": "Recommended first",
+  "pickRecommendedBadge": "Recommended"
 }
