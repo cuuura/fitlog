@@ -1,6 +1,7 @@
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/routes.dart';
 import 'package:fitlog/features/calendar/calendar_logic.dart';
+import 'package:fitlog/features/calendar/history_calendar_header.dart';
 import 'package:fitlog/features/calendar/week_strip.dart';
 import 'package:fitlog/features/history/history_page.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -104,6 +105,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byKey(const Key('month-calendar')), findsOneWidget);
+    });
+
+    testWidgets('week strip day tap opens calendar with that day selected', (
+      tester,
+    ) async {
+      final h = Harness(start: DateTime(2026, 11, 26, 9).toUtc());
+      await done(h, DateTime(2026, 11, 23, 10)); // Mon
+      await done(h, DateTime(2026, 11, 25, 10)); // Wed
+      h.now = DateTime(2026, 11, 26, 9).toUtc();
+      await h.pump(
+        tester,
+        extraRoutes: [
+          GoRoute(path: Routes.history, builder: (_, _) => const HistoryPage()),
+        ],
+      );
+      await tester.tap(find.byKey(const Key('cal-day-2026-11-23')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const Key('month-calendar')), findsOneWidget);
+      expect(
+        tester
+            .widget<HistoryCalendarHeader>(find.byType(HistoryCalendarHeader))
+            .selected,
+        DateTime(2026, 11, 23),
+      );
     });
 
     Future<Harness> openHistory(

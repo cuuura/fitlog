@@ -1,4 +1,4 @@
-// 이번 주(월~일) 운동한 날을 점으로 보여주는 띠. 누르면 기록 탭의 달력이 열린다.
+// 이번 주(월~일) 운동한 날을 점으로 보여주는 띠. 누르면 기록 탭의 달력이 열린다(날짜를 누르면 그 날짜가 골라진 채로).
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -85,6 +85,13 @@ class WeekStrip extends ConsumerWidget {
                         planned:
                             planned.contains(days[i]) &&
                             !byDay.containsKey(days[i]),
+                        // 날짜를 누르면 달력이 그 날짜를 고른 채로 열린다.
+                        onTap: () {
+                          ref
+                              .read(historyCalendarRequestProvider.notifier)
+                              .request(days[i]);
+                          context.go(Routes.history);
+                        },
                       ),
                     ),
                 ],

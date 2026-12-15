@@ -195,6 +195,12 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   void _consumeCalendarRequest() {
     if (!ref.read(historyCalendarRequestProvider)) return;
     _expanded = true;
+    // 날짜를 눌러 들어왔으면 그 날짜를 고른 상태로(다른 날 일정과 헷갈리지 않게).
+    final day = ref.read(historyCalendarRequestProvider.notifier).day;
+    if (day != null) {
+      _selected = dateOnly(day);
+      _anchor = DateTime(day.year, day.month);
+    }
     Future.microtask(() {
       if (mounted) ref.read(historyCalendarRequestProvider.notifier).clear();
     });

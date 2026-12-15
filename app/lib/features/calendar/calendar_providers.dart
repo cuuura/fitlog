@@ -15,11 +15,21 @@ final calendarRangeProvider =
 });
 
 /// 주간 띠를 눌렀을 때 기록 탭을 달력으로 열라는 신호.
+/// [day]가 있으면 그 날짜를 고른 상태로 연다(누른 날의 기록·예정만 보이게).
 class HistoryCalendarRequest extends Notifier<bool> {
+  DateTime? day;
+
   @override
   bool build() => false;
-  void request() => state = true;
-  void clear() => state = false;
+  void request([DateTime? day]) {
+    this.day = day;
+    state = true;
+  }
+
+  void clear() {
+    day = null;
+    state = false;
+  }
 }
 
 final historyCalendarRequestProvider = NotifierProvider<HistoryCalendarRequest, bool>(HistoryCalendarRequest.new);
