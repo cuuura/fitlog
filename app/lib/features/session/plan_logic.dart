@@ -35,7 +35,7 @@ bool metTarget(WorkoutSet s) => s.isTimedTarget
   }
   final min = plan.totalRepsMin!;
   final max = plan.totalRepsMax;
-  final text = max != null && max > min ? '$min~$max' : '$min';
+  final text = max != null && max > min ? '$min-$max' : '$min';
   return (sum: sum, remaining: min - sum, min: min, max: max, targetText: text);
 }
 

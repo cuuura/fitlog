@@ -91,6 +91,8 @@ jobs:
         run: |
           flutter build appbundle --release --obfuscate --split-debug-info=build/symbols --build-number="$BUILD_NUMBER" \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=BUILD_NUMBER="$BUILD_NUMBER" \
+            --dart-define=BUILD_SHA="${GITHUB_SHA::7}" \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
             --dart-define=PLAY_CLOUD_PROJECT_NUMBER="$PLAY_CLOUD_PROJECT_NUMBER" \
             --dart-define=SENTRY_DSN="$SENTRY_DSN"
@@ -100,6 +102,8 @@ jobs:
         run: |
           flutter build apk --release --obfuscate --split-debug-info=build/symbols --build-number="$BUILD_NUMBER" \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=BUILD_NUMBER="$BUILD_NUMBER" \
+            --dart-define=BUILD_SHA="${GITHUB_SHA::7}" \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID" \
             --dart-define=PLAY_CLOUD_PROJECT_NUMBER="$PLAY_CLOUD_PROJECT_NUMBER" \
             --dart-define=SENTRY_DSN="$SENTRY_DSN"

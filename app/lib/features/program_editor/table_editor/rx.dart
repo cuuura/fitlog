@@ -87,7 +87,7 @@ String formatRx(Rx r) {
   if (r.reps == null) {
     reps = '';
   } else if (r.repsMax != null) {
-    reps = '${r.reps}~${r.repsMax}';
+    reps = '${r.reps}-${r.repsMax}';
   } else {
     reps = '${r.reps}${r.amrap ? '+' : ''}';
   }

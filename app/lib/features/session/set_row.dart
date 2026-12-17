@@ -906,12 +906,25 @@ class _SetRowState extends ConsumerState<SetRow> {
     return p == null ? null : AppLocalizations.of(context).revBPerSide(perSideValueText(p, unit));
   }
 
-  String _fillText(FillValue v, WeightUnit unit) {
+  /// [range]: 계획 칩처럼 목표 범위(8-12)로 보여 줄 때의 횟수 글자.
+  String _fillText(FillValue v, WeightUnit unit, {String? range}) {
     final w = v.weightKg;
+    if (range != null) {
+      if (w == null) return '× $range';
+      final ps0 = _perSideText(w, unit);
+      return '${(_isBodyweight && w > 0 ? '+' : '') + Units.format(w, unit) + (ps0 == null ? '' : ' ($ps0)')} × $range';
+    }
     if (w == null) return '× ${v.reps}';
     final ps = _perSideText(w, unit);
     final ws = (_isBodyweight && w > 0 ? '+' : '') + Units.format(w, unit) + (ps == null ? '' : ' ($ps)');
     return '$ws × ${v.reps}';
+  }
+
+  /// 계획이 횟수 범위면 "8-12"(아니면 null).
+  String? _planRange() {
+    final s = widget.set;
+    final lo = s.targetReps, hi = s.targetRepsMax;
+    return !s.isAmrap && lo != null && hi != null && hi > lo ? '$lo-$hi' : null;
   }
 
   void _fill(FillValue v) {
@@ -975,7 +988,7 @@ class _SetRowState extends ConsumerState<SetRow> {
             if (plan != null)
               ActionChip(
                 key: Key('fill-plan-${s.id}'),
-                label: Text(l.refAPlanChip(_fillText(plan, unit))),
+                label: Text(l.refAPlanChip(_fillText(plan, unit, range: _planRange()))),
                 onPressed: () => _fill(plan),
               ),
           ],

@@ -30,13 +30,13 @@ String formatVolume(double kg, WeightUnit unit) {
 }
 
 /// "100kg×5" 같은 한 줄 요약. 덤벨 한쪽 무게는 그대로(기록 값 기준).
-/// 아직 안 한 세트의 목표가 범위(8~10)이고 횟수를 따로 적지 않았으면(비었거나 하한 그대로) "8~10". 아니면 null.
+/// 아직 안 한 세트의 목표가 범위(8~10)이고 횟수를 따로 적지 않았으면(비었거나 하한 그대로) "8-10". 아니면 null.
 String? pendingRepsRange(WorkoutSet s) {
   final lo = s.targetReps, hi = s.targetRepsMax;
   if (s.isCompleted || s.isAmrap || s.isTimedTarget || s.isTotalReps || s.durationSec != null) return null;
   if (lo == null || hi == null || hi <= lo) return null;
   if (s.reps != null && s.reps != lo) return null;
-  return '$lo~$hi';
+  return '$lo-$hi';
 }
 
 String formatSetBrief(WorkoutSet s, ExerciseType type, WeightUnit unit, {String? perSide}) {

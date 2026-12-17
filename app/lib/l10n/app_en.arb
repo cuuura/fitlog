@@ -4961,5 +4961,8 @@
   "webFormTimeTitle": "Time",
   "webFormSaveTooltip": "Save (Ctrl+S)",
   "pickRecommendedFirst": "Recommended first",
-  "pickRecommendedBadge": "Recommended"
+  "pickRecommendedBadge": "Recommended",
+  "diagAppBuild": "App build {build}",
+  "@diagAppBuild": {"placeholders": {"build": {"type": "String"}}},
+  "sessionReorderHint": "Long-press and drag a set, or use ↕ above, to reorder"
 }

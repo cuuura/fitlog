@@ -60,6 +60,6 @@ void main() {
     expect(sets[0].targetRestSec, 90);
     expect(sets[1].targetRepsMax, isNull);
     expect(sets[1].targetRestSec, isNull);
-    expect(repsRangeText(8, 12), '8~12');
+    expect(repsRangeText(8, 12), '8-12');
   });
 }

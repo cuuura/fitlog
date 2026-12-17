@@ -81,7 +81,7 @@ String fmtPercent(num ratio) {
 String setSummary(AppLocalizations l, Json set, WeightUnit unit) {
   final count = set['count'] is num ? (set['count'] as num).toInt() : 1;
   final reps = set['reps'] is num ? fmtNum(set['reps'] as num) : '?';
-  final max = set['repsMax'] is num ? '~${fmtNum(set['repsMax'] as num)}' : '';
+  final max = set['repsMax'] is num ? '-${fmtNum(set['repsMax'] as num)}' : '';
   final parts = <String>['$count×$reps$max'];
   final load = set['load'];
   if (load is Map) {

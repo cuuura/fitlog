@@ -99,6 +99,7 @@ void main() {
         extra: [
           authControllerProvider.overrideWith(() => FixedAuth(AuthStatus.signedOut)),
           programRepositoryProvider.overrideWithValue(repo),
+          sessionRepositoryProvider.overrideWithValue(MemorySessionRepository(now: () => DateTime.utc(2026, 12, 17))),
           exportSaverProvider.overrideWithValue(saver),
           serverVersionReaderProvider.overrideWithValue(() async => 'sha-1'),
         ],

@@ -163,11 +163,11 @@ void main() {
   group('표시·판정', () {
     final l = AppLocalizationsKo();
 
-    test('계획 요약: 시간 세트 3×45초, DOUBLE 30~45초, 총 반복 총 50~100회', () {
+    test('계획 요약: 시간 세트 3×45초, DOUBLE 30~45초, 총 반복 총 50-100회', () {
       final w = PlannedWorkout.fromJson(_plannedJson);
       expect(summarizePlannedSets([w.exercises[1].sets[1], w.exercises[1].sets[1]], WeightUnit.KG, l), '2×45초');
       expect(plannedSetTarget(w.exercises[1].sets[0], l), '30~45초');
-      expect(plannedSetTarget(w.exercises[0].sets.single, l), '총 50~100회');
+      expect(plannedSetTarget(w.exercises[0].sets.single, l), '총 50-100회');
     });
 
     test('plannedTitle: 안 고른 슬롯은 라벨, 사다리는 2/3단계', () {
@@ -200,7 +200,7 @@ void main() {
       final p = totalRepsProgress(se)!;
       expect(p.sum, 35);
       expect(p.remaining, 15);
-      expect(p.targetText, '50~100');
+      expect(p.targetText, '50-100');
       expect(totalRepsProgress(const SessionExercise(id: 'x', exerciseId: 'e', position: 0, sets: [])), isNull);
     });
   });

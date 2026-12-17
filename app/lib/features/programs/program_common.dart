@@ -83,10 +83,10 @@ String plannedSetTarget(PlannedSet s, [AppLocalizations? l]) {
   }
   final t = s.totalReps;
   if (t != null) {
-    final text = t.max != null && t.max! > t.min ? '${t.min}~${t.max}' : '${t.min}';
+    final text = t.max != null && t.max! > t.min ? '${t.min}-${t.max}' : '${t.min}';
     return l == null ? text : l.planTotalReps(text);
   }
-  return '${s.targetReps}${s.targetRepsMax != null ? '~${s.targetRepsMax}' : ''}${s.isAmrap ? '+' : ''}';
+  return '${s.targetReps}${s.targetRepsMax != null ? '-${s.targetRepsMax}' : ''}${s.isAmrap ? '+' : ''}';
 }
 
 /// 계획 세트 요약: 같은 횟수·무게 연속 세트는 묶어 "3×5 @ 100 kg". 워밍업은 뺀다.

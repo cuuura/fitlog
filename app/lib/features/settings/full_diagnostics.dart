@@ -51,6 +51,7 @@ Map<String, Object?> buildFullDiagnostics({
   String? instancesError,
   HealthPrefs? health,
   RestSoundSettings? restSound,
+  Session? lastSession,
 }) {
   final local = now.toLocal();
   return {
@@ -58,7 +59,14 @@ Map<String, Object?> buildFullDiagnostics({
     'version': 1,
     'exportedAt': local.toIso8601String(),
     'utcOffsetMinutes': local.timeZoneOffset.inMinutes,
-    'app': {'platform': platform, 'locale': locale, 'apiBaseUrl': apiBaseUrl, 'releaseBuild': kReleaseMode},
+    'app': {
+      'platform': platform,
+      'locale': locale,
+      'apiBaseUrl': apiBaseUrl,
+      'releaseBuild': kReleaseMode,
+      'buildNumber': AppConfig.buildNumber,
+      'buildSha': AppConfig.buildSha,
+    },
     'server': {'version': serverVersion},
     if (sync != null)
       'sync': {
@@ -79,6 +87,34 @@ Map<String, Object?> buildFullDiagnostics({
             'sets': activeSession.exercises.fold<int>(0, (n, e) => n + e.sets.length),
             'completedSets': activeSession.exercises.fold<int>(0, (n, e) => n + e.sets.where((s) => s.isCompleted).length),
           },
+    // 가장 최근에 끝낸 세션의 세트 목표(횟수 범위가 어떻게 저장됐는지 확인용). 메모·이름은 담지 않는다.
+    if (lastSession != null)
+      'lastSession': {
+        'id': lastSession.id,
+        'startedAt': lastSession.startedAt.toUtc().toIso8601String(),
+        'planSeq': lastSession.planSeq,
+        'planDayKey': lastSession.planDayKey,
+        'exercises': [
+          for (final e in lastSession.exercises)
+            {
+              'exerciseId': e.exerciseId,
+              'liftKey': e.liftKey,
+              'sets': [
+                for (final w in e.sets)
+                  {
+                    'warmup': w.isWarmup,
+                    'done': w.isCompleted,
+                    'kg': w.weightKg,
+                    'reps': w.reps,
+                    'targetKg': w.targetWeightKg,
+                    'targetReps': w.targetReps,
+                    'targetRepsMax': w.targetRepsMax,
+                    'amrap': w.isAmrap,
+                  },
+              ],
+            },
+        ],
+      },
     'instanceCount': instances.length,
     'instancesError': ?instancesError,
     'instances': [
@@ -92,6 +128,25 @@ Map<String, Object?> buildFullDiagnostics({
             apiBaseUrl: apiBaseUrl,
           )..remove('apiBaseUrl')..remove('copiedAt'),
           if (i.error != null) 'error': i.error,
+          // 다음 회차의 세트 목표(서버가 준 계획 그대로).
+          if (i.plan.isNotEmpty)
+            'nextPlanSets': [
+              for (final e in i.plan.first.exercises)
+                {
+                  'key': e.key,
+                  'exerciseId': e.exerciseId,
+                  'sets': [
+                    for (final ps in e.sets)
+                      {
+                        'warmup': ps.isWarmup,
+                        'targetKg': ps.targetWeightKg,
+                        'targetReps': ps.targetReps,
+                        'targetRepsMax': ps.targetRepsMax,
+                        'amrap': ps.isAmrap,
+                      },
+                  ],
+                },
+            ],
         },
     ],
     if (health != null)
@@ -173,6 +228,11 @@ Future<Map<String, Object?>> collectFullDiagnostics(WidgetRef ref, {required Str
     health = await HealthPrefs.load();
     sound = await loadRestSoundSettings();
   } catch (_) {}
+  Session? last;
+  try {
+    final done = await ref.read(sessionRepositoryProvider).watchFinishedSessions().first;
+    if (done.isNotEmpty) last = done.reduce((a, b) => a.startedAt.isAfter(b.startedAt) ? a : b);
+  } catch (_) {}
   return buildFullDiagnostics(
     now: ref.read(clockProvider)(),
     apiBaseUrl: AppConfig.apiBaseUrl,
@@ -185,6 +245,7 @@ Future<Map<String, Object?>> collectFullDiagnostics(WidgetRef ref, {required Str
     instancesError: listError,
     health: health,
     restSound: sound,
+    lastSession: last,
   );
 }
 
@@ -198,7 +259,8 @@ class DiagnosticsExportTile extends ConsumerWidget {
     return ListTile(
       key: const Key('diagExportTile'),
       title: Text(l.diagExportTitle),
-      subtitle: Text(l.diagExportDesc),
+      subtitle: Text('${l.diagExportDesc}\n${l.diagAppBuild(AppConfig.buildLabel)}', key: const Key('diagAppBuild')),
+      isThreeLine: true,
       trailing: const Icon(Icons.chevron_right),
       onTap: () => showDialog<void>(context: context, builder: (_) => const _DiagnosticsDialog()),
     );

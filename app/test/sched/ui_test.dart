@@ -94,9 +94,9 @@ void main() {
       expect(s.programInstanceId, isNull);
       expect(s.exercises.first.note, '벨트');
       expect(s.exercises.first.sets.first.targetRestSec, 180);
-      // 세션 화면: 목표가 "80kg × 12~15 · RIR 3"로 보인다.
+      // 세션 화면: 목표가 "80kg × 12-15 · RIR 3"로 보인다.
       expect(find.byKey(Key('target-${s.exercises.first.sets.first.id}')), findsOneWidget);
-      expect(find.text('80kg × 12~15 · RIR 3'), findsOneWidget);
+      expect(find.text('80kg × 12-15 · RIR 3'), findsOneWidget);
     });
 
     testWidgets('진행 중이면 "이어서", 끝나면 카드가 사라진다', (t) async {
@@ -361,7 +361,7 @@ void main() {
       await settle(t);
       expect(t.widget<TextField>(find.byKey(const Key('sched-title'))).controller!.text, 'B-2 하체 2');
       expect(find.text('휴식 3:00'), findsOneWidget);
-      expect(find.text('12~15'), findsWidgets, reason: '범위는 표에 8~10처럼');
+      expect(find.text('12-15'), findsWidgets, reason: '범위는 표에 8-10처럼');
       await t.tap(find.byKey(const Key('sched-set-row-0-0')));
       await settle(t);
       await t.tap(find.byKey(const Key('sched-set-details')));

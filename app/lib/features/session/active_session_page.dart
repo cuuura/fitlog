@@ -1047,6 +1047,17 @@ class _ExerciseCard extends ConsumerWidget {
                     previousOtherLocation: lastFromOtherLocation(last, session.locationId),
                   ),
                 ),
+                if (se.sets.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
+                    child: Text(
+                      l.sessionReorderHint,
+                      key: Key('reorder-hint-${se.id}'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: se.sets.isEmpty

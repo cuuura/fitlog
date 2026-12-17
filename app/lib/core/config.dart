@@ -30,4 +30,10 @@ abstract final class AppConfig {
     'APP_DOWNLOAD_URL',
     defaultValue: 'https://github.com/cuuura/fitlog/releases/download/test-build/fitlog-test.apk',
   );
+
+  /// CI 빌드 번호와 커밋(앞 7자). 로컬 빌드는 빈 값. 설정·진단 정보에 보여 어떤 APK인지 가려낸다.
+  static const buildNumber = String.fromEnvironment('BUILD_NUMBER');
+  static const buildSha = String.fromEnvironment('BUILD_SHA');
+  static String get buildLabel =>
+      buildNumber.isEmpty && buildSha.isEmpty ? 'local' : '$buildNumber${buildSha.isEmpty ? '' : ' ($buildSha)'}';
 }

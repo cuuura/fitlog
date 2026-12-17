@@ -43,7 +43,7 @@ class PlanRow {
 
 String _num(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
-String _rangeText(int reps, int? max) => max != null && max > reps ? '$reps~$max' : '$reps';
+String _rangeText(int reps, int? max) => max != null && max > reps ? '$reps-$max' : '$reps';
 
 /// 계획 세트의 횟수 칸: '6–8', AMRAP '8+', 시간 세트 '45초', 총 반복 '총 50회'.
 String planRepsCell(AppLocalizations l, PlannedSet s) {

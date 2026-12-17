@@ -3362,7 +3362,7 @@
   "edCount": "세트 수",
   "edReps": "횟수",
   "edRepsMax": "최대 횟수",
-  "edRepsMaxHelp": "범위로 할 때만 적어요(예: 8~12)",
+  "edRepsMaxHelp": "범위로 할 때만 적어요(예: 8-12)",
   "edLoadType": "무게",
   "edLoadValuePercent": "비율",
   "edRpeMode": "기준",
@@ -5030,7 +5030,7 @@
   "revARestAlarmStream": "무음·진동 모드에서도 울리기",
   "revARestAlarmStreamDesc": "알람 소리 크기로 울려서 휴대폰이 무음이어도 들려요",
   "revARestPreview": "미리 듣기",
-  "revBTargetRange": "목표 {min}~{max}회 × {weight}",
+  "revBTargetRange": "목표 {min}-{max}회 × {weight}",
   "@revBTargetRange": {
     "placeholders": {
       "min": {
@@ -5044,7 +5044,7 @@
       }
     }
   },
-  "revBTargetRangeReps": "목표 {min}~{max}회",
+  "revBTargetRangeReps": "목표 {min}-{max}회",
   "@revBTargetRangeReps": {
     "placeholders": {
       "min": {
@@ -5149,5 +5149,8 @@
   "webFormTimeTitle": "시간",
   "webFormSaveTooltip": "저장 (Ctrl+S)",
   "pickRecommendedFirst": "추천 먼저",
-  "pickRecommendedBadge": "추천"
+  "pickRecommendedBadge": "추천",
+  "diagAppBuild": "앱 빌드 {build}",
+  "@diagAppBuild": {"placeholders": {"build": {"type": "String"}}},
+  "sessionReorderHint": "세트를 길게 눌러 끌거나 위의 ↕ 버튼으로 순서를 바꿀 수 있어요"
 }

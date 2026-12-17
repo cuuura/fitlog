@@ -161,7 +161,7 @@ void main() {
   });
 
   group('운동 화면', () {
-    testWidgets('총 반복: 남은 반복 N회(목표 50~100) 표시, 세트를 더하면 합이 줄어든다', (t) async {
+    testWidgets('총 반복: 남은 반복 N회(목표 50-100) 표시, 세트를 더하면 합이 줄어든다', (t) async {
       final h = await _home(
         t,
         _plan(
@@ -184,11 +184,11 @@ void main() {
       // 횟수는 미리 채우지 않는다
       expect(se.sets.single.reps, isNull);
       expect(se.sets.single.totalRepsMin, 50);
-      expect(find.text('남은 반복 50회 (목표 50~100)'), findsOneWidget);
+      expect(find.text('남은 반복 50회 (목표 50-100)'), findsOneWidget);
       final now = DateTime.utc(2026, 11, 26, 9);
       await h.sessions.updateSet(se.sets.single.copyWith(reps: () => 20, completedAt: () => now));
       await _settle(t);
-      expect(find.text('남은 반복 30회 (목표 50~100)'), findsOneWidget);
+      expect(find.text('남은 반복 30회 (목표 50-100)'), findsOneWidget);
       // 세트를 마음대로 더하고(계획 밖) 그 횟수도 합에 들어간다
       await t.tap(find.byKey(Key('add-set-${se.id}')));
       await _settle(t);
@@ -196,7 +196,7 @@ void main() {
       await h.sessions.updateSet(added.copyWith(reps: () => 40, completedAt: () => now));
       await _settle(t);
       expect(find.text('남은 반복 -10회'), findsNothing);
-      expect(find.text('목표 달성 · 합계 60회 (목표 50~100)'), findsOneWidget);
+      expect(find.text('목표 달성 · 합계 60회 (목표 50-100)'), findsOneWidget);
     });
 
     testWidgets('시간 세트: 목표 45초, 시작/정지 타이머가 durationSec 를 기록하고 직접 입력도 된다', (t) async {

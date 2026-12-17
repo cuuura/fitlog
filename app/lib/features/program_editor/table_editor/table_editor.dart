@@ -463,7 +463,7 @@ class _TableEditorViewState extends State<TableEditorView> {
               RxKind.bodyweight => l.webGridBodyweight,
               _ => '-',
             };
-      final reps = rx.reps == null ? '?' : (rx.repsMax != null ? '${rx.reps}~${rx.repsMax}' : '${rx.reps}${rx.amrap ? '+' : ''}');
+      final reps = rx.reps == null ? '?' : (rx.repsMax != null ? '${rx.reps}-${rx.repsMax}' : '${rx.reps}${rx.amrap ? '+' : ''}');
       sub = '×$reps${count > 1 ? ' · ${l.webGridSetsOf(count)}' : ''}';
     }
     return Container(

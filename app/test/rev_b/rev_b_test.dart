@@ -121,14 +121,14 @@ void main() {
       expect(find.byType(ExerciseRecordsPage), findsOneWidget);
     });
 
-    testWidgets('범위 목표: 8~10 표기, 안 건드리고 완료하면 8, 스텝은 아래 끝에서 시작', (t) async {
+    testWidgets('범위 목표: 8-10 표기, 안 건드리고 완료하면 8, 스텝은 아래 끝에서 시작', (t) async {
       final e = env.AppEnv();
       await start(e, [ps(0, max: 10), ps(1, max: 10), ps(2, max: 10)]);
       await e.pump(t, initial: Routes.session, size: const Size(800, 1800));
       var cur = await active(e);
       final ids = [for (final w in cur.exercises.single.sets) w.id];
-      expect(find.text('목표 8~10회 × 60 kg (한쪽 20)'), findsOneWidget);
-      expect(find.textContaining('8~10'), findsWidgets);
+      expect(find.text('목표 8-10회 × 60 kg (한쪽 20)'), findsOneWidget);
+      expect(find.textContaining('8-10'), findsWidgets);
       // 횟수 칸이 비어 있어도 +1은 9, -1은 7
       for (final id in ids) {
         await e.sessions.updateSet(cur.exercises.single.sets.firstWhere((w) => w.id == id).copyWith(reps: () => null));
