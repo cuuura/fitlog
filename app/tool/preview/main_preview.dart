@@ -43,6 +43,8 @@ Future<void> main() async {
       _ex('ex-row', '체스트 서포티드 T바 로우', ExerciseType.MACHINE, Muscle.LATS),
       _ex('ex-pull', '랫 풀다운', ExerciseType.MACHINE, Muscle.LATS),
       _ex('ex-curl', '덤벨 컬', ExerciseType.DUMBBELL, Muscle.BICEPS),
+      _ex('ex-face', '페이스 풀', ExerciseType.MACHINE, Muscle.LATS),
+      _ex('ex-ham', '레그 컬', ExerciseType.MACHINE, Muscle.HAMSTRINGS),
     ],
   );
   final sessions = MemorySessionRepository(now: now);
@@ -77,7 +79,29 @@ Future<void> main() async {
         'key': 'curl',
         'exerciseId': 'ex-curl',
         'accessory': true,
-        'sets': [for (var i = 0; i < 3; i++) _set('B2.2.$i', 10, 10, max: 15)],
+        'sets': [
+          _set('B2.2.0', 12, 6, warmup: true),
+          for (var i = 1; i < 4; i++) _set('B2.2.$i', 10, 10, max: 15),
+        ],
+      },
+      {
+        'key': 'face',
+        'exerciseId': 'ex-face',
+        'accessory': true,
+        'sets': [
+          _set('B2.3.0', 15, 10, warmup: true),
+          _set('B2.3.1', 12, 15, warmup: true),
+          for (var i = 2; i < 5; i++) _set('B2.3.$i', 12, 20, max: 15),
+        ],
+      },
+      {
+        'key': 'ham',
+        'exerciseId': 'ex-ham',
+        'accessory': true,
+        'sets': [
+          _set('B2.4.0', 12, 15, warmup: true),
+          for (var i = 1; i < 4; i++) _set('B2.4.$i', 8, 30, max: 12),
+        ],
       },
     ],
   });

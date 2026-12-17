@@ -64,6 +64,8 @@
                 <category android:name="android.intent.category.HEALTH_PERMISSIONS"/>
             </intent-filter>
         </activity-alias>
+        <!-- 휴식 종료 소리·진동을 끝나는 시각에 직접 낸다(RestAlarm.kt). -->
+        <receiver android:exported="false" android:name=".RestAlarmReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
             <intent-filter>

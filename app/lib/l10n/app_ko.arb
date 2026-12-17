@@ -5152,5 +5152,7 @@
   "pickRecommendedBadge": "추천",
   "diagAppBuild": "앱 빌드 {build}",
   "@diagAppBuild": {"placeholders": {"build": {"type": "String"}}},
-  "sessionReorderHint": "세트를 길게 눌러 끌거나 위의 ↕ 버튼으로 순서를 바꿀 수 있어요"
+  "sessionReorderHint": "세트를 길게 눌러 끌거나 위의 ↕ 버튼으로 순서를 바꿀 수 있어요",
+  "workoutNotifTitle": "운동 중",
+  "workoutNotifAllDone": "모든 세트 완료"
 }

@@ -8,6 +8,7 @@ import 'core/theme.dart';
 import 'core/reminders/reminder_service.dart';
 import 'data/sync/sync_lifecycle.dart';
 import 'features/health/health_providers.dart' show HealthImportLifecycle;
+import 'features/rest_timer/workout_notification.dart';
 import 'l10n/gen/app_localizations.dart';
 
 class FitlogApp extends ConsumerWidget {
@@ -22,7 +23,9 @@ class FitlogApp extends ConsumerWidget {
         darkTheme: AppTheme.dark(),
         themeMode: ThemeMode.system,
         routerConfig: ref.watch(routerProvider),
-        builder: (context, child) => ServerWakingBanner(wake: ref.watch(serverWakeProvider), child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => WorkoutNotificationLifecycle(
+          child: ServerWakingBanner(wake: ref.watch(serverWakeProvider), child: child ?? const SizedBox.shrink()),
+        ),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
       ),

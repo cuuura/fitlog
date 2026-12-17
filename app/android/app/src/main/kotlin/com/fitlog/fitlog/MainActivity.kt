@@ -31,6 +31,39 @@ class MainActivity : FlutterFragmentActivity() {
         MethodChannel(messenger, "fitlog/integrity").setMethodCallHandler { call, result ->
             onIntegrityCall(call, result)
         }
+        // 휴식 종료 소리·진동(RestAlarm.kt).
+        MethodChannel(messenger, "fitlog/rest_alarm").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "schedule" -> {
+                        val at = call.argument<Number>("atMs")?.toLong()
+                        if (at == null) {
+                            result.error("BAD_ARGUMENT", "atMs required", null)
+                        } else {
+                            RestAlarm.schedule(
+                                applicationContext, at, call.argument<String>("sound"),
+                                call.argument<Boolean>("alarmStream") ?: true
+                            )
+                            result.success(true)
+                        }
+                    }
+                    "cancel" -> {
+                        RestAlarm.cancel(applicationContext)
+                        result.success(true)
+                    }
+                    "fire" -> result.success(
+                        RestAlarm.fire(
+                            applicationContext, call.argument<String>("sound"),
+                            call.argument<Boolean>("alarmStream") ?: true
+                        ) {}
+                    )
+                    "headset" -> result.success(RestAlarm.headsetConnected(applicationContext))
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("REST_ALARM_FAILED", e.message, null)
+            }
+        }
     }
 
     private fun onIntegrityCall(call: MethodCall, result: MethodChannel.Result) {

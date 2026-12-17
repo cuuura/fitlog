@@ -1150,7 +1150,11 @@ Future<bool> completeSetChecked(
     session,
     set,
     true,
-    timerLabel: l.sessionRestLabel(exerciseName, n),
+    // 워밍업은 따로 세어 "W 1세트", 본 세트는 워밍업을 뺀 번호로 보여 준다.
+    timerLabel: () {
+      final x = setNumber(se, set);
+      return l.sessionRestLabel(x.warmup ? '$exerciseName ${l.sessionWarmupShort}' : exerciseName, x.n);
+    }(),
     nextText: nextText,
   );
   return true;

@@ -28,6 +28,9 @@ const restSoundAlarmKey = 'restSoundAlarm.v1';
 const legacyRestDoneChannelId = 'rest_timer_done';
 const restDoneChannelPrefix = 'rest_done_';
 
+/// 종료 알림 채널(표시만, 소리·진동 없음). 소리·진동은 앱이 직접 낸다.
+const restDoneQuietChannelId = 'rest_done_quiet';
+
 class RestSoundSettings {
   final RestSound sound;
 

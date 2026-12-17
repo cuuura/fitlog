@@ -4964,5 +4964,7 @@
   "pickRecommendedBadge": "Recommended",
   "diagAppBuild": "App build {build}",
   "@diagAppBuild": {"placeholders": {"build": {"type": "String"}}},
-  "sessionReorderHint": "Long-press and drag a set, or use ↕ above, to reorder"
+  "sessionReorderHint": "Long-press and drag a set, or use ↕ above, to reorder",
+  "workoutNotifTitle": "Workout in progress",
+  "workoutNotifAllDone": "All sets done"
 }

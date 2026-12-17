@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -42,12 +43,34 @@ abstract interface class RestTimerNotifier {
   set actionHandler(void Function(RestTimerAction action)? handler);
 }
 
+/// 운동이 끝날 때까지 떠 있는 알림. 세트 진행 중에는 경과 시간(위로 세는 시계), 휴식 중에는 [RestTimerNotifier.showRunning]의
+/// 남은 시간을 같은 알림 자리에 보여 준다. 알림 구현이 이 인터페이스도 구현하면 쓰고, 아니면 아무것도 하지 않는다.
+abstract interface class WorkoutNotifier {
+  /// 세트 진행 중 알림을 띄우거나 갱신한다. [since]부터 흐른 시간을 시스템이 센다.
+  Future<void> showWorking({required DateTime since, required String title, String? body});
+
+  /// 같은 내용이라도 다음 [showWorking]이 다시 띄우게 한다(사용자가 알림을 밀어 지웠을 수 있다).
+  Future<void> clearWorkingCache();
+
+  /// 운동이 끝났다: 진행 중·종료 알림과 예약을 모두 지운다.
+  Future<void> clearWorkout();
+}
+
+class _NoopWorkoutNotifier implements WorkoutNotifier {
+  @override
+  Future<void> showWorking({required DateTime since, required String title, String? body}) async {}
+  @override
+  Future<void> clearWorkingCache() async {}
+  @override
+  Future<void> clearWorkout() async {}
+}
+
 /// flutter_local_notifications 구현. Android 전용(다른 플랫폼에서는 아무것도 하지 않는다).
-class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource, RestSoundService {
+class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource, RestSoundService, WorkoutNotifier {
+  static const _alarm = MethodChannel('fitlog/rest_alarm');
   static const _runningId = 7001;
   static const _doneId = 7002;
   static const _warnId = 7003;
-  static const _previewId = 7004;
   static const _actionAdd30 = 'rest_add30';
   static const _actionSkip = 'rest_skip';
 
@@ -93,7 +116,7 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
   /// 지금 설정의 종료 채널만 남기고 예전 종료 채널(rest_timer_done 포함)을 지운다.
   Future<void> _cleanupChannels([RestSoundSettings? settings]) async {
     try {
-      final cur = (settings ?? await loadRestSoundSettings()).channelId;
+      const cur = restDoneQuietChannelId;
       final android = _android;
       if (android == null) return;
       final all = await android.getNotificationChannels() ?? const [];
@@ -107,20 +130,17 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
     } catch (_) {}
   }
 
-  AndroidNotificationDetails _doneDetails(AppLocalizations l, RestSoundSettings cfg) {
-    final raw = cfg.sound.rawName;
-    final silent = cfg.sound == RestSound.silent;
+  /// 종료 알림은 화면 표시만 한다. 소리·진동은 끝나는 시각에 앱이 직접 낸다(안드로이드 RestAlarm):
+  /// 이어폰이 있으면 이어폰으로, 없으면 벨소리 모드·설정에 따라 소리, 그리고 진동.
+  AndroidNotificationDetails _doneDetails(AppLocalizations l) {
     return AndroidNotificationDetails(
-      cfg.channelId,
+      restDoneQuietChannelId,
       l.timerChannelDone,
       channelDescription: l.timerChannelDoneDesc,
       importance: Importance.high,
       priority: Priority.high,
-      playSound: !silent,
-      sound: raw == null ? null : RawResourceAndroidNotificationSound(raw),
-      audioAttributesUsage: cfg.alarmStream ? AudioAttributesUsage.alarm : AudioAttributesUsage.notification,
-      enableVibration: true,
-      vibrationPattern: Int64List.fromList([0, 400, 200, 400, 200, 400]),
+      playSound: false,
+      enableVibration: false,
       visibility: NotificationVisibility.public,
     );
   }
@@ -135,15 +155,8 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
   @override
   Future<void> previewSound(RestSoundSettings s) async {
     if (!_supported) return;
-    await _init();
-    final l = _l10n;
-    await _plugin.show(
-      id: _previewId,
-      title: l.timerDoneTitle,
-      body: l.timerDoneBody,
-      notificationDetails: NotificationDetails(android: _doneDetails(l, s)),
-      payload: restTimerNotificationPayload,
-    );
+    // 실제 종료 때와 같은 경로(이어폰·벨소리 모드 판단 포함)로 들려준다.
+    await _alarm.invokeMethod<Object?>('fire', {'sound': s.sound.name, 'alarmStream': s.alarmStream});
   }
 
   @override
@@ -168,7 +181,9 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
   }
 
   @override
-  Future<void> showRunning({required DateTime endsAt, required int totalSec, String? label, String? body, required DateTime now}) async {
+  Future<void> showRunning({required DateTime endsAt, required int totalSec, String? label, String? body, required DateTime now}) => _enqueue(() => _showRunning(endsAt: endsAt, totalSec: totalSec, label: label, body: body, now: now));
+
+  Future<void> _showRunning({required DateTime endsAt, required int totalSec, String? label, String? body, required DateTime now}) async {
     if (!_supported) return;
     await _init();
     final l = _l10n;
@@ -176,28 +191,112 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
     final title = label == null || label.isEmpty ? l.timerRestTitle : l.timerRestTitleWithLabel(label);
     final text = body == null || body.isEmpty ? l.timerRunningBody : body;
     final gen = ++_runningGen;
+    // 지난 휴식의 '휴식 끝' 알림이 남아 있으면 지운다(새 휴식이 시작됐다).
+    await _plugin.cancel(id: _doneId);
     await _postRunning(endsAt: endsAt, totalSec: totalSec, title: title, body: text, now: now);
     // 남은 시간 막대는 스스로 움직이지 못하므로 앱이 살아 있는 동안 몇 초마다 다시 그린다(숫자는 시스템이 센다).
     _refresh?.cancel();
     _refresh = Timer.periodic(const Duration(seconds: 3), (t) {
       final n = DateTime.now();
-      if (gen != _runningGen || !endsAt.isAfter(n)) {
+      if (gen != _runningGen || endsAt.difference(n).inMilliseconds < 2000) {
         t.cancel();
         return;
       }
       unawaited(_postRunning(endsAt: endsAt, totalSec: totalSec, title: title, body: text, now: n, gen: gen));
     });
 
-    final cfg = await loadRestSoundSettings();
+    final mode = await _scheduleMode();
+    final when = tz.TZDateTime.from(endsAt, tz.UTC);
+    // 휴식이 끝나는 순간 같은 알림 자리를 '세트 진행 중'(경과 시간)으로 바꾼다. 앱이 꺼져 있어도 예약이 바꿔 준다.
+    await _plugin.zonedSchedule(
+      id: _runningId,
+      title: l.workoutNotifTitle,
+      body: body,
+      scheduledDate: when,
+      payload: restTimerNotificationPayload,
+      notificationDetails: NotificationDetails(android: _workingDetails(l, endsAt)),
+      androidScheduleMode: mode,
+    );
     await _plugin.zonedSchedule(
       id: _doneId,
       title: l.timerDoneTitle,
       body: l.timerDoneBody,
-      scheduledDate: tz.TZDateTime.from(endsAt, tz.UTC),
+      scheduledDate: when,
       payload: restTimerNotificationPayload,
-      notificationDetails: NotificationDetails(android: _doneDetails(l, cfg)),
-      androidScheduleMode: await _scheduleMode(),
+      notificationDetails: NotificationDetails(android: _doneDetails(l)),
+      androidScheduleMode: mode,
     );
+    // 소리·진동 예약(이어폰이면 이어폰으로).
+    final cfg = await loadRestSoundSettings();
+    try {
+      await _alarm.invokeMethod<Object?>('schedule', {
+        'atMs': endsAt.millisecondsSinceEpoch,
+        'sound': cfg.sound.name,
+        'alarmStream': cfg.alarmStream,
+      });
+    } catch (_) {}
+  }
+
+  AndroidNotificationDetails _workingDetails(AppLocalizations l, DateTime since) => AndroidNotificationDetails(
+    'rest_timer_running',
+    l.timerChannelRunning,
+    channelDescription: l.timerChannelRunningDesc,
+    importance: Importance.low,
+    priority: Priority.low,
+    ongoing: true,
+    requestPromotedOngoing: true,
+    autoCancel: false,
+    onlyAlertOnce: true,
+    playSound: false,
+    enableVibration: false,
+    showWhen: true,
+    when: since.millisecondsSinceEpoch,
+    usesChronometer: true,
+    visibility: NotificationVisibility.public,
+  );
+
+  String? _workingKey;
+
+  @override
+  Future<void> showWorking({required DateTime since, required String title, String? body}) => _enqueue(() => _showWorking(since: since, title: title, body: body));
+
+  Future<void> _showWorking({required DateTime since, required String title, String? body}) async {
+    if (!_supported) return;
+    final key = '${since.millisecondsSinceEpoch}|$title|$body';
+    if (key == _workingKey) return;
+    _workingKey = key;
+    await _init();
+    _runningGen++;
+    _refresh?.cancel();
+    _refresh = null;
+    final l = _l10n;
+    // 휴식 끝에 맞춰 둔 예약(같은 id)이 남아 있으면 나중에 덮어쓰므로 먼저 지운다.
+    await _plugin.cancel(id: _runningId);
+    await _plugin.show(
+      id: _runningId,
+      title: title,
+      body: body,
+      payload: restTimerNotificationPayload,
+      notificationDetails: NotificationDetails(android: _workingDetails(l, since)),
+    );
+  }
+
+  @override
+  Future<void> clearWorkingCache() async => _workingKey = null;
+
+  @override
+  Future<void> clearWorkout() async {
+    _workingKey = null;
+    await cancel();
+    await _enqueue(() => _plugin.cancel(id: _doneId));
+  }
+
+  /// 알림 작업을 요청 순서대로 하나씩 실행한다(지우기와 띄우기가 뒤바뀌어 알림이 사라지는 일을 막는다).
+  Future<void> _queue = Future<void>.value();
+  Future<void> _enqueue(Future<void> Function() f) {
+    final next = _queue.then((_) => f());
+    _queue = next.catchError((Object _) {});
+    return next;
   }
 
   int _runningGen = 0;
@@ -248,7 +347,6 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
             maxProgress: maxSec,
             progress: remainingSec,
             visibility: NotificationVisibility.public,
-            timeoutAfter: remainingMs,
             actions: [
               AndroidNotificationAction(_actionAdd30, l.timerAddSeconds(30), showsUserInterface: true),
               AndroidNotificationAction(_actionSkip, l.timerSkip, showsUserInterface: true),
@@ -316,12 +414,18 @@ class LocalRestTimerNotifier implements RestTimerNotifier, NotificationTapSource
   }
 
   @override
-  Future<void> cancel() async {
+  Future<void> cancel() => _enqueue(() => _cancel());
+
+  Future<void> _cancel() async {
     _runningGen++;
     _refresh?.cancel();
     _refresh = null;
+    _workingKey = null;
     if (!_supported) return;
     await _init();
+    try {
+      await _alarm.invokeMethod<Object?>('cancel');
+    } catch (_) {}
     await _plugin.cancel(id: _runningId);
     await _plugin.cancel(id: _doneId);
     await _plugin.cancel(id: _warnId);
@@ -349,3 +453,8 @@ class NoopRestTimerNotifier implements RestTimerNotifier {
 }
 
 final restTimerNotifierProvider = Provider<RestTimerNotifier>((ref) => LocalRestTimerNotifier());
+
+final workoutNotifierProvider = Provider<WorkoutNotifier>((ref) {
+  final n = ref.watch(restTimerNotifierProvider);
+  return n is WorkoutNotifier ? n as WorkoutNotifier : _NoopWorkoutNotifier();
+});

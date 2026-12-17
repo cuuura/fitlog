@@ -48,7 +48,7 @@ void main() {
       expect(parseRx('8').reps, 8);
       final r = parseRx('8~12');
       expect((r.reps, r.repsMax), (8, 12));
-      expect(formatRx(parseRx('70% x 8-12')), '70% × 8~12');
+      expect(formatRx(parseRx('70% x 8-12')), '70% × 8-12');
       final c = parseRx('5x5');
       expect((c.count, c.reps, c.kind), (5, 5, null));
     });

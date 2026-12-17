@@ -327,7 +327,7 @@ void main() {
           {'addKg': -5, 'reps': 10, 'repsMax': 12},
         ],
       };
-      expect(formatRx(effectiveRx(set, 1)), '60% × 8~12');
+      expect(formatRx(effectiveRx(set, 1)), '60% × 8-12');
       expect(formatRx(effectiveRx(set, 2)), '쉼');
       expect(formatRx(effectiveRx(set, 3)), '60% × 10~12 -5kg');
     });

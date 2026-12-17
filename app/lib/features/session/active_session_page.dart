@@ -110,10 +110,17 @@ class _ActiveSessionPageState extends ConsumerState<ActiveSessionPage> {
       return found;
     }
 
-    Future<void> go() async {
+    Future<void> go([int tries = 0]) async {
       if (!mounted) return;
       final row = findRow();
-      if (row == null) return;
+      if (row == null) {
+        // 느린 기기에서 펼친 종목의 세트 줄이 아직 안 그려졌을 수 있다: 잠깐 뒤 다시 찾는다.
+        if (tries < 4) {
+          _focusTimer?.cancel();
+          _focusTimer = Timer(const Duration(milliseconds: 150), () => go(tries + 1));
+        }
+        return;
+      }
       await Scrollable.ensureVisible(
         row,
         duration: const Duration(milliseconds: 150),
