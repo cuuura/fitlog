@@ -572,29 +572,46 @@ class _PlanCard extends ConsumerWidget {
                 ],
               )
             else
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  key: Key('plan-start-$id'),
-                  onPressed: next == null || blocked
-                      ? null
-                      : isCurrent
-                      ? () => context.push(Routes.session)
-                      : onStart,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.play_arrow),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          isCurrent ? l.revCResumeWorkout : l.homeStartWorkout,
-                          textAlign: TextAlign.center,
-                        ),
+              // 오늘(또는 날짜 없는) 회차도 건너뛸 수 있다. 요일 고정 진행은 지난 회차가 서버에서 자동으로
+              // 넘어가 '밀린' 카드가 거의 안 생기므로, 밀린 카드에만 두면 건너뛰기가 사라진 것처럼 보인다.
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      key: Key('plan-start-$id'),
+                      onPressed: next == null || blocked
+                          ? null
+                          : isCurrent
+                          ? () => context.push(Routes.session)
+                          : onStart,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.play_arrow),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              isCurrent ? l.revCResumeWorkout : l.homeStartWorkout,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  if (upcoming == null) ...[
+                    const SizedBox(width: 8),
+                    TextButton(
+                      key: Key('plan-skip-$id'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        foregroundColor: c.fg2,
+                      ),
+                      onPressed: next == null ? null : onSkip,
+                      child: Text(l.homeSkip),
+                    ),
+                  ],
+                ],
               ),
             if (blocked)
               Padding(

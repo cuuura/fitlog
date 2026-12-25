@@ -35,6 +35,9 @@ Map<String, Object?> _set(String key, int reps, double kg, {int? max, bool warmu
   'restSec': warmup ? 60 : 120,
 };
 
+// --dart-define=PREVIEW_HOME=true 면 운동을 시작하지 않고 홈('오늘') 화면을 띄운다.
+const _home = bool.fromEnvironment('PREVIEW_HOME');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   DateTime now() => DateTime.now().toUtc();
@@ -57,6 +60,7 @@ Future<void> main() async {
     'dayName': 'A-2 상체 당기기',
     'week': 2,
     'cycle': 1,
+    if (_home) 'scheduledDate': DateTime.now().toUtc().toIso8601String(),
     'exercises': [
       {
         'key': 'row',
@@ -105,10 +109,26 @@ Future<void> main() async {
       },
     ],
   });
-  await sessions.startSession(tz: 'Asia/Seoul', plan: plan);
+  final cache = MemoryPlanCache(programs);
+  if (_home) {
+    // 홈 화면 확인: 요일 고정 진행의 '오늘 예정' 카드
+    programs.instances['inst-1'] = Instance(
+      id: 'inst-1',
+      programId: 'p1',
+      name: 'Balanced Strength Powerbuilding V1',
+      status: InstanceStatus.ACTIVE,
+      skipPolicy: SkipPolicy.FIXED_DATE,
+      startDate: DateTime(2026, 12, 7),
+      state: const InstanceState(week: 2, cycle: 1, seq: 7),
+    );
+    programs.plans['inst-1'] = [plan];
+    await cache.refresh();
+  } else {
+    await sessions.startSession(tz: 'Asia/Seoul', plan: plan);
+  }
 
   final router = GoRouter(
-    initialLocation: Routes.session,
+    initialLocation: _home ? Routes.home : Routes.session,
     routes: [
       GoRoute(path: Routes.home, builder: (_, _) => const HomePage()),
       GoRoute(path: Routes.session, builder: (_, _) => const ActiveSessionPage()),
@@ -126,7 +146,7 @@ Future<void> main() async {
         sessionRepositoryProvider.overrideWithValue(sessions),
         scheduledWorkoutRepositoryProvider.overrideWithValue(MemoryScheduledWorkoutRepository(now: now)),
         programRepositoryProvider.overrideWithValue(programs),
-        planCacheProvider.overrideWithValue(MemoryPlanCache(programs)),
+        planCacheProvider.overrideWithValue(cache),
         locationRepositoryProvider.overrideWithValue(MemoryLocationRepository()),
         deletionRequestRepositoryProvider.overrideWithValue(MemoryDeletionRequestRepository()),
         exerciseMergeRepositoryProvider.overrideWithValue(MemoryExerciseMergeRepository()),

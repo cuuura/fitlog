@@ -58,8 +58,35 @@ void main() {
     expect(find.text('11월 26일 목요일'), findsOneWidget);
     expect(find.byKey(const Key('plan-main-weight-i1')), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '운동 시작'), findsOneWidget);
-    expect(find.byKey(const Key('plan-skip-i1')), findsNothing);
+    // 오늘 예정 카드에도 건너뛰기가 있다(2026-12-25 실사용: 밀린 카드에만 있어 버튼이 사라져 보임)
+    expect(find.byKey(const Key('plan-skip-i1')), findsOneWidget);
     expect(find.text('자유 운동 시작'), findsOneWidget);
+  });
+
+  testWidgets('홈: 오늘 예정 카드에서 건너뛰기를 눌렀다 취소해도 버튼이 남고 회차는 그대로', (t) async {
+    final h = await _home(t, DateTime(2026, 11, 26));
+    await t.ensureVisible(find.byKey(const Key('plan-skip-i1')));
+    await t.tap(find.byKey(const Key('plan-skip-i1')));
+    await t.pumpAndSettle();
+    expect(find.text('다음 회차를 건너뛸까요?'), findsOneWidget);
+    await t.tap(find.text('취소'));
+    await t.pumpAndSettle();
+    expect(find.text('다음 회차를 건너뛸까요?'), findsNothing);
+    expect(find.byKey(const Key('plan-skip-i1')), findsOneWidget);
+    expect(h.programs.plans['i1']!.first.planSeq, _plan(null).planSeq);
+  });
+
+  testWidgets('홈: 밀린 회차를 건너뛰어 오늘 회차가 된 뒤에도 건너뛰기가 남는다', (t) async {
+    final h = await _home(t, DateTime(2026, 11, 25));
+    expect(find.byKey(const Key('plan-skip-i1')), findsOneWidget);
+    // 서버가 지난 회차를 넘긴 뒤의 상태: 다음 회차가 오늘 예정
+    h.programs.plans['i1'] = [_plan(DateTime(2026, 11, 26))];
+    await h.planCache.refresh();
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('하루 밀림'), findsNothing);
+    expect(find.byKey(const Key('plan-skip-i1')), findsOneWidget);
   });
 
   testWidgets('홈: 밀린 카드는 하루 밀림 칩, 테두리 시작과 건너뛰기', (t) async {
@@ -77,6 +104,7 @@ void main() {
     expect(find.text('3주차 · 데이 A · 시작 전'), findsOneWidget);
     expect(find.byKey(const Key('plan-late-i1')), findsNothing);
     expect(find.widgetWithText(FilledButton, '운동 시작'), findsOneWidget);
+    expect(find.byKey(const Key('plan-skip-i1')), findsNothing);
   });
 
   test('규칙 목록: AMRAP 표·실패·반올림, 디로드는 정의에 있을 때만', () {
