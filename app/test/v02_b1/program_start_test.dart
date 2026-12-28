@@ -227,6 +227,26 @@ void main() {
     });
   });
 
+  testWidgets('시작일: 해를 넘긴 날짜(다음 해 1월 4일)도 고를 수 있다', (tester) async {
+    // 2026-12-29 신고: 시작일 달력에서 1월 4일이 비활성. 끝 날짜가 다음 해 1월 1일로 잡혀 있었다.
+    final env = _Env();
+    await env.pump(tester, Routes.programStart('p-tpl'));
+    await _openSchedule(tester);
+    await tester.ensureVisible(find.byKey(const Key('start-date')));
+    await tester.tap(find.byKey(const Key('start-date')));
+    await tester.pumpAndSettle();
+    // 오늘은 2026-11-26. 다음 달로 두 번 넘겨 2027년 1월
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byTooltip('다음 달'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('4'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1월 4일'), findsWidgets);
+  });
+
   group('시작 무게', () {
     testWidgets('제안 미리 채움, 출처 칩·근거, 빈 필수칸이 있어도 버튼은 눌리고 그 칸을 보여 준다', (tester) async {
       final env = _Env();

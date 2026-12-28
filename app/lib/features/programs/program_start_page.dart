@@ -355,8 +355,9 @@ class _StartFormState extends ConsumerState<_StartForm> {
     final d = await showDatePicker(
       context: context,
       initialDate: cur,
-      firstDate: DateTime(cur.year - 1),
-      lastDate: DateTime(cur.year + 1),
+      // 앞뒤 1년. DateTime(year + 1)은 다음 해 1월 1일이라 연말에는 며칠 뒤까지만 골라졌다(2026-12-29 신고: 1월 4일 비활성).
+      firstDate: DateTime(cur.year - 1, cur.month, cur.day),
+      lastDate: DateTime(cur.year + 1, cur.month, cur.day),
     );
     if (d != null) _startDate.value = d;
   }
