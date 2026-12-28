@@ -5154,5 +5154,7 @@
   "@diagAppBuild": {"placeholders": {"build": {"type": "String"}}},
   "sessionReorderHint": "세트를 길게 눌러 끌거나 위의 ↕ 버튼으로 순서를 바꿀 수 있어요",
   "workoutNotifTitle": "운동 중",
-  "workoutNotifAllDone": "모든 세트 완료"
+  "workoutNotifAllDone": "모든 세트 완료",
+  "progStartAssistField": "보조 무게",
+  "progStartAssistHint": "지금 쓰는 보조 무게를 넣어 주세요. 보조 무게는 적을수록 힘들어요"
 }

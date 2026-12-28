@@ -325,6 +325,26 @@ void main() {
       expect(env.programs.instances.values.single.state.working, {'bench': 82.5});
     });
 
+    testWidgets('보조 무게 종목(어시스트)은 1RM×비율 없이 넣은 보조 무게 그대로 시작한다', (tester) async {
+      // 2026-12-28 실사용: 어시스트 풀업 1RM 15 → "시작 무게 12.5 (1RM의 80%)"로 더 힘든 값이 나왔다.
+      // 서버는 보조 종목에 percent 를 주지 않는다(사고 상태 그대로).
+      final env = _Env(settings: const Settings(exerciseWeightMeanings: {'ex-bench': 'ASSISTED'}));
+      env.programs.suggestions['p-tpl'] = const [
+        SuggestItem(key: 'squat', exerciseId: 'ex-squat', needs: SuggestNeeds.TM, oneRmKg: 120, oneRmSource: OneRmSource.MEASURED, suggestedKg: 110),
+        SuggestItem(key: 'bench', exerciseId: 'ex-bench', needs: SuggestNeeds.WORKING),
+      ];
+      await env.pump(tester, Routes.programStart('p-tpl'));
+      expect(find.text('보조 무게'), findsOneWidget);
+      expect(find.byKey(const ValueKey('start-direct-WORKING:bench')), findsNothing);
+      expect(find.byKey(const ValueKey('start-calc-WORKING:bench')), findsNothing);
+      await tester.enterText(_field('WORKING:bench'), '15');
+      await tester.pump();
+      expect(find.textContaining('1RM의 80%'), findsNothing);
+      expect(find.textContaining('보조 무게는 적을수록 힘들어요'), findsOneWidget);
+      await _submit(tester);
+      expect(env.programs.instances.values.single.state.working, {'bench': 15.0});
+    });
+
     testWidgets('직접 입력에 1RM을 넣으면 경고하고, 제안이 있어도 1RM(횟수 1)으로 계산할 수 있다', (tester) async {
       final env = _Env();
       env.programs.suggestions['p-tpl'] = const [

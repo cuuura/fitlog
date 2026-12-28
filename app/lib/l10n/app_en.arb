@@ -4966,5 +4966,7 @@
   "@diagAppBuild": {"placeholders": {"build": {"type": "String"}}},
   "sessionReorderHint": "Long-press and drag a set, or use ↕ above, to reorder",
   "workoutNotifTitle": "Workout in progress",
-  "workoutNotifAllDone": "All sets done"
+  "workoutNotifAllDone": "All sets done",
+  "progStartAssistField": "Assistance weight",
+  "progStartAssistHint": "Enter the assistance you use now. Less assistance is harder"
 }

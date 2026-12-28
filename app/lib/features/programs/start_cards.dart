@@ -11,6 +11,7 @@ import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/ui/one_rm_notice.dart';
 import '../../core/ui/row_menu.dart';
+import '../../core/ui/weight_meaning.dart';
 import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -709,7 +710,11 @@ class _WeightRowState extends ConsumerState<WeightRow> {
   SuggestItem get s => widget.item;
 
   /// 1RM으로 입력받는 줄인가(TM·작업 무게이고 자동 계산 종목이 아니며 직접 입력을 고르지 않음).
-  bool get _rmMode => !_direct && s.needs != SuggestNeeds.E1RM && !s.isDerived;
+  bool get _rmMode => !_direct && !_assisted && s.needs != SuggestNeeds.E1RM && !s.isDerived;
+
+  /// 보조 무게 종목(어시스트 풀업 등, 적을수록 힘들다)인가. 1RM × 비율은 뜻이 반대라 쓰지 않고
+  /// 지금 쓰는 보조 무게를 바로 받는다(2026-12-28 실사용: 1RM 15 → 시작 12.5로 더 힘든 값이 나옴).
+  bool get _assisted => ref.read(exerciseWeightMeaningProvider(s.exerciseId)) == WeightMeaning.ASSISTED;
   double get _pct => s.percentOrDefault;
 
   @override
@@ -900,6 +905,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     final unitText = widget.unit == WeightUnit.KG ? 'kg' : 'lb';
     final kind = _sourceKind(s);
     final id = _itemId(s);
+    final assisted = ref.watch(exerciseWeightMeaningProvider(s.exerciseId)) == WeightMeaning.ASSISTED;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -969,7 +975,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               final rmMode = _rmMode;
               final targetLabel = s.needs == SuggestNeeds.TM ? l.progStartTmField : l.progStartWorkingField;
               return LabeledStepField(
-                label: rmMode ? l.progStartRmField : switch (s.needs) {
+                label: assisted ? l.progStartAssistField : rmMode ? l.progStartRmField : switch (s.needs) {
                   SuggestNeeds.TM => l.progStartTmField,
                   SuggestNeeds.WORKING => l.progStartWorkingField,
                   SuggestNeeds.E1RM => l.progStartE1rmField,
@@ -982,6 +988,8 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                         if (_kg() case final v?) l.progStartRmResult(targetLabel, Units.format(v, widget.unit), (_pct * 100).round()),
                         if (s.optional) l.progStartOptionalHint,
                       ])
+                    : assisted
+                    ? _joinOrNull([l.progStartAssistHint, if (s.optional) l.progStartOptionalHint])
                     : _joinOrNull([
                         if (s.needs == SuggestNeeds.WORKING) l.progStartWorkingHint,
                         if (s.needs == SuggestNeeds.TM) l.progStartTmHint((s.percentOrDefault * 100).round()),
@@ -1006,7 +1014,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
             },
           ),
           // 1RM 모르면 든 무게·횟수로 추정. 1RM 입력/직접 입력 전환(TM·작업 무게만).
-          if (!s.isDerived) ...[
+          if (!s.isDerived && !assisted) ...[
             Wrap(
               children: [
                 TextButton(

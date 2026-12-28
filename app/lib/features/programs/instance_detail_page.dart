@@ -1,4 +1,5 @@
 // B1 소유. PRG-6·8: 진행 중 프로그램 관리(상태·무게·다음 회차·건너뛰기·보조운동·삭제).
+import '../../core/ui/weight_meaning.dart';
 import '../../core/api/analysis_dto.dart' show AccessoryRecommendation;
 import 'recommended_accessories.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -1081,6 +1082,8 @@ class _AdjustRmHelperState extends ConsumerState<_AdjustRmHelper> {
     final theme = Theme.of(context);
     final c = AppColors.of(context);
     final pct = (_pct * 100).round();
+    // 보조 무게 종목(적을수록 힘들다)은 1RM × 비율이 뜻이 반대라 도우미 없이 값 칸만 둔다.
+    if (ref.watch(exerciseWeightMeaningProvider(widget.item?.exerciseId)) == WeightMeaning.ASSISTED) return widget.field;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
