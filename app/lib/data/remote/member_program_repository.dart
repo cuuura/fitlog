@@ -27,6 +27,10 @@ class MemberAssigningProgramRepository extends RemoteProgramRepository {
   @override
   Future<List<SuggestItem>> suggest(String programId) => member.suggest(programId);
 
+  /// 회원 기준 후보 조회 경로는 계약에 없다. 트레이너 본인의 1RM이 회원 값으로 쓰이지 않게 부르지 않는다(화면에도 버튼이 없다).
+  @override
+  Future<List<InferenceCandidate>> inferenceCandidates(String exerciseId) async => const [];
+
   @override
   Future<StartPreview> previewStart(String programId, StartPreviewRequest request) => member.previewStart(programId, request);
 

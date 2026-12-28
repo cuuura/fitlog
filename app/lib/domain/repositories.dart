@@ -205,6 +205,9 @@ abstract interface class ProgramRepository {
   Future<String?> revertInstanceChange(String instanceId, String changeId);
   Future<List<SuggestItem>> suggest(String programId);
 
+  /// v1.2: [exerciseId]의 1RM을 유추할 때 기준으로 쓸 수 있는 내 종목 목록. 온라인 필요.
+  Future<List<InferenceCandidate>> inferenceCandidates(String exerciseId);
+
   /// v1.1: 시작 전 미리 계산(저장 안 함). 필수 입력이 빠지면 400.
   Future<StartPreview> previewStart(String programId, StartPreviewRequest request);
 

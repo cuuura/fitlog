@@ -64,6 +64,8 @@ class RemoteProgramRepository implements ProgramRepository {
   @override
   Future<List<SuggestItem>> suggest(String programId) => api.suggest(programId);
   @override
+  Future<List<InferenceCandidate>> inferenceCandidates(String exerciseId) => api.inferenceCandidates(exerciseId);
+  @override
   Future<StartPreview> previewStart(String programId, StartPreviewRequest request) =>
       api.previewStart(programId, request);
 

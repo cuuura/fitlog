@@ -105,7 +105,7 @@ class ExerciseRecordsPage extends ConsumerWidget {
     );
   }
 
-  /// '현재 1RM' 줄: 값과 출처 라벨(실측·환산·기록 추정·3대에서 유추). 실측 외에는 회색(body-strength.md §3·§6).
+  /// '현재 1RM' 줄: 값과 출처 라벨(실측·환산·기록 추정·다른 종목에서 유추). 실측 외에는 회색(body-strength.md §3·§6).
   Widget _currentOneRm(BuildContext context, WidgetRef ref, AppLocalizations l, ExerciseRecords r, WeightUnit unit) {
     final c = AppColors.of(context);
     final cur = big3Current(r);
@@ -134,13 +134,14 @@ class ExerciseRecordsPage extends ConsumerWidget {
       key: const Key('records-current-onerm'),
       minTileHeight: 64,
       leading: const SizedBox(width: 28),
-      title: Row(
+      title: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Flexible(child: Text(l.recordsCurrentOneRm)),
+          Text(l.recordsCurrentOneRm),
           if (label != null) ...[
-            const SizedBox(width: 8),
             OneRmLowTag(freshness: r.freshness),
-            const SizedBox(width: 4),
             Container(
               key: const Key('records-current-source'),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

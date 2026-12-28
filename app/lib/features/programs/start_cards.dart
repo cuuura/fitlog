@@ -14,7 +14,11 @@ import '../../core/ui/row_menu.dart';
 import '../../core/ui/weight_meaning.dart';
 import '../../core/ui/weight_step.dart';
 import '../../core/units.dart';
+import '../../data/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../exercise_picker/exercise_labels.dart';
+import '../session/session_controller.dart' show exerciseMapProvider;
+import 'infer_sheet.dart';
 import 'program_phase.dart';
 import 'program_common.dart';
 import 'programs_providers.dart';
@@ -360,7 +364,7 @@ class OverlapNotice extends StatelessWidget {
 
 enum _SrcKind { measured, estimated, calculated, inferred }
 
-/// 모르는 출처 값(앞으로 "3대에서 유추" 등이 추가돼도)은 null로 보고 칩·근거 없이 그린다.
+/// 모르는 출처 값(앞으로 새 출처가 추가돼도)은 null로 보고 칩·근거 없이 그린다.
 _SrcKind? _sourceKind(SuggestItem s) => switch (s.oneRmSource?.name) {
   'MEASURED' => _SrcKind.measured,
   'ESTIMATED' => _SrcKind.estimated,
@@ -391,10 +395,14 @@ class WeightsSection extends StatelessWidget {
     this.rpe = false,
     this.minStepKg = 2.5,
     this.wide = false,
+    this.canInfer = true,
   });
 
   /// PC 웹 넓은 화면: 종목 칸을 2열로 놓고 입력 칸을 작게 만든다(좁은 폭이면 1열).
   final bool wide;
+
+  /// '다른 종목에서 유추' 버튼을 보일지.
+  final bool canInfer;
 
   /// 사용자 가장 작은 원판 단위(kg). "가볍게" 제안 반올림에 쓴다.
   final double minStepKg;
@@ -489,6 +497,7 @@ class WeightsSection extends StatelessWidget {
       submitted: submitted,
       details: details,
       compact: wide,
+      canInfer: canInfer,
       basis: s.isDerived
           ? l.programStartDerivedBasis(nameOfKey(s.derivedFrom!), ((s.derivedRatio ?? 0) * 100).round())
           : null,
@@ -675,7 +684,10 @@ class WeightRow extends ConsumerStatefulWidget {
     required this.details,
     this.basis,
     this.compact = false,
+    this.canInfer = true,
   });
+
+  final bool canInfer;
 
   /// PC 웹: 입력 칸을 폭 150 안에 두고 가감 버튼을 그 아래 왼쪽 정렬로 둔다(카드 끝까지 늘리지 않는다).
   final bool compact;
@@ -700,6 +712,9 @@ class _WeightRowState extends ConsumerState<WeightRow> {
   bool _calcOpen = false;
   bool _calcBad = false;
   String? _calcNote;
+
+  /// 시트에서 직접 유추해 적용한 근거(없으면 null).
+  InferredOneRm? _inferred;
 
   /// 1RM 입력 칸(기본). TM·작업 무게는 이 값 × 프로그램 비율을 원판 단위로 반올림해 [WeightRow.controller]에 넣는다.
   /// 2026-12-01 사용자: "1RM을 기준으로 계산해줘야 옳다" → 시작 화면은 1RM 입력이 기본, 직접 입력은 보조.
@@ -793,6 +808,8 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     final cur = _kgOf(_rm);
     if (cur != null && (_fromRm(cur) - v).abs() < 0.011) return;
     _setRmText(v / _pct);
+    // 바깥 값(제안대로 등)으로 덮였으면 직접 유추한 근거는 더 이상 맞지 않는다.
+    if (_inferred != null) setState(() => _inferred = null);
   }
 
   /// [delta]는 표시 단위 변화량. 0 이하가 되면 그대로 둔다(무게는 0보다 커야 한다).
@@ -826,6 +843,7 @@ class _WeightRowState extends ConsumerState<WeightRow> {
         _calcOpen = false;
         _calcBad = false;
         _calcNote = null;
+        _inferred = null;
       });
       return;
     }
@@ -835,19 +853,54 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     setState(() {
       _calcOpen = false;
       _calcBad = false;
+      _inferred = null;
       _calcNote = s.needs == SuggestNeeds.E1RM
           ? null
           : AppLocalizations.of(context).programStartCalcDone(Units.format(rm, widget.unit), (pct * 100).round());
     });
   }
 
+  Future<void> _openInfer() async {
+    final picked = await showInferSheet(
+      context,
+      repository: ref.read(programRepositoryProvider),
+      exercises: ref.read(exerciseMapProvider).value ?? const {},
+      exerciseId: s.exerciseId,
+      unit: widget.unit,
+    );
+    if (picked == null || !mounted) return;
+    // 1RM 줄은 1RM 칸에 넣어 기존 1RM → 시작 무게 계산을 그대로 탄다. E1RM 줄은 그 칸이 곧 1RM이다.
+    if (s.needs != SuggestNeeds.E1RM) _direct = false;
+    if (_rmMode) {
+      _setRmText(picked.oneRmKg);
+      _onRm();
+    } else {
+      _set(picked.oneRmKg);
+    }
+    setState(() {
+      _inferred = picked;
+      _calcOpen = false;
+      _calcBad = false;
+      _calcNote = null;
+    });
+  }
+
   static String? _joinOrNull(List<String> lines) => lines.isEmpty ? null : lines.join('\n');
 
-  String? _basis(AppLocalizations l) {
+  String? _basis(AppLocalizations l, Exercise? inferredBase) {
     final rm = s.oneRmKg;
     final kind = _sourceKind(s);
     final sug = s.suggestedKg;
     if (rm == null || kind == null) return sug == null ? l.programStartNoBasis : null;
+    // 서버 유추: 기준 종목과 비율을 그대로 보여 준다. 기준 종목을 모르면 아래 일반 문구.
+    final ratio = s.inferenceRatio;
+    if (kind == _SrcKind.inferred && inferredBase != null && ratio != null && ratio > 0) {
+      return l.progInferNote(
+        exerciseDisplayName(context, inferredBase),
+        Units.format(_half(rm / ratio), widget.unit),
+        (ratio * 100).round(),
+      );
+    }
     final measured = kind == _SrcKind.measured;
     String f(double v) => Units.format(v, widget.unit);
     if (s.needs == SuggestNeeds.E1RM) return sug == null ? null : l.programStartE1rmBasis(f(rm));
@@ -866,6 +919,9 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     }
     return measured ? l.progStartBasisWorkingMeasured(f(rm), f(sug)) : l.progStartBasisWorkingEstimated(f(rm), f(sug));
   }
+
+  /// 표시 단위 0.5 눈금의 kg.
+  double _half(double kg) => Units.fromDisplay((Units.toDisplay(kg, widget.unit) * 2).roundToDouble() / 2, widget.unit);
 
   Widget _compactField(bool rmMode, bool hasError) {
     final ctrl = rmMode ? _rm : widget.controller;
@@ -903,7 +959,9 @@ class _WeightRowState extends ConsumerState<WeightRow> {
     final theme = Theme.of(context);
     final c = AppColors.of(context);
     final unitText = widget.unit == WeightUnit.KG ? 'kg' : 'lb';
-    final kind = _sourceKind(s);
+    final inferred = _inferred;
+    final kind = inferred != null ? _SrcKind.inferred : _sourceKind(s);
+    final inferredBase = ref.watch(exerciseMapProvider.select((a) => a.value?[s.inferredFrom]));
     final id = _itemId(s);
     final assisted = ref.watch(exerciseWeightMeaningProvider(s.exerciseId)) == WeightMeaning.ASSISTED;
 
@@ -921,15 +979,19 @@ class _WeightRowState extends ConsumerState<WeightRow> {
               Expanded(child: Text(widget.name, style: theme.textTheme.titleSmall)),
               if (kind != null) ...[
                 const SizedBox(width: 8),
-                StartChip(
-                  switch (kind) {
-                    _SrcKind.measured => l.progStartSourceMeasured,
-                    _SrcKind.calculated => l.progStartSourceCalculated,
-                    _SrcKind.inferred => l.progStartSourceInferred,
-                    _SrcKind.estimated => l.progStartSourceEstimated,
-                  },
-                  kind == _SrcKind.measured || kind == _SrcKind.calculated ? StartChipTone.ok : StartChipTone.neutral,
-                  key: Key('start-source-$id'),
+                ConstrainedBox(
+                  // 긴 문구(영어·큰 글자)는 칩 안에서 줄바꿈해 이름 칸을 남긴다.
+                  constraints: const BoxConstraints(maxWidth: 180),
+                  child: StartChip(
+                    switch (kind) {
+                      _SrcKind.measured => l.progStartSourceMeasured,
+                      _SrcKind.calculated => l.progStartSourceCalculated,
+                      _SrcKind.inferred => l.progStartSourceInferred,
+                      _SrcKind.estimated => l.progStartSourceEstimated,
+                    },
+                    kind == _SrcKind.measured || kind == _SrcKind.calculated ? StartChipTone.ok : StartChipTone.neutral,
+                    key: Key('start-source-$id'),
+                  ),
                 ),
               ],
             ],
@@ -948,6 +1010,13 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                   style: theme.textTheme.bodySmall?.copyWith(color: c.warn),
                 );
               }
+              if (inferred != null) {
+                return Text(
+                  l.progInferNote(inferred.baseName, Units.format(inferred.baseKg, widget.unit), inferred.percent),
+                  key: Key('start-infer-note-$id'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: c.fg2),
+                );
+              }
               if (_calcNote != null) {
                 return Text(_calcNote!, key: Key('start-calc-note-$id'), style: theme.textTheme.bodySmall?.copyWith(color: c.fg2));
               }
@@ -958,11 +1027,14 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                   style: theme.textTheme.bodySmall?.copyWith(color: c.warn),
                 );
               }
-              final b = widget.basis ?? _basis(l);
-              return b == null ? const SizedBox.shrink() : Text(b, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2));
+              final b = widget.basis ?? _basis(l, inferredBase);
+              if (b == null) return const SizedBox.shrink();
+              final serverInferred = widget.basis == null && kind == _SrcKind.inferred;
+              return Text(b, key: serverInferred ? Key('start-infer-note-$id') : null, style: theme.textTheme.bodySmall?.copyWith(color: c.fg2));
             },
           ),
-          OneRmNotice(freshness: s.freshness, unit: widget.unit),
+          // 직접 유추한 값에는 서버 1RM의 오래됨 안내가 맞지 않는다.
+          if (inferred == null) OneRmNotice(freshness: s.freshness, unit: widget.unit),
           const SizedBox(height: 6),
           ListenableBuilder(
             listenable: Listenable.merge([widget.controller, widget.submitted, widget.details]),
@@ -1033,6 +1105,13 @@ class _WeightRowState extends ConsumerState<WeightRow> {
                           ? l.progStartRmLink
                           : l.progStartDirectLink(s.needs == SuggestNeeds.TM ? l.progStartTmField : l.progStartWorkingField),
                     ),
+                  ),
+                if (widget.canInfer)
+                  TextButton(
+                    key: Key('start-infer-$id'),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    onPressed: _openInfer,
+                    child: Text(l.progInferLink),
                   ),
               ],
             ),

@@ -70,6 +70,13 @@ private const val RECENT_DAYS = 90L
 private const val BONUS_DONE_RECENTLY = 2.0
 private const val BONUS_SAME_FAMILY = 1.0
 
+/**
+ * 관련 본운동(relatedLift)으로 칠 만한 3대 변형(V8 시드). V31 의 유추 비율은 컬·레이즈까지 3대에 이어 두므로
+ * 기본 종목은 이 목록만 기준 종목을 '같은 계열'로 본다
+ */
+private val BIG3_VARIATIONS = listOf("02", "04", "07", "08", "09", "0a", "0e")
+    .map { UUID.fromString("019b76da-4000-7000-8000-0000000000$it") }.toSet()
+
 private fun fmt(d: Double): String = if (d == Math.floor(d)) d.toLong().toString() else d.toString()
 
 /** 트랜잭션 안에서 호출한다. instanceId·locationId 는 선택 */
@@ -109,7 +116,9 @@ fun Transaction.accessoryRecommendations(uid: UUID, instanceId: UUID?, locationI
         Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq uid))
     }.toList()
     val visible = rows.map { it.toExercise() }
-    val baseOf = rows.associate { it[Exercises.id] to it[Exercises.inferenceBaseExerciseId] }
+    val baseOf = rows.associate {
+        it[Exercises.id] to it[Exercises.inferenceBaseExerciseId].takeIf { _ -> it[Exercises.ownerId] != null || it[Exercises.id] in BIG3_VARIATIONS }
+    }
     val byId = visible.associateBy { it.id }
     val liftPrimary = lifts.mapValues { byId[it.value]?.primaryMuscle }
 

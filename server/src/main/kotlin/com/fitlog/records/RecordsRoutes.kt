@@ -102,7 +102,7 @@ data class ExerciseRecords(
     val bestE1rm: RecordPoint? = null,
     val latestMeasured: OneRmMeasurement? = null,
     val byReps: List<RepsRecord>,
-    /** v1.0: 실측 > 환산 > 기록 추정 > 3대에서 유추 순서로 고른 현재 1RM(3절). 없으면 생략 */
+    /** v1.0: 실측 > 환산 > 기록 추정 > 다른 종목에서 유추 순서로 고른 현재 1RM(3절). 없으면 생략 */
     val currentOneRm: CurrentOneRm? = null,
     /** 보조(ASSISTED) 종목이면 true: bestWeight·byReps 는 가장 낮은 보조 무게, e1RM 류는 없음(precision-stage3.md 1-2). 아니면 생략 */
     val lowerIsBetter: Boolean? = null,
@@ -330,6 +330,12 @@ fun Route.recordsRoutes(config: AppConfig) {
         val filter = parseMachineFilter(call.request.queryParameters["machineId"])
         val body = dbQuery { exerciseRecords(uid, exerciseId, filter) }
         call.respond(body)
+    }
+
+    get("/exercises/{id}/inference-candidates") {
+        val uid = call.userId
+        val exerciseId = Ids.parse(call.parameters["id"])
+        call.respond(dbQuery { inferenceCandidates(uid, exerciseId) })
     }
 
     get("/exercises/{id}/one-rm") {

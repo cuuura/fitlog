@@ -27,13 +27,16 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.UseSerializers
+import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNotNull
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
 import org.jetbrains.exposed.sql.Transaction
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.selectAll
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -43,7 +46,7 @@ import java.util.UUID
 
 // ---------------------------------------------------------------- 현재 1RM (body-strength.md 3절)
 
-/** source: MEASURED(실측) | CALCULATED(환산) | ESTIMATED(기록 자동 추정) | INFERRED(3대에서 유추) */
+/** source: MEASURED(실측) | CALCULATED(환산) | ESTIMATED(기록 자동 추정) | INFERRED(다른 종목에서 유추) */
 @Serializable
 data class CurrentOneRm(
     val oneRmKg: Double,
@@ -84,7 +87,7 @@ private const val ESTIMATE_WINDOW_DAYS = 90L
 private fun BigDecimal.d2(): Double = setScale(2, RoundingMode.HALF_UP).toDouble()
 
 /**
- * 종목 하나의 현재 1RM. 우선순위 실측 > 환산 > 최근 90일 기록 추정 > 3대에서 유추(기준 종목이 있고 본인 기록이 없을 때만).
+ * 종목 하나의 현재 1RM. 우선순위 실측 > 환산 > 최근 90일 기록 추정 > 다른 종목에서 유추(본인 기록이 없을 때만, [inferOneRm]).
  * 단 실측·환산이 180일보다 오래됐고 최근 90일 추정이 있으면 그 추정을 쓴다(precision-stage3.md 2절).
  * 같은 종류 안에서는 최근 값. 없으면 null.
  */
@@ -137,14 +140,116 @@ internal fun Transaction.currentOneRm(
     }
     recent?.let { return estimated(it, null) }
     if (!allowInfer) return null
-    val ex = Exercises.selectAll().where { Exercises.id eq exerciseId }.singleOrNull() ?: return null
-    val base = ex[Exercises.inferenceBaseExerciseId] ?: return null
-    val ratio = ex[Exercises.inferenceRatio] ?: return null
-    val baseCur = currentOneRm(uid, base, formula, now, allowInfer = false) ?: return null
-    return CurrentOneRm(
-        oneRmKg = BigDecimal.valueOf(baseCur.oneRmKg).multiply(ratio).d2(),
-        source = "INFERRED", inferredFrom = base, inferenceRatio = ratio.toDouble(), confidence = "LOW",
+    return inferOneRm(uid, exerciseId, formula, now)
+}
+
+// ---------------------------------------------------------------- 다른 종목에서 유추 (contracts/v1.2/start-weight-inference.md)
+
+/** 유추에 쓰는 두 종목의 비율 차이 한도(대상/원천이 1/4~4배) */
+private const val MAX_INFER_SPREAD = 4.0
+
+/** 유추의 원천이 될 수 있는 종목 한 줄과 그 본인 1RM */
+private class InferenceSource(val row: ResultRow, val cur: CurrentOneRm) {
+    val id: UUID get() = row[Exercises.id]
+}
+
+/** [ids] 중 1RM 측정값이나 완료 세트가 있는 종목. 종목마다 쿼리를 돌지 않고 한 번에 추린다 */
+private fun idsWithOneRmData(uid: UUID, ids: Collection<UUID>): Set<UUID> {
+    if (ids.isEmpty()) return emptySet()
+    val measured = OneRmMeasurements.select(OneRmMeasurements.exerciseId).where {
+        (OneRmMeasurements.userId eq uid) and (OneRmMeasurements.exerciseId inList ids.toList()) and OneRmMeasurements.deletedAt.isNull()
+    }.mapNotNull { it[OneRmMeasurements.exerciseId] }
+    return measured.toSet() + loadDoneSets(uid, ids).map { it.exerciseId }
+}
+
+/** [rows] 종목 중 본인 1RM(유추 제외)이 있는 것. 보조(ASSISTED) 종목은 currentOneRm 이 null 이라 빠진다 */
+private fun Transaction.inferenceSources(uid: UUID, rows: List<ResultRow>, formula: E1rmFormula, now: Instant): List<InferenceSource> {
+    val withData = idsWithOneRmData(uid, rows.map { it[Exercises.id] })
+    return rows.filter { it[Exercises.id] in withData }.mapNotNull { r ->
+        currentOneRm(uid, r[Exercises.id], formula, now, allowInfer = false)?.let { InferenceSource(r, it) }
+    }
+}
+
+private fun visibleTo(uid: UUID) = Exercises.deletedAt.isNull() and (Exercises.ownerId.isNull() or (Exercises.ownerId eq uid))
+
+/**
+ * 본인 1RM 이 없는 종목의 유추 값. 기준 B·비율 rT 가 있으면 B × rT, B 에 값이 없으면 같은 기준의 형제 S × (rT / rS).
+ * 기준이 없는 기본 종목(3대)은 자기를 기준으로 하는 종목 S 에서 S / rS. source=INFERRED, confidence=LOW
+ */
+private fun Transaction.inferOneRm(uid: UUID, exerciseId: UUID, formula: E1rmFormula, now: Instant): CurrentOneRm? {
+    val target = Exercises.selectAll().where { Exercises.id eq exerciseId }.singleOrNull() ?: return null
+    val base = target[Exercises.inferenceBaseExerciseId]
+    val ratio = target[Exercises.inferenceRatio]
+    fun inferred(sourceKg: Double, from: UUID, num: BigDecimal, den: BigDecimal) = CurrentOneRm(
+        oneRmKg = BigDecimal.valueOf(sourceKg).multiply(num).divide(den, 2, RoundingMode.HALF_UP).toDouble(),
+        source = "INFERRED", inferredFrom = from,
+        inferenceRatio = num.divide(den, 3, RoundingMode.HALF_UP).toDouble(), confidence = "LOW",
     )
+    // 형제(또는 3대를 기준으로 하는 종목) 중 하나: 주동근 같음 > 기구 종류 같음 > 값 날짜 최근 > id
+    // 비율 차이가 4배를 넘는 종목끼리는 작은 오차가 크게 불어나므로 자동 유추에 쓰지 않는다(직접 고르기로는 가능)
+    fun pick(rows: List<ResultRow>, targetRatio: BigDecimal = BigDecimal.ONE): InferenceSource? = inferenceSources(uid, rows, formula, now).filter {
+        val q = targetRatio.toDouble() / it.row[Exercises.inferenceRatio]!!.toDouble()
+        q in (1.0 / MAX_INFER_SPREAD)..MAX_INFER_SPREAD
+    }.minWithOrNull(
+        compareByDescending<InferenceSource> { it.row[Exercises.primaryMuscle] == target[Exercises.primaryMuscle] }
+            .thenByDescending { it.row[Exercises.type] == target[Exercises.type] }
+            .thenByDescending { it.cur.measuredAt?.toString()?.take(10) ?: it.cur.basis?.date ?: "" }
+            .thenBy { it.id.toString() },
+    )
+    if (base != null && ratio != null) {
+        currentOneRm(uid, base, formula, now, allowInfer = false)?.let { return inferred(it.oneRmKg, base, ratio, BigDecimal.ONE) }
+        val siblings = Exercises.selectAll().where {
+            (Exercises.inferenceBaseExerciseId eq base) and (Exercises.id neq exerciseId) and visibleTo(uid)
+        }.toList()
+        val s = pick(siblings, ratio) ?: return null
+        return inferred(s.cur.oneRmKg, s.id, ratio, s.row[Exercises.inferenceRatio]!!)
+    }
+    if (target[Exercises.ownerId] != null) return null
+    val children = Exercises.selectAll().where { (Exercises.inferenceBaseExerciseId eq exerciseId) and visibleTo(uid) }.toList()
+    val s = pick(children) ?: return null
+    return inferred(s.cur.oneRmKg, s.id, BigDecimal.ONE, s.row[Exercises.inferenceRatio]!!)
+}
+
+// ---------------------------------------------------------------- 기준 종목 후보 (직접 고르기)
+
+@Serializable
+data class InferenceCandidate(
+    val exerciseId: UUID,
+    val oneRmKg: Double,
+    /** MEASURED | CALCULATED | ESTIMATED */
+    val oneRmSource: String,
+    /** 대상 1RM ≈ 이 종목 1RM × 값. 비율표로 구할 수 있을 때만 */
+    val suggestedRatio: Double? = null,
+)
+
+/** [exerciseId] 의 1RM 을 유추할 때 기준으로 쓸 수 있는 내 종목(본인 1RM 이 있는 것). 대상 종목이 안 보이면 404 */
+internal fun Transaction.inferenceCandidates(uid: UUID, exerciseId: UUID): List<InferenceCandidate> {
+    requireVisibleExercise(uid, exerciseId)
+    val target = Exercises.selectAll().where { Exercises.id eq exerciseId }.single()
+    val tBase = target[Exercises.inferenceBaseExerciseId]
+    val tRatio = target[Exercises.inferenceRatio]
+    val rows = Exercises.selectAll().where { (Exercises.id neq exerciseId) and visibleTo(uid) }.toList()
+    fun suggested(s: ResultRow): Double? {
+        val sBase = s[Exercises.inferenceBaseExerciseId]
+        val sRatio = s[Exercises.inferenceRatio]
+        val (num, den) = when {
+            tBase == s[Exercises.id] && tRatio != null -> tRatio to BigDecimal.ONE
+            sBase == exerciseId && sRatio != null -> BigDecimal.ONE to sRatio
+            tBase != null && sBase == tBase && tRatio != null && sRatio != null -> tRatio to sRatio
+            else -> return null
+        }
+        // 4배 넘게 벌어지는 비율은 제안하지 않는다(사용자가 직접 넣는다)
+        return num.divide(den, 3, RoundingMode.HALF_UP).toDouble().takeIf { it in (1.0 / MAX_INFER_SPREAD)..MAX_INFER_SPREAD }
+    }
+    return inferenceSources(uid, rows, userFormula(uid), Times.now())
+        .map { it to InferenceCandidate(it.id, it.cur.oneRmKg, it.cur.source, suggested(it.row)) }
+        .sortedWith(
+            compareByDescending<Pair<InferenceSource, InferenceCandidate>> { it.second.suggestedRatio != null }
+                .thenByDescending { it.first.row[Exercises.primaryMuscle] == target[Exercises.primaryMuscle] }
+                .thenByDescending { it.second.oneRmKg }
+                .thenBy { it.first.id.toString() },
+        )
+        .map { it.second }
 }
 
 // ---------------------------------------------------------------- 근력 요약 (4절)

@@ -668,6 +668,9 @@ class MemoryProgramRepository implements ProgramRepository {
   final Map<String, Instance> instances = {};
   final Map<String, List<PlannedWorkout>> plans = {};
   final Map<String, List<SuggestItem>> suggestions = {};
+
+  /// 테스트가 exerciseId별 유추 기준 후보를 넣는다.
+  final Map<String, List<InferenceCandidate>> inferenceCandidatesBy = {};
   final Map<String, List<Accessory>> accessoryLists = {};
   final _changes = StreamController<String>.broadcast();
 
@@ -775,6 +778,9 @@ class MemoryProgramRepository implements ProgramRepository {
 
   @override
   Future<List<SuggestItem>> suggest(String programId) async => suggestions[programId] ?? const [];
+
+  @override
+  Future<List<InferenceCandidate>> inferenceCandidates(String exerciseId) async => inferenceCandidatesBy[exerciseId] ?? const [];
 
   /// 테스트가 programId별 미리 계산 결과를 넣는다. 없으면 입력을 그대로 돌려주고 workouts는 비운다.
   final Map<String, StartPreview> previews = {};

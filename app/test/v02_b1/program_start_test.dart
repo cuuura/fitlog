@@ -74,6 +74,13 @@ class _Repo extends MemoryProgramRepository {
   Object? startError;
   Object? patchError;
   Object? getError;
+  Object? candidatesError;
+  @override
+  Future<List<InferenceCandidate>> inferenceCandidates(String exerciseId) async {
+    if (candidatesError != null) throw candidatesError!;
+    return super.inferenceCandidates(exerciseId);
+  }
+
   @override
   Future<Program> getProgram(String id) async {
     if (getError != null) throw getError!;
@@ -716,8 +723,128 @@ void main() {
     }
   });
 
+  group('다른 종목에서 유추(v1.2)', () {
+    const id = 'WORKING:bench';
+    Finder link() => find.byKey(const Key('start-infer-$id'));
+    String note(WidgetTester t) => t.widget<Text>(find.byKey(const Key('start-infer-note-$id'))).data!;
+
+    Future<void> open(WidgetTester tester) async {
+      await tester.ensureVisible(link());
+      await tester.tap(link());
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapKey(WidgetTester tester, String key) async {
+      await tester.ensureVisible(find.byKey(Key(key)));
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    _Env env({double? ratio = 0.8, Settings settings = const Settings()}) {
+      final e = _Env(settings: settings);
+      e.programs.inferenceCandidatesBy['ex-bench'] = [
+        InferenceCandidate(exerciseId: 'ex-squat', oneRmKg: 100, oneRmSource: OneRmSource.ESTIMATED, suggestedRatio: ratio),
+      ];
+      return e;
+    }
+
+    testWidgets('제안 비율이 미리 채워지고, 적용하면 1RM 칸·시작 무게·근거가 채워지며 그 값으로 시작한다', (tester) async {
+      final e = env();
+      await e.pump(tester, Routes.programStart('p-tpl'));
+      await open(tester);
+      expect(find.text('1RM 100 kg · 기록 추정'), findsOneWidget);
+      await tapKey(tester, 'infer-cand-ex-squat');
+      expect(tester.widget<TextField>(find.byKey(const Key('infer-ratio'))).controller!.text, '80');
+      expect(find.byKey(const Key('infer-pct-80')), findsNothing);
+      expect(find.text('유추 1RM = 스쿼트 1RM 100 kg × 80% = 80 kg'), findsOneWidget);
+      await tapKey(tester, 'sheet-submit');
+
+      expect(_text(tester, id), '80');
+      expect(find.textContaining('65 kg (1RM의 80%)'), findsOneWidget);
+      expect(note(tester), '스쿼트 1RM 100 kg × 80%로 유추했어요');
+      expect(
+        find.descendant(of: find.byKey(const Key('start-source-$id')), matching: find.text('다른 종목에서 유추')),
+        findsOneWidget,
+      );
+      await _submit(tester);
+      expect(e.programs.instances.values.single.state.working['bench'], 65.0);
+    });
+
+    testWidgets('직접 입력 중에 적용하면 1RM 입력으로 돌아가고, 고쳐 쓸 수 있다', (tester) async {
+      final e = env();
+      await e.pump(tester, Routes.programStart('p-tpl'));
+      await _direct(tester, id);
+      await tester.enterText(_field(id), '65');
+      await open(tester);
+      await tapKey(tester, 'infer-cand-ex-squat');
+      await tapKey(tester, 'sheet-submit');
+      expect(_text(tester, id), '80');
+      expect(find.textContaining('65 kg (1RM의 80%)'), findsOneWidget);
+      await tester.enterText(_field(id), '100');
+      await tester.pump();
+      expect(find.textContaining('80 kg (1RM의 80%)'), findsOneWidget);
+      await _submit(tester);
+      expect(e.programs.instances.values.single.state.working['bench'], 80.0);
+    });
+
+    testWidgets('비율이 없으면 빠른 선택으로 고르고, 범위 밖이면 적용할 수 없다', (tester) async {
+      final e = env(ratio: null);
+      await e.pump(tester, Routes.programStart('p-tpl'));
+      await open(tester);
+      await tapKey(tester, 'infer-cand-ex-squat');
+      bool enabled() => tester.widget<FilledButton>(find.byKey(const Key('sheet-submit'))).onPressed != null;
+      expect(tester.widget<TextField>(find.byKey(const Key('infer-ratio'))).controller!.text, '');
+      expect(enabled(), isFalse);
+      await tester.enterText(find.byKey(const Key('infer-ratio')), '301');
+      await tester.pump();
+      expect(find.text('1~300% 사이로 입력해 주세요'), findsOneWidget);
+      expect(enabled(), isFalse);
+      await tapKey(tester, 'infer-pct-70');
+      expect(find.text('유추 1RM = 스쿼트 1RM 100 kg × 70% = 70 kg'), findsOneWidget);
+      await tapKey(tester, 'sheet-submit');
+      expect(_text(tester, id), '70');
+      expect(note(tester), '스쿼트 1RM 100 kg × 70%로 유추했어요');
+    });
+
+    testWidgets('후보가 없으면 안내만 보인다', (tester) async {
+      final e = _Env();
+      await e.pump(tester, Routes.programStart('p-tpl'));
+      await open(tester);
+      expect(find.text('기록이나 1RM이 있는 종목이 아직 없어요'), findsOneWidget);
+      expect(find.byKey(const Key('infer-ratio')), findsNothing);
+    });
+
+    testWidgets('불러오기에 실패하면 다시 시도할 수 있다', (tester) async {
+      final e = env();
+      e.programs.candidatesError = StateError('offline');
+      await e.pump(tester, Routes.programStart('p-tpl'));
+      await open(tester);
+      expect(find.byKey(const Key('infer-retry')), findsOneWidget);
+      e.programs.candidatesError = null;
+      await tapKey(tester, 'infer-retry');
+      expect(find.byKey(const Key('infer-cand-ex-squat')), findsOneWidget);
+    });
+
+    testWidgets('보조 무게 종목에는 버튼이 없다', (tester) async {
+      final e = env(settings: const Settings(exerciseWeightMeanings: {'ex-bench': 'ASSISTED'}));
+      await e.pump(tester, Routes.programStart('p-tpl'));
+      expect(link(), findsNothing);
+    });
+
+    testWidgets('360×780 글자 1.3: 버튼·시트·근거 줄이 넘치지 않는다', (tester) async {
+      final e = env();
+      await e.pump(tester, Routes.programStart('p-tpl'), size: const Size(360, 780), textScale: 1.3);
+      await open(tester);
+      await tapKey(tester, 'infer-cand-ex-squat');
+      expect(tester.takeException(), isNull);
+      await tapKey(tester, 'sheet-submit');
+      expect(find.byKey(const Key('start-infer-note-$id')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('출처 라벨(body-strength)', () {
-    testWidgets('환산은 환산 칩, 3대에서 유추는 회색 유추 칩과 근거 문구', (tester) async {
+    testWidgets('환산은 환산 칩, 서버 유추는 회색 유추 칩과 기준 종목·비율 근거 문구', (tester) async {
       final env = _Env();
       env.programs.suggestions['p-tpl'] = const [
         SuggestItem(
@@ -742,10 +869,11 @@ void main() {
       await env.pump(tester, Routes.programStart('p-tpl'));
       expect(find.descendant(of: find.byKey(const Key('start-source-TM:squat')), matching: find.text('환산')), findsOneWidget);
       expect(
-        find.descendant(of: find.byKey(const Key('start-source-WORKING:bench')), matching: find.text('3대에서 유추')),
+        find.descendant(of: find.byKey(const Key('start-source-WORKING:bench')), matching: find.text('다른 종목에서 유추')),
         findsOneWidget,
       );
-      expect(find.textContaining('3대에서 유추한 1RM'), findsOneWidget);
+      // 기준 1RM = 80 ÷ 0.8 = 100
+      expect(find.text('스쿼트 1RM 100 kg × 80%로 유추했어요'), findsOneWidget);
       expect(find.textContaining('환산 1RM'), findsOneWidget);
     });
   });

@@ -1,5 +1,5 @@
 // 신체·근력 수치 화면(body-strength.md §6): 시트 검증·20% 확인, 환산 미리보기·저장, TM 제안 수락→adjust,
-// 첫 설정 건너뛰기, 출처 라벨(환산·3대에서 유추).
+// 첫 설정 건너뛰기, 출처 라벨(환산·다른 종목에서 유추).
 import 'package:fitlog/core/api/api_client.dart' show ApiException;
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/api/program_dto.dart';
@@ -293,7 +293,7 @@ void main() {
   });
 
   group('출처 라벨', () {
-    testWidgets('종목 기록: 3대에서 유추는 회색 라벨과 근거, 환산은 환산', (t) async {
+    testWidgets('종목 기록: 다른 종목에서 유추는 회색 라벨과 근거, 환산은 환산', (t) async {
       final e = _env();
       const ohp = ohpExerciseId;
       e.records.recordsByExercise[ohp] = ExerciseRecords(
@@ -317,7 +317,7 @@ void main() {
         ),
       );
       await e.pump(t, initial: Routes.exerciseRecords(ohp));
-      expect(find.descendant(of: find.byKey(const Key('records-current-source')), matching: find.text('3대에서 유추')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('records-current-source')), matching: find.text('다른 종목에서 유추')), findsOneWidget);
       expect(find.text('벤치프레스 × 65%'), findsOneWidget);
       e.router.go(Routes.exerciseRecords(_sq));
       await settle(t);

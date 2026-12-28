@@ -491,6 +491,13 @@ class ApiClient {
     () async => [for (final j in _list(await dio.get('/v1/programs/$programId/suggest'))) ?SuggestItem.tryParse(j)],
   );
 
+  /// v1.2: 다른 종목에서 유추할 기준 후보.
+  Future<List<InferenceCandidate>> inferenceCandidates(String exerciseId) => _call(
+    () async => [
+      for (final j in _list(await dio.get('/v1/exercises/$exerciseId/inference-candidates'))) InferenceCandidate.fromJson(j),
+    ],
+  );
+
   /// v1.1: 시작 전 미리 계산(저장 안 함).
   Future<StartPreview> previewStart(String programId, StartPreviewRequest r) => _call(
     () async => StartPreview.fromJson(_map(await dio.post('/v1/programs/$programId/preview', data: r.toJson()))),

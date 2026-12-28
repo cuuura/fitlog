@@ -527,6 +527,8 @@ class _StartFormState extends ConsumerState<_StartForm> {
       minStepKg: minStepKg,
       rpe: rpe,
       wide: wide,
+      // 회원 배정 화면에는 회원 기준 후보 조회가 없어 직접 유추를 숨긴다.
+      canInfer: widget.memberId == null,
       items: [for (final s in view.suggestions) if ((s.needs == SuggestNeeds.E1RM) == rpe) s],
       nameOf: (s) => view.lifts[s.key]?.name(context) ?? s.key,
       controllers: _ctrls,

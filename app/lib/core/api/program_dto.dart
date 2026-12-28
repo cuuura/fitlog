@@ -108,7 +108,7 @@ class InstancePhase {
   }
 }
 
-/// v1.0(body-strength.md §3): MEASURED(실측)·CALCULATED(환산)·ESTIMATED(기록 자동 추정)·INFERRED(3대에서 유추).
+/// v1.0(body-strength.md §3): MEASURED(실측)·CALCULATED(환산)·ESTIMATED(기록 자동 추정)·INFERRED(다른 종목에서 유추).
 enum OneRmSource { MEASURED, CALCULATED, ESTIMATED, INFERRED }
 
 /// v1.2 3단계: 1RM 신뢰도. 모르는 값은 null.
@@ -317,6 +317,26 @@ class Program extends ProgramSummary {
 }
 
 /// GET /v1/programs/{id}/suggest 한 줄.
+/// v1.2: 다른 종목에서 유추할 때 기준으로 쓸 수 있는 내 종목(계약 start-weight-inference.md §3).
+class InferenceCandidate {
+  const InferenceCandidate({required this.exerciseId, required this.oneRmKg, required this.oneRmSource, this.suggestedRatio});
+
+  final String exerciseId;
+  final double oneRmKg;
+  final OneRmSource oneRmSource;
+
+  /// 대상 1RM ≈ [oneRmKg] × 값. 비율표로 구할 수 없으면 null.
+  final double? suggestedRatio;
+
+  factory InferenceCandidate.fromJson(Map<String, Object?> j) => InferenceCandidate(
+    exerciseId: j['exerciseId'] as String,
+    oneRmKg: (j['oneRmKg'] as num).toDouble(),
+    // 모르는 출처는 기록 추정으로 본다(실측처럼 보이지 않게).
+    oneRmSource: OneRmSource.values.where((e) => e.name == j['oneRmSource']).firstOrNull ?? OneRmSource.ESTIMATED,
+    suggestedRatio: (j['suggestedRatio'] as num?)?.toDouble(),
+  );
+}
+
 class SuggestItem {
   final String key;
   final String exerciseId;
@@ -1466,7 +1486,7 @@ class ExerciseRecords {
   /// 횟수(1~10)별 최고 무게.
   final List<({int reps, RecordPoint point})> byReps;
 
-  /// v1.0(body-strength.md §3): 서버가 정한 현재 1RM과 출처. 본인 기록이 없고 3대에서 유추한 값이면
+  /// v1.0(body-strength.md §3): 서버가 정한 현재 1RM과 출처. 본인 기록이 없고 다른 종목에서 유추한 값이면
   /// source=INFERRED, [inferredFrom]·[inferenceRatio]가 같이 온다. 서버가 주지 않으면 모두 null.
   final double? oneRmKg;
   final OneRmSource? oneRmSource;

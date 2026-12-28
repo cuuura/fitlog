@@ -71,6 +71,9 @@ Future<void> main() async {
       SuggestItem(key: 'pull', exerciseId: 'ex-pull', needs: SuggestNeeds.WORKING),
       SuggestItem(key: 'assist', exerciseId: 'ex-assist', needs: SuggestNeeds.WORKING),
       SuggestItem(key: 'face', exerciseId: 'ex-face', needs: SuggestNeeds.WORKING),
+    ]
+    ..inferenceCandidatesBy['ex-face'] = const [
+      InferenceCandidate(exerciseId: 'ex-pull', oneRmKg: 60, oneRmSource: OneRmSource.ESTIMATED, suggestedRatio: 0.4),
     ];
   final router = GoRouter(
     initialLocation: Routes.programStart('p1'),
