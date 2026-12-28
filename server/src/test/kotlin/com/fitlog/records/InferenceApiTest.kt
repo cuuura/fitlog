@@ -223,6 +223,36 @@ class InferenceApiTest {
     }
 
     @Test
+    fun high_rep_only_logs_still_give_a_low_confidence_estimate() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val uid = createUser()
+        // 2026-12-28 신고: 한 적 있는 운동인데 1RM 추천이 안 뜸. 12회·15회 세트만 있는 종목(10회 초과는 엔진 추정 대상이 아님)
+        c.doneSession(uid, facePull, "20", "15", 5)
+        val cur = c.current(uid, facePull)!!
+        assertEquals("ESTIMATED", cur.s("source"))
+        assertEquals("LOW", cur.s("confidence"))
+        assertEquals(30.0, cur.d("oneRmKg")) // Epley 20 × (1 + 15/30)
+        // 10회 이하 세트가 생기면 그쪽이 우선
+        c.doneSession(uid, facePull, "22.5", "8", 2)
+        assertEquals(28.5, c.current(uid, facePull)!!.d("oneRmKg"))
+    }
+
+    @Test
+    fun logs_older_than_ninety_days_still_give_a_low_confidence_estimate() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val uid = createUser()
+        c.doneSession(uid, latPulldown, "50", "5", 200)
+        c.doneSession(uid, latPulldown, "60", "5", 400) // 마지막으로 한 날 기준 90일 밖이라 쓰지 않는다
+        val cur = c.current(uid, latPulldown)!!
+        assertEquals("ESTIMATED", cur.s("source"))
+        assertEquals("LOW", cur.s("confidence"))
+        assertEquals(58.33, cur.d("oneRmKg"))
+        assertEquals(200.0, cur.d("ageDays"))
+    }
+
+    @Test
     fun candidates_require_a_visible_target() = fitlogTest {
         startApplication()
         val c = jsonClient()

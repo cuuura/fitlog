@@ -84,6 +84,22 @@ private const val STALE_RATIO = 0.9
 
 private const val ESTIMATE_WINDOW_DAYS = 90L
 
+private const val LOOSE_MAX_REPS = 20
+
+/**
+ * 11~[LOOSE_MAX_REPS]회 세트로 어림한 1RM 중 가장 큰 것. 엔진의 estimateOneRm 은 10회까지만 인정하므로(engine.md 9절)
+ * 증량 규칙·PR 에는 쓰지 않고, 본인 값이 달리 없을 때 현재 1RM 어림(신뢰도 LOW)에만 쓴다
+ */
+private fun looseEstimated(sets: List<com.fitlog.records.DoneSet>, formula: E1rmFormula): Pair<com.fitlog.records.DoneSet, Double>? =
+    sets.filter { it.reps in 11..LOOSE_MAX_REPS && it.weightKg > 0 }.map { s ->
+        val v = when (formula) {
+            E1rmFormula.EPLEY -> s.weightKg * (1 + s.reps / 30.0)
+            E1rmFormula.BRZYCKI -> s.weightKg * 36.0 / (37 - s.reps)
+            E1rmFormula.LOMBARDI -> s.weightKg * Math.pow(s.reps.toDouble(), 0.10)
+        }
+        s to BigDecimal.valueOf(v).d2()
+    }.minWithOrNull(compareByDescending<Pair<com.fitlog.records.DoneSet, Double>> { it.second }.thenBy { it.first.at }.thenBy { it.first.setId })
+
 private fun BigDecimal.d2(): Double = setScale(2, RoundingMode.HALF_UP).toDouble()
 
 /**
@@ -139,6 +155,13 @@ internal fun Transaction.currentOneRm(
         )
     }
     recent?.let { return estimated(it, null) }
+    // 한 적은 있는데 위 조건(최근 90일·10회 이하)에 안 걸리는 기록도 시작 무게 제안에는 쓴다(신뢰도 LOW, 근거 세트 표시).
+    // 1) 최근 90일의 11~20회 세트  2) 90일보다 오래됐으면 마지막으로 한 날 기준 90일 안의 세트(10회 이하 우선)
+    looseEstimated(allSets.filter { it.at >= since }, formula)?.let { return estimated(it, null) }
+    allSets.maxOfOrNull { it.at }?.let { last ->
+        val window = allSets.filter { it.at >= last.minus(ESTIMATE_WINDOW_DAYS, ChronoUnit.DAYS) }
+        (bestEstimated(window, formula) ?: looseEstimated(window, formula))?.let { return estimated(it, null) }
+    }
     if (!allowInfer) return null
     return inferOneRm(uid, exerciseId, formula, now)
 }
