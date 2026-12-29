@@ -1,4 +1,4 @@
-// 근력 추이 상세(목업 a0). 새 엔드포인트 없이 기존 종목 추이·주간 볼륨과 대시보드의 근력·체중 칸을 쓴다.
+// 근력 추이 상세(목업 a0). 기존 종목 추이·주간 볼륨과 overview 의 3대 근력·몸의 변화를 쓴다.
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -6,20 +6,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_dto.dart' show WeekVolume;
 import '../../core/api/analysis_web_dto.dart';
+import '../../core/api/dto.dart' show WeightUnit;
 import '../../core/api/stats_dto.dart';
 import '../../core/big3.dart';
 import '../../core/routes.dart';
-import '../../core/settings/settings_controller.dart';
 import '../../core/theme.dart';
 import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
-import '../me/big3_logic.dart' show Big3Current;
-import '../me/big3_page.dart' show big3CurrentsProvider;
 import '../progress/exercise_progress_page.dart' show exerciseProgressProvider;
 import '../progress/progress_logic.dart';
 import '../stats/stats_logic.dart' show weeklyVolumeProvider;
 import 'analysis_repository.dart';
 import 'analysis_widgets.dart';
+import 'overview/body_card.dart';
+import 'overview/overview_text.dart';
+import 'overview/strength_card.dart' show LiftRow, liftStatus;
 
 class StrengthView extends ConsumerStatefulWidget {
   const StrengthView({super.key});
@@ -34,15 +35,17 @@ class _StrengthViewState extends ConsumerState<StrengthView> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final async = ref.watch(analysisDashboardProvider(_weeks));
+    final async = ref.watch(analysisOverviewProvider(_weeks));
     final wu = analysisUnit(ref, null);
-    final trend = async.value?.tile(TileKey.strengthTrend);
-    final sub = trend?.value == null
+    final total = async.value?.strength.totalKg;
+    final delta = async.value?.strength.deltaKg;
+    final sub = total == null
         ? l.analysisStrengthSubNoTotal(_weeks)
         : l.analysisStrengthSub(
             _weeks,
-            fmtKg(trend!.value!, wu),
-            trend.delta == null ? '' : ' (${fmtSigned(Units.toDisplay(trend.delta!, wu))})',
+            // 예상치는 정수까지만.
+            async.value!.strength.estimated ? l.ovAbout('${kgInt(total, wu)} ${Units.unitName(wu)}') : fmtKg(total, wu),
+            delta == null ? '' : ' (${fmtSigned(Units.toDisplay(delta, wu))})',
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -53,14 +56,20 @@ class _StrengthViewState extends ConsumerState<StrengthView> {
           actions: [AnPeriodMenu(weeks: _weeks, onChanged: (w) => setState(() => _weeks = w))],
         ),
         const SizedBox(height: 16),
-        AnAsync<AnalysisDashboard>(
+        AnAsync<AnalysisOverview>(
           value: async,
-          onRetry: () => ref.invalidate(analysisDashboardProvider(_weeks)),
+          onRetry: () => ref.invalidate(analysisOverviewProvider(_weeks)),
           builder: (context, d) => AnColumns(
             flex: const [16, 10],
             children: [
-              _E1rmCard(weeks: _weeks),
-              AnStack(children: [if (ref.watch(analysisMemberIdProvider) == null) const _Big3Card(), const _VolumeCard(), _BodyCard(tile: d.tile(TileKey.body))]),
+              _E1rmCard(weeks: _weeks, data: d),
+              AnStack(
+                children: [
+                  _Big3Card(strength: d.strength),
+                  const _VolumeCard(),
+                  BodyCard(body: d.body, weeks: d.weeks),
+                ],
+              ),
             ],
           ),
         ),
@@ -70,8 +79,11 @@ class _StrengthViewState extends ConsumerState<StrengthView> {
 }
 
 class _E1rmCard extends ConsumerWidget {
-  const _E1rmCard({required this.weeks});
+  const _E1rmCard({required this.weeks, required this.data});
   final int weeks;
+
+  /// 자기 기록 그래프가 없는 종목은 overview 의 유추·예상으로 채운다.
+  final AnalysisOverview data;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -82,6 +94,7 @@ class _E1rmCard extends ConsumerWidget {
     final from = DateTime.now().toUtc().subtract(Duration(days: weeks * 7));
     final lines = <LineChartBarData>[];
     final legend = <Widget>[];
+    final drawn = <String>{};
     final unit = analysisUnit(ref, null);
     for (final (i, lift) in big3Lifts.indexed) {
       final p = ref.watch(exerciseProgressProvider((exerciseId: lift.id, period: period))).value;
@@ -90,6 +103,7 @@ class _E1rmCard extends ConsumerWidget {
           if (pt.bestE1rmKg != null && !pt.startedAt.isBefore(from)) pt,
       ];
       if (pts.isEmpty) continue;
+      drawn.add(lift.key == 'dead' ? 'DEADLIFT' : lift.key.toUpperCase());
       lines.add(
         LineChartBarData(
           spots: [
@@ -112,12 +126,14 @@ class _E1rmCard extends ConsumerWidget {
         ),
       );
     }
+    final rest = [for (final x in data.strength.lifts) if (!drawn.contains(x.key)) x];
     return AnCard(
       title: l.analysisE1rmTitle,
       small: l.analysisE1rmSmall,
-      child: lines.isEmpty
-          ? SizedBox(height: 160, child: Center(child: Text(l.analysisEmpty, key: const Key('analysis-empty'))))
-          : Column(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (lines.isNotEmpty) Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(children: legend),
@@ -166,6 +182,28 @@ class _E1rmCard extends ConsumerWidget {
                 ),
               ],
             ),
+          for (final (i, x) in rest.indexed) ...[
+            if (i > 0 || lines.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Divider(height: 1, color: c.line),
+              const SizedBox(height: 12),
+            ],
+            LiftRow(
+              lift: x,
+              status: liftStatus(x, data.exercises),
+              today: data.today,
+              note: x.currentKg == null
+                  ? null
+                  : switch (x.source) {
+                      StrengthSource.inferred => l.ovLiftNoteInferred,
+                      StrengthSource.plan => l.ovLiftNotePlan,
+                      _ => null,
+                    },
+            ),
+          ],
+          if (lines.isEmpty && rest.isEmpty) muted(context, l.analysisEmpty, size: 14, key: const Key('analysis-empty')),
+        ],
+      ),
     );
   }
 }
@@ -223,62 +261,57 @@ class _VolumeCard extends ConsumerWidget {
   }
 }
 
-class _BodyCard extends ConsumerWidget {
-  const _BodyCard({required this.tile});
-  final AnalysisTile? tile;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
-    final wu = analysisUnit(ref, null);
-    final heightCm = ref.watch(settingsProvider.select((s) => s.heightCm));
-    final w = tile?.value;
-    final fat = tile?.items.where((i) => i.key == 'BODY_FAT_PCT').firstOrNull?.value;
-    final bmi = (w != null && heightCm != null && heightCm > 0) ? w / ((heightCm / 100) * (heightCm / 100)) : null;
-    return AnCard(
-      title: l.analysisBodyTitle,
-      child: w == null
-          ? Text(l.analysisBodyEmpty, key: const Key('analysis-body-empty'))
-          : Column(
-              children: [
-                AnRow(l.analysisBodyWeight, fmtKg(w, wu)),
-                if (fat != null) AnRow(l.analysisBodyFat, '${fmtNum(fat)} %'),
-                if (bmi != null) AnRow(l.analysisBodyBmi, fmtNum(bmi)),
-              ],
-            ),
-    );
-  }
-}
-
-/// '3대 1RM 측정 기록' 카드: 3종목 현재 값(측정 우선·없으면 추정)을 한 줄씩, "전체 보기"로 3대 1RM 화면.
+/// '3대 1RM 측정 기록' 카드: overview 의 3대 현재 값(예상치는 '약')과 근거 한 줄. 본인 화면은 "전체 보기"로 3대 1RM 화면.
 class _Big3Card extends ConsumerWidget {
-  const _Big3Card();
+  const _Big3Card({required this.strength});
+  final OverviewStrength strength;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final cur = ref.watch(big3CurrentsProvider).value;
+    WeightUnit unitOf(String? id) => analysisUnit(ref, id);
     return AnCard(
       key: const Key('strength-big3-card'),
       title: l.webBig3StrengthCardTitle,
       small: l.webBig3StrengthCardSmall,
-      trailing: TextButton(
-        key: const Key('strength-big3-viewall'),
-        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-        onPressed: () => context.go(Routes.big3),
-        child: Text(l.webBig3ViewAll),
-      ),
+      trailing: ref.watch(analysisMemberIdProvider) != null
+          ? null
+          : TextButton(
+              key: const Key('strength-big3-viewall'),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () => context.go(Routes.big3),
+              child: Text(l.webBig3ViewAll),
+            ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (i, lift) in big3Lifts.indexed)
-            Builder(builder: (context) {
-              final Big3Current? v = cur?[i];
-              final unit = analysisUnit(ref, lift.id);
-              return AnRow(
-                lift.shortName(l),
-                v == null ? l.big3NoRecord : fmtKg(v.kg, unit),
-              );
-            }),
+          if (strength.lifts.isEmpty) muted(context, l.ovStrengthSayEmptyLead, size: 14),
+          for (final x in strength.lifts)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                key: Key('strength-big3-${x.key}'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(liftName(l, x))),
+                      if (x.currentKg != null)
+                        Text(
+                          x.estimated
+                              ? l.ovAbout('${kgInt(x.currentKg!, unitOf(x.exerciseId))} ${Units.unitName(unitOf(x.exerciseId))}')
+                              : fmtKg(x.currentKg!, unitOf(x.exerciseId)),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                        ),
+                    ],
+                  ),
+                  if (x.currentKg == null)
+                    muted(context, liftEmptyText(l, x.key))
+                  else if (basisText(l, x, unitOf).isNotEmpty)
+                    muted(context, basisText(l, x, unitOf)),
+                ],
+              ),
+            ),
         ],
       ),
     );

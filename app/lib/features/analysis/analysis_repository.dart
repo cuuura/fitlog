@@ -10,7 +10,7 @@ import '../../data/providers.dart';
 import '../session/session_controller.dart' show deviceTimezoneProvider;
 
 abstract interface class AnalysisRepository {
-  Future<AnalysisDashboard> dashboard({int weeks = 12, String? tz});
+  Future<AnalysisOverview> overview({int weeks = 12, String? tz});
   Future<PlateauResult> plateau({int weeks = 8, String? tz});
   Future<BalanceResult> balance({int weeks = 4, String? tz});
   Future<IntensityResult> intensity({int weeks = 12, String? tz});
@@ -43,8 +43,8 @@ class RemoteAnalysisRepository implements AnalysisRepository {
   }
 
   @override
-  Future<AnalysisDashboard> dashboard({int weeks = 12, String? tz}) async =>
-      AnalysisDashboard.fromJson(await _get('/v1/analysis/dashboard', {'weeks': weeks, 'tz': tz}));
+  Future<AnalysisOverview> overview({int weeks = 12, String? tz}) async =>
+      AnalysisOverview.fromJson(await _get('/v1/analysis/overview', {'weeks': weeks, 'tz': tz}));
   @override
   Future<PlateauResult> plateau({int weeks = 8, String? tz}) async =>
       PlateauResult.fromJson(await _get('/v1/analysis/plateau', {'weeks': weeks, 'tz': tz}));
@@ -117,8 +117,8 @@ Future<String?> _tz(Ref ref) async {
 }
 
 // 오류 때 자동 재시도 없이 화면의 '다시 시도'로만 다시 읽는다(retry: null).
-final analysisDashboardProvider = FutureProvider.autoDispose.family<AnalysisDashboard, int>(
-  (ref, weeks) async => ref.watch(analysisRepositoryProvider).dashboard(weeks: weeks, tz: await _tz(ref)),
+final analysisOverviewProvider = FutureProvider.autoDispose.family<AnalysisOverview, int>(
+  (ref, weeks) async => ref.watch(analysisRepositoryProvider).overview(weeks: weeks, tz: await _tz(ref)),
   retry: (_, _) => null,
   dependencies: [analysisRepositoryProvider],
 );

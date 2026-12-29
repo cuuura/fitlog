@@ -25,55 +25,188 @@ Future<void> pump(
 }
 
 void main() {
-  group('대시보드', () {
-    testWidgets('주의 건수·네 갈래·타일 문구', (t) async {
-      await pump(t, FakeAnalysisRepo());
-      expect(find.textContaining('주의 3건'), findsOneWidget);
-      expect(find.textContaining('최근 12주'), findsOneWidget);
-      for (final g in ['근력', '회복과 피로', '균형과 몸', '습관과 프로그램']) {
-        expect(find.text(g), findsOneWidget);
+  group('첫 화면', () {
+    final states = <String, Map<String, Object?> Function()>{
+      '기록이 적을 때': overviewJson,
+      '기록이 쌓였을 때': richOverviewJson,
+      '빈 상태': emptyOverviewJson,
+    };
+    for (final state in states.entries) {
+      for (final width in [1360.0, 700.0, 360.0]) {
+        for (final dark in [false, true]) {
+          testWidgets('${state.key} 폭 ${width.round()} ${dark ? '다크' : '라이트'}: 넘침 없음', (t) async {
+            t.view.physicalSize = Size(width, 900);
+            t.view.devicePixelRatio = 1;
+            addTearDown(t.view.resetPhysicalSize);
+            await t.pumpWidget(
+              ProviderScope(
+                overrides: analysisOverrides(FakeAnalysisRepo(overviewData: state.value())),
+                child: analysisApp(theme: dark ? AppTheme.dark() : AppTheme.light()),
+              ),
+            );
+            await t.pumpAndSettle();
+            expect(t.takeException(), isNull);
+            for (final k in ['decision-card', 'overview-strength', 'overview-exercises', 'overview-body', 'overview-muscles', 'overview-flow']) {
+              expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+            }
+            for (final tool in ['strength', 'plateau', 'goal', 'muscle-fatigue', 'intensity', 'balance', 'patterns', 'programs']) {
+              expect(find.byKey(Key('overview-tool-$tool')), findsOneWidget);
+            }
+          });
+        }
       }
-      // 한 줄 판단은 코드가 아니라 한국어 문장.
-      expect(find.text('3대 합계가 올랐어요 (+22.5).'), findsOneWidget);
-      expect(find.textContaining('정체·하락 종목이 2개'), findsOneWidget);
-      expect(find.text('437.5'), findsOneWidget);
-      expect(find.text('3주'), findsOneWidget);
-      expect(find.text('78'), findsOneWidget);
-      expect(find.text('1 : 0.75'), findsOneWidget);
-      expect(find.text('89%'), findsOneWidget);
-      expect(find.text('2월 10일'), findsOneWidget);
-      // 칩
-      expect(find.text('2종목'), findsOneWidget);
-      expect(find.text('겹침 1'), findsOneWidget);
-      expect(find.text('4개 벗어남'), findsOneWidget);
-      expect(find.text('상승'), findsOneWidget);
+      testWidgets('${state.key}: 360 폭 글자 1.3배, 영어에서도 넘침 없음', (t) async {
+        t.view.physicalSize = const Size(360, 800);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.resetPhysicalSize);
+        for (final locale in const [Locale('ko'), Locale('en')]) {
+          await t.pumpWidget(
+            ProviderScope(
+              key: ValueKey(locale),
+              overrides: analysisOverrides(FakeAnalysisRepo(overviewData: state.value())),
+              child: analysisApp(textScale: 1.3, locale: locale),
+            ),
+          );
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull);
+        }
+      });
+    }
+
+    testWidgets('두 열(1360)과 한 열(700)', (t) async {
+      Offset at(String k) => t.getTopLeft(find.byKey(Key(k)));
+      await pump(t, FakeAnalysisRepo(), size: const Size(1360, 900));
+      expect(at('overview-exercises').dx, greaterThan(at('overview-strength').dx));
+      expect(at('overview-exercises').dy, at('overview-strength').dy);
+      expect(at('overview-flow').dx, greaterThan(at('overview-muscles').dx));
+      await pump(t, FakeAnalysisRepo(), size: const Size(700, 900));
+      expect(at('overview-exercises').dx, at('overview-strength').dx);
+      expect(at('overview-body').dy, greaterThan(at('overview-exercises').dy));
+      expect(at('overview-flow').dy, greaterThan(at('overview-muscles').dy));
     });
 
-    testWidgets('주의 칸에만 경고 테두리', (t) async {
-      await pump(t, FakeAnalysisRepo());
-      Color? border(String key) {
-        final box = t.widget<Container>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Container)).first);
-        return ((box.decoration as BoxDecoration).border as Border?)?.top.color;
-      }
-
-      expect(border('tile-plateau'), const Color(0xFFC2410C));
-      expect(border('tile-strengthTrend'), isNot(const Color(0xFFC2410C)));
+    testWidgets('기록이 적을 때: 예상치는 "약", 근거와 판단 문장', (t) async {
+      await pump(t, FakeAnalysisRepo(), size: const Size(1360, 900));
+      expect(find.text('Balanced Strength Powerbuilding V2 · 12주 중 3주차'), findsOneWidget);
+      expect(find.byKey(const Key('overview-legend')), findsOneWidget);
+      expect(find.text('큰 틀은 두고 1가지만 챙기세요'), findsOneWidget);
+      expect(find.textContaining('6번 더 운동하면'), findsOneWidget);
+      expect(find.text('햄스트링·이두 +4세트'), findsOneWidget);
+      expect(find.byKey(const Key('decision-change-volume')), findsOneWidget);
+      expect(find.byKey(const Key('decision-change-days')), findsNothing, reason: '유지는 강조하지 않는다');
+      expect(find.textContaining('약 319', findRichText: true), findsOneWidget);
+      expect(find.textContaining('약 89', findRichText: true), findsWidgets);
+      final basis = find.byKey(const Key('lift-basis-BENCH'));
+      expect(find.descendant(of: basis, matching: find.text('체스트 프레스 머신')), findsOneWidget);
+      expect(find.descendant(of: basis, matching: find.text('60 kg × 10에서 유추')), findsOneWidget);
+      expect(find.byKey(const Key('lift-chart-BENCH')), findsOneWidget);
+      expect(find.text('첫 기록'), findsOneWidget);
     });
 
-    testWidgets('칸을 누르면 상세로 이동, 신체 수치 칸은 근력 상세', (t) async {
-      await pump(t, FakeAnalysisRepo(plateauData: plateauJson()));
-      await t.tap(find.byKey(const Key('tile-plateau')));
+    testWidgets('기록이 쌓였을 때: 실제 값은 "약" 없이, 정체 표시와 더 보기', (t) async {
+      await pump(t, FakeAnalysisRepo(overviewData: richOverviewJson()), size: const Size(1360, 900));
+      expect(find.textContaining('411', findRichText: true), findsWidgets);
+      expect(find.textContaining('약 411', findRichText: true), findsNothing);
+      expect(find.text('정체'), findsOneWidget);
+      expect(find.text('벤치프레스가 멈췄어요. ', findRichText: true), findsNothing);
+      expect(find.textContaining('벤치프레스가 멈췄어요.', findRichText: true), findsOneWidget);
+      expect(find.text('플랭크'), findsNothing);
+      // 접었을 때는 경고 다음에 느는 종목이 보인다.
+      expect(find.byKey(const Key('exercise-row-$deadId')), findsOneWidget);
+      await t.ensureVisible(find.byKey(const Key('exercises-more')));
+      await t.tap(find.byKey(const Key('exercises-more')));
+      await t.pumpAndSettle();
+      expect(find.text('플랭크'), findsOneWidget);
+    });
+
+    testWidgets('넓은 화면: 3대 그래프와 흐름 막대가 옆 칸 높이만큼 커지고, 글자를 키워도 넘침 없음', (t) async {
+      await pump(t, FakeAnalysisRepo(overviewData: richOverviewJson()), size: const Size(700, 900));
+      final narrowBar = t.getSize(find.byKey(const Key('flow-week-0'))).height;
+      await t.pumpWidget(const SizedBox());
+      await pump(t, FakeAnalysisRepo(overviewData: richOverviewJson()), size: const Size(1360, 900));
+      expect(t.getSize(find.byKey(const Key('flow-week-0'))).height, greaterThan(narrowBar));
+      final heights = [for (final k in ['SQUAT', 'BENCH', 'DEADLIFT']) t.getSize(find.byKey(Key('lift-chart-$k'))).height];
+      expect(heights.first, greaterThan(116));
+      expect(heights.toSet().length, 1, reason: '세 줄이 똑같이 나눠 갖는다');
+      for (final scale in [1.1, 1.3]) {
+        await t.pumpWidget(
+          ProviderScope(
+            key: ValueKey(scale),
+            overrides: analysisOverrides(FakeAnalysisRepo(overviewData: richOverviewJson())),
+            child: analysisApp(textScale: scale),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+      }
+    });
+
+    testWidgets('기록이 없으면 흐름 칸은 짧은 안내만(높이를 맞추지 않음)', (t) async {
+      await pump(t, FakeAnalysisRepo(overviewData: emptyOverviewJson()), size: const Size(1360, 900));
+      expect(find.byKey(const Key('flow-empty')), findsOneWidget);
+      expect(
+        t.getSize(find.byKey(const Key('overview-flow'))).height,
+        lessThan(t.getSize(find.byKey(const Key('overview-muscles'))).height / 2),
+      );
+    });
+
+    testWidgets('주차 번호가 없는 주는 축을 비우고, 반복 프로그램은 12 다음에 1', (t) async {
+      final json = overviewJson();
+      final weeks = (json['flow']! as Map)['weeks'] as List;
+      (weeks[0] as Map).remove('weekNo');
+      (weeks[11] as Map)['weekNo'] = 1;
+      await pump(t, FakeAnalysisRepo(overviewData: json), size: const Size(1360, 900));
+      String? label(int i) => t.widget<Text>(find.byKey(Key('flow-label-$i'))).data;
+      expect(label(0), '');
+      expect(label(1), '2');
+      expect(label(2), '3주');
+      expect(label(11), '1');
+    });
+
+    testWidgets('빈 상태: 무엇을 하면 채워지는지', (t) async {
+      await pump(t, FakeAnalysisRepo(overviewData: emptyOverviewJson()));
+      expect(find.text('운동을 한 번 기록하면 판단을 시작해요'), findsOneWidget);
+      expect(find.text('스쿼트나 레그 프레스를 하면 채워져요'), findsOneWidget);
+      expect(find.byKey(const Key('exercises-empty')), findsOneWidget);
+      expect(find.byKey(const Key('body-empty')), findsOneWidget);
+      expect(find.byKey(const Key('decision-view-program')), findsNothing);
+      expect(find.text('진행 중인 프로그램이 없어요'), findsOneWidget);
+    });
+
+    testWidgets('신체 수치를 공유하지 않는 회원', (t) async {
+      final json = richOverviewJson()..['body'] = {'status': 'NOT_SHARED', 'series': <Object>[]};
+      await pump(t, FakeAnalysisRepo(overviewData: json));
+      expect(find.byKey(const Key('body-not-shared')), findsOneWidget);
+      expect(find.byKey(const Key('overview-more-body')), findsNothing);
+    });
+
+    testWidgets('진행 중 프로그램 보기, 자세히, 도구 칩', (t) async {
+      await pump(t, FakeAnalysisRepo(), size: const Size(1360, 900));
+      await t.tap(find.byKey(const Key('decision-view-program')));
+      await t.pumpAndSettle();
+      expect(find.text('instance inst1'), findsOneWidget);
+
+      await pump(t, FakeAnalysisRepo(plateauData: plateauJson()), size: const Size(1360, 900));
+      await t.pumpWidget(const SizedBox());
+      await pump(t, FakeAnalysisRepo(plateauData: plateauJson()), size: const Size(1360, 900));
+      await t.tap(find.byKey(const Key('overview-more-exercises')));
       await t.pumpAndSettle();
       expect(find.text('정체 구간 찾기'), findsOneWidget);
-      // 같은 갈래 칩과 대시보드로 돌아가기
-      expect(find.text('대시보드'), findsOneWidget);
-      expect(find.text('목표 예측'), findsOneWidget);
-      await t.tap(find.text('대시보드'));
+      expect(find.descendant(of: find.byKey(const Key('analysis-back')), matching: find.text('분석')), findsOneWidget);
+      await t.tap(find.byKey(const Key('analysis-back')));
       await t.pumpAndSettle();
-      expect(find.textContaining('주의 3건'), findsOneWidget);
-      await t.tap(find.byKey(const Key('tile-body')));
+      await t.ensureVisible(find.byKey(const Key('overview-tool-strength')));
+      await t.tap(find.byKey(const Key('overview-tool-strength')));
       await t.pumpAndSettle();
       expect(find.text('진행 상황'), findsOneWidget);
+    });
+
+    testWidgets('세트 막대를 누르면 값이 보인다', (t) async {
+      await pump(t, FakeAnalysisRepo(), size: const Size(700, 900));
+      await t.ensureVisible(find.byKey(const Key('muscle-row-CHEST')));
+      await t.tap(find.byKey(const Key('muscle-row-CHEST')));
+      await t.pumpAndSettle();
+      expect(find.text('가슴: 완료 6, 남은 계획 4, 목표 10세트'), findsOneWidget);
     });
 
     testWidgets('기간을 바꾸면 weeks 로 다시 읽는다', (t) async {
@@ -84,20 +217,7 @@ void main() {
       await t.tap(find.byKey(const Key('analysis-period-26')));
       await t.pumpAndSettle();
       expect(repo.lastWeeks, 26);
-      expect(find.textContaining('최근 26주'), findsOneWidget);
-    });
-
-    testWidgets('열 수: 넓으면 4열, 중간 2열, 좁으면 1열', (t) async {
-      await pump(t, FakeAnalysisRepo());
-      double x(String k) => t.getTopLeft(find.byKey(Key(k))).dx;
-      expect(x('tile-muscleFatigue'), greaterThan(x('tile-strengthTrend')));
-      expect(x('tile-balance'), greaterThan(x('tile-muscleFatigue')));
-      expect(x('tile-successPatterns'), greaterThan(x('tile-balance')));
-      await pump(t, FakeAnalysisRepo(), size: const Size(800, 900));
-      expect(x('tile-muscleFatigue'), greaterThan(x('tile-strengthTrend')));
-      expect(x('tile-balance'), x('tile-strengthTrend'));
-      await pump(t, FakeAnalysisRepo(), size: const Size(400, 900));
-      expect(x('tile-muscleFatigue'), x('tile-strengthTrend'));
+      expect(find.text('기간 26주'), findsOneWidget);
     });
 
     testWidgets('로딩 → 오류 → 다시 시도', (t) async {
@@ -108,15 +228,7 @@ void main() {
       await t.tap(find.byKey(const Key('analysis-retry')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('analysis-error')), findsNothing);
-      expect(find.byKey(const Key('tile-plateau')), findsOneWidget);
-    });
-
-    testWidgets('새 사용자: 칸이 모두 비어 있으면 빈 상태', (t) async {
-      await pump(
-        t,
-        FakeAnalysisRepo(dash: {'weeks': 12, 'tiles': <Object>[]}),
-      );
-      expect(find.byKey(const Key('analysis-empty')), findsOneWidget);
+      expect(find.byKey(const Key('decision-card')), findsOneWidget);
     });
   });
 
@@ -316,6 +428,41 @@ void main() {
       expect(find.text('–'), findsWidgets);
       expect(find.textContaining('210세트'), findsOneWidget);
       expect(find.textContaining('토요일'.substring(0, 1)), findsWidgets);
+    });
+
+    testWidgets('정체 구간의 고반복 안내와 회고의 낮은 시작 무게 안내', (t) async {
+      final plateau = plateauJson();
+      ((plateau['exercises'] as List).first as Map)['wideReps'] = true;
+      await pump(t, FakeAnalysisRepo(plateauData: plateau), initial: '/analysis/plateau');
+      expect(find.byKey(const Key('plateau-wide-$ohpId')), findsOneWidget);
+      final review = programReviewJson();
+      ((review['highlights'] as Map)['bestGain'] as Map)['lowStart'] = true;
+      await t.pumpWidget(const SizedBox());
+      await pump(t, FakeAnalysisRepo(reviewData: review), initial: '/analysis/programs');
+      expect(find.textContaining('시작 무게가 낮을 때라'), findsOneWidget);
+      expect(find.text('마지막 주 쌓인 피로'), findsOneWidget);
+    });
+
+    testWidgets('근력 추이 상세: 자기 기록이 없는 종목은 유추 추이·예상 그래프와 설명', (t) async {
+      await pump(t, FakeAnalysisRepo(), initial: '/analysis/strength');
+      expect(find.byKey(const Key('analysis-empty')), findsNothing);
+      for (final k in ['SQUAT', 'BENCH', 'DEADLIFT']) {
+        expect(find.byKey(Key('lift-chart-$k')), findsOneWidget);
+      }
+      expect(find.text('직접 한 기록이 없어 다른 종목에서 유추한 값이에요.'), findsNWidgets(3));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('근력 추이 상세: 3대 카드는 "약"과 근거, 몸의 변화 카드(BMI 없음)', (t) async {
+      await pump(t, FakeAnalysisRepo(), initial: '/analysis/strength');
+      final bench = find.byKey(const Key('strength-big3-BENCH'));
+      expect(find.descendant(of: bench, matching: find.text('약 89 kg')), findsOneWidget);
+      expect(find.descendant(of: bench, matching: find.text('체스트 프레스 머신 60 kg × 10에서 유추')), findsOneWidget);
+      expect(find.byKey(const Key('overview-body')), findsOneWidget);
+      expect(find.text('BMI'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 1));
     });
 
     testWidgets('알 수 없는 도구 경로는 안내', (t) async {

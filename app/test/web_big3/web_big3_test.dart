@@ -32,6 +32,7 @@ Future<Big3Env> _open(
   Size size = const Size(1280, 800),
   bool web = true,
   void Function(Big3Env)? seed,
+  Map<String, Object?>? overview,
 }) async {
   final env = Big3Env();
   (seed ?? _seed)(env);
@@ -41,7 +42,7 @@ Future<Big3Env> _open(
     size: size,
     extraOverrides: [
       isWebProvider.overrideWithValue(web),
-      analysisRepositoryProvider.overrideWithValue(FakeAnalysisRepo()),
+      analysisRepositoryProvider.overrideWithValue(FakeAnalysisRepo(overviewData: overview)),
       analysisActiveInstanceIdProvider.overrideWith((ref) async => 'inst1'),
     ],
   );
@@ -164,11 +165,24 @@ void main() {
   });
 
   testWidgets('분석 > 근력 추이 상세의 3대 1RM 카드 → 전체 보기', (t) async {
-    final env = await _open(t, initial: '/analysis/strength');
+    // 카드 값은 분석 overview 의 strength(근거 포함)에서 온다.
+    Map<String, Object?> lift(String key, double kg) => {
+      'key': key,
+      'currentKg': kg,
+      'source': 'MEASURED',
+      'estimated': false,
+      'basis': {'weightKg': kg, 'reps': 1, 'date': '2026-11-20'},
+    };
+    final env = await _open(
+      t,
+      initial: '/analysis/strength',
+      overview: {'strength': {'lifts': [lift('SQUAT', 140), lift('DEADLIFT', 182.5)]}},
+    );
     expect(find.byKey(const Key('strength-big3-card')), findsOneWidget);
     expect(find.text('3대 1RM 측정 기록'), findsOneWidget);
-    expect(find.text('140 kg'), findsOneWidget);
-    expect(find.text('182.5 kg'), findsOneWidget);
+    Finder inCard(String text) => find.descendant(of: find.byKey(const Key('strength-big3-card')), matching: find.text(text));
+    expect(inCard('140 kg'), findsOneWidget);
+    expect(inCard('182.5 kg'), findsOneWidget);
     await t.ensureVisible(find.byKey(const Key('strength-big3-viewall')));
     await t.tap(find.byKey(const Key('strength-big3-viewall')));
     await t.pumpAndSettle();

@@ -1,25 +1,27 @@
-// 분석 대시보드(웹 목업 `me`). 네 갈래로 나눈 9개 칸: 핵심 숫자 하나 + 작은 그림 + 한 줄 판단.
-// 주의가 필요한 칸(warn)은 경고색 테두리. 칸을 누르면 그 도구의 상세 화면(/analysis/:tool)이 열린다.
+// 분석 첫 화면(analysis-overview.md §2): 위에 다음 프로그램 판단, 아래에 근거.
+// 제목 줄 → 판단 → [3대 근력 7 : 종목별 진척·몸의 변화 5] → [부위별 세트 6 : 프로그램 흐름 6] → 상세 8종.
+// 트레이너의 회원 분석도 같은 화면이다(저장소만 회원 경로로 바뀐다).
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/analysis_web_dto.dart';
-import '../../core/clock.dart';
-import '../../core/theme.dart';
-import '../../core/units.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'analysis_repository.dart';
 import 'analysis_text.dart';
 import 'analysis_widgets.dart';
+import 'overview/body_card.dart';
+import 'overview/decision_card.dart';
+import 'overview/exercise_card.dart';
+import 'overview/flow_card.dart';
+import 'overview/muscle_card.dart';
+import 'overview/overview_common.dart';
+import 'overview/overview_text.dart';
+import 'overview/strength_card.dart';
 
-/// 갈래별 칸 순서(목업 그대로).
-const _groups = <(TileGroup, List<TileKey>)>[
-  (TileGroup.strength, [TileKey.strengthTrend, TileKey.plateau, TileKey.goalForecast]),
-  (TileGroup.recovery, [TileKey.muscleFatigue, TileKey.intensity]),
-  (TileGroup.balance, [TileKey.balance, TileKey.body]),
-  (TileGroup.habit, [TileKey.successPatterns, TileKey.programReview]),
-];
+/// 이 폭(본문) 이상이면 두 열. 화면 960 에서 바깥 여백을 뺀 값.
+const _twoColumns = 928.0;
 
 class AnalysisDashboardPage extends ConsumerStatefulWidget {
   const AnalysisDashboardPage({super.key});
@@ -34,29 +36,51 @@ class _AnalysisDashboardPageState extends ConsumerState<AnalysisDashboardPage> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final async = ref.watch(analysisDashboardProvider(_weeks));
-    final today = ref.watch(clockProvider)().toLocal();
+    final memberId = ref.watch(analysisMemberIdProvider);
+    final async = ref.watch(analysisOverviewProvider(_weeks));
     final data = async.value;
-    final date = data?.generatedAt?.toLocal() ?? today;
-    final sub = data == null ? null : l.analysisHeaderSub(l.analysisDateMd(date.month, date.day), _weeks, data.warnCount);
+
+    final title = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            memberId == null ? l.analysisTitle : l.ovMemberTitle,
+            style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (data != null) muted(context, programLine(l, data.program), size: 14, key: const Key('overview-program')),
+      ],
+    );
 
     return AnPage(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnHead(
-            title: l.analysisTitle,
-            sub: sub,
-            actions: [
-              AnPeriodMenu(weeks: _weeks, onChanged: (w) => setState(() => _weeks = w)),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 24,
+            runSpacing: 10,
+            children: [
+              title,
+              Wrap(
+                spacing: 16,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const OvLegend(),
+                  AnPeriodMenu(weeks: _weeks, onChanged: (w) => setState(() => _weeks = w)),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 16),
-          AnAsync<AnalysisDashboard>(
+          AnAsync<AnalysisOverview>(
             value: async,
-            onRetry: () => ref.invalidate(analysisDashboardProvider(_weeks)),
-            isEmpty: (d) => d.tiles.isEmpty || d.tiles.every((t) => t.value == null && t.items.isEmpty),
-            builder: (context, d) => _Groups(dashboard: d),
+            onRetry: () => ref.invalidate(analysisOverviewProvider(_weeks)),
+            builder: (context, d) => _Overview(data: d, memberId: memberId),
           ),
         ],
       ),
@@ -64,283 +88,145 @@ class _AnalysisDashboardPageState extends ConsumerState<AnalysisDashboardPage> {
   }
 }
 
-class _Groups extends StatelessWidget {
-  const _Groups({required this.dashboard});
-  final AnalysisDashboard dashboard;
+class _Overview extends StatelessWidget {
+  const _Overview({required this.data, required this.memberId});
+  final AnalysisOverview data;
+  final String? memberId;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    Widget column((TileGroup, List<TileKey>) g) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 2, bottom: 10),
-          child: Text(
-            groupLabel(l, g.$1),
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.of(context).fg2),
-          ),
-        ),
-        for (final k in g.$2)
-          if (dashboard.tile(k) case final t?)
-            Padding(padding: const EdgeInsets.only(bottom: 12), child: _TileCard(tile: t)),
-      ],
-    );
-
+    String path(AnalysisTool t) => t.pathFor(memberId);
     return LayoutBuilder(
       builder: (context, box) {
-        // 열 수: 넓으면 4, 보통 2, 좁으면 1.
-        final cols = box.maxWidth >= 940 ? 4 : (box.maxWidth >= 560 ? 2 : 1);
-        final rows = <Widget>[];
-        for (var i = 0; i < _groups.length; i += cols) {
-          final chunk = _groups.skip(i).take(cols).toList();
-          rows.add(
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var j = 0; j < cols; j++) ...[
-                  if (j > 0) const SizedBox(width: 14),
-                  Expanded(child: j < chunk.length ? column(chunk[j]) : const SizedBox.shrink()),
+        final wide = box.maxWidth >= _twoColumns;
+        final strength = StrengthCard(data: data, detailPath: path(AnalysisTool.strength), fill: wide);
+        final exercises = ExerciseCard(rows: data.exercises, detailPath: path(AnalysisTool.plateau));
+        final body = BodyCard(body: data.body, weeks: data.weeks, detailPath: path(AnalysisTool.strength));
+        // 흐름에 그릴 것이 없으면 두 칸의 높이를 맞추지 않는다(빈 칸이 커지지 않게).
+        final noFlow = data.flow.weeks.every((w) => w.done + w.planned == 0);
+        final flow = FlowCard(
+          flow: data.flow,
+          hasProgram: data.program != null,
+          detailPath: path(AnalysisTool.programs),
+          fill: wide && !noFlow,
+        );
+        final muscles = MuscleCard(rows: data.muscles, detailPath: path(AnalysisTool.balance), fill: wide && !noFlow);
+        const gap = SizedBox(width: 16, height: 16);
+        // 넓을 때는 같은 줄의 두 칸 높이를 맞춘다.
+        Widget row(Widget a, int flexA, Widget b, int flexB) => _EqualRow(children: [(flexA, a), (flexB, b)]);
+        final side = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [exercises, gap, body],
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecisionCard(data: data, memberMode: memberId != null),
+            gap,
+            if (wide) row(strength, 7, side, 5) else ...[strength, gap, exercises, gap, body],
+            gap,
+            if (wide && !noFlow)
+              row(muscles, 6, flow, 6)
+            else if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: muscles),
+                  gap,
+                  Expanded(child: flow),
                 ],
+              )
+            else ...[
+              muscles,
+              gap,
+              flow,
+            ],
+            const SizedBox(height: 24),
+            Text(l.ovToolsTitle, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final t in AnalysisTool.values)
+                  ActionChip(
+                    key: Key('overview-tool-${t.slug}'),
+                    label: Text(t.label(l)),
+                    onPressed: () => context.go(path(t)),
+                  ),
               ],
             ),
-          );
-        }
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+          ],
+        );
       },
     );
   }
 }
 
-class _TileCard extends ConsumerWidget {
-  const _TileCard({required this.tile});
-  final AnalysisTile tile;
+/// 두 칸을 [flex] 비율로 놓고 높이를 큰 쪽에 맞춘다. 안에 LayoutBuilder 가 있어 IntrinsicHeight 를 쓸 수 없다.
+class _EqualRow extends MultiChildRenderObjectWidget {
+  _EqualRow({required List<(int, Widget)> children})
+    : flexes = [for (final c in children) c.$1],
+      super(children: [for (final c in children) c.$2]);
+  final List<int> flexes;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = AppLocalizations.of(context);
-    final c = AppColors.of(context);
-    final v = _TileView.of(context, ref, tile);
-    final tool = toolOfTile(tile.key);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: Key('tile-${tile.key.name}'),
-        borderRadius: BorderRadius.circular(12),
-        onTap: tool == null ? null : () => context.go(tool.pathFor(ref.read(analysisMemberIdProvider))),
-        child: AnCard(
-          warn: tile.warn,
-          padding: 14,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            tileTitle(l, tile.key),
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        if (v.chip != null) ...[const SizedBox(width: 6), AnChip(v.chip!.$1, tone: v.chip!.$2)],
-                      ],
-                    ),
-                  ),
-                  Text(l.analysisSeeDetail, style: TextStyle(fontSize: 12, color: c.fg2)),
-                  Icon(Icons.chevron_right, size: 16, color: c.fg2),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(v.big, key: Key('tile-big-${tile.key.name}'), style: numStyle(context, 30, v.big)),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(v.unit, style: TextStyle(fontSize: 13, color: c.fg2), overflow: TextOverflow.ellipsis)),
-                ],
-              ),
-              const SizedBox(height: 6),
-              if (v.visual != null) v.visual!,
-              const SizedBox(height: 6),
-              if (v.note.isNotEmpty) muted(context, v.note),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  RenderObject createRenderObject(BuildContext context) => _RenderEqualRow(flexes);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderEqualRow r) => r.flexes = flexes;
 }
 
-/// 칸 하나를 그리는 데 필요한 문자열·그림. API 값 → 화면 문구 변환은 여기 한 곳.
-class _TileView {
-  _TileView(this.big, this.unit, this.visual, this.note, this.chip);
-  final String big;
-  final String unit;
-  final Widget? visual;
-  final String note;
-  final (String, Tone)? chip;
+class _EqualData extends ContainerBoxParentData<RenderBox> {}
 
-  static _TileView of(BuildContext context, WidgetRef ref, AnalysisTile t) {
-    final l = AppLocalizations.of(context);
-    final c = AppColors.of(context);
-    final wu = analysisUnit(ref, null);
-    final unitName = Units.unitName(wu);
-    String kg(double v) => fmtKg(v, wu, withUnit: false);
-    final note = tileReasonText(l, t, kg: kg);
-    const dash = '–';
+class _RenderEqualRow extends RenderBox
+    with ContainerRenderObjectMixin<RenderBox, _EqualData>, RenderBoxContainerDefaultsMixin<RenderBox, _EqualData> {
+  _RenderEqualRow(this._flexes);
+  static const _gap = 16.0;
+  List<int> _flexes;
+  set flexes(List<int> v) {
+    _flexes = v;
+    markNeedsLayout();
+  }
 
-    Widget spark(Color color) => Sparkline(values: t.series, color: color);
-    Widget bars(List<MiniBar> rows) => Column(children: rows);
-    Color rateColor(double r) => r >= 0.88 ? c.accent : (r >= 0.8 ? c.pr : c.fail);
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _EqualData) child.parentData = _EqualData();
+  }
 
-    switch (t.key) {
-      case TileKey.strengthTrend:
-        return _TileView(
-          t.value == null ? dash : kg(t.value!),
-          l.analysisUnitBig3(unitName),
-          t.series.whereType<double>().isEmpty ? null : spark(t.warn ? c.fail : c.accent),
-          note,
-          null,
-        );
-      case TileKey.plateau:
-        final first = t.items.firstOrNull;
-        return _TileView(
-          t.value == null ? dash : l.analysisWeeksN(t.value!.round()),
-          first?.nameKo == null ? l.analysisUnitPlateauNone : l.analysisUnitPlateau(first!.nameKo!),
-          t.series.whereType<double>().isEmpty ? null : spark(t.warn ? c.fail : c.accent),
-          note,
-          (t.count ?? 0) > 0 ? (l.analysisChipPlateau(t.count!), Tone.bad) : null,
-        );
-      case TileKey.goalForecast:
-        final next = t.items.where((i) => i.date != null && i.date == t.date).firstOrNull;
-        return _TileView(
-          t.date == null ? dash : dateMd(context, t.date),
-          next?.nameKo == null ? l.analysisUnitGoalNone : l.analysisUnitGoal(next!.nameKo!),
-          t.items.isEmpty
-              ? null
-              : bars([
-                  for (final i in t.items.take(4))
-                    MiniBar(
-                      label: i.nameKo ?? i.key,
-                      fraction: i.value ?? 0,
-                      color: i.status == 'NO_TREND' ? c.pr : c.accent,
-                    ),
-                ]),
-          note,
-          null,
-        );
-      case TileKey.muscleFatigue:
-        final top = t.items.firstOrNull;
-        return _TileView(
-          t.value == null ? dash : '${t.value!.round()}',
-          top == null ? l.analysisUnitFatigueNone : l.analysisUnitFatigue(muscleName(l, top.key)),
-          t.items.isEmpty
-              ? null
-              : bars([
-                  for (final i in t.items.take(4))
-                    MiniBar(
-                      label: muscleName(l, i.key),
-                      fraction: (i.value ?? 0) / 100,
-                      color: toneColor(c, scoreTone(i.value ?? 0)),
-                    ),
-                ]),
-          note,
-          (t.count ?? 0) > 0 ? (l.analysisChipConflict(t.count!), Tone.bad) : null,
-        );
-      case TileKey.intensity:
-        return _TileView(
-          t.value == null ? dash : fmtPct(t.value!),
-          l.analysisUnitHeavy,
-          t.series.whereType<double>().isEmpty ? null : spark(c.pr),
-          note,
-          switch (t.status) {
-            'RISING' => (l.analysisStatusUp, Tone.good),
-            'FALLING' => (l.analysisStatusDown, Tone.caution),
-            _ => null,
-          },
-        );
-      case TileKey.balance:
-        return _TileView(
-          t.value == null ? dash : '1 : ${fmtNum(t.value!, digits: 2)}',
-          l.analysisRatioShortPushPull,
-          t.items.isEmpty
-              ? null
-              : bars([
-                  for (final i in t.items.take(4))
-                    MiniBar(
-                      label: ratioShortName(l, i.key),
-                      fraction: (i.value ?? 0) / 1.5,
-                      color: (i.status == 'LOW' || i.status == 'HIGH') ? c.fail : c.accent,
-                    ),
-                ]),
-          note,
-          (t.count ?? 0) > 0 ? (l.analysisChipBalance(t.count!), Tone.bad) : null,
-        );
-      case TileKey.body:
-        final fat = t.items.where((i) => i.key == 'BODY_FAT_PCT').firstOrNull?.value;
-        return _TileView(
-          t.value == null ? dash : kg(t.value!),
-          fat == null ? unitName : l.analysisUnitBody(unitName, fmtNum(fat)),
-          t.series.whereType<double>().isEmpty ? null : spark(c.accent),
-          note,
-          null,
-        );
-      case TileKey.successPatterns:
-        final rest = t.items.where((i) => i.key.startsWith('REST_')).toList();
-        return _TileView(
-          t.value == null ? dash : fmtPct(t.value!),
-          l.analysisUnitSuccess,
-          rest.isEmpty
-              ? null
-              : bars([
-                  for (final i in rest)
-                    MiniBar(
-                      label: restBucketText(l, switch (i.key) {
-                        'REST_0' => '0',
-                        'REST_1' => '1',
-                        _ => '2PLUS',
-                      }),
-                      fraction: i.value ?? 0,
-                      color: rateColor(i.value ?? 0),
-                    ),
-                ]),
-          note,
-          null,
-        );
-      case TileKey.programReview:
-        final first = t.items.firstOrNull;
-        return _TileView(
-          t.value == null ? dash : fmtSigned(Units.toDisplay(t.value!, wu), digits: 1),
-          first?.nameKo == null ? l.analysisUnitPerWeek(unitName) : l.analysisUnitProgram(unitName, first!.nameKo!),
-          t.items.isEmpty
-              ? null
-              : bars([
-                  for (final i in t.items.take(4))
-                    MiniBar(
-                      label: i.nameKo ?? '',
-                      fraction: i.secondary ?? 0,
-                      color: (i.secondary ?? 1) < 0.7 ? c.fail : c.accent,
-                    ),
-                ]),
-          note,
-          null,
-        );
-      case TileKey.unknown:
-        return _TileView(dash, '', null, '', null);
+  @override
+  void performLayout() {
+    final sum = _flexes.fold(0, (a, b) => a + b);
+    final free = constraints.maxWidth - _gap * (_flexes.length - 1);
+    final widths = [for (final f in _flexes) free * f / sum];
+    var height = 0.0;
+    var child = firstChild;
+    // 1번째: 제 높이를 잰다. 2번째: 가장 큰 높이로 다시 놓는다.
+    for (var i = 0; child != null; i++, child = childAfter(child)) {
+      child.layout(BoxConstraints.tightFor(width: widths[i]), parentUsesSize: true);
+      if (child.size.height > height) height = child.size.height;
     }
+    child = firstChild;
+    var x = 0.0;
+    for (var i = 0; child != null; i++, child = childAfter(child)) {
+      // 높이를 딱 고정하면(tight) 그 칸이 안에서 커져도('더 보기') 줄이 다시 재지 않으므로 아주 조금 여유를 둔다.
+      final w = widths[i];
+      child.layout(
+        BoxConstraints(minWidth: w, maxWidth: w, minHeight: height, maxHeight: height + 0.01),
+        parentUsesSize: true,
+      );
+      (child.parentData! as _EqualData).offset = Offset(x, 0);
+      x += widths[i] + _gap;
+    }
+    size = constraints.constrain(Size(constraints.maxWidth, height));
   }
-}
 
-/// 부위 점수 색 의미: ≥65 경고, ≥45 주의, ≥25 낮음(초록), 그 밖은 회복됨.
-Tone scoreTone(num score) => score >= 65
-    ? Tone.bad
-    : score >= 45
-    ? Tone.caution
-    : score >= 25
-    ? Tone.good
-    : Tone.neutral;
+  @override
+  void paint(PaintingContext context, Offset offset) => defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+}

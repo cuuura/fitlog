@@ -8,6 +8,8 @@ import com.fitlog.core.WorkoutSessions
 import com.fitlog.core.WorkoutSets
 import com.fitlog.core.validation
 import com.fitlog.engine.E1rmFormula
+import com.fitlog.exercise.WM_ASSISTED
+import com.fitlog.exercise.effectiveWeightMeanings
 import com.fitlog.records.userFormula
 import com.fitlog.stats.anchorZone
 import com.fitlog.stats.zoneOf
@@ -57,11 +59,14 @@ internal fun Transaction.loadSetRows(uid: UUID, since: Instant): List<ASetRow> {
         .join(SessionExercises, JoinType.INNER, WorkoutSets.sessionExerciseId, SessionExercises.id)
         .join(WorkoutSessions, JoinType.INNER, SessionExercises.sessionId, WorkoutSessions.id)
         .join(Exercises, JoinType.INNER, SessionExercises.exerciseId, Exercises.id)
-    return join.selectAll().where {
+    val rows = join.selectAll().where {
         (WorkoutSessions.userId eq uid) and WorkoutSessions.deletedAt.isNull() and (WorkoutSessions.startedAt greaterEq since) and
             SessionExercises.deletedAt.isNull() and WorkoutSets.deletedAt.isNull() and
             (WorkoutSets.isWarmup eq false) and WorkoutSets.completedAt.isNotNull()
-    }.mapNotNull {
+    }.toList()
+    val assisted = effectiveWeightMeanings(uid, rows.mapTo(HashSet()) { it[SessionExercises.exerciseId] })
+        .filterValues { it == WM_ASSISTED }.keys
+    return rows.mapNotNull {
         val reps = it[WorkoutSets.reps]
         val dur = it[WorkoutSets.durationSec]
         if ((reps ?: 0) <= 0 && (dur ?: 0) <= 0) return@mapNotNull null
@@ -88,6 +93,7 @@ internal fun Transaction.loadSetRows(uid: UUID, since: Instant): List<ASetRow> {
             readiness = ready,
             instanceId = it[WorkoutSessions.programInstanceId],
             planSeq = it[WorkoutSessions.planSeq],
+            assisted = it[SessionExercises.exerciseId] in assisted,
         )
     }
 }

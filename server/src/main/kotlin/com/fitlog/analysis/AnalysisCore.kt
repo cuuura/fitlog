@@ -2,6 +2,7 @@ package com.fitlog.analysis
 
 import com.fitlog.engine.E1rmFormula
 import com.fitlog.engine.ProgramEngine
+import com.fitlog.records.wideE1rm
 import com.fitlog.stats.mondayOf
 import java.time.Instant
 import java.time.LocalDate
@@ -37,6 +38,8 @@ internal class ASetRow(
     val readiness: Double? = null,
     val instanceId: UUID? = null,
     val planSeq: Int? = null,
+    /** 보조(ASSISTED) 종목(유효 무게 의미 기준): 무게가 도움 무게라 e1RM 에 쓰지 않고, 성공은 목표 무게 이하 */
+    val assisted: Boolean = false,
 )
 
 internal const val E1RM_MAX_REPS = 10
@@ -53,12 +56,16 @@ internal fun r2(d: Double): Double = Math.round(d * 100.0) / 100.0
 internal fun r3(d: Double): Double = Math.round(d * 1000.0) / 1000.0
 internal fun r1(d: Double): Double = Math.round(d * 10.0) / 10.0
 
-/** 세트의 e1RM (weight > 0, reps 1~10). 아니면 null */
+/** 세트의 e1RM (weight > 0, reps 1~10, 보조 종목 제외). 아니면 null */
 internal fun ASetRow.e1rm(formula: E1rmFormula): Double? {
+    if (assisted) return null
     val w = weightKg ?: return null
     if (w <= 0.0) return null
     return ProgramEngine.estimateOneRm(formula, w, reps)
 }
+
+/** 11~20회까지 넣은 e1RM([wideE1rm]). 보조 종목 제외 */
+internal fun ASetRow.wideE1rmOf(formula: E1rmFormula): Double? = if (assisted) null else wideE1rm(formula, weightKg, reps)
 
 internal fun ASetRow.counts(): Boolean = (reps ?: 0) > 0 || (durationSec ?: 0) > 0
 

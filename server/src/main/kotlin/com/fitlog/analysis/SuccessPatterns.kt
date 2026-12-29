@@ -56,13 +56,13 @@ data class SuccessPatterns(
 /** 목표가 있는 세트인가(드롭 세트 제외, 시간 세트는 targetReps 가 0 이라 제외) */
 internal fun ASetRow.hasTarget(): Boolean = (targetReps ?: 0) > 0 && setType != "DROP"
 
-/** 성공: 목표 횟수 이상이고, 목표 무게가 있으면 기록 무게가 목표 − 0.01 이상 */
+/** 성공: 목표 횟수 이상이고, 목표 무게가 있으면 기록 무게가 목표 − 0.01 이상(보조 종목은 목표 + 0.01 이하) */
 internal fun ASetRow.succeeded(): Boolean {
     if ((reps ?: 0) < (targetReps ?: 0)) return false
     val tw = targetWeightKg
     if (tw != null && tw > 0.0) {
         val w = weightKg ?: return false
-        if (w < tw - WEIGHT_TOLERANCE_KG) return false
+        if (if (assisted) w > tw + WEIGHT_TOLERANCE_KG else w < tw - WEIGHT_TOLERANCE_KG) return false
     }
     return true
 }

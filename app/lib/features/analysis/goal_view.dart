@@ -29,7 +29,7 @@ String goalName(AppLocalizations l, GoalForecast g) => switch (g.type) {
 void _invalidateGoals(WidgetRef ref) {
   ref.invalidate(analysisGoalForecastProvider);
   ref.invalidate(analysisGoalsProvider);
-  ref.invalidate(analysisDashboardProvider);
+  ref.invalidate(analysisOverviewProvider);
 }
 
 class GoalView extends ConsumerStatefulWidget {

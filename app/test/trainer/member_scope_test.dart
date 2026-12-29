@@ -163,7 +163,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       final a = _Adapter();
-      a.replies['GET /v1/trainer/members/M/analysis/dashboard'] = dashboardJson();
+      a.replies['GET /v1/trainer/members/M/analysis/overview'] = richOverviewJson();
       a.replies['GET /v1/trainer/members/M/analysis/plateau'] = plateauJson();
       final mine = FakeAnalysisRepo(); // 내 분석 저장소: 호출되면 안 된다
       final router = GoRouter(
@@ -189,16 +189,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(a.calls, contains('GET /v1/trainer/members/M/analysis/dashboard'));
-      expect(mine.dashboardCalls, 0);
-      expect(find.textContaining('주의 3건'), findsOneWidget);
+      expect(a.calls, contains('GET /v1/trainer/members/M/analysis/overview'));
+      expect(mine.overviewCalls, 0);
+      expect(find.text('회원 분석'), findsOneWidget);
+      expect(find.text('다음 배정 판단'), findsOneWidget);
+      expect(find.byKey(const Key('decision-view-program')), findsNothing, reason: '회원 모드에는 버튼이 없다');
 
-      // 칸을 누르면 회원 경로의 상세로, 대시보드로 돌아가기도 회원 경로로.
-      await tester.tap(find.byKey(const Key('tile-plateau')));
+      // '자세히'를 누르면 회원 경로의 상세로, 대시보드로 돌아가기도 회원 경로로.
+      await tester.tap(find.byKey(const Key('overview-more-exercises')));
       await tester.pumpAndSettle();
       expect(a.calls, contains('GET /v1/trainer/members/M/analysis/plateau'));
       expect(router.state.uri.path, '/members/M/analysis/plateau');
-      await tester.tap(find.text('대시보드'));
+      expect(find.descendant(of: find.byKey(const Key('analysis-back')), matching: find.text('회원 분석')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('analysis-back')));
       await tester.pumpAndSettle();
       expect(router.state.uri.path, '/members/M/analysis');
       expect(a.calls.where((c) => c.contains('/v1/analysis/')), isEmpty);

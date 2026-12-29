@@ -1,4 +1,4 @@
-// 분석 상세 화면 틀: 위쪽 "‹ 대시보드" + 갈래 이름 + 같은 갈래 도구 칩, 아래는 도구별 본문.
+// 분석 상세 화면 틀: 위쪽 "‹ 분석" + 갈래 이름 + 같은 갈래 도구 칩, 아래는 도구별 본문.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,12 +28,14 @@ class AnalysisDetailPage extends ConsumerWidget {
     final home = AnalysisTool.homePath(memberId);
     final l = AppLocalizations.of(context);
     final t = AnalysisTool.fromSlug(tool);
+    // 돌아가는 화면의 제목과 같은 이름.
+    final back = memberId == null ? l.analysisTitle : l.ovMemberTitle;
     if (t == null) {
       return AnPage(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AnChip(l.analysisBackDashboard, leading: Icons.chevron_left, onTap: () => context.go(home)),
+            AnChip(back, key: const Key('analysis-back'), leading: Icons.chevron_left, onTap: () => context.go(home)),
             const SizedBox(height: 24),
             Text(l.analysisUnknownTool, key: const Key('analysis-unknown-tool')),
           ],
@@ -49,7 +51,7 @@ class AnalysisDetailPage extends ConsumerWidget {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              AnChip(l.analysisBackDashboard, leading: Icons.chevron_left, onTap: () => context.go(home)),
+              AnChip(back, key: const Key('analysis-back'), leading: Icons.chevron_left, onTap: () => context.go(home)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: muted(context, groupLabel(l, t.group), size: 13),

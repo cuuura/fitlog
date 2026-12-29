@@ -48,6 +48,8 @@ data class PlateauExercise(
     val status: String,
     val stalledWeeks: Int,
     val causes: PlateauCauses? = null,
+    /** 1~10회 세션이 4개 미만이라 11~20회까지 넣은 e1RM 으로 계산했으면 true, 아니면 생략 */
+    val wideReps: Boolean? = null,
 )
 
 @Serializable
@@ -70,11 +72,20 @@ internal fun plateauAnalysis(
     val inWindow = sets.filter { it.date >= ws.first() && it.date <= today }
     val out = ArrayList<PlateauExercise>()
     for ((exId, exSets) in inWindow.groupBy { it.exerciseId }) {
-        val valid = exSets.filter { it.e1rm(formula) != null }
-        val sessions = valid.map { it.sessionId }.distinct().size
+        var e1: (ASetRow) -> Double? = { it.e1rm(formula) }
+        var valid = exSets.filter { e1(it) != null }
+        var sessions = valid.map { it.sessionId }.distinct().size
+        var wide = false
+        if (sessions < PLATEAU_MIN_SESSIONS) {
+            // 고반복 종목: 11~20회까지 넣어 다시 센다
+            e1 = { it.wideE1rmOf(formula) }
+            valid = exSets.filter { e1(it) != null }
+            sessions = valid.map { it.sessionId }.distinct().size
+            wide = true
+        }
         if (sessions < PLATEAU_MIN_SESSIONS) continue
         val weekly = HashMap<LocalDate, Double>()
-        for (s in valid) weekly.merge(com.fitlog.stats.mondayOf(s.date), s.e1rm(formula)!!, ::maxOf)
+        for (s in valid) weekly.merge(com.fitlog.stats.mondayOf(s.date), e1(s)!!, ::maxOf)
 
         // 기울기: 최근 4개 끝난 주 중 값이 있는 주
         val last4 = completed.takeLast(PLATEAU_SLOPE_WINDOW)
@@ -115,7 +126,7 @@ internal fun plateauAnalysis(
             exerciseId = exId, nameKo = nameOf(exId), sessions = sessions,
             series = ws.map { PlateauPoint(it.toString(), weekly[it]?.let(::r2), it == current) },
             bestE1rmKg = r2(weekly[best]!!), bestWeekStart = best.toString(),
-            slopePctPerWeek = r2(pct), slopeKgPerWeek = r2(fit.slope), status = status, stalledWeeks = stalled, causes = causes,
+            slopePctPerWeek = r2(pct), slopeKgPerWeek = r2(fit.slope), status = status, stalledWeeks = stalled, causes = causes, wideReps = if (wide) true else null,
         )
     }
     val order = mapOf("FALLING" to 0, "STALLED" to 1, "RISING" to 2)
@@ -129,7 +140,9 @@ internal fun plateauAnalysis(
 
 const val BALANCE_DEFAULT_WEEKS = 4
 const val BALANCE_MAX_WEEKS = 12
-internal const val BALANCE_MIN_SETS = 4.0
+/** SETS 비율 표본: base + other < max(8, 5 × weeks) 세트면 NO_DATA */
+internal const val BALANCE_MIN_SETS = 8.0
+internal const val BALANCE_MIN_SETS_PER_WEEK = 5.0
 
 internal val PUSH_MUSCLES = listOf("CHEST", "SHOULDERS", "TRICEPS")
 internal val PULL_MUSCLES = listOf("BACK", "LATS", "REAR_DELTS", "BICEPS")
@@ -169,13 +182,15 @@ internal fun muscleCredits(sets: List<ASetRow>): Map<String, Double> {
 
 private fun judge(value: Double, min: Double, max: Double) = if (value < min) "LOW" else if (value > max) "HIGH" else "IN"
 
-internal fun balanceRatios(windowSets: List<ASetRow>, squat: Double?, bench: Double?, deadlift: Double?): List<BalanceRatio> {
+internal fun balanceRatios(
+    windowSets: List<ASetRow>, squat: Double?, bench: Double?, deadlift: Double?, weeks: Int = BALANCE_DEFAULT_WEEKS,
+): List<BalanceRatio> {
     val credits = muscleCredits(windowSets)
     val out = ArrayList<BalanceRatio>()
     for (d in SET_RATIOS) {
         val base = d.base.sumOf { credits[it] ?: 0.0 }
         val other = d.other.sumOf { credits[it] ?: 0.0 }
-        if (base + other < BALANCE_MIN_SETS) {
+        if (base + other < maxOf(BALANCE_MIN_SETS, BALANCE_MIN_SETS_PER_WEEK * weeks)) {
             out += BalanceRatio(d.key, "SETS", r2(base), r2(other), null, d.min, d.max, "NO_DATA")
             continue
         }

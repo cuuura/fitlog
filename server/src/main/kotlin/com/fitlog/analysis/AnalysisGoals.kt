@@ -89,9 +89,10 @@ private fun ResultRow.toGoal(names: Map<UUID, String>) = Goal(
     updatedAt = this[AnalysisGoalsTable.updatedAt],
 )
 
-internal fun Transaction.loadGoals(uid: UUID): List<Goal> {
+internal fun Transaction.loadGoals(uid: UUID, includeBody: Boolean = true): List<Goal> {
     val rows = AnalysisGoalsTable.selectAll().where { AnalysisGoalsTable.userId eq uid }
         .orderBy(AnalysisGoalsTable.createdAt to SortOrder.ASC, AnalysisGoalsTable.id to SortOrder.ASC).toList()
+        .filter { includeBody || it[AnalysisGoalsTable.type] != "BODY_WEIGHT" }
     val names = exerciseNames(rows.mapNotNull { it[AnalysisGoalsTable.exerciseId] })
     return rows.map { it.toGoal(names) }
 }
@@ -152,8 +153,8 @@ internal fun Transaction.deleteGoal(uid: UUID, typeArg: String?, exerciseIdArg: 
 
 internal const val WEIGHT_LOOKBACK_DAYS = 120L
 
-internal fun Transaction.goalForecasts(ctx: AnalysisCtx): List<GoalForecast> {
-    val goals = loadGoals(ctx.uid)
+internal fun Transaction.goalForecasts(ctx: AnalysisCtx, includeBody: Boolean = true): List<GoalForecast> {
+    val goals = loadGoals(ctx.uid, includeBody)
     if (goals.isEmpty()) return emptyList()
     val weights = loadWeights(ctx, WEIGHT_LOOKBACK_DAYS)
     val deload = deloadWeekSet(ctx.sets, ctx.today, ctx.formula)

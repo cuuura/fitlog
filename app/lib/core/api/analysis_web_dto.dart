@@ -1,5 +1,7 @@
-// contracts/v1.5/analysis.md DTO(웹 분석 대시보드·상세 8종). 서버는 기계 코드만 내리고 문구는 앱이 만든다.
+// contracts/v1.5/analysis.md DTO(웹 분석 상세 8종)와 analysis-overview.md(첫 화면, part 파일). 서버는 기계 코드만 내리고 문구는 앱이 만든다.
 // 모르는 코드는 unknown 으로 읽고, 없는 선택 필드는 null/빈 목록으로 둔다(파싱 때문에 화면이 죽지 않게).
+
+part 'analysis_overview_dto.dart';
 
 double? _n(Object? v) => v is num ? v.toDouble() : null;
 int? _i(Object? v) => v is num ? v.toInt() : null;
@@ -18,108 +20,6 @@ T _enum<T extends Enum>(List<T> values, Object? raw, T fallback) {
     if (v.name == camel) return v;
   }
   return fallback;
-}
-
-// ---------- 대시보드 §1 ----------
-
-enum TileKey {
-  strengthTrend,
-  plateau,
-  goalForecast,
-  muscleFatigue,
-  intensity,
-  balance,
-  body,
-  successPatterns,
-  programReview,
-  unknown,
-}
-
-enum TileGroup { strength, recovery, balance, habit, unknown }
-
-enum TileUnit { kg, percentFraction, count, score, weeks, ratio, kgPerWeek, unknown }
-
-class TileItem {
-  final String key;
-  final String? nameKo;
-  final String? exerciseId;
-  final double? value;
-  final double? secondary;
-  final String? status;
-  final String? date;
-  const TileItem({required this.key, this.nameKo, this.exerciseId, this.value, this.secondary, this.status, this.date});
-
-  factory TileItem.fromJson(Map<String, Object?> j) => TileItem(
-    key: _s(j['key']) ?? '',
-    nameKo: _s(j['nameKo']),
-    exerciseId: _s(j['exerciseId']),
-    value: _n(j['value']),
-    secondary: _n(j['secondary']),
-    status: _s(j['status']),
-    date: _s(j['date']),
-  );
-}
-
-class AnalysisTile {
-  final TileKey key;
-  final TileGroup group;
-  final double? value;
-  final TileUnit unit;
-  final double? delta;
-
-  /// 스파크라인. null 은 빈 주.
-  final List<double?> series;
-  final bool warn;
-  final String status;
-  final String reason;
-  final int? count;
-  final String? date;
-  final List<TileItem> items;
-  const AnalysisTile({
-    required this.key,
-    required this.group,
-    this.value,
-    this.unit = TileUnit.unknown,
-    this.delta,
-    this.series = const [],
-    this.warn = false,
-    this.status = '',
-    this.reason = '',
-    this.count,
-    this.date,
-    this.items = const [],
-  });
-
-  factory AnalysisTile.fromJson(Map<String, Object?> j) => AnalysisTile(
-    key: _enum(TileKey.values, j['key'], TileKey.unknown),
-    group: _enum(TileGroup.values, j['group'], TileGroup.unknown),
-    value: _n(j['value']),
-    unit: _enum(TileUnit.values, j['unit'], TileUnit.unknown),
-    delta: _n(j['delta']),
-    series: [for (final e in (j['series'] is List ? j['series'] as List : const [])) _n(e)],
-    warn: j['warn'] == true,
-    status: _s(j['status']) ?? '',
-    reason: _s(j['reason']) ?? '',
-    count: _i(j['count']),
-    date: _s(j['date']),
-    items: [for (final e in _ml(j['items'])) TileItem.fromJson(e)],
-  );
-}
-
-class AnalysisDashboard {
-  final int weeks;
-  final DateTime? generatedAt;
-  final List<AnalysisTile> tiles;
-  const AnalysisDashboard({required this.weeks, this.generatedAt, this.tiles = const []});
-
-  factory AnalysisDashboard.fromJson(Map<String, Object?> j) => AnalysisDashboard(
-    weeks: _i(j['weeks']) ?? 12,
-    generatedAt: DateTime.tryParse(_s(j['generatedAt']) ?? ''),
-    tiles: [for (final e in _ml(j['tiles'])) AnalysisTile.fromJson(e)],
-  );
-
-  int get warnCount => tiles.where((t) => t.warn).length;
-  AnalysisTile? tile(TileKey k) => tiles.where((t) => t.key == k).firstOrNull;
 }
 
 // ---------- 정체 구간 §2 ----------
@@ -183,6 +83,9 @@ class PlateauExercise {
   final PlateauStatus status;
   final int stalledWeeks;
   final PlateauCauses? causes;
+
+  /// 1~10회 세트가 모자라 11~20회 세트까지 넣어 계산했다.
+  final bool wideReps;
   const PlateauExercise({
     required this.exerciseId,
     required this.nameKo,
@@ -195,6 +98,7 @@ class PlateauExercise {
     this.status = PlateauStatus.unknown,
     this.stalledWeeks = 0,
     this.causes,
+    this.wideReps = false,
   });
 
   factory PlateauExercise.fromJson(Map<String, Object?> j) => PlateauExercise(
@@ -209,6 +113,7 @@ class PlateauExercise {
     status: _enum(PlateauStatus.values, j['status'], PlateauStatus.unknown),
     stalledWeeks: _i(j['stalledWeeks']) ?? 0,
     causes: j['causes'] is Map ? PlateauCauses.fromJson(_m(j['causes'])) : null,
+    wideReps: j['wideReps'] == true,
   );
 
   /// 시리즈에서 값이 있는 가장 최근 e1RM(없으면 최고값).
@@ -483,17 +388,22 @@ class ProgramHighlights {
   final String? mostConsistentInstanceId;
   final double? mostConsistentRate;
   final FailedExercise? mostFailedExercise;
+
+  /// 가장 많이 오른 프로그램이 낮은 무게에서 시작했다(초보 효과일 수 있음).
+  final bool bestGainLowStart;
   const ProgramHighlights({
     this.bestGainInstanceId,
     this.bestGainPerWeekKg,
     this.mostConsistentInstanceId,
     this.mostConsistentRate,
     this.mostFailedExercise,
+    this.bestGainLowStart = false,
   });
 
   factory ProgramHighlights.fromJson(Map<String, Object?> j) => ProgramHighlights(
     bestGainInstanceId: _s(_m(j['bestGain'])['instanceId']),
     bestGainPerWeekKg: _n(_m(j['bestGain'])['gainPerWeekKg']),
+    bestGainLowStart: _m(j['bestGain'])['lowStart'] == true,
     mostConsistentInstanceId: _s(_m(j['mostConsistent'])['instanceId']),
     mostConsistentRate: _n(_m(j['mostConsistent'])['rate']),
     mostFailedExercise: j['mostFailedExercise'] is Map ? FailedExercise.fromJson(_m(j['mostFailedExercise'])) : null,

@@ -1,4 +1,4 @@
-// v1.5 분석 화면 테스트용 가짜 저장소와 계약 예시 JSON(목업 숫자 그대로).
+// v1.5 분석 화면 테스트용 가짜 저장소와 계약 예시 JSON(상세는 목업 숫자, 첫 화면은 시안의 세 상태).
 import 'package:fitlog/core/api/analysis_web_dto.dart';
 import 'package:fitlog/core/api/api_client.dart' show ApiException;
 import 'package:fitlog/core/api/dto.dart';
@@ -30,69 +30,218 @@ List<Map<String, Object?>> weeklySeries(List<double> v, {String start = '2026-10
   ];
 }
 
-Map<String, Object?> dashboardJson({int weeks = 12}) => {
+/// 계약 analysis-overview.md §1 모양의 가짜 응답(시안의 세 상태).
+List<Map<String, Object?>> _pts(List<double> v, String start, {int step = 1}) {
+  final s = DateTime.utc(int.parse(start.substring(0, 4)), int.parse(start.substring(5, 7)), int.parse(start.substring(8, 10)));
+  return [
+    for (final (i, x) in v.indexed)
+      {'weekStart': s.add(Duration(days: 7 * step * i)).toIso8601String().substring(0, 10), 'kg': x},
+  ];
+}
+
+Map<String, Object?> _row(String id, String name, String status, int sessions, List<num>? before, List<num> last, {String meaning = 'NORMAL', int? stalledWeeks}) {
+  Map<String, Object?> set(List<num> v, String date) => {'date': date, 'weightKg': v[0], 'reps': v[1]};
+  return {
+    'exerciseId': id, 'nameKo': name, 'meaning': meaning, 'sessions': sessions, 'status': status,
+    if (before != null) ...{
+      'baseline': set(before, '2026-12-01'),
+      'baselineKind': 'WEEKS_AGO',
+      'deltaKg': last[0] - before[0],
+      'deltaReps': last[1] - before[1],
+    },
+    'last': set(last, '2026-12-28'),
+    'stalledWeeks': ?stalledWeeks,
+  };
+}
+
+List<Map<String, Object?>> _muscleRows(List<List<num>> v) => [
+  for (final (i, m) in const ['CHEST', 'BACK', 'LATS', 'SHOULDERS', 'REAR_DELTS', 'QUADS', 'HAMSTRINGS', 'GLUTES', 'BICEPS', 'TRICEPS', 'CALVES', 'ABS'].indexed)
+    {
+      'muscle': m,
+      'done': v[i][0],
+      'planned': v[i][1],
+      // 서버의 주간 목표(WEEKLY_SET_TARGETS).
+      'target': const ['BICEPS', 'TRICEPS', 'REAR_DELTS', 'CALVES', 'ABS'].contains(m) ? 6 : 10,
+      'typical': v[i][0] + v[i][1],
+      if (m == 'BACK') ...{'groupDone': v[1][0] > v[2][0] ? v[1][0] : v[2][0], 'groupPlanned': v[1][1] > v[2][1] ? v[1][1] : v[2][1]},
+    },
+];
+
+Map<String, Object?> _item(String key, String action, String reason, [Map<String, Object?> more = const {}]) => {'key': key, 'action': action, 'reason': reason, ...more};
+
+/// 시안 A: 프로그램 3주차, 머신 위주라 3대는 유추.
+Map<String, Object?> overviewJson({int weeks = 12}) => {
   'weeks': weeks,
-  'generatedAt': '2026-11-30T12:00:00.000Z',
-  'tiles': [
-    {
-      'key': 'STRENGTH_TREND', 'group': 'STRENGTH', 'value': 437.5, 'unit': 'KG', 'delta': 22.5,
-      'series': [415.0, 418.0, 420.0, 423.0, null, 428.0, 430.0, 431.0, 433.0, 435.0, 436.0, 437.5],
-      'warn': false, 'status': 'RISING', 'reason': 'STRENGTH_UP',
-      'items': [
-        {'key': 'SQUAT', 'nameKo': '스쿼트', 'exerciseId': squatId, 'value': 152.0, 'secondary': 12.5},
-        {'key': 'BENCH', 'nameKo': '벤치프레스', 'exerciseId': benchId, 'value': 104.5, 'secondary': 4.5},
-      ],
-    },
-    {
-      'key': 'PLATEAU', 'group': 'STRENGTH', 'value': 3.0, 'unit': 'WEEKS', 'series': [98.0, 100.0, 102.0, 104.0, 104.0, 104.5, 104.0, 104.5],
-      'warn': true, 'status': 'STALLED', 'reason': 'PLATEAU_FOUND', 'count': 2,
-      'items': [{'key': 'BENCH', 'nameKo': '벤치프레스', 'exerciseId': benchId, 'value': 0.12, 'secondary': 3.0, 'status': 'STALLED'}],
-    },
-    {
-      'key': 'GOAL_FORECAST', 'group': 'STRENGTH', 'warn': false, 'status': 'ON_TRACK', 'reason': 'GOALS_ON_TRACK', 'count': 3, 'date': '2027-02-10',
-      'items': [
-        {'key': 'EXERCISE:$squatId', 'nameKo': '스쿼트', 'value': 0.95, 'date': '2027-01-05', 'status': 'ON_TRACK'},
-        {'key': 'EXERCISE:$deadId', 'nameKo': '데드리프트', 'value': 0.96, 'date': '2027-02-26', 'status': 'ON_TRACK'},
-        {'key': 'EXERCISE:$benchId', 'nameKo': '벤치프레스', 'value': 0.95, 'date': '2027-02-10', 'status': 'ON_TRACK'},
-      ],
-    },
-    {
-      'key': 'MUSCLE_FATIGUE', 'group': 'RECOVERY', 'value': 78.0, 'unit': 'SCORE', 'warn': true, 'status': 'HIGH', 'reason': 'UPCOMING_CONFLICT', 'count': 1,
-      'series': [20.0, 30.0, 50.0, 78.0],
-      'items': [
-        {'key': 'CHEST', 'value': 78.0}, {'key': 'QUADS', 'value': 70.0}, {'key': 'SHOULDERS', 'value': 62.0}, {'key': 'LATS', 'value': 30.0},
-      ],
-    },
-    {
-      'key': 'INTENSITY', 'group': 'RECOVERY', 'value': 0.11, 'unit': 'PERCENT_FRACTION', 'series': [0.045, 0.045, 0.065, null, 0.04, 0.06, 0.07, 0.09, 0.08, 0.1, 0.095, 0.11],
-      'warn': false, 'status': 'RISING', 'reason': 'HEAVY_RISING',
-    },
-    {
-      'key': 'BALANCE', 'group': 'BALANCE', 'value': 0.75, 'unit': 'RATIO', 'warn': true, 'status': 'OUT_OF_RANGE', 'reason': 'OUT_OF_RANGE', 'count': 4,
-      'items': [
-        {'key': 'PUSH_PULL', 'value': 0.75, 'status': 'LOW'}, {'key': 'SQUAT_DEADLIFT', 'value': 0.84, 'status': 'IN'},
-        {'key': 'QUADS_HAMSTRINGS', 'value': 0.4, 'status': 'LOW'},
-      ],
-    },
-    {
-      'key': 'BODY', 'group': 'BALANCE', 'value': 78.4, 'unit': 'KG', 'delta': -1.4, 'series': [79.8, 79.6, 79.4, 79.5, 79.1, 79.0, 78.9, 78.8, 78.6, 78.7, 78.5, 78.4],
-      'warn': false, 'status': 'DOWN', 'reason': 'WEIGHT_DOWN', 'items': [{'key': 'BODY_FAT_PCT', 'value': 17.2}],
-    },
-    {
-      'key': 'SUCCESS_PATTERNS', 'group': 'HABIT', 'value': 0.89, 'unit': 'PERCENT_FRACTION', 'warn': false, 'status': 'OK', 'reason': 'WEAKEST_CELL',
-      'items': [
-        {'key': 'REST_0', 'value': 0.76}, {'key': 'REST_1', 'value': 0.89}, {'key': 'REST_2PLUS', 'value': 0.92},
-        {'key': 'WEAKEST_CELL', 'exerciseId': benchId, 'nameKo': '벤치프레스', 'value': 0.78, 'secondary': 6.0},
-      ],
-    },
-    {
-      'key': 'PROGRAM_REVIEW', 'group': 'HABIT', 'value': 2.3, 'unit': 'KG_PER_WEEK', 'count': 4, 'warn': false, 'status': 'ACTIVE', 'reason': 'OK',
-      'items': [
-        {'key': 'i1', 'nameKo': 'nSuns', 'value': 2.3, 'secondary': 0.94}, {'key': 'i2', 'nameKo': 'GZCLP', 'value': 2.5, 'secondary': 0.88},
-        {'key': 'i3', 'nameKo': 'PPL', 'value': 0.9, 'secondary': 0.61},
-      ],
-    },
+  'generatedAt': '2026-12-29T06:00:00.000Z',
+  'today': '2026-12-29',
+  'program': {
+    'instanceId': 'inst1', 'name': 'Balanced Strength Powerbuilding V2', 'startDate': '2026-12-14', 'weekNo': 3, 'totalWeeks': 12,
+    'repeats': true, 'completed': 10, 'daysPerWeek': 4, 'endsSoon': false,
+  },
+  'decision': {
+    'headline': 'JUST_STARTED', 'sessionsToJudge': 6, 'changes': 1,
+    'stats': {'setSuccessRate': 1.0, 'attendanceRate': 1.0, 'improving': 4, 'tracked': 5},
+    'items': [
+      _item('VOLUME', 'ADD', 'BELOW_TARGET', {'muscles': ['HAMSTRINGS', 'BICEPS'], 'sets': 4, 'value': 6.0, 'target': 10.0}),
+      _item('DELOAD', 'KEEP', 'PLANNED_WEEK', {'week': 8}),
+      _item('INTENSITY', 'KEEP', 'SUCCESS_HIGH', {'value': 1.0}),
+      _item('EXERCISE', 'KEEP', 'NONE_STUCK'),
+      _item('DAYS', 'KEEP', 'ATTENDANCE_OK', {'days': 4, 'value': 1.0}),
+    ],
+  },
+  'strength': {
+    'totalKg': 318.68, 'lowKg': 270.88, 'highKg': 366.48, 'estimated': true, 'forecastTotalKg': 358.5, 'forecastDate': '2027-03-07',
+    'lifts': [
+      _inferred('SQUAT', squatId, '스쿼트', 107.1, '레그 프레스', 120, [103.0, 105.0, 107.1], 120),
+      _inferred('BENCH', benchId, '벤치프레스', 88.89, '체스트 프레스 머신', 60, [85.2, 86.7, 88.89], 100),
+      _inferred('DEADLIFT', deadId, '데드리프트', 122.7, '루마니안 데드리프트', 60, [113.0, 118.0, 122.7], 138),
+    ],
+  },
+  'exercises': [
+    _row('e1', '레그 프레스', 'UP', 3, [115, 10], [120, 10]),
+    _row('e2', '체스트 프레스 머신', 'UP', 3, [57.5, 10], [60, 10]),
+    _row('e3', '루마니안 데드리프트', 'UP', 3, [55, 10], [60, 10]),
+    _row('e4', '랫 풀다운', 'UP', 3, [50, 12], [50, 13]),
+    _row('e5', '레그 컬', 'SAME', 2, [35, 12], [35, 12]),
+    _row('e6', '사이드 레터럴 레이즈', 'NEW', 1, null, [8, 15]),
   ],
+  'muscles': _muscleRows([
+    [6, 4, 10], [3, 5, 10], [6, 4, 10], [3, 7, 10], [3, 3, 10], [4, 6, 10], [3, 3, 10], [3, 3, 10], [3, 2, 6], [3, 3, 6], [2, 2, 8], [0, 3, 8],
+  ]),
+  'musclesBasis': 'PLAN',
+  'body': {
+    'status': 'LOSING_MOSTLY_FAT', 'weightKg': 91.0, 'deltaKg': -1.3, 'from': '2026-11-24', 'to': '2026-12-28', 'pctPerWeek': -0.29, 'fatPct': 25.0,
+    'composition': {
+      'from': {'date': '2026-11-24', 'weightKg': 92.3, 'leanKg': 68.5, 'fatKg': 23.8},
+      'to': {'date': '2026-12-28', 'weightKg': 91.0, 'leanKg': 68.3, 'fatKg': 22.7},
+    },
+    'series': _pts([92.3, 92.0, 91.6, 91.3, 91.0], '2026-11-30'),
+  },
+  'flow': {
+    'weeks': [
+      for (var i = 0; i < 12; i++)
+        {
+          'weekStart': DateTime.utc(2026, 12, 14).add(Duration(days: 7 * i)).toIso8601String().substring(0, 10),
+          'weekNo': i + 1,
+          'done': [34, 40, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0][i],
+          'planned': [0, 0, 20, 42, 44, 44, 46, 26, 44, 46, 46, 40][i],
+          'current': i == 2,
+          'light': i == 7,
+        },
+    ],
+    'currentDone': 22, 'currentPlanned': 20, 'weeksSinceLight': 2, 'nextLightWeekNo': 8,
+  },
+};
+
+Map<String, Object?> _inferred(String key, String id, String name, double kg, String from, num weight, List<double> series, double forecast) => {
+  'key': key, 'exerciseId': id, 'nameKo': name, 'currentKg': kg, 'source': 'INFERRED', 'estimated': true,
+  'lowKg': kg * 0.85, 'highKg': kg * 1.15,
+  'basis': {'exerciseId': 'from-$key', 'nameKo': from, 'weightKg': weight, 'reps': 10, 'date': '2026-12-28', 'ratio': 1.111},
+  'status': 'NEW',
+  'series': _pts(series, '2026-12-14'),
+  'forecast': {'kind': 'PLAN', 'date': '2027-03-07', 'kg': forecast, 'lowKg': forecast * 0.85, 'highKg': forecast * 1.15},
+};
+
+Map<String, Object?> _own(String key, String id, String name, double kg, num weight, List<double> series, double forecast, {String status = 'UP'}) => {
+  'key': key, 'exerciseId': id, 'nameKo': name, 'currentKg': kg, 'source': 'ESTIMATED', 'estimated': false,
+  'basis': {'weightKg': weight, 'reps': 5, 'date': '2026-12-27'},
+  'status': status,
+  'series': _pts(series, '2026-10-05', step: 2),
+  'forecast': {'kind': 'TREND', 'date': '2027-01-24', 'kg': forecast, 'lowKg': forecast * 0.97, 'highKg': forecast * 1.03},
+};
+
+/// 시안 B: 8주 프로그램의 마지막 주, 기록이 15주 쌓였고 벤치가 멈췄다.
+Map<String, Object?> richOverviewJson({int weeks = 12}) => {
+  'weeks': weeks,
+  'generatedAt': '2026-12-29T06:00:00.000Z',
+  'today': '2026-12-29',
+  'program': {
+    'instanceId': 'inst1', 'name': '근력·근비대 상하체 4일', 'startDate': '2026-11-09', 'weekNo': 8, 'totalWeeks': 8,
+    'repeats': false, 'completed': 30, 'daysPerWeek': 4, 'endsSoon': true,
+  },
+  'decision': {
+    'headline': 'FINISHING', 'changes': 3,
+    'stats': {'setSuccessRate': 0.9, 'attendanceRate': 0.93, 'improving': 4, 'tracked': 6},
+    'items': [
+      _item('DELOAD', 'DELOAD', 'WEEKS_WITHOUT_LIGHT', {'count': 8}),
+      _item('INTENSITY', 'CHANGE_REPS', 'STALLED', {'exerciseId': benchId, 'nameKo': '벤치프레스', 'weeks': 4}),
+      _item('EXERCISE', 'REPLACE', 'SUCCESS_LOW', {'exerciseId': 'inc', 'nameKo': '인클라인 벤치프레스', 'value': 0.62}),
+      _item('VOLUME', 'KEEP', 'IN_RANGE'),
+      _item('DAYS', 'KEEP', 'ATTENDANCE_OK', {'days': 4, 'value': 0.93}),
+    ],
+  },
+  'strength': {
+    'totalKg': 411.0, 'estimated': false, 'deltaKg': 90.0, 'forecastTotalKg': 421.0, 'forecastDate': '2027-01-24',
+    'lifts': [
+      _own('SQUAT', squatId, '스쿼트', 143, 122.5, [111, 114, 120, 126, 131, 137, 143], 148),
+      _own('BENCH', benchId, '벤치프레스', 93, 80, [76, 76, 82, 88, 93, 93, 93], 93, status: 'STALLED'),
+      _own('DEADLIFT', deadId, '데드리프트', 175, 150, [134, 140, 146, 152, 158, 164, 175], 180),
+    ],
+  },
+  'exercises': [
+    _row('inc', '인클라인 벤치프레스', 'DOWN', 8, [65, 10], [65, 8], stalledWeeks: 4),
+    _row(benchId, '벤치프레스', 'STALLED', 9, [80, 5], [80, 5], stalledWeeks: 4),
+    _row(deadId, '데드리프트', 'UP', 8, [135, 5], [150, 5]),
+    _row(squatId, '스쿼트', 'UP', 9, [112.5, 5], [122.5, 5]),
+    _row('row', '바벨 로우', 'UP', 8, [65, 5], [70, 5]),
+    _row('assist', '어시스트 풀업 머신', 'UP', 7, [20, 8], [15, 8], meaning: 'ASSISTED'),
+    _row('plank', '플랭크', 'SAME', 3, null, [0, 0], meaning: 'DURATION'),
+    _row('dips', '딥스', 'SAME', 3, null, [0, 12], meaning: 'BODYWEIGHT'),
+  ],
+  'muscles': _muscleRows([
+    [12, 2, 10], [10, 2, 10], [9, 2, 10], [9, 3, 10], [6, 2, 10], [8, 3, 10], [7, 3, 10], [8, 3, 10], [5, 2, 6], [7, 2, 6], [6, 2, 8], [4, 2, 8],
+  ]),
+  'musclesBasis': 'PLAN',
+  'body': {
+    'status': 'GAINING_MOSTLY_LEAN', 'weightKg': 78.3, 'deltaKg': 1.9, 'from': '2026-10-06', 'to': '2026-12-28', 'pctPerWeek': 0.21, 'fatPct': 19.2,
+    'composition': {
+      'from': {'date': '2026-10-06', 'weightKg': 76.4, 'leanKg': 61.6, 'fatKg': 14.8},
+      'to': {'date': '2026-12-28', 'weightKg': 78.3, 'leanKg': 63.3, 'fatKg': 15.0},
+    },
+    'series': _pts([76.4, 77.0, 77.5, 78.3], '2026-10-05', step: 4),
+  },
+  'flow': {
+    'weeks': [
+      for (var i = 0; i < 8; i++)
+        {
+          'weekStart': DateTime.utc(2026, 11, 9).add(Duration(days: 7 * i)).toIso8601String().substring(0, 10),
+          'weekNo': i + 1,
+          'done': [52, 50, 42, 52, 44, 44, 54, 30][i],
+          'planned': i == 7 ? 12 : 0,
+          'current': i == 7,
+          'light': false,
+        },
+    ],
+    'currentDone': 30, 'currentPlanned': 12, 'weeksSinceLight': 8,
+  },
+};
+
+/// 기록도 프로그램도 없는 새 사용자.
+Map<String, Object?> emptyOverviewJson() => {
+  'weeks': 12,
+  'today': '2026-12-29',
+  'decision': {
+    'headline': 'NO_RECORD', 'changes': 0, 'stats': {'improving': 0, 'tracked': 0},
+    'items': [
+      _item('VOLUME', 'WAIT', 'NEED_WEEKS'),
+      _item('INTENSITY', 'WAIT', 'NEED_SETS', {'count': 20}),
+      _item('DAYS', 'WAIT', 'NEED_WEEKS'),
+      _item('EXERCISE', 'WAIT', 'NEED_SESSIONS'),
+      _item('DELOAD', 'WAIT', 'NEED_WEEKS'),
+    ],
+  },
+  'strength': {
+    'estimated': false,
+    'lifts': [
+      for (final (k, id, n) in const [('SQUAT', squatId, '스쿼트'), ('BENCH', benchId, '벤치프레스'), ('DEADLIFT', deadId, '데드리프트')])
+        {'key': k, 'exerciseId': id, 'nameKo': n, 'source': 'NONE', 'estimated': false, 'status': 'NEW', 'series': <Object>[]},
+    ],
+  },
+  'exercises': <Object>[],
+  'muscles': _muscleRows([for (var i = 0; i < 12; i++) [0, 0]]),
+  'musclesBasis': 'NONE',
+  'body': {'status': 'NO_DATA', 'series': <Object>[]},
+  'flow': {'weeks': <Object>[], 'currentDone': 0, 'currentPlanned': 0, 'weeksSinceLight': 0},
 };
 
 Map<String, Object?> plateauJson() => {
@@ -228,7 +377,7 @@ Map<String, Object?> patternsJson() => {
 
 class FakeAnalysisRepo implements AnalysisRepository {
   FakeAnalysisRepo({
-    this.dash,
+    this.overviewData,
     this.plateauData,
     this.balanceData,
     this.intensityData,
@@ -239,7 +388,7 @@ class FakeAnalysisRepo implements AnalysisRepository {
     this.failWith,
   }) : _forecasts = forecasts ?? [];
 
-  Map<String, Object?>? dash;
+  Map<String, Object?>? overviewData;
   Map<String, Object?>? plateauData;
   Map<String, Object?>? balanceData;
   Map<String, Object?>? intensityData;
@@ -250,7 +399,7 @@ class FakeAnalysisRepo implements AnalysisRepository {
 
   /// 설정하면 모든 읽기가 이 오류로 실패한다(재시도 테스트용).
   Object? failWith;
-  int dashboardCalls = 0;
+  int overviewCalls = 0;
   final putCalls = <({GoalType type, String? exerciseId, double targetKg})>[];
   final deleteCalls = <({GoalType type, String? exerciseId})>[];
   int? lastWeeks;
@@ -261,10 +410,10 @@ class FakeAnalysisRepo implements AnalysisRepository {
   }
 
   @override
-  Future<AnalysisDashboard> dashboard({int weeks = 12, String? tz}) async {
-    dashboardCalls++;
+  Future<AnalysisOverview> overview({int weeks = 12, String? tz}) async {
+    overviewCalls++;
     lastWeeks = weeks;
-    return _ok(() => AnalysisDashboard.fromJson(dash ?? dashboardJson(weeks: weeks)));
+    return _ok(() => AnalysisOverview.fromJson(overviewData ?? overviewJson(weeks: weeks)));
   }
 
   @override
@@ -319,7 +468,7 @@ class FixedSettings extends SettingsController {
 }
 
 /// 분석 두 화면만 라우팅한 앱. 다른 화면으로 push 되는 경로는 '이동함' 글자만 보이는 빈 화면.
-Widget analysisApp({String initial = '/analysis'}) {
+Widget analysisApp({String initial = '/analysis', ThemeData? theme, Locale locale = const Locale('ko'), double textScale = 1}) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
@@ -330,11 +479,16 @@ Widget analysisApp({String initial = '/analysis'}) {
     ],
   );
   return MaterialApp.router(
-    theme: AppTheme.light(),
+    theme: theme ?? AppTheme.light(),
+    debugShowCheckedModeBanner: false,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
     routerConfig: router,
     localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
     supportedLocales: AppLocalizations.supportedLocales,
-    locale: const Locale('ko'),
+    locale: locale,
   );
 }
 

@@ -209,6 +209,7 @@ fun Route.trainerReadRoutes(config: AppConfig) {
     get("/trainer/members/{m}/analysis/{tool}") {
         val ctx = call.trainerCtx()
         val tool = call.parameters["tool"] ?: notFound("unknown analysis tool")
-        call.respond(analysisRead(ctx.memberId, tool, call.request.queryParameters) ?: notFound("unknown analysis tool"))
+        val out = analysisRead(ctx.memberId, tool, call.request.queryParameters, includeBody = ctx.shareBody)
+        call.respond(out ?: notFound("unknown analysis tool"))
     }
 }

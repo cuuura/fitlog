@@ -119,6 +119,11 @@ class _ExerciseRow extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(e.nameKo, style: const TextStyle(fontWeight: FontWeight.w700)),
+                if (e.wideReps)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: muted(context, l.ovWideReps, size: 12, key: Key('plateau-wide-${e.exerciseId}')),
+                  ),
                 // 근거 기록에 기구가 둘 이상 섞였으면 한 줄(3단계).
                 if (groupsFromRecords(ref.watch(exerciseRecordsProvider(e.exerciseId)).value?.machines ?? const []).length >= 2)
                   Padding(

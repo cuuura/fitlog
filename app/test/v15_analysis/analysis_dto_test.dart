@@ -5,54 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_analysis.dart';
 
 void main() {
-  test('대시보드: 계약 예시(§1)', () {
-    final d = AnalysisDashboard.fromJson({
-      'weeks': 12,
-      'generatedAt': '2026-11-30T03:00:00.000Z',
-      'tiles': [
-        {
-          'key': 'STRENGTH_TREND', 'group': 'STRENGTH', 'value': 437.5, 'unit': 'KG', 'delta': 22.5,
-          'series': [415.0, 418.0, null, 423.0], 'warn': false, 'status': 'RISING', 'reason': 'STRENGTH_UP',
-          'items': [{'key': 'SQUAT', 'nameKo': '스쿼트', 'exerciseId': 'e1', 'value': 160.0, 'secondary': 12.5}],
-        },
-      ],
-    });
-    final t = d.tiles.single;
-    expect(t.key, TileKey.strengthTrend);
-    expect(t.group, TileGroup.strength);
-    expect(t.unit, TileUnit.kg);
-    expect(t.series, [415.0, 418.0, null, 423.0]);
-    expect(t.items.single.secondary, 12.5);
-    expect(d.warnCount, 0);
-  });
-
-  test('대시보드: 목업 9칸, 주의 3건', () {
-    final d = AnalysisDashboard.fromJson(dashboardJson());
-    expect(d.tiles, hasLength(9));
-    expect(d.warnCount, 3);
-    expect(d.tile(TileKey.balance)!.unit, TileUnit.ratio);
-    expect(d.tile(TileKey.programReview)!.unit, TileUnit.kgPerWeek);
-    expect(d.tile(TileKey.intensity)!.unit, TileUnit.percentFraction);
-  });
-
-  test('모르는 코드는 unknown 으로, 없는 필드는 null/빈 값', () {
-    final d = AnalysisDashboard.fromJson({
-      'tiles': [
-        {'key': 'FUTURE_TOOL', 'group': 'SPACE', 'unit': 'PARSEC', 'status': 'WARP'},
-        {'key': 'BODY'},
-      ],
-    });
-    expect(d.weeks, 12);
-    expect(d.tiles.first.key, TileKey.unknown);
-    expect(d.tiles.first.group, TileGroup.unknown);
-    expect(d.tiles.first.unit, TileUnit.unknown);
-    expect(d.tiles.first.value, isNull);
-    expect(d.tiles.first.series, isEmpty);
-    expect(d.tiles.last.key, TileKey.body);
-    expect(d.tiles.last.warn, isFalse);
-    expect(AnalysisDashboard.fromJson({}).tiles, isEmpty);
-  });
-
   test('정체 구간(§2): 원인 코드와 시리즈', () {
     final r = PlateauResult.fromJson(plateauJson());
     expect(r.exercises.first.status, PlateauStatus.falling);

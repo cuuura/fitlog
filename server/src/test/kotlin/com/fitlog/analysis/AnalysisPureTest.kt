@@ -194,14 +194,14 @@ class AnalysisPureTest {
 
     @Test
     fun balance_flags_low_and_high_with_lacking_muscles() {
-        val low = balanceRatios(sets(12, "CHEST") + sets(6, "BACK"), null, null, null)
+        val low = balanceRatios(sets(16, "CHEST") + sets(8, "BACK"), null, null, null)
         val pp = low.first { it.key == "PUSH_PULL" }
         assertEquals(0.5, pp.value)
         assertEquals("LOW", pp.status)
         assertEquals(PULL_MUSCLES, pp.lackingMuscles)
         assertEquals("LOW", low.first { it.key == "CHEST_BACK" }.status)
         assertEquals(listOf("BACK", "LATS"), low.first { it.key == "CHEST_BACK" }.lackingMuscles)
-        val high = balanceRatios(sets(5, "CHEST") + sets(10, "BACK"), null, null, null).first { it.key == "PUSH_PULL" }
+        val high = balanceRatios(sets(8, "CHEST") + sets(16, "BACK"), null, null, null).first { it.key == "PUSH_PULL" }
         assertEquals("HIGH", high.status)
         assertEquals(PUSH_MUSCLES, high.lackingMuscles)
     }
@@ -219,10 +219,10 @@ class AnalysisPureTest {
 
     @Test
     fun balance_with_no_push_sets_is_high_with_null_value_and_no_pull_is_low_zero() {
-        val noPush = balanceRatios(sets(8, "BACK"), null, null, null).first { it.key == "PUSH_PULL" }
+        val noPush = balanceRatios(sets(20, "BACK"), null, null, null).first { it.key == "PUSH_PULL" }
         assertEquals("HIGH", noPush.status)
         assertNull(noPush.value)
-        val noPull = balanceRatios(sets(8, "CHEST"), null, null, null).first { it.key == "PUSH_PULL" }
+        val noPull = balanceRatios(sets(20, "CHEST"), null, null, null).first { it.key == "PUSH_PULL" }
         assertEquals("LOW", noPull.status)
         assertEquals(0.0, noPull.value)
     }
@@ -680,10 +680,15 @@ class AnalysisPureTest {
     }
 
     @Test
-    fun review_end_fatigue_is_top_three_muscle_average_right_after_the_last_session() {
+    fun review_end_fatigue_averages_the_fatigue_built_up_before_each_of_the_last_three_sessions() {
         val id = UUID(7, 7)
-        val at = Instant.parse("2026-10-10T10:00:00Z")
-        val sets = List(10) { row(LocalDate.of(2026, 10, 10), rpe = 10.0, at = at, instance = id, session = UUID(30, 1)) }
+        fun session(n: Int, hour: Int) = List(10) {
+            row(LocalDate.of(2026, 10, 10), rpe = 10.0, at = Instant.parse("2026-10-10T0$hour:00:00Z"), instance = id, session = UUID(30, n.toLong()))
+        }
+        // 첫 세션 하나뿐이면 시작 직전에는 쌓인 것이 없다
+        assertEquals(EndFatigue(0, "LOW"), reviewProgram(input(id = id), session(1, 1), today, formula, zone, name).endFatigue)
+        // 1시간 간격 네 번: 마지막 세 번의 직전(앞에 1·2·3 세션 분량, 모두 기준 부하를 넘어 100점)
+        val sets = (1..4).flatMap { session(it, it) }
         val r = reviewProgram(input(id = id), sets, today, formula, zone, name)
         assertEquals(EndFatigue(100, "HIGH"), r.endFatigue)
         assertNull(reviewProgram(input(id = id), emptyList(), today, formula, zone, name).endFatigue)

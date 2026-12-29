@@ -258,7 +258,11 @@ class _Highlights extends ConsumerWidget {
           l.analysisHighlightBest,
           best == null || h.bestGainPerWeekKg == null
               ? null
-              : l.analysisHighlightBestText(best.name, '${fmtSigned(Units.toDisplay(h.bestGainPerWeekKg!, wu))} ${Units.unitName(wu)}'),
+              : [
+                  l.analysisHighlightBestText(best.name, '${fmtSigned(Units.toDisplay(h.bestGainPerWeekKg!, wu))} ${Units.unitName(wu)}'),
+                  // 낮은 무게에서 시작한 프로그램은 초보 효과일 수 있다.
+                  if (h.bestGainLowStart) l.ovLowStart,
+                ].join('\n'),
           const Key('highlight-best'),
         ),
         block(

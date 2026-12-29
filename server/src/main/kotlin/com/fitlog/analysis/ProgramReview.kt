@@ -23,6 +23,8 @@ internal const val REVIEW_END_SPAN_DAYS = 27L
 internal const val REVIEW_MIN_TARGET_SETS = 6
 internal const val REVIEW_LOW_ATTENDANCE = 0.7
 internal const val REVIEW_FATIGUE_TOP = 3
+internal const val REVIEW_FATIGUE_SESSIONS = 3
+internal const val REVIEW_LOW_START_RATIO = 0.9
 
 @Serializable
 data class Attendance(val completed: Int, val skipped: Int, val planned: Int, val rate: Double? = null)
@@ -58,7 +60,12 @@ data class ProgramReviewItem(
 )
 
 @Serializable
-data class GainHighlight(@Serializable(with = com.fitlog.core.UUIDSerializer::class) val instanceId: UUID, val gainPerWeekKg: Double)
+data class GainHighlight(
+    @Serializable(with = com.fitlog.core.UUIDSerializer::class) val instanceId: UUID,
+    val gainPerWeekKg: Double,
+    /** 시작 3대 합이 비교 대상 중 최고 시작 값의 90% 미만(초보 효과일 수 있음)이면 true, 아니면 생략 */
+    val lowStart: Boolean? = null,
+)
 
 @Serializable
 data class ConsistentHighlight(@Serializable(with = com.fitlog.core.UUIDSerializer::class) val instanceId: UUID, val rate: Double)
@@ -97,6 +104,15 @@ internal fun daysPerWeekOf(def: ProgramDefinition): Double {
     return if (weeks <= 0) def.days.size.toDouble() else phases.sumOf { it.days.size.toDouble() * it.weeks } / weeks
 }
 
+/** 출석: [days] 는 시작일부터 기준일까지의 일수(1 이상) */
+internal fun attendanceOf(daysPerWeek: Double, days: Long, completedSeqs: Set<Int>, skippedSeqs: Set<Int>): Attendance {
+    val planned = Math.round(daysPerWeek * days / 7.0).toInt()
+    val completed = completedSeqs.size
+    val skipped = (skippedSeqs - completedSeqs).size
+    val denom = maxOf(planned, completed + skipped)
+    return Attendance(completed, skipped, planned, if (denom <= 0) null else r3(minOf(1.0, completed.toDouble() / denom)))
+}
+
 private fun bestInRange(sets: List<ASetRow>, exerciseId: UUID, from: LocalDate, to: LocalDate, formula: E1rmFormula): Double? =
     sets.filter { it.exerciseId == exerciseId && it.date >= from && it.date <= to }.mapNotNull { it.e1rm(formula) }.maxOrNull()
 
@@ -126,11 +142,7 @@ internal fun reviewProgram(
     val days = ChronoUnit.DAYS.between(p.startDate, endRef) + 1
     val weeks = maxOf(1, ceil(days / 7.0).toInt())
 
-    val planned = Math.round(p.daysPerWeek * days / 7.0).toInt()
-    val completed = p.completedSeqs.size
-    val skipped = (p.skippedSeqs - p.completedSeqs).size
-    val denom = maxOf(planned, completed + skipped)
-    val attendance = Attendance(completed, skipped, planned, if (denom <= 0) null else r3(minOf(1.0, completed.toDouble() / denom)))
+    val attendance = attendanceOf(p.daysPerWeek, days, p.completedSeqs, p.skippedSeqs)
 
     val target = own.filter { it.hasTarget() }
     val big3 = run {
@@ -139,10 +151,12 @@ internal fun reviewProgram(
         val gain = if (start != null && end != null && days >= REVIEW_MIN_WEEKS_FOR_GAIN * 7) r2((end - start) / (days / 7.0)) else null
         Big3Change(start?.let(::r2), end?.let(::r2), gain)
     }
-    val lastSet = own.maxByOrNull { it.at }
-    val endFatigue = lastSet?.let {
-        buildFatigueModel(allSets, formula, it.at, zone).topAverage(REVIEW_FATIGUE_TOP)
-    }?.let { EndFatigue(it, fatigueLevel(it)) }
+    // 끝날 때 쌓인 피로: 마지막 3개 세션 각각을 시작하기 직전의 상위 3부위 평균을 다시 평균한다
+    val starts = own.groupBy { it.sessionId }.values.map { l -> l.minOf { it.at } }.sorted().takeLast(REVIEW_FATIGUE_SESSIONS)
+    val endFatigue = if (starts.isEmpty()) null else {
+        val score = roundInt(starts.map { buildFatigueModel(allSets, formula, it.minusMillis(1), zone).topAverage(REVIEW_FATIGUE_TOP) ?: 0 }.average())
+        EndFatigue(score, fatigueLevel(score))
+    }
 
     return ProgramReviewItem(
         instanceId = p.instanceId, programId = p.programId, name = p.name, status = p.status, startDate = p.startDate.toString(),
@@ -153,8 +167,12 @@ internal fun reviewProgram(
 }
 
 internal fun reviewHighlights(items: List<ProgramReviewItem>, allSets: List<ASetRow>, nameOf: (UUID) -> String): ReviewHighlights {
-    val gain = items.filter { it.weeks >= REVIEW_MIN_WEEKS_FOR_GAIN && it.big3.gainPerWeekKg != null }
-        .maxByOrNull { it.big3.gainPerWeekKg!! }?.let { GainHighlight(it.instanceId, it.big3.gainPerWeekKg!!) }
+    val gainers = items.filter { it.weeks >= REVIEW_MIN_WEEKS_FOR_GAIN && it.big3.gainPerWeekKg != null }
+    val topStart = gainers.mapNotNull { it.big3.startKg }.maxOrNull()
+    val gain = gainers.maxByOrNull { it.big3.gainPerWeekKg!! }?.let {
+        val low = topStart != null && it.big3.startKg != null && it.big3.startKg < topStart * REVIEW_LOW_START_RATIO
+        GainHighlight(it.instanceId, it.big3.gainPerWeekKg!!, if (low) true else null)
+    }
     val consistent = items.filter { it.weeks >= REVIEW_MIN_WEEKS_FOR_GAIN && it.attendance.rate != null }
         .maxByOrNull { it.attendance.rate!! }?.let { ConsistentHighlight(it.instanceId, it.attendance.rate!!) }
     val ids = items.map { it.instanceId }.toSet()

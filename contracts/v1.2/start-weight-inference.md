@@ -72,7 +72,7 @@ V8 에서 넣은 7종(02·04·07·08·09·0a·0e)은 건드리지 않는다. id 
 1. B 에 본인 1RM 이 있으면 지금처럼 `B × rT` (inferredFrom = B, inferenceRatio = rT).
 2. 없으면 **같은 기준 B 를 가진 다른 종목 S**(형제) 중 본인 1RM 이 있는 것에서 `S × (rT / rS)`.
    inferredFrom = S, inferenceRatio = rT / rS (소수 셋째 자리 반올림).
-   형제가 여럿이면: 주동근(primary_muscle)이 T 와 같은 것 우선 → 기구 종류(type)가 같은 것 우선 → 1RM 값 날짜가 최근인 것
+   형제가 여럿이면: 주동근(primary_muscle)이 T 와 같은 것 우선 → 기구 종류(type)가 같은 것 우선 → 최근 90일 안의 값인 것 → 비율이 1에 가까운 것(2026-12-29: 펙덱 플라이보다 체스트 프레스 머신) → 1RM 값 날짜가 최근인 것
    (날짜 없는 추정은 basis 날짜) → id 오름차순. S 는 보조 종목이 아니어야 하고, S 자신의 값은 유추가 아니어야 한다(`allowInfer = false`).
 3. T 가 3대 기준 종목 자체(B 없음)이고 본인 값이 없으면: T 를 기준으로 하는 종목들 중 본인 1RM 이 있는 S 에서 `S / rS`
    (inferredFrom = S, inferenceRatio = 1 / rS, 셋째 자리 반올림). 고르는 순서는 2와 같다.

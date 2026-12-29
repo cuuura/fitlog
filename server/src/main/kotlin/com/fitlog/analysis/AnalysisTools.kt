@@ -47,7 +47,7 @@ internal fun Transaction.analysisBalance(ctx: AnalysisCtx, weeks: Int): BalanceR
     val start = weekStarts(ctx.today, weeks).first()
     val window = ctx.sets.filter { it.date >= start && it.date <= ctx.today }
     fun cur(id: UUID) = currentOneRm(ctx.uid, id, ctx.formula, ctx.now, allowInfer = false)?.oneRmKg
-    val ratios = balanceRatios(window, cur(Big3.SQUAT), cur(Big3.BENCH), cur(Big3.DEADLIFT))
+    val ratios = balanceRatios(window, cur(Big3.SQUAT), cur(Big3.BENCH), cur(Big3.DEADLIFT), weeks)
     val lacking = ratios.filter { it.kind == "SETS" && it.status != "IN" && it.status != "NO_DATA" }.flatMap { it.lackingMuscles }.toSet()
     val suggestions = if (lacking.isEmpty()) emptyList()
     else accessoryRecommendations(ctx.uid, null, null, BALANCE_SUGGESTION_POOL).items.filter { it.muscle in lacking }.take(BALANCE_SUGGESTION_MAX)

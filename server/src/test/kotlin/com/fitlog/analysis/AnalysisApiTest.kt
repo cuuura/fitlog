@@ -352,7 +352,7 @@ class AnalysisApiTest {
         val c = jsonClient()
         val uid = createUser()
         val chest = seedExercise(uid, "CHEST", listOf("TRICEPS"))
-        seed(uid, ago(1), E(chest, List(12) { S("60", 8) }))
+        seed(uid, ago(1), E(chest, List(16) { S("60", 8) }))
         val b = c.getJson(uid, "/v1/analysis/balance")
         val pp = b["ratios"]!!.jsonArray.first { it.jsonObject["key"]!!.jsonPrimitive.content == "PUSH_PULL" }.jsonObject
         assertEquals("LOW", pp["status"]!!.jsonPrimitive.content)
@@ -538,5 +538,43 @@ class AnalysisApiTest {
         assertFalse(t["warn"]!!.jsonPrimitive.boolean)
         val body = d["tiles"]!!.jsonArray.first { it.jsonObject["key"]!!.jsonPrimitive.content == "BODY" }.jsonObject
         assertEquals("NO_DATA", body["status"]!!.jsonPrimitive.content)
+    }
+
+    // ------------------------------------------------------------ 대시보드 경고 조건(analysis-overview.md 3절 2·4)
+
+    private suspend fun HttpClient.tile(uid: UUID, key: String): JsonObject =
+        getJson(uid, "/v1/analysis/dashboard")["tiles"]!!.jsonArray.first { it.jsonObject["key"]!!.jsonPrimitive.content == key }.jsonObject
+
+    @Test
+    fun weakest_cell_is_reported_only_when_it_is_clearly_below_the_overall_rate() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        suspend fun reason(failed: Int): String {
+            val uid = createUser()
+            val a = seedExercise(uid, "CHEST")
+            val b = seedExercise(uid, "BACK")
+            // A 는 모두 성공 20세트, B 는 20세트 중 [failed] 개 실패: 차이 = failed / 40
+            seed(
+                uid, ago(2),
+                E(a, List(20) { S("60", 5, tReps = 5, tW = "60") }),
+                E(b, List(20) { S("60", if (it < failed) 3 else 5, tReps = 5, tW = "60") }),
+            )
+            return c.tile(uid, "SUCCESS_PATTERNS")["reason"]!!.jsonPrimitive.content
+        }
+        assertEquals("OK", reason(0))
+        assertEquals("OK", reason(1))
+        assertEquals("WEAKEST_CELL", reason(2))
+    }
+
+    @Test
+    fun a_program_started_today_does_not_warn_about_low_attendance() = fitlogTest {
+        startApplication()
+        val c = jsonClient()
+        val uid = createUser()
+        val inst = c.startStronglifts(uid)
+        transaction { ProgramInstances.update({ ProgramInstances.id eq inst }) { it[startDate] = LocalDate.now(seoul).minusDays(13) } }
+        assertEquals("OK", c.tile(uid, "PROGRAM_REVIEW")["reason"]!!.jsonPrimitive.content)
+        transaction { ProgramInstances.update({ ProgramInstances.id eq inst }) { it[startDate] = LocalDate.now(seoul).minusDays(30) } }
+        assertEquals("LOW_ATTENDANCE", c.tile(uid, "PROGRAM_REVIEW")["reason"]!!.jsonPrimitive.content)
     }
 }

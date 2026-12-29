@@ -21,14 +21,21 @@ private inline fun <reified T> js(v: T): JsonElement = AppJson.encodeToJsonEleme
 
 /** 읽기 전용 분석 도구 이름(GET /analysis/{tool}). 트레이너 경로(v2.0)도 같은 함수로 회원 데이터를 읽는다 */
 internal val ANALYSIS_READ_TOOLS = listOf(
-    "dashboard", "plateau", "balance", "intensity", "program-review", "goals", "goal-forecast", "success-patterns", "muscle-fatigue",
+    "dashboard", "overview", "plateau", "balance", "intensity", "program-review", "goals", "goal-forecast", "success-patterns", "muscle-fatigue",
 )
 
-/** [uid] 의 분석 한 가지를 계산해 JSON 으로. 모르는 도구면 null */
-internal suspend fun analysisRead(uid: UUID, tool: String, q: Parameters): JsonElement? = when (tool) {
+/**
+ * [uid] 의 분석 한 가지를 계산해 JSON 으로. 모르는 도구면 null.
+ * [includeBody] 가 false 면(회원이 신체 수치 공유를 끔) 체중·체지방과 체중 목표를 내려 주지 않는다
+ */
+internal suspend fun analysisRead(uid: UUID, tool: String, q: Parameters, includeBody: Boolean = true): JsonElement? = when (tool) {
     "dashboard" -> {
         val weeks = checkRange(intQuery(q["weeks"], "weeks"), "weeks", DASHBOARD_DEFAULT_WEEKS, DASHBOARD_MIN_WEEKS, DASHBOARD_MAX_WEEKS)
-        js(dbQuery { analysisDashboard(analysisCtx(uid, q["tz"]), weeks) })
+        js(dbQuery { analysisDashboard(analysisCtx(uid, q["tz"]), weeks, includeBody) })
+    }
+    "overview" -> {
+        val weeks = checkRange(intQuery(q["weeks"], "weeks"), "weeks", DASHBOARD_DEFAULT_WEEKS, DASHBOARD_MIN_WEEKS, DASHBOARD_MAX_WEEKS)
+        js(analysisOverview(uid, q["tz"], weeks, includeBody))
     }
     "plateau" -> {
         val weeks = checkRange(intQuery(q["weeks"], "weeks"), "weeks", PLATEAU_DEFAULT_WEEKS, PLATEAU_MIN_WEEKS, PLATEAU_MAX_WEEKS)
@@ -49,8 +56,8 @@ internal suspend fun analysisRead(uid: UUID, tool: String, q: Parameters): JsonE
         val limit = checkRange(intQuery(q["limit"], "limit"), "limit", REVIEW_DEFAULT_LIMIT, 1, REVIEW_MAX_LIMIT)
         js(dbQuery { analysisProgramReview(analysisCtx(uid, q["tz"]), limit) })
     }
-    "goals" -> js(GoalList(dbQuery { loadGoals(uid) }))
-    "goal-forecast" -> js(GoalForecasts(dbQuery { goalForecasts(analysisCtx(uid, q["tz"])) }))
+    "goals" -> js(GoalList(dbQuery { loadGoals(uid, includeBody) }))
+    "goal-forecast" -> js(GoalForecasts(dbQuery { goalForecasts(analysisCtx(uid, q["tz"]), includeBody) }))
     "success-patterns" -> {
         val weeks = checkRange(intQuery(q["weeks"], "weeks"), "weeks", SUCCESS_DEFAULT_WEEKS, SUCCESS_MIN_WEEKS, SUCCESS_MAX_WEEKS)
         js(dbQuery {

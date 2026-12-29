@@ -52,6 +52,15 @@ Color toneColor(AppColors c, Tone t) => switch (t) {
   Tone.neutral => c.surface3,
 };
 
+/// 부위 점수 색 의미: ≥65 경고, ≥45 주의, ≥25 낮음(초록), 그 밖은 회복됨.
+Tone scoreTone(num score) => score >= 65
+    ? Tone.bad
+    : score >= 45
+    ? Tone.caution
+    : score >= 25
+    ? Tone.good
+    : Tone.neutral;
+
 class AnChip extends StatelessWidget {
   const AnChip(this.text, {super.key, this.tone = Tone.neutral, this.onTap, this.selected = false, this.leading});
   final String text;
@@ -80,7 +89,7 @@ class AnChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (leading != null) ...[Icon(leading, size: 14, color: fg), const SizedBox(width: 2)],
-          Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+          Flexible(child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg))),
         ],
       ),
     );

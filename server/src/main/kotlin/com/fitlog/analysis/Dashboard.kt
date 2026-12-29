@@ -174,11 +174,18 @@ private fun bodyTile(ctx: AnalysisCtx, weeks: Int, weights: List<Pair<LocalDate,
     return Tile("BODY", "BALANCE", nn.last(), "KG", delta, series, status = status, reason = reason, items = items)
 }
 
+/** 가장 약한 칸은 성공률이 1 미만이고 전체보다 이만큼 이상 낮을 때만 알린다 */
+internal const val WEAKEST_CELL_GAP = 0.05
+/** 출석 경고 표본 */
+internal const val ATTENDANCE_MIN_PLANNED = 6
+internal const val ATTENDANCE_MIN_DAYS = 14L
+
 private fun successTile(p: SuccessPatterns, nameOf: (UUID) -> String): Tile {
     if (p.overall.sets == 0) return Tile("SUCCESS_PATTERNS", "HABIT", unit = "PERCENT_FRACTION", status = "NO_DATA", reason = "NO_DATA")
     val items = ArrayList<TileItem>()
     p.restDays.forEach { items += TileItem("REST_${it.bucket}", value = it.rate) }
     val weakest = p.weekdayExercise.minWithOrNull(compareBy<WeekdayCell> { it.rate }.thenByDescending { it.sets })
+        ?.takeIf { it.rate < 1.0 && (p.overall.rate ?: 0.0) - it.rate >= WEAKEST_CELL_GAP - 1e-9 }
     weakest?.let { items += TileItem("WEAKEST_CELL", nameOf(it.exerciseId), it.exerciseId, it.rate, it.weekday.toDouble()) }
     return Tile(
         "SUCCESS_PATTERNS", "HABIT", p.overall.rate, "PERCENT_FRACTION", status = "OK",
@@ -186,10 +193,12 @@ private fun successTile(p: SuccessPatterns, nameOf: (UUID) -> String): Tile {
     )
 }
 
-private fun programTile(r: ProgramReview, total: Int): Tile {
+private fun programTile(r: ProgramReview, total: Int, today: LocalDate): Tile {
     if (r.programs.isEmpty()) return Tile("PROGRAM_REVIEW", "HABIT", unit = "KG_PER_WEEK", count = 0, status = "NONE", reason = "NONE")
     val main = r.programs.firstOrNull { it.status == "ACTIVE" } ?: r.programs.first()
-    val low = (main.attendance.rate ?: 1.0) < REVIEW_LOW_ATTENDANCE
+    val enough = main.attendance.planned >= ATTENDANCE_MIN_PLANNED &&
+        java.time.temporal.ChronoUnit.DAYS.between(LocalDate.parse(main.startDate), today) >= ATTENDANCE_MIN_DAYS
+    val low = enough && (main.attendance.rate ?: 1.0) < REVIEW_LOW_ATTENDANCE
     return Tile(
         "PROGRAM_REVIEW", "HABIT", main.big3.gainPerWeekKg, "KG_PER_WEEK", status = if (main.status == "ACTIVE") "ACTIVE" else "ENDED",
         reason = if (low) "LOW_ATTENDANCE" else "OK", count = total,
@@ -197,20 +206,22 @@ private fun programTile(r: ProgramReview, total: Int): Tile {
     )
 }
 
-internal fun Transaction.analysisDashboard(ctx: AnalysisCtx, weeks: Int): Dashboard {
+/** [includeBody] 가 false(트레이너에게 신체 수치 비공유)면 BODY 칸은 NO_DATA, 목표 칸에서 체중 목표를 뺀다 */
+internal fun Transaction.analysisDashboard(ctx: AnalysisCtx, weeks: Int, includeBody: Boolean = true): Dashboard {
     val plateau = plateauAnalysis(ctx.sets, ctx::nameOf, ctx.today, PLATEAU_DEFAULT_WEEKS, ctx.formula)
-    val forecasts = goalForecasts(ctx)
+    val forecasts = goalForecasts(ctx, includeBody)
     val fatigue = analysisMuscleFatigue(ctx)
     val intensity = intensityWeeks(ctx.sets, ctx.today, weeks, ctx.formula)
     val balance = analysisBalance(ctx, BALANCE_DEFAULT_WEEKS)
-    val weights = loadWeights(ctx, weeks * 7L + 7)
     val success = successPatterns(ctx.sets, ctx::nameOf, ctx.today, SUCCESS_DEFAULT_WEEKS)
     val review = analysisProgramReview(ctx, REVIEW_TILE_ITEMS)
     val tiles = listOf(
         strengthTile(ctx, weeks), plateauTile(plateau), goalTile(forecasts),
         fatigueTile(fatigue), intensityTile(intensity),
-        balanceTile(balance), bodyTile(ctx, weeks, weights, latestBodyFatPct(ctx.uid), latestBodyExtras(ctx.uid)),
-        successTile(success, ctx::nameOf), programTile(review, countProgramInstances(ctx.uid)),
+        balanceTile(balance),
+        if (includeBody) bodyTile(ctx, weeks, loadWeights(ctx, weeks * 7L + 7), latestBodyFatPct(ctx.uid), latestBodyExtras(ctx.uid))
+        else Tile("BODY", "BALANCE", status = "NO_DATA", reason = "NO_DATA"),
+        successTile(success, ctx::nameOf), programTile(review, countProgramInstances(ctx.uid), ctx.today),
     )
     return Dashboard(weeks, ctx.now, tiles)
 }

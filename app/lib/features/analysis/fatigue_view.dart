@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api/analysis_web_dto.dart';
 import '../../core/theme.dart';
 import '../../l10n/gen/app_localizations.dart';
-import 'analysis_dashboard_page.dart' show scoreTone;
 import 'analysis_repository.dart';
 import 'analysis_text.dart';
 import 'analysis_widgets.dart';

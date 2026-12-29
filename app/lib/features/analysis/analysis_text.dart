@@ -7,20 +7,23 @@ import '../../core/api/dto.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 
+/// 상세 화면의 네 갈래.
+enum ToolGroup { strength, recovery, balance, habit }
+
 /// 상세 화면 8종. [slug] 는 /analysis/:tool 경로 조각.
 enum AnalysisTool {
-  strength('strength', TileGroup.strength),
-  plateau('plateau', TileGroup.strength),
-  goal('goal', TileGroup.strength),
-  muscleFatigue('muscle-fatigue', TileGroup.recovery),
-  intensity('intensity', TileGroup.recovery),
-  balance('balance', TileGroup.balance),
-  patterns('patterns', TileGroup.habit),
-  programs('programs', TileGroup.habit);
+  strength('strength', ToolGroup.strength),
+  plateau('plateau', ToolGroup.strength),
+  goal('goal', ToolGroup.strength),
+  muscleFatigue('muscle-fatigue', ToolGroup.recovery),
+  intensity('intensity', ToolGroup.recovery),
+  balance('balance', ToolGroup.balance),
+  patterns('patterns', ToolGroup.habit),
+  programs('programs', ToolGroup.habit);
 
   const AnalysisTool(this.slug, this.group);
   final String slug;
-  final TileGroup group;
+  final ToolGroup group;
 
   String get path => '/analysis/$slug';
 
@@ -47,114 +50,17 @@ enum AnalysisTool {
   };
 }
 
-/// 칸이 열어 줄 상세. BODY 는 근력 추이 상세로 보낸다.
-AnalysisTool? toolOfTile(TileKey k) => switch (k) {
-  TileKey.strengthTrend || TileKey.body => AnalysisTool.strength,
-  TileKey.plateau => AnalysisTool.plateau,
-  TileKey.goalForecast => AnalysisTool.goal,
-  TileKey.muscleFatigue => AnalysisTool.muscleFatigue,
-  TileKey.intensity => AnalysisTool.intensity,
-  TileKey.balance => AnalysisTool.balance,
-  TileKey.successPatterns => AnalysisTool.patterns,
-  TileKey.programReview => AnalysisTool.programs,
-  TileKey.unknown => null,
-};
-
-String groupLabel(AppLocalizations l, TileGroup g) => switch (g) {
-  TileGroup.strength => l.analysisGroupStrength,
-  TileGroup.recovery => l.analysisGroupRecovery,
-  TileGroup.balance => l.analysisGroupBalance,
-  TileGroup.habit => l.analysisGroupHabit,
-  TileGroup.unknown => '',
-};
-
-String tileTitle(AppLocalizations l, TileKey k) => switch (k) {
-  TileKey.strengthTrend => l.analysisToolStrength,
-  TileKey.plateau => l.analysisToolPlateau,
-  TileKey.goalForecast => l.analysisToolGoal,
-  TileKey.muscleFatigue => l.analysisToolFatigue,
-  TileKey.intensity => l.analysisToolIntensity,
-  TileKey.balance => l.analysisToolBalance,
-  TileKey.body => l.analysisToolBody,
-  TileKey.successPatterns => l.analysisToolPatterns,
-  TileKey.programReview => l.analysisToolPrograms,
-  TileKey.unknown => '',
+String groupLabel(AppLocalizations l, ToolGroup g) => switch (g) {
+  ToolGroup.strength => l.analysisGroupStrength,
+  ToolGroup.recovery => l.analysisGroupRecovery,
+  ToolGroup.balance => l.analysisGroupBalance,
+  ToolGroup.habit => l.analysisGroupHabit,
 };
 
 /// 근육 코드 → 이름. 모르는 코드는 그대로.
 String muscleName(AppLocalizations l, String code) {
   final m = Muscle.values.asNameMap()[code];
   return m == null ? code : muscleLabel(l, m);
-}
-
-/// 대시보드 칸 한 줄 판단(reason 코드 → 문장).
-String tileReasonText(AppLocalizations l, AnalysisTile t, {String Function(double kg)? kg}) {
-  String n(double? v) => v == null ? '' : '${v.round()}';
-  switch (t.reason) {
-    case 'STRENGTH_UP':
-      return l.analysisReasonStrengthUp(t.delta == null ? '' : _signedKg(t.delta!, kg));
-    case 'STRENGTH_FLAT':
-      return l.analysisReasonStrengthFlat;
-    case 'STRENGTH_DOWN':
-      return l.analysisReasonStrengthDown(t.delta == null ? '' : _signedKg(t.delta!, kg));
-    case 'PLATEAU_FOUND':
-      return l.analysisReasonPlateauFound(t.count ?? 0);
-    case 'PLATEAU_NONE':
-      return l.analysisReasonPlateauNone;
-    case 'GOALS_ON_TRACK':
-      return l.analysisReasonGoalsOnTrack;
-    case 'GOAL_NO_TREND':
-      return l.analysisReasonGoalNoTrend;
-    case 'ALL_REACHED':
-      return l.analysisReasonAllReached;
-    case 'NO_GOALS':
-      return l.analysisReasonNoGoals;
-    case 'UPCOMING_CONFLICT':
-      return l.analysisReasonUpcomingConflict(t.count ?? 0);
-    case 'HIGH_FATIGUE':
-      return l.analysisReasonHighFatigue;
-    case 'HEAVY_HIGH':
-      return l.analysisReasonHeavyHigh;
-    case 'HEAVY_RISING':
-      return l.analysisReasonHeavyRising;
-    case 'HEAVY_FALLING':
-      return l.analysisReasonHeavyFalling;
-    case 'STABLE':
-      return l.analysisReasonStable;
-    case 'OUT_OF_RANGE':
-      return l.analysisReasonOutOfRange(t.count ?? 0);
-    case 'BALANCED':
-      return l.analysisReasonBalanced;
-    case 'WEIGHT_DOWN':
-      return l.analysisReasonWeightDown(t.delta == null ? '' : _signedKg(t.delta!, kg));
-    case 'WEIGHT_UP':
-      return l.analysisReasonWeightUp(t.delta == null ? '' : _signedKg(t.delta!, kg));
-    case 'WEIGHT_FLAT':
-      return l.analysisReasonWeightFlat;
-    case 'WEAKEST_CELL':
-      final w = t.items.where((i) => i.key == 'WEAKEST_CELL').firstOrNull;
-      if (w == null) return l.analysisReasonPatternsOk;
-      final day = w.secondary == null ? '' : weekdayShort(l, w.secondary!.round());
-      return l.analysisReasonWeakestCell(day, w.nameKo ?? '', n(w.value == null ? null : w.value! * 100));
-    case 'LOW_ATTENDANCE':
-      return l.analysisReasonLowAttendance;
-    case 'NONE':
-      return l.analysisReasonProgramNone;
-    case 'NO_DATA':
-      return l.analysisReasonNoData;
-    case 'OK':
-      return switch (t.key) {
-        TileKey.successPatterns => l.analysisReasonPatternsOk,
-        TileKey.programReview => l.analysisReasonProgramOk,
-        _ => l.analysisReasonFatigueOk,
-      };
-  }
-  return '';
-}
-
-String _signedKg(double v, String Function(double)? kg) {
-  final s = kg != null ? kg(v.abs()) : v.abs().toStringAsFixed(1);
-  return '${v >= 0 ? '+' : '−'}$s';
 }
 
 /// 1=월 ~ 7=일.
@@ -176,17 +82,6 @@ String ratioName(AppLocalizations l, String key) => switch (key) {
   'FRONT_REAR_DELT' => l.analysisRatioDelts,
   'SQUAT_DEADLIFT' => l.analysisRatioSquatDead,
   'BENCH_SQUAT' => l.analysisRatioBenchSquat,
-  _ => key,
-};
-
-/// 대시보드 칸의 짧은 비율 이름(막대 라벨).
-String ratioShortName(AppLocalizations l, String key) => switch (key) {
-  'PUSH_PULL' => l.analysisRatioShortPushPull,
-  'CHEST_BACK' => l.analysisRatioShortChestBack,
-  'QUADS_HAMSTRINGS' => l.analysisRatioShortQuadsHams,
-  'FRONT_REAR_DELT' => l.analysisRatioShortDelts,
-  'SQUAT_DEADLIFT' => l.analysisRatioShortSquatDead,
-  'BENCH_SQUAT' => l.analysisRatioShortBenchSquat,
   _ => key,
 };
 

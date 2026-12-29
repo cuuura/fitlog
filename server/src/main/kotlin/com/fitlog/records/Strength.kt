@@ -43,6 +43,8 @@ import java.math.RoundingMode
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.ln
 
 // ---------------------------------------------------------------- 현재 1RM (body-strength.md 3절)
 
@@ -87,18 +89,26 @@ private const val ESTIMATE_WINDOW_DAYS = 90L
 private const val LOOSE_MAX_REPS = 20
 
 /**
+ * 넓은 e1RM(contracts/v1.5/analysis-overview.md 1-3): 1~10회는 [ProgramEngine.estimateOneRm], 11~[LOOSE_MAX_REPS]회는 같은 식을 늘려 쓴 어림.
+ * 무게가 없거나 0 이하, 횟수가 범위 밖이면 null. PR·증량 규칙에는 쓰지 않는다
+ */
+internal fun wideE1rm(formula: E1rmFormula, weightKg: Double?, reps: Int?): Double? {
+    if (weightKg == null || reps == null || weightKg <= 0.0 || reps !in 1..LOOSE_MAX_REPS) return null
+    if (reps <= 10) return ProgramEngine.estimateOneRm(formula, weightKg, reps)
+    val v = when (formula) {
+        E1rmFormula.EPLEY -> weightKg * (1 + reps / 30.0)
+        E1rmFormula.BRZYCKI -> weightKg * 36.0 / (37 - reps)
+        E1rmFormula.LOMBARDI -> weightKg * Math.pow(reps.toDouble(), 0.10)
+    }
+    return BigDecimal.valueOf(v).d2()
+}
+
+/**
  * 11~[LOOSE_MAX_REPS]회 세트로 어림한 1RM 중 가장 큰 것. 엔진의 estimateOneRm 은 10회까지만 인정하므로(engine.md 9절)
  * 증량 규칙·PR 에는 쓰지 않고, 본인 값이 달리 없을 때 현재 1RM 어림(신뢰도 LOW)에만 쓴다
  */
 private fun looseEstimated(sets: List<com.fitlog.records.DoneSet>, formula: E1rmFormula): Pair<com.fitlog.records.DoneSet, Double>? =
-    sets.filter { it.reps in 11..LOOSE_MAX_REPS && it.weightKg > 0 }.map { s ->
-        val v = when (formula) {
-            E1rmFormula.EPLEY -> s.weightKg * (1 + s.reps / 30.0)
-            E1rmFormula.BRZYCKI -> s.weightKg * 36.0 / (37 - s.reps)
-            E1rmFormula.LOMBARDI -> s.weightKg * Math.pow(s.reps.toDouble(), 0.10)
-        }
-        s to BigDecimal.valueOf(v).d2()
-    }.minWithOrNull(compareByDescending<Pair<com.fitlog.records.DoneSet, Double>> { it.second }.thenBy { it.first.at }.thenBy { it.first.setId })
+    sets.filter { it.reps in 11..LOOSE_MAX_REPS && it.weightKg > 0 }.map { s -> s to wideE1rm(formula, s.weightKg, s.reps)!! }.minWithOrNull(compareByDescending<Pair<com.fitlog.records.DoneSet, Double>> { it.second }.thenBy { it.first.at }.thenBy { it.first.setId })
 
 private fun BigDecimal.d2(): Double = setScale(2, RoundingMode.HALF_UP).toDouble()
 
@@ -208,15 +218,20 @@ private fun Transaction.inferOneRm(uid: UUID, exerciseId: UUID, formula: E1rmFor
         source = "INFERRED", inferredFrom = from,
         inferenceRatio = num.divide(den, 3, RoundingMode.HALF_UP).toDouble(), confidence = "LOW",
     )
-    // 형제(또는 3대를 기준으로 하는 종목) 중 하나: 주동근 같음 > 기구 종류 같음 > 값 날짜 최근 > id
+    // 형제(또는 3대를 기준으로 하는 종목) 중 하나: 주동근 같음 > 기구 종류 같음 > 최근 90일 값 > 비율이 1 에 가까움 > 값 날짜 최근 > id
+    // (비율을 날짜보다 먼저 봐야 벤치가 체스트 프레스 머신이 아니라 며칠 뒤에 한 펙덱 플라이에서 나오지 않는다)
     // 비율 차이가 4배를 넘는 종목끼리는 작은 오차가 크게 불어나므로 자동 유추에 쓰지 않는다(직접 고르기로는 가능)
+    fun dateOf(s: InferenceSource) = s.cur.measuredAt?.toString()?.take(10) ?: s.cur.basis?.date ?: ""
+    val recentFrom = now.minus(90, ChronoUnit.DAYS).toString().take(10)
     fun pick(rows: List<ResultRow>, targetRatio: BigDecimal = BigDecimal.ONE): InferenceSource? = inferenceSources(uid, rows, formula, now).filter {
         val q = targetRatio.toDouble() / it.row[Exercises.inferenceRatio]!!.toDouble()
         q in (1.0 / MAX_INFER_SPREAD)..MAX_INFER_SPREAD
     }.minWithOrNull(
         compareByDescending<InferenceSource> { it.row[Exercises.primaryMuscle] == target[Exercises.primaryMuscle] }
             .thenByDescending { it.row[Exercises.type] == target[Exercises.type] }
-            .thenByDescending { it.cur.measuredAt?.toString()?.take(10) ?: it.cur.basis?.date ?: "" }
+            .thenByDescending { dateOf(it) >= recentFrom }
+            .thenBy { abs(ln(targetRatio.toDouble() / it.row[Exercises.inferenceRatio]!!.toDouble())) }
+            .thenByDescending { dateOf(it) }
             .thenBy { it.id.toString() },
     )
     if (base != null && ratio != null) {
