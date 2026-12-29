@@ -5421,5 +5421,10 @@
   "cmpWeightAbovePr": "이전 PR보다 {amount} 높아요",
   "@cmpWeightAbovePr": {"placeholders": {"amount": {"type": "String"}}},
   "cmpWeightSamePr": "이전 PR과 같아요",
-  "cmpWeightNoPr": "이전 기록이 없어 오늘이 첫 기준이에요"
+  "cmpWeightNoPr": "이전 기록이 없어 오늘이 첫 기준이에요",
+  "cmpAxisWeight": "무게 ({unit})",
+  "@cmpAxisWeight": {"placeholders": {"unit": {"type": "String"}}},
+  "cmpWeightChartSemantics": "세트별 무게를 오늘과 지난번으로 비교한 막대 그래프",
+  "cmpLegendPrWeight": "이전 PR 무게 ({value})",
+  "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}}
 }

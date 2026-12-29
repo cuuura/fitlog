@@ -379,6 +379,9 @@ void main() {
       h.stats.comparisonBySession['s1'] = SessionComparison(sessionId: 's1', formula: 'EPLEY', exercises: [cmp()]);
       await h.pump(tester, '/sessions/s1/comparison');
       expect(find.byKey(const Key('weight-pr-ex-squat')), findsOneWidget);
+      // 세트별 무게 막대 그래프와 이전 PR 무게 범례
+      expect(find.byKey(const Key('compare-weight-chart-ex-squat')), findsOneWidget);
+      expect(find.text('이전 PR 무게 (100 kg × 5)'), findsOneWidget);
       Finder inRow(String k, String text) =>
           find.descendant(of: find.byKey(Key('wpr-$k-ex-squat')), matching: find.textContaining(text));
       // 실제 든 무게: 오늘 105×5, 지난번 100×5, 이전 PR 100

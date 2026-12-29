@@ -255,6 +255,25 @@ class _CompareView extends ConsumerWidget {
               if (c.bestWeight != null) (LegendKind.pr, l.cmpLegendPrReps),
             ],
           ),
+          // 세트별 무게도 같은 모양의 막대로(2026-12-29 사용자: "무게도 같이 그래프로 표현")
+          const SizedBox(height: 12),
+          RepsBarChart(
+            key: Key('compare-weight-chart-${c.exerciseId}'),
+            today: [for (final r in rows) r.today == null ? null : Units.toDisplay(r.today!.weightKg, unit)],
+            last: [for (final r in rows) r.previous == null ? null : Units.toDisplay(r.previous!.weightKg, unit)],
+            prReps: c.bestWeight == null ? null : Units.toDisplay(c.bestWeight!.weightKg, unit),
+            setLabel: (n) => l.cmpSetShort(n),
+            prLabel: 'PR',
+            axisLabel: l.cmpAxisWeight(unit == WeightUnit.KG ? 'kg' : 'lb'),
+            semantics: l.cmpWeightChartSemantics,
+            valueLabel: (v) => Units.format(Units.fromDisplay(v.toDouble(), unit), unit, withUnit: false),
+          ),
+          if (c.bestWeight != null)
+            _Legend(
+              items: [
+                (LegendKind.pr, l.cmpLegendPrWeight('${Units.format(c.bestWeight!.weightKg, unit)} \u00d7 ${c.bestWeight!.reps}')),
+              ],
+            ),
           WeightPrCompare(c: c, unit: unit, lastDate: lastDate),
           const SizedBox(height: 8),
           Table(

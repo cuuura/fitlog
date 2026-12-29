@@ -5145,5 +5145,10 @@
   "cmpWeightAbovePr": "{amount} above your previous PR",
   "@cmpWeightAbovePr": {"placeholders": {"amount": {"type": "String"}}},
   "cmpWeightSamePr": "Same as your previous PR",
-  "cmpWeightNoPr": "No earlier record, so today sets the baseline"
+  "cmpWeightNoPr": "No earlier record, so today sets the baseline",
+  "cmpAxisWeight": "Weight ({unit})",
+  "@cmpAxisWeight": {"placeholders": {"unit": {"type": "String"}}},
+  "cmpWeightChartSemantics": "Bar chart comparing weight per set, today and last time",
+  "cmpLegendPrWeight": "Previous PR weight ({value})",
+  "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}}
 }

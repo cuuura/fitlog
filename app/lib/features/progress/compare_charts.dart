@@ -138,12 +138,16 @@ class RepsBarChart extends StatelessWidget {
     required this.prLabel,
     required this.axisLabel,
     required this.semantics,
+    this.valueLabel,
   });
 
-  /// 세트 순서대로의 횟수. 해당 세트가 없으면 null.
-  final List<int?> today;
-  final List<int?> last;
-  final int? prReps;
+  /// 세트 순서대로의 값(횟수, 또는 표시 단위의 무게). 해당 세트가 없으면 null.
+  final List<num?> today;
+  final List<num?> last;
+  final num? prReps;
+
+  /// 막대 위 숫자 표기. 없으면 정수 횟수로 보고 눈금도 2 간격 정수로 그린다. 있으면(무게) 값 크기에 맞는 눈금을 쓴다.
+  final String Function(num value)? valueLabel;
   final String Function(int number) setLabel;
   final String prLabel;
   final String axisLabel;
@@ -166,6 +170,7 @@ class RepsBarChart extends StatelessWidget {
               setLabel: setLabel,
               prLabel: prLabel,
               axisLabel: axisLabel,
+              valueLabel: valueLabel,
               colors: c,
               base: TextStyle(fontFamily: AppTheme.uiFamily, fontSize: 11, color: c.fg2),
               numStyle: AppNum.style(context, 13, weight: FontWeight.w600),
@@ -185,12 +190,14 @@ class _RepsBarPainter extends CustomPainter {
     required this.setLabel,
     required this.prLabel,
     required this.axisLabel,
+    required this.valueLabel,
     required this.colors,
     required this.base,
     required this.numStyle,
   });
-  final List<int?> today, last;
-  final int? prReps;
+  final List<num?> today, last;
+  final num? prReps;
+  final String Function(num)? valueLabel;
   final String Function(int) setLabel;
   final String prLabel, axisLabel;
   final AppColors colors;
@@ -200,8 +207,23 @@ class _RepsBarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final n = math.max(today.length, last.length);
     if (n == 0) return;
-    final maxV = [...today, ...last, prReps].whereType<int>().fold<int>(1, math.max);
-    final top = ((maxV + 1) ~/ 2) * 2 + (maxV.isOdd ? 0 : 2); // 짝수 눈금, 최댓값 위에 여백
+    final maxNum = [...today, ...last, prReps].whereType<num>().fold<num>(1, math.max);
+    final num top;
+    final num step;
+    final fmt = valueLabel;
+    if (fmt == null) {
+      final maxV = maxNum.ceil();
+      top = ((maxV + 1) ~/ 2) * 2 + (maxV.isOdd ? 0 : 2); // 짝수 눈금, 최댓값 위에 여백
+      step = 2;
+    } else {
+      // 무게: 눈금 5칸 안팎이 되는 보기 좋은 간격(1·2·2.5·5 × 10^n), 최댓값 위에 한 칸 여백
+      final raw = maxNum / 5;
+      final mag = math.pow(10, (math.log(raw) / math.ln10).floor());
+      final f = raw / mag;
+      step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+      top = ((maxNum / step).floor() + 1) * step;
+    }
+    String show(num v) => fmt == null ? '$v' : fmt(v);
     const left = 28.0, topPad = 24.0, bottomPad = 36.0;
     final right = size.width - 48;
     final plotH = size.height - topPad - bottomPad;
@@ -213,7 +235,7 @@ class _RepsBarPainter extends CustomPainter {
       ..strokeWidth = 1;
     final axisTitle = _text(axisLabel, base);
     axisTitle.paint(canvas, const Offset(0, 0));
-    for (var v = 0; v <= top; v += 2) {
+    for (num v = 0; v <= top + step / 1000; v += step) {
       canvas.drawLine(
         Offset(left, yOf(v)),
         Offset(right, yOf(v)),
@@ -223,15 +245,18 @@ class _RepsBarPainter extends CustomPainter {
                 ..strokeWidth = 1)
             : gridPaint,
       );
-      final t = _text('$v', base);
+      final t = _text(show(v), base);
       t.paint(canvas, Offset(left - 6 - t.width, yOf(v) - t.height / 2));
     }
 
     final slot = (right - left) / n;
-    final barW = math.min(18.0, (slot - 10) / 2);
+    // 무게는 숫자가 길어(세 자리·소수) 막대를 넓히고 사이를 띄워 숫자가 겹치지 않게 한다.
+    final barW = math.min(fmt == null ? 18.0 : 28.0, (slot - 10) / 2);
+    final gap = fmt == null ? 1.5 : 4.0;
+    final labelStyle = fmt == null ? numStyle : numStyle.copyWith(fontSize: 11);
     for (var i = 0; i < n; i++) {
       final cx = left + slot * (i + 0.5);
-      void bar(int? v, double x, bool isToday) {
+      void bar(num? v, double x, bool isToday) {
         if (v == null) return;
         final rect = RRect.fromRectAndRadius(
           Rect.fromLTRB(x, yOf(v), x + barW, y0),
@@ -242,12 +267,12 @@ class _RepsBarPainter extends CustomPainter {
         } else {
           paintHatchedRect(canvas, rect, colors.last);
         }
-        final t = _text('$v', numStyle.copyWith(color: isToday ? colors.fg : colors.fg2), align: TextAlign.center);
+        final t = _text(show(v), labelStyle.copyWith(color: isToday ? colors.fg : colors.fg2), align: TextAlign.center);
         t.paint(canvas, Offset(x + barW / 2 - t.width / 2, yOf(v) - t.height - 2));
       }
 
-      bar(i < today.length ? today[i] : null, cx - barW - 1.5, true);
-      bar(i < last.length ? last[i] : null, cx + 1.5, false);
+      bar(i < today.length ? today[i] : null, cx - barW - gap, true);
+      bar(i < last.length ? last[i] : null, cx + gap, false);
       final lab = _text(setLabel(i + 1), base);
       lab.paint(canvas, Offset(cx - lab.width / 2, y0 + 8));
     }
