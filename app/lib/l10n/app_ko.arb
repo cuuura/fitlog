@@ -5409,5 +5409,17 @@
   "@ovFlowNowPlanned": {"placeholders": {"planned": {"type": "int"}}},
   "ovFlowNowNone": "이번 주는 아직 세트가 없어요.",
   "ovLiftNoteInferred": "직접 한 기록이 없어 다른 종목에서 유추한 값이에요.",
-  "ovLiftNotePlan": "직접 한 기록이 없어 계획에서 어림한 값이에요."
+  "ovLiftNotePlan": "직접 한 기록이 없어 계획에서 어림한 값이에요.",
+  "cmpWeightPrTitle": "무게 PR 비교",
+  "cmpWeightActual": "실제 든 무게",
+  "cmpWeightE1rm": "예상 1RM",
+  "cmpWeightRowPr": "이전 PR",
+  "cmpWeightNewPr": "오늘이 새 PR이에요 ({diff})",
+  "@cmpWeightNewPr": {"placeholders": {"diff": {"type": "String"}}},
+  "cmpWeightBelowPr": "이전 PR보다 {amount} 낮아요",
+  "@cmpWeightBelowPr": {"placeholders": {"amount": {"type": "String"}}},
+  "cmpWeightAbovePr": "이전 PR보다 {amount} 높아요",
+  "@cmpWeightAbovePr": {"placeholders": {"amount": {"type": "String"}}},
+  "cmpWeightSamePr": "이전 PR과 같아요",
+  "cmpWeightNoPr": "이전 기록이 없어 오늘이 첫 기준이에요"
 }

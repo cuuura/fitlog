@@ -17,6 +17,7 @@ import '../session/session_controller.dart' show exerciseMapProvider;
 import '../sync_status/sync_status_indicator.dart';
 import 'compare_charts.dart';
 import 'exercise_progress_page.dart' show exerciseProgressProvider;
+import 'weight_pr_compare.dart';
 import 'progress_logic.dart';
 
 final sessionComparisonProvider = FutureProvider.autoDispose.family<SessionComparison, String>((ref, id) async {
@@ -254,7 +255,8 @@ class _CompareView extends ConsumerWidget {
               if (c.bestWeight != null) (LegendKind.pr, l.cmpLegendPrReps),
             ],
           ),
-          const SizedBox(height: 4),
+          WeightPrCompare(c: c, unit: unit, lastDate: lastDate),
+          const SizedBox(height: 8),
           Table(
             key: Key('compare-sets-${c.exerciseId}'),
             columnWidths: const {0: FixedColumnWidth(48), 3: FixedColumnWidth(56)},

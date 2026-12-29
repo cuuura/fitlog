@@ -5133,5 +5133,17 @@
   "ovFlowNowPlanned": "{planned} sets planned this week.",
   "ovFlowNowNone": "No sets yet this week.",
   "ovLiftNoteInferred": "No record of this lift yet, so this is inferred from another exercise.",
-  "ovLiftNotePlan": "No record of this lift yet, so this is estimated from your plan."
+  "ovLiftNotePlan": "No record of this lift yet, so this is estimated from your plan.",
+  "cmpWeightPrTitle": "Weight PR comparison",
+  "cmpWeightActual": "Weight lifted",
+  "cmpWeightE1rm": "Estimated 1RM",
+  "cmpWeightRowPr": "Previous PR",
+  "cmpWeightNewPr": "New PR today ({diff})",
+  "@cmpWeightNewPr": {"placeholders": {"diff": {"type": "String"}}},
+  "cmpWeightBelowPr": "{amount} below your previous PR",
+  "@cmpWeightBelowPr": {"placeholders": {"amount": {"type": "String"}}},
+  "cmpWeightAbovePr": "{amount} above your previous PR",
+  "@cmpWeightAbovePr": {"placeholders": {"amount": {"type": "String"}}},
+  "cmpWeightSamePr": "Same as your previous PR",
+  "cmpWeightNoPr": "No earlier record, so today sets the baseline"
 }

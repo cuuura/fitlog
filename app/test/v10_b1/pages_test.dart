@@ -259,7 +259,7 @@ void main() {
       expect(find.byKey(const Key('pr-e1rm-ex-squat')), findsOneWidget);
       expect(find.byKey(const Key('first-ex-squat')), findsNothing);
       // 범례: 오늘 / 지난번 (날짜) / 이전 PR 횟수
-      expect(find.textContaining('지난번 ('), findsOneWidget);
+      expect(find.textContaining('지난번 ('), findsNWidgets(3)); // 범례 + 무게 PR 비교의 두 묶음
       expect(find.text('이전 PR 횟수'), findsOneWidget);
       expect(find.byKey(const Key('compare-chart-ex-squat')), findsOneWidget);
       // 표: 세트 번호·오늘×지난번·차이, 오늘 105×5는 이전 최고(100)를 넘어 PR 별
@@ -372,6 +372,39 @@ void main() {
       );
       await h.pump(tester, '/sessions/s1/comparison');
       expect(find.byKey(const Key('pr-weight-ex-squat')), findsNothing);
+    });
+
+    testWidgets('무게 PR 비교: 실제 든 무게와 예상 1RM을 오늘·지난번·이전 PR로 보여 준다', (tester) async {
+      final h = Harness();
+      h.stats.comparisonBySession['s1'] = SessionComparison(sessionId: 's1', formula: 'EPLEY', exercises: [cmp()]);
+      await h.pump(tester, '/sessions/s1/comparison');
+      expect(find.byKey(const Key('weight-pr-ex-squat')), findsOneWidget);
+      Finder inRow(String k, String text) =>
+          find.descendant(of: find.byKey(Key('wpr-$k-ex-squat')), matching: find.textContaining(text));
+      // 실제 든 무게: 오늘 105×5, 지난번 100×5, 이전 PR 100
+      expect(inRow('actual-today', '105 kg × 5'), findsOneWidget);
+      expect(inRow('actual-last', '100 kg × 5'), findsOneWidget);
+      expect(inRow('actual-pr', '100 kg'), findsOneWidget);
+      expect(inRow('actual-verdict', '오늘이 새 PR이에요 (+5 kg)'), findsOneWidget);
+      // 예상 1RM: 오늘 123, 지난번 117, 이전 PR 120
+      expect(inRow('e1rm-today', '123 kg'), findsOneWidget);
+      expect(inRow('e1rm-last', '117 kg'), findsOneWidget);
+      expect(inRow('e1rm-pr', '120 kg'), findsOneWidget);
+      expect(inRow('e1rm-verdict', '오늘이 새 PR이에요 (+3 kg)'), findsOneWidget);
+    });
+
+    testWidgets('무게 PR 비교: PR에 못 미치면 얼마나 낮은지, 첫 기록이면 기준 안내', (tester) async {
+      final h = Harness();
+      h.stats.comparisonBySession['s1'] = SessionComparison(sessionId: 's1', formula: 'EPLEY', exercises: [cmp(bestW: 110)]);
+      await h.pump(tester, '/sessions/s1/comparison');
+      expect(
+        find.descendant(of: find.byKey(const Key('wpr-actual-verdict-ex-squat')), matching: find.text('이전 PR보다 5 kg 낮아요')),
+        findsOneWidget,
+      );
+      final h2 = Harness();
+      h2.stats.comparisonBySession['s1'] = SessionComparison(sessionId: 's1', formula: 'EPLEY', exercises: [cmp(first: true)]);
+      await h2.pump(tester, '/sessions/s1/comparison');
+      expect(find.textContaining('이전 기록이 없어'), findsNWidgets(2));
     });
 
     testWidgets('오프라인·빈 상태', (tester) async {
