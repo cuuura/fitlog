@@ -5152,5 +5152,9 @@
   "cmpLegendPrWeight": "Previous PR weight ({value})",
   "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}},
   "homeWaitingProgram": "{name} · starts {date}",
-  "@homeWaitingProgram": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}}
+  "@homeWaitingProgram": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}},
+  "cmpModeAll": "All",
+  "cmpModeReps": "Reps",
+  "cmpModeWeight": "Weight",
+  "cmpAllChartSemantics": "Bar chart of weight per set, with weight and reps written above each bar."
 }

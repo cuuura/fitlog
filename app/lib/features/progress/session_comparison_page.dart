@@ -15,6 +15,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../exercise_picker/exercise_labels.dart';
 import '../session/session_controller.dart' show exerciseMapProvider;
 import '../sync_status/sync_status_indicator.dart';
+import 'compare_chart_mode.dart';
 import 'compare_charts.dart';
 import 'exercise_progress_page.dart' show exerciseProgressProvider;
 import 'weight_pr_compare.dart';
@@ -178,6 +179,7 @@ class _CompareView extends ConsumerWidget {
     final colors = AppColors.of(context);
     final unit = ref.watch(exerciseUnitProvider(c.exerciseId));
     final rows = setComparisons(c);
+    final mode = ref.watch(compareChartModeProvider);
     final badges = prBadges(c);
     final prev = c.previous;
     String setText(SnapSet? s) => s == null ? '-' : '${Units.format(s.weightKg, unit, withUnit: false)}\u00d7${s.reps}';
@@ -238,42 +240,72 @@ class _CompareView extends ConsumerWidget {
         if (rows.isEmpty)
           Padding(padding: const EdgeInsets.all(16), child: Text(l.progressCompareEmpty))
         else ...[
-          RepsBarChart(
-            key: Key('compare-chart-${c.exerciseId}'),
-            today: [for (final r in rows) r.today?.reps],
-            last: [for (final r in rows) r.previous?.reps],
-            prReps: c.bestWeight?.reps,
-            setLabel: (n) => l.cmpSetShort(n),
-            prLabel: l.cmpPrReps(c.bestWeight?.reps ?? 0),
-            axisLabel: l.cmpAxisReps,
-            semantics: l.cmpChartSemantics,
+          // 그래프 보기 전환(2026-12-31 사용자 승인 목업): 전체·횟수·무게. 마지막에 고른 보기를 기억한다.
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<CompareChartMode>(
+              key: Key('compare-mode-${c.exerciseId}'),
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                ButtonSegment(value: CompareChartMode.all, label: Text(l.cmpModeAll)),
+                ButtonSegment(value: CompareChartMode.reps, label: Text(l.cmpModeReps)),
+                ButtonSegment(value: CompareChartMode.weight, label: Text(l.cmpModeWeight)),
+              ],
+              selected: {mode},
+              onSelectionChanged: (s) => ref.read(compareChartModeProvider.notifier).set(s.first),
+            ),
           ),
+          const SizedBox(height: 12),
+          if (mode == CompareChartMode.reps)
+            RepsBarChart(
+              key: Key('compare-chart-${c.exerciseId}'),
+              today: [for (final r in rows) r.today?.reps],
+              last: [for (final r in rows) r.previous?.reps],
+              prReps: c.bestWeight?.reps,
+              setLabel: (n) => l.cmpSetShort(n),
+              prLabel: l.cmpPrReps(c.bestWeight?.reps ?? 0),
+              axisLabel: l.cmpAxisReps,
+              semantics: l.cmpChartSemantics,
+            )
+          else
+            // 무게·전체: 막대 높이는 무게. 전체는 막대 위 둘째 줄에 횟수(×8)를 숫자로 적는다
+            // (무게와 횟수는 눈금이 달라 한 축에 막대로 같이 그리지 않는다).
+            RepsBarChart(
+              key: Key(
+                mode == CompareChartMode.all
+                    ? 'compare-all-chart-${c.exerciseId}'
+                    : 'compare-weight-chart-${c.exerciseId}',
+              ),
+              today: [for (final r in rows) r.today == null ? null : Units.toDisplay(r.today!.weightKg, unit)],
+              last: [for (final r in rows) r.previous == null ? null : Units.toDisplay(r.previous!.weightKg, unit)],
+              todaySub: mode != CompareChartMode.all
+                  ? null
+                  : [for (final r in rows) r.today == null ? null : '\u00d7${r.today!.reps}'],
+              lastSub: mode != CompareChartMode.all
+                  ? null
+                  : [for (final r in rows) r.previous == null ? null : '\u00d7${r.previous!.reps}'],
+              prReps: c.bestWeight == null ? null : Units.toDisplay(c.bestWeight!.weightKg, unit),
+              setLabel: (n) => l.cmpSetShort(n),
+              prLabel: 'PR',
+              axisLabel: l.cmpAxisWeight(unit == WeightUnit.KG ? 'kg' : 'lb'),
+              semantics: mode == CompareChartMode.all ? l.cmpAllChartSemantics : l.cmpWeightChartSemantics,
+              valueLabel: (v) => Units.format(Units.fromDisplay(v.toDouble(), unit), unit, withUnit: false),
+            ),
           _Legend(
             items: [
               (LegendKind.today, l.progressLegendToday),
               (LegendKind.last, lastDate == null ? l.cmpLegendLast : l.cmpLegendLastDate(lastDate)),
-              if (c.bestWeight != null) (LegendKind.pr, l.cmpLegendPrReps),
+              if (c.bestWeight != null)
+                (
+                  LegendKind.pr,
+                  mode == CompareChartMode.reps
+                      ? l.cmpLegendPrReps
+                      : l.cmpLegendPrWeight(
+                          '${Units.format(c.bestWeight!.weightKg, unit)} \u00d7 ${c.bestWeight!.reps}',
+                        ),
+                ),
             ],
           ),
-          // 세트별 무게도 같은 모양의 막대로(2026-12-29 사용자: "무게도 같이 그래프로 표현")
-          const SizedBox(height: 12),
-          RepsBarChart(
-            key: Key('compare-weight-chart-${c.exerciseId}'),
-            today: [for (final r in rows) r.today == null ? null : Units.toDisplay(r.today!.weightKg, unit)],
-            last: [for (final r in rows) r.previous == null ? null : Units.toDisplay(r.previous!.weightKg, unit)],
-            prReps: c.bestWeight == null ? null : Units.toDisplay(c.bestWeight!.weightKg, unit),
-            setLabel: (n) => l.cmpSetShort(n),
-            prLabel: 'PR',
-            axisLabel: l.cmpAxisWeight(unit == WeightUnit.KG ? 'kg' : 'lb'),
-            semantics: l.cmpWeightChartSemantics,
-            valueLabel: (v) => Units.format(Units.fromDisplay(v.toDouble(), unit), unit, withUnit: false),
-          ),
-          if (c.bestWeight != null)
-            _Legend(
-              items: [
-                (LegendKind.pr, l.cmpLegendPrWeight('${Units.format(c.bestWeight!.weightKg, unit)} \u00d7 ${c.bestWeight!.reps}')),
-              ],
-            ),
           WeightPrCompare(c: c, unit: unit, lastDate: lastDate),
           const SizedBox(height: 8),
           Table(

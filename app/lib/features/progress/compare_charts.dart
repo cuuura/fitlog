@@ -139,7 +139,13 @@ class RepsBarChart extends StatelessWidget {
     required this.axisLabel,
     required this.semantics,
     this.valueLabel,
+    this.todaySub,
+    this.lastSub,
   });
+
+  /// 막대 위 값 아래에 한 줄 더 적는 글자(전체 보기의 '×8'). 세트 순서대로, 없으면 null.
+  final List<String?>? todaySub;
+  final List<String?>? lastSub;
 
   /// 세트 순서대로의 값(횟수, 또는 표시 단위의 무게). 해당 세트가 없으면 null.
   final List<num?> today;
@@ -167,11 +173,14 @@ class RepsBarChart extends StatelessWidget {
               today: today,
               last: last,
               prReps: prReps,
+              todaySub: todaySub,
+              lastSub: lastSub,
               setLabel: setLabel,
               prLabel: prLabel,
               axisLabel: axisLabel,
               valueLabel: valueLabel,
               colors: c,
+              halo: Theme.of(context).scaffoldBackgroundColor,
               base: TextStyle(fontFamily: AppTheme.uiFamily, fontSize: 11, color: c.fg2),
               numStyle: AppNum.style(context, 13, weight: FontWeight.w600),
             ),
@@ -187,20 +196,27 @@ class _RepsBarPainter extends CustomPainter {
     required this.today,
     required this.last,
     required this.prReps,
+    this.todaySub,
+    this.lastSub,
     required this.setLabel,
     required this.prLabel,
     required this.axisLabel,
     required this.valueLabel,
     required this.colors,
+    required this.halo,
     required this.base,
     required this.numStyle,
   });
   final List<num?> today, last;
+  final List<String?>? todaySub, lastSub;
   final num? prReps;
   final String Function(num)? valueLabel;
   final String Function(int) setLabel;
   final String prLabel, axisLabel;
   final AppColors colors;
+
+  /// 막대 위 숫자가 PR 점선과 겹쳐도 읽히게 숫자 둘레에 두르는 배경색.
+  final Color halo;
   final TextStyle base, numStyle;
 
   @override
@@ -224,7 +240,9 @@ class _RepsBarPainter extends CustomPainter {
       top = ((maxNum / step).floor() + 1) * step;
     }
     String show(num v) => fmt == null ? '$v' : fmt(v);
-    const left = 28.0, topPad = 24.0, bottomPad = 36.0;
+    final hasSub = todaySub != null || lastSub != null;
+    const left = 28.0, bottomPad = 36.0;
+    final topPad = hasSub ? 38.0 : 24.0; // 둘째 줄(횟수) 자리
     final right = size.width - 48;
     final plotH = size.height - topPad - bottomPad;
     final y0 = topPad + plotH;
@@ -249,34 +267,6 @@ class _RepsBarPainter extends CustomPainter {
       t.paint(canvas, Offset(left - 6 - t.width, yOf(v) - t.height / 2));
     }
 
-    final slot = (right - left) / n;
-    // 무게는 숫자가 길어(세 자리·소수) 막대를 넓히고 사이를 띄워 숫자가 겹치지 않게 한다.
-    final barW = math.min(fmt == null ? 18.0 : 28.0, (slot - 10) / 2);
-    final gap = fmt == null ? 1.5 : 4.0;
-    final labelStyle = fmt == null ? numStyle : numStyle.copyWith(fontSize: 11);
-    for (var i = 0; i < n; i++) {
-      final cx = left + slot * (i + 0.5);
-      void bar(num? v, double x, bool isToday) {
-        if (v == null) return;
-        final rect = RRect.fromRectAndRadius(
-          Rect.fromLTRB(x, yOf(v), x + barW, y0),
-          const Radius.circular(2),
-        );
-        if (isToday) {
-          canvas.drawRRect(rect, Paint()..color = colors.accent);
-        } else {
-          paintHatchedRect(canvas, rect, colors.last);
-        }
-        final t = _text(show(v), labelStyle.copyWith(color: isToday ? colors.fg : colors.fg2), align: TextAlign.center);
-        t.paint(canvas, Offset(x + barW / 2 - t.width / 2, yOf(v) - t.height - 2));
-      }
-
-      bar(i < today.length ? today[i] : null, cx - barW - gap, true);
-      bar(i < last.length ? last[i] : null, cx + gap, false);
-      final lab = _text(setLabel(i + 1), base);
-      lab.paint(canvas, Offset(cx - lab.width / 2, y0 + 8));
-    }
-
     if (prReps != null) {
       final y = yOf(prReps!);
       _dashedLine(
@@ -291,11 +281,73 @@ class _RepsBarPainter extends CustomPainter {
       final t = _text(prLabel, base.copyWith(color: colors.pr, fontWeight: FontWeight.w700));
       t.paint(canvas, Offset(right + 22, y - t.height / 2));
     }
+
+    final slot = (right - left) / n;
+    // 무게는 숫자가 길어(세 자리·소수) 막대를 넓히고 사이를 띄워 숫자가 겹치지 않게 한다.
+    final barW = math.min(fmt == null ? 18.0 : 28.0, (slot - 10) / 2);
+    final gap = fmt == null ? 1.5 : 4.0;
+    final labelStyle = fmt == null ? numStyle : numStyle.copyWith(fontSize: 11);
+    void label(String s, TextStyle style, Offset Function(TextPainter) at) {
+      final t = _text(s, style, align: TextAlign.center);
+      final o = at(t);
+      final ring = TextStyle(
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        fontWeight: style.fontWeight,
+        fontFeatures: style.fontFeatures,
+        height: style.height,
+        foreground: Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..strokeJoin = StrokeJoin.round
+          ..color = halo,
+      );
+      _text(s, ring, align: TextAlign.center).paint(canvas, o);
+      t.paint(canvas, o);
+    }
+
+    for (var i = 0; i < n; i++) {
+      final cx = left + slot * (i + 0.5);
+      void bar(num? v, double x, bool isToday, String? sub) {
+        if (v == null) return;
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromLTRB(x, yOf(v), x + barW, y0),
+          const Radius.circular(2),
+        );
+        if (isToday) {
+          canvas.drawRRect(rect, Paint()..color = colors.accent);
+        } else {
+          paintHatchedRect(canvas, rect, colors.last);
+        }
+        final style = labelStyle.copyWith(color: isToday ? colors.fg : colors.fg2);
+        var labelBottom = yOf(v) - 2;
+        if (sub != null) {
+          label(sub, style.copyWith(fontWeight: FontWeight.w500), (st) {
+            final o = Offset(x + barW / 2 - st.width / 2, labelBottom - st.height);
+            labelBottom -= st.height - 2;
+            return o;
+          });
+        }
+        label(show(v), style, (t) => Offset(x + barW / 2 - t.width / 2, labelBottom - t.height));
+      }
+
+      String? subOf(List<String?>? l) => l != null && i < l.length ? l[i] : null;
+      bar(i < today.length ? today[i] : null, cx - barW - gap, true, subOf(todaySub));
+      bar(i < last.length ? last[i] : null, cx + gap, false, subOf(lastSub));
+      final lab = _text(setLabel(i + 1), base);
+      lab.paint(canvas, Offset(cx - lab.width / 2, y0 + 8));
+    }
+
   }
 
   @override
   bool shouldRepaint(_RepsBarPainter old) =>
-      old.today != today || old.last != last || old.prReps != prReps || old.colors != colors;
+      old.today != today ||
+      old.last != last ||
+      old.prReps != prReps ||
+      old.todaySub != todaySub ||
+      old.lastSub != lastSub ||
+      old.colors != colors;
 }
 
 /// 추정 1RM 꺾은선: PR 점은 호박색 별, 가장 최근은 큰 고리, 최근 값 라벨.

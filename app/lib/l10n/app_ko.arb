@@ -5428,5 +5428,9 @@
   "cmpLegendPrWeight": "이전 PR 무게 ({value})",
   "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}},
   "homeWaitingProgram": "{name} · {date} 시작 예정",
-  "@homeWaitingProgram": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}}
+  "@homeWaitingProgram": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}},
+  "cmpModeAll": "전체",
+  "cmpModeReps": "횟수",
+  "cmpModeWeight": "무게",
+  "cmpAllChartSemantics": "세트별 무게 막대 그래프. 막대 위에 무게와 횟수를 적었습니다."
 }

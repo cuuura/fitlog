@@ -1,3 +1,5 @@
+import 'package:fitlog/features/progress/compare_chart_mode.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fitlog/core/api/api_client.dart' show ApiException;
 import 'package:fitlog/core/api/dto.dart';
 import 'package:fitlog/core/api/program_dto.dart' show RecordPoint;
@@ -260,8 +262,9 @@ void main() {
       expect(find.byKey(const Key('first-ex-squat')), findsNothing);
       // 범례: 오늘 / 지난번 (날짜) / 이전 PR 횟수
       expect(find.textContaining('지난번 ('), findsNWidgets(3)); // 범례 + 무게 PR 비교의 두 묶음
-      expect(find.text('이전 PR 횟수'), findsOneWidget);
-      expect(find.byKey(const Key('compare-chart-ex-squat')), findsOneWidget);
+      // 기본 보기는 전체(무게 막대 + 횟수 숫자), 범례는 이전 PR 무게
+      expect(find.byKey(const Key('compare-all-chart-ex-squat')), findsOneWidget);
+      expect(find.text('이전 PR 무게 (100 kg × 5)'), findsOneWidget);
       // 표: 세트 번호·오늘×지난번·차이, 오늘 105×5는 이전 최고(100)를 넘어 PR 별
       expect(find.byKey(const Key('compare-sets-ex-squat')), findsOneWidget);
       expect(find.text('105×5'), findsOneWidget);
@@ -322,12 +325,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byKey(const Key('trend-chart')), findsOneWidget);
-      expect(find.byKey(const Key('compare-chart-ex-squat')), findsNothing);
+      expect(find.byKey(const Key('compare-all-chart-ex-squat')), findsNothing);
       expect(find.textContaining('최근 3회 중 PR 1번'), findsOneWidget);
       expect(find.textContaining('Epley 추정'), findsOneWidget);
       await tester.tap(find.text('회차 비교'));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const Key('compare-chart-ex-squat')), findsOneWidget);
+      expect(find.byKey(const Key('compare-all-chart-ex-squat')), findsOneWidget);
     });
 
     testWidgets('종목 칩으로 종목을 바꾼다', (tester) async {
@@ -374,14 +377,52 @@ void main() {
       expect(find.byKey(const Key('pr-weight-ex-squat')), findsNothing);
     });
 
+    // 2026-12-31 사용자 승인 목업: 전체·횟수·무게 버튼으로 그래프 보기를 바꾼다.
+    testWidgets('그래프 보기 전환: 전체(기본)·횟수·무게', (tester) async {
+      final h = Harness();
+      h.stats.comparisonBySession['s1'] = SessionComparison(sessionId: 's1', formula: 'EPLEY', exercises: [cmp()]);
+      await h.pump(tester, '/sessions/s1/comparison');
+      Finder chart(String k) => find.byKey(Key('compare-$k-ex-squat'));
+      expect(find.byKey(const Key('compare-mode-ex-squat')), findsOneWidget);
+      expect(chart('all-chart'), findsOneWidget);
+      expect(chart('chart'), findsNothing);
+      expect(chart('weight-chart'), findsNothing);
+
+      await tester.tap(find.descendant(of: find.byKey(const Key('compare-mode-ex-squat')), matching: find.text('횟수')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(chart('chart'), findsOneWidget);
+      expect(chart('all-chart'), findsNothing);
+      expect(find.text('이전 PR 횟수'), findsOneWidget);
+
+      await tester.tap(find.descendant(of: find.byKey(const Key('compare-mode-ex-squat')), matching: find.text('무게')));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(chart('weight-chart'), findsOneWidget);
+      expect(chart('chart'), findsNothing);
+      expect(find.text('이전 PR 무게 (100 kg × 5)'), findsOneWidget);
+      // 무게 PR 비교 카드와 세트 표는 보기와 상관없이 그대로
+      expect(find.byKey(const Key('weight-pr-ex-squat')), findsOneWidget);
+      expect(find.byKey(const Key('compare-sets-ex-squat')), findsOneWidget);
+    });
+
+    test('그래프 보기: 고른 보기를 기기에 저장하고 다음에 다시 불러온다', () async {
+      SharedPreferences.setMockInitialValues({});
+      final a = ProviderContainer();
+      expect(a.read(compareChartModeProvider), CompareChartMode.all);
+      await a.read(compareChartModeProvider.notifier).set(CompareChartMode.weight);
+      expect((await SharedPreferences.getInstance()).getString('compareChartMode.v1'), 'weight');
+      a.dispose();
+      final b = ProviderContainer();
+      addTearDown(b.dispose);
+      b.read(compareChartModeProvider);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(b.read(compareChartModeProvider), CompareChartMode.weight);
+    });
+
     testWidgets('무게 PR 비교: 실제 든 무게와 예상 1RM을 오늘·지난번·이전 PR로 보여 준다', (tester) async {
       final h = Harness();
       h.stats.comparisonBySession['s1'] = SessionComparison(sessionId: 's1', formula: 'EPLEY', exercises: [cmp()]);
       await h.pump(tester, '/sessions/s1/comparison');
       expect(find.byKey(const Key('weight-pr-ex-squat')), findsOneWidget);
-      // 세트별 무게 막대 그래프와 이전 PR 무게 범례
-      expect(find.byKey(const Key('compare-weight-chart-ex-squat')), findsOneWidget);
-      expect(find.text('이전 PR 무게 (100 kg × 5)'), findsOneWidget);
       Finder inRow(String k, String text) =>
           find.descendant(of: find.byKey(Key('wpr-$k-ex-squat')), matching: find.textContaining(text));
       // 실제 든 무게: 오늘 105×5, 지난번 100×5, 이전 PR 100
