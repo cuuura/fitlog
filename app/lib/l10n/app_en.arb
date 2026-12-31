@@ -5150,5 +5150,7 @@
   "@cmpAxisWeight": {"placeholders": {"unit": {"type": "String"}}},
   "cmpWeightChartSemantics": "Bar chart comparing weight per set, today and last time",
   "cmpLegendPrWeight": "Previous PR weight ({value})",
-  "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}}
+  "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}},
+  "homeWaitingProgram": "{name} · starts {date}",
+  "@homeWaitingProgram": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}}
 }

@@ -5426,5 +5426,7 @@
   "@cmpAxisWeight": {"placeholders": {"unit": {"type": "String"}}},
   "cmpWeightChartSemantics": "세트별 무게를 오늘과 지난번으로 비교한 막대 그래프",
   "cmpLegendPrWeight": "이전 PR 무게 ({value})",
-  "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}}
+  "@cmpLegendPrWeight": {"placeholders": {"value": {"type": "String"}}},
+  "homeWaitingProgram": "{name} · {date} 시작 예정",
+  "@homeWaitingProgram": {"placeholders": {"name": {"type": "String"}, "date": {"type": "String"}}}
 }

@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../b2/harness.dart';
 
-PlannedWorkout _plan(DateTime? date) => PlannedWorkout(
-  instanceId: 'i1',
+PlannedWorkout _plan(DateTime? date, [String instanceId = 'i1']) => PlannedWorkout(
+  instanceId: instanceId,
   planSeq: 2,
   dayIndex: 0,
   dayKey: 'A',
@@ -97,7 +97,7 @@ void main() {
     expect(find.widgetWithText(FilledButton, '운동 시작'), findsNothing);
   });
 
-  testWidgets('홈: 시작일이 미래면 시작 칩, 밀림 칩 없음, 바로 시작은 가능', (t) async {
+  testWidgets('홈: 진행 중 프로그램의 다음 회차가 미래면 시작 칩, 밀림 칩 없음, 바로 시작은 가능', (t) async {
     await _home(t, DateTime(2026, 11, 30));
     expect(find.byKey(const Key('plan-upcoming-i1')), findsOneWidget);
     expect(find.text('11월 30일(월) 시작'), findsOneWidget);
@@ -105,6 +105,57 @@ void main() {
     expect(find.byKey(const Key('plan-late-i1')), findsNothing);
     expect(find.widgetWithText(FilledButton, '운동 시작'), findsOneWidget);
     expect(find.byKey(const Key('plan-skip-i1')), findsNothing);
+  });
+
+  // 2026-12-31 실사용: 1월 4일 시작 프로그램이 12월 31일 홈에 '운동 시작' 카드로, 오늘 예정 카드보다 위에 나옴.
+  testWidgets('홈: 시작일이 아직 안 된 프로그램은 카드 대신 한 줄 안내만, 오늘 예정 카드는 그대로', (t) async {
+    final h = Harness();
+    Instance inst(String id, String name, DateTime start) => Instance(
+      id: id,
+      programId: 'p-$id',
+      name: name,
+      status: InstanceStatus.ACTIVE,
+      skipPolicy: SkipPolicy.SHIFT,
+      startDate: start,
+      state: const InstanceState(week: 1, cycle: 1, seq: 1),
+    );
+    // 테스트 시계의 오늘은 2026-11-26
+    h.programs.instances['i2'] = inst('i2', 'V2.1', DateTime(2026, 11, 30));
+    h.programs.instances['i1'] = inst('i1', 'V1', DateTime(2026, 11, 1));
+    h.programs.plans['i2'] = [_plan(DateTime(2026, 11, 30), 'i2')];
+    h.programs.plans['i1'] = [_plan(DateTime(2026, 11, 26))];
+    await h.planCache.refresh();
+    await h.pump(t);
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const Key('plan-card-i2')), findsNothing);
+    expect(find.byKey(const Key('plan-card-i1')), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '운동 시작'), findsOneWidget);
+    expect(find.byKey(const Key('plan-waiting-i2')), findsOneWidget);
+    expect(find.text('V2.1 · 11월 30일(월) 시작 예정'), findsOneWidget);
+  });
+
+  testWidgets('홈: 시작 전 프로그램만 있으면 한 줄 안내와 자유 운동 시작 버튼', (t) async {
+    final h = Harness();
+    h.programs.instances['i2'] = Instance(
+      id: 'i2',
+      programId: 'p2',
+      name: 'V2.1',
+      status: InstanceStatus.ACTIVE,
+      skipPolicy: SkipPolicy.SHIFT,
+      startDate: DateTime(2026, 11, 30),
+      state: const InstanceState(week: 1, cycle: 1, seq: 1),
+    );
+    h.programs.plans['i2'] = [_plan(DateTime(2026, 11, 30), 'i2')];
+    await h.planCache.refresh();
+    await h.pump(t);
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const Key('plan-card-i2')), findsNothing);
+    expect(find.byKey(const Key('plan-waiting-i2')), findsOneWidget);
+    expect(t.widget(find.byKey(const Key('home-start'))), isA<FilledButton>());
   });
 
   test('규칙 목록: AMRAP 표·실패·반올림, 디로드는 정의에 있을 때만', () {

@@ -112,6 +112,26 @@ Future<void> main() async {
   final cache = MemoryPlanCache(programs);
   if (_home) {
     // 홈 화면 확인: 요일 고정 진행의 '오늘 예정' 카드
+    // 시작일이 아직 안 된 프로그램(홈에서는 카드 대신 한 줄 안내, 2026-12-31)
+    final soon = DateTime.now().add(const Duration(days: 4));
+    programs.instances['inst-0'] = Instance(
+      id: 'inst-0',
+      programId: 'p0',
+      name: 'Balanced Strength Powerbuilding V2.1',
+      status: InstanceStatus.ACTIVE,
+      skipPolicy: SkipPolicy.FIXED_DATE,
+      startDate: DateTime(soon.year, soon.month, soon.day),
+      state: const InstanceState(week: 1, cycle: 1, seq: 1),
+    );
+    programs.plans['inst-0'] = [
+      PlannedWorkout.fromJson({
+        ...plan.toJson(),
+        'instanceId': 'inst-0',
+        'planSeq': 1,
+        'week': 1,
+        'scheduledDate': soon.toUtc().toIso8601String(),
+      }),
+    ];
     programs.instances['inst-1'] = Instance(
       id: 'inst-1',
       programId: 'p1',

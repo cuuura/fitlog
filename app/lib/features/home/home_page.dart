@@ -58,7 +58,7 @@ class HomePage extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final plansAsync = ref.watch(planItemsProvider);
     final namesAsync = ref.watch(exerciseMapProvider);
-    final plans = plansAsync.value ?? const <InstancePlan>[];
+    final allPlans = plansAsync.value ?? const <InstancePlan>[];
     final exerciseNames = namesAsync.value ?? const {};
     final active = ref.watch(activeSessionProvider).value;
     final recent = ref.watch(recentSessionsProvider).value ?? const [];
@@ -73,6 +73,23 @@ class HomePage extends ConsumerWidget {
     final loadFailed = plansAsync.hasError || namesAsync.hasError || scheduledAsync.hasError;
     final loading = !loadFailed && !plansAsync.hasValue;
     final todayKey = dayKey(today);
+    // 시작일이 아직 안 된 프로그램은 홈 카드로 내지 않고 한 줄 안내만 둔다(2026-12-31 실사용:
+    // 1월 4일 시작 프로그램이 오늘 예정 카드 위에 '운동 시작'과 함께 나옴). 미리 시작해 진행 중이면 그대로 보인다.
+    bool notStarted(InstancePlan p) {
+      final sd = p.instance.startDate.toLocal();
+      return DateTime(sd.year, sd.month, sd.day).isAfter(today) &&
+          p.instance.weeksDone == 0 &&
+          active?.programInstanceId != p.instance.id;
+    }
+
+    final plans = [
+      for (final p in allPlans)
+        if (!notStarted(p)) p,
+    ];
+    final waiting = [
+      for (final p in allPlans)
+        if (notStarted(p)) p,
+    ]..sort((a, b) => a.instance.startDate.compareTo(b.instance.startDate));
 
     return Scaffold(
       appBar: AppBar(
@@ -129,6 +146,31 @@ class HomePage extends ConsumerWidget {
                 programName: p.instance.name,
               ),
               onSkip: () => _skip(context, ref, p),
+            ),
+          for (final p in waiting)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: InkWell(
+                key: Key('plan-waiting-${p.instance.id}'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => context.push(Routes.instanceDetail(p.instance.id)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+                  child: Row(
+                    children: [
+                      Icon(Icons.event, size: 18, color: AppColors.of(context).fg2),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l.homeWaitingProgram(p.instance.name, startDateText(l, p.instance.startDate.toLocal())),
+                          style: text.bodySmall?.copyWith(color: AppColors.of(context).fg2),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, size: 18, color: AppColors.of(context).fg2),
+                    ],
+                  ),
+                ),
+              ),
             ),
           if (scheduled.today.isNotEmpty) ...[
             _SectionTitle(key: const Key('sched-today-title'), text: l.schedTodayTitle),
